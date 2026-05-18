@@ -1,141 +1,142 @@
 import { StyleSheet } from "react-native";
+
 export const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#05060D",
-        paddingHorizontal: 12,
-        paddingTop: 42,
+        backgroundColor: "#09090D",
     },
 
-    header: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 20,
-    },
-
-    headerLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    logo: {
-        width: 38,
-        height: 38,
-        borderRadius: 12,
-        backgroundColor: "#C8FF4D",
-        justifyContent: "center",
-        alignItems: "center",
-        marginRight: 10,
-    },
-
-    logoText: {
-        color: "#000",
-        fontWeight: "800",
-        fontSize: 14,
-    },
-
-    smallText: {
-        color: "#B8BED0",
-        fontSize: 10,
-    },
-
-    title: {
-        color: "#fff",
-        fontSize: 22,
-        fontWeight: "800",
-    },
-
-    notificationBtn: {
-        width: 42,
-        height: 42,
-        borderRadius: 14,
-        backgroundColor: "#0D1425",
-        justifyContent: "center",
-        alignItems: "center",
-        borderWidth: 1,
-        borderColor: "#1C2840",
+    scrollContainer: {
+        paddingHorizontal: 18,
+        paddingTop: 8,
+        paddingBottom: 120,
     },
 
     statsRow: {
         flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 18,
+        gap: 10,
+        marginVertical: 16,
     },
 
     statCard: {
-        width: "31%",
-        backgroundColor: "#0A1220",
-        borderRadius: 18,
-        padding: 14,
+        flex: 1,
+        backgroundColor: "rgba(255,255,255,0.03)",
         borderWidth: 1,
-        borderColor: "#1B2842",
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 16,
+        padding: 12,
     },
 
     statLabel: {
-        color: "#98A1B8",
+        color: "#ade0a0",
         fontSize: 9,
-        marginBottom: 10,
+        fontWeight: "700",
+        textTransform: "uppercase",
+        letterSpacing: 0.8,
+        marginBottom: 6,
     },
 
     statValue: {
-        color: "#fff",
-        fontSize: 28,
-        fontWeight: "900",
+        color: "#F0F4FF",
+        fontSize: 26,
+        fontWeight: "800",
+        lineHeight: 28,
+        marginBottom: 4,
     },
 
     statNote: {
-        color: "#A5AEC2",
-        fontSize: 10,
-        marginTop: 6,
+        color: "#ade0a0",
+        fontSize: 9,
+        lineHeight: 14,
     },
 
     sectionHeader: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
+        justifyContent: "space-between",
+        marginTop: 20,
         marginBottom: 14,
     },
 
     sectionTitle: {
-        color: "#fff",
-        fontSize: 18,
-        fontWeight: "900",
+        color: "#F0F4FF",
+        fontSize: 22,
+        fontWeight: "700",
     },
 
     sectionRight: {
-        color: "#A5AEC2",
-        fontSize: 11,
+        color: "#ade0a0",
+        fontSize: 12,
     },
 
     categoryCard: {
-        backgroundColor: "#081324",
-        borderRadius: 24,
-        padding: 16,
+        backgroundColor: "rgba(255,255,255,0.03)",
         borderWidth: 1,
-        borderColor: "#1A2C49",
-        marginBottom: 16,
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 20,
+        padding: 16,
+        marginBottom: 12,
+        overflow: "hidden",
+    },
+
+    backgroundGlowTop: {
+        position: "absolute",
+        top: -110,
+        left: -60,
+        width: 220,
+        height: 220,
+        borderRadius: 999,
+        backgroundColor: "rgba(30, 70, 126, 0.28)",
+    },
+
+    backgroundGlowLeft: {
+        position: "absolute",
+        left: -130,
+        top: 300,
+        width: 260,
+        height: 260,
+        borderRadius: 999,
+        backgroundColor: "rgba(184, 248, 79, 0.10)",
+    },
+
+    backgroundGlowRight: {
+        position: "absolute",
+        right: -120,
+        top: 520,
+        width: 220,
+        height: 220,
+        borderRadius: 999,
+        backgroundColor: "rgba(96, 160, 255, 0.12)",
+    },
+
+
+    categoryShine: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 1,
     },
 
     categoryTop: {
         flexDirection: "row",
         alignItems: "center",
-        marginBottom: 18,
+        gap: 12,
+        marginBottom: 14,
     },
 
     categoryIcon: {
-        width: 50,
-        height: 50,
-        borderRadius: 16,
+        width: 46,
+        height: 46,
+        borderRadius: 14,
         justifyContent: "center",
         alignItems: "center",
-        marginRight: 12,
     },
 
     categoryIconText: {
-        color: "#000",
-        fontWeight: "900",
-        fontSize: 14,
+        color: "#09090D",
+        fontWeight: "800",
+        fontSize: 13,
     },
 
     categoryContent: {
@@ -143,51 +144,51 @@ export const styles = StyleSheet.create({
     },
 
     categoryTitle: {
-        color: "#fff",
-        fontSize: 18,
-        fontWeight: "800",
-        marginBottom: 4,
+        color: "#F0F4FF",
+        fontSize: 15,
+        fontWeight: "700",
+        marginBottom: 3,
     },
 
     categoryDescription: {
-        color: "#A4AFC5",
-        fontSize: 12,
-        lineHeight: 18,
+        color: "#ade0a0",
+        fontSize: 11,
+        lineHeight: 16,
     },
 
     taskBadge: {
-        backgroundColor: "#20361A",
-        paddingHorizontal: 12,
-        paddingVertical: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
         borderRadius: 999,
+        borderWidth: 1,
     },
 
     taskBadgeText: {
-        color: "#C8FF4D",
-        fontSize: 11,
+        fontSize: 10,
         fontWeight: "700",
     },
 
     progressBar: {
         width: "100%",
-        height: 8,
-        backgroundColor: "#24324D",
+        height: 5,
+        backgroundColor: "rgba(255,255,255,0.06)",
         borderRadius: 999,
         overflow: "hidden",
-        marginBottom: 10,
+        marginBottom: 9,
     },
 
     progressFill: {
         height: "100%",
         borderRadius: 999,
     },
+
     progressBottom: {
         flexDirection: "row",
         justifyContent: "space-between",
     },
 
     progressText: {
-        color: "#A5AEC2",
-        fontSize: 11,
+        color: "#ade0a0",
+        fontSize: 10,
     },
 });
