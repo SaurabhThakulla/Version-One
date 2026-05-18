@@ -183,3 +183,25 @@ PostsRouter.delete("/delete-post/:id", async (req: Request, res: Response) => {
         });
     }
 })
+
+PostsRouter.put("/vote/:id", async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { type } = req.body; 
+        const userId = req.userId!.id;
+
+        const existing = await db.select().from(posts).where(eq(posts.id, id));
+        if (existing.length === 0) {
+            return res.status(404).json({ success: false, message: "Post not found" });
+        }
+
+        const current = existing[0].votes;
+        await db.update(posts)
+            .set({ votes: type === "up" ? current + 1 : current - 1 })
+            .where(eq(posts.id, id));
+
+        return res.status(200).json({ success: true, message: "Vote updated" });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: "Failed to vote" });
+    }
+});

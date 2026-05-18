@@ -10,7 +10,8 @@ import { Ionicons } from "@expo/vector-icons";
 
 import CreateActionCard from "../components/ui/CreateActionCard";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
-import { styles } from "../styling/Page/feedStyles";
+import { styles } from "../styling/Page/postsStyles";
+import TopNavbar from "../components/TopNavbar";
 
 const posts = [
     {
@@ -42,34 +43,12 @@ const posts = [
 export default function FeedScreen() {
     return (
         <SafeAreaView style={styles.container}>
+            <View style={styles.backgroundGlowGreen} />
+            <View style={styles.backgroundGlowBlue} />
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContainer}
             >
-                <View style={styles.header}>
-                    <View style={styles.headerLeft}>
-                        <View style={styles.logoBox}>
-                            <Text style={styles.logoText}>FC</Text>
-                        </View>
-
-                        <View>
-                            <Text style={styles.communityText}>
-                                Fitness Social Community
-                            </Text>
-
-                            <Text style={styles.appTitle}>
-                                FitCore
-                            </Text>
-                        </View>
-                    </View>
-
-                    <TouchableOpacity style={styles.notificationButton}>
-                        <Ionicons
-                            name="notifications-outline"
-                            size={20}
-                            color="white"
-                        />
-                    </TouchableOpacity>
-                </View>
+                <TopNavbar username="saurabh" />
 
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>
@@ -113,109 +92,68 @@ export default function FeedScreen() {
 
                 <View style={styles.postsWrapper}>
                     {posts.map((post) => (
-                        <View
-                            key={post.id}
-                            style={styles.postCard}
-                        >
-                            <View style={styles.voteSection}>
-                                <TouchableOpacity style={styles.voteButton}>
-                                    <Ionicons
-                                        name="chevron-up"
-                                        size={18}
-                                        color="white"
-                                    />
-                                </TouchableOpacity>
+                        <View key={post.id} style={styles.postCard}>
 
-                                <Text style={styles.voteCount}>
-                                    {post.votes}
-                                </Text>
+                            {/* shine line */}
+                            <View style={styles.postCardShine} />
 
-                                <TouchableOpacity style={styles.voteButton}>
-                                    <Ionicons
-                                        name="chevron-down"
-                                        size={18}
-                                        color="white"
-                                    />
-                                </TouchableOpacity>
-                            </View>
-
-                            <View style={styles.postContent}>
-                                <View style={styles.postMeta}>
-                                    <View style={styles.postAuthor}>
-                                        <View
-                                            style={[
-                                                styles.avatarBox,
-                                                {
-                                                    backgroundColor:
-                                                        post.color,
-                                                },
-                                            ]}
-                                        >
-                                            <Text style={styles.avatarText}>
-                                                {post.avatar}
-                                            </Text>
-                                        </View>
-
-                                        <View>
-                                            <Text style={styles.authorName}>
-                                                {post.author}
-                                            </Text>
-
-                                            <Text style={styles.postTime}>
-                                                {post.time}
-                                            </Text>
-                                        </View>
+                            {/* top row — author + tag */}
+                            <View style={styles.postTop}>
+                                <View style={styles.authorRow}>
+                                    <View style={[styles.avatarBox, { backgroundColor: post.color }]}>
+                                        <Text style={styles.avatarText}>{post.avatar}</Text>
                                     </View>
-
-                                    <View
-                                        style={[
-                                            styles.tagBadge,
-                                            {
-                                                backgroundColor:
-                                                    post.tag === "Workout"
-                                                        ? "rgba(200,245,59,0.1)"
-                                                        : "rgba(91,138,255,0.1)",
-                                            },
-                                        ]}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.tagText,
-                                                {
-                                                    color:
-                                                        post.tag === "Workout"
-                                                            ? "#C8F53B"
-                                                            : "#5B8AFF",
-                                                },
-                                            ]}
-                                        >
-                                            {post.tag}
-                                        </Text>
+                                    <View>
+                                        <Text style={styles.authorName}>{post.author}</Text>
+                                        <Text style={styles.postTime}>{post.time}</Text>
                                     </View>
                                 </View>
 
-                                <Text style={styles.postTitle}>
-                                    {post.title}
-                                </Text>
+                                <View style={[
+                                    styles.tagBadge,
+                                    {
+                                        backgroundColor: post.tag === "Workout"
+                                            ? "rgba(200,245,59,0.08)"
+                                            : "rgba(80,140,255,0.08)",
+                                        borderColor: post.tag === "Workout"
+                                            ? "rgba(200,245,59,0.15)"
+                                            : "rgba(80,140,255,0.15)",
+                                    }
+                                ]}>
+                                    <Text style={{ color: post.tag === "Workout" ? "#C8F53B" : "#6B9FFF" }}>
+                                        {post.tag}
+                                    </Text>
+                                </View>
+                            </View>
 
-                                <Text style={styles.postDescription}>
-                                    {post.desc}
-                                </Text>
+                            {/* title + desc */}
+                            <Text style={styles.postTitle}>{post.title}</Text>
+                            <Text style={styles.postDescription}>{post.desc}</Text>
 
-                                <View style={styles.postActionsBottom}>
-                                    <TouchableOpacity>
-                                        <Text style={styles.bottomActionText}>
-                                            Comments {post.comments}
-                                        </Text>
+                            {/* bottom row — votes + actions */}
+                            <View style={styles.postBottom}>
+                                <View style={styles.voteRow}>
+                                    <TouchableOpacity style={styles.voteButton}>
+                                        <Ionicons name="chevron-up" size={15} color="#C8F53B" />
                                     </TouchableOpacity>
+                                    <Text style={styles.voteCount}>{post.votes}</Text>
+                                    <TouchableOpacity style={styles.voteButton}>
+                                        <Ionicons name="chevron-down" size={15} color="#555870" />
+                                    </TouchableOpacity>
+                                </View>
 
-                                    <TouchableOpacity>
-                                        <Text style={styles.bottomActionText}>
-                                            Share
-                                        </Text>
+                                <View style={styles.actionsRight}>
+                                    <TouchableOpacity style={styles.actionBtn}>
+                                        <Ionicons name="chatbubble-outline" size={12} color="#555870" />
+                                        <Text style={styles.bottomActionText}>{post.comments}</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity style={styles.actionBtn}>
+                                        <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
+                                        <Text style={styles.bottomActionText}>Share</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>
+
                         </View>
                     ))}
                 </View>
