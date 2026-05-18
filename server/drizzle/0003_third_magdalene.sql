@@ -1,0 +1,1 @@
+ALTER TABLE "posts" ADD COLUMN "votes" integer DEFAULT 0 NOT NULL;
