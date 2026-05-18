@@ -1,5 +1,11 @@
 import api from "./axios";
 
+export type User = {
+	id: string;
+	username: string;
+	email: string;
+};
+
 export type SignupPayload = {
 	username: string;
 	email: string;
@@ -15,6 +21,7 @@ export type AuthResponse = {
 	success: boolean;
 	message: string;
 	token?: string;
+	user?: User;
 };
 
 

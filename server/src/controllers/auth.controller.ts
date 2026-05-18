@@ -110,6 +110,11 @@ export const login = async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             token,
+            user: {
+                id: founduser.id,
+                username: founduser.username,
+                email: founduser.email
+            },
             message: "Login successful"
         })
     } catch (error) {

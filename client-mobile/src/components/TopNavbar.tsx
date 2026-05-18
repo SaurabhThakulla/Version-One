@@ -8,16 +8,15 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
+import { useAuthStore } from "../store/authStore";
 
 const logo = require("../../assets/logo.png");
 
-type TopNavbarProps = {
-    username?: string;
-};
-
-export default function TopNavbar({
-    username = "saurabh",
-}: TopNavbarProps) {
+export default function TopNavbar() {
+    const user = useAuthStore((state) => state.user);
+    
+    const fullName = user?.username || "User";
+    const firstName = fullName.split(" ")[0];
 
     return (
         <View style={styles.topNavbar}>
@@ -31,7 +30,7 @@ export default function TopNavbar({
                     </View>
 
                     <Text style={styles.headerHeading}>
-                        Welcome {username}
+                        Welcome {firstName}
                     </Text>
                 </View>
 
