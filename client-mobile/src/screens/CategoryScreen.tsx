@@ -2,7 +2,6 @@ import React from "react";
 import {
     View,
     Text,
-    ScrollView,
     TouchableOpacity,
     StyleSheet,
     Alert,
@@ -10,6 +9,9 @@ import {
 import { styles } from "../styling/Page/categoryStyles";
 import { Ionicons } from "@expo/vector-icons";
 import CreateActionCard from "../components/ui/CreateActionCard";
+import TopNavbar from "../components/TopNavbar";
+import { SafeAreaView } from "react-native-safe-area-context";
+import SmoothScrollView from "../components/ui/SmoothScrollView";
 
 const categories = [
     {
@@ -72,101 +74,24 @@ export default function categoriesScreen() {
     };
 
     return (
-        <ScrollView
+        <SafeAreaView style={styles.container}> 
+            <View style={styles.backgroundGlowRight} />
+            <View style={styles.backgroundGlowTop} />
+            <SmoothScrollView
             style={styles.container}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{
-                paddingBottom: 120,
-            }}
+            contentContainerStyle={styles.scrollContainer}
         >
-            {/* HEADER */}
-            <View style={styles.header}>
-                <View style={styles.headerLeft}>
-                    <View style={styles.logo}>
-                        <Text style={styles.logoText}>
-                            FC
-                        </Text>
-                    </View>
+            <TopNavbar />
 
-                    <View>
-                        <Text style={styles.smallText}>
-                            FitCore planner
-                        </Text>
-
-                        <Text style={styles.title}>
-                            Daily category flow
-                        </Text>
-                    </View>
-                </View>
-
-                <TouchableOpacity
-                    style={styles.notificationBtn}
-                    onPress={() => Alert.alert("Notifications", "You have no new notifications")}
-                    activeOpacity={0.7}
-                >
-                    <Ionicons
-                        name="notifications-outline"
-                        size={18}
-                        color="#fff"
-                    />
-                </TouchableOpacity>
-            </View>
-
-            {/* STATS */}
-            <View style={styles.statsRow}>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>
-                        TOTAL
-                    </Text>
-
-                    <Text style={styles.statValue}>
-                        0
-                    </Text>
-
-                    <Text style={styles.statNote}>
-                        categories queued
-                    </Text>
-                </View>
-
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>
-                        DONE
-                    </Text>
-
-                    <Text style={styles.statValue}>
-                        0
-                    </Text>
-
-                    <Text style={styles.statNote}>
-                        completed today
-                    </Text>
-                </View>
-
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>
-                        ACTIVE
-                    </Text>
-
-                    <Text style={styles.statValue}>
-                        0
-                    </Text>
-
-                    <Text style={styles.statNote}>
-                        categories live
-                    </Text>
-                </View>
-            </View>
-            {/* CATEGORY HEADER */}
             <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>
-                    CATEGORIES
-                </Text>
+                <Text style={styles.sectionTitle}>Categories</Text>
+                <Text style={styles.sectionRight}>{categories.length} total</Text>
             </View>
 
-            {/* CREATE ACTION CARD */}
             <CreateActionCard
                 title="Add Category"
-                description="Create and organize workout, diet, and habit categories from one reusable action card."
+                description="Create and organize workout, diet, and habit categories."
                 iconName="view-grid-plus-outline"
                 buttonText="Create Category"
                 eyebrow="Category Tools"
@@ -174,97 +99,75 @@ export default function categoriesScreen() {
                 accentColor="#C8FF4D"
                 onCreate={handleCreateCategory}
             />
-    
-            {/* CATEGORY LIST */}
+
+            <View style={styles.statsRow}>
+                <View style={styles.statCard}>
+                    <Text style={styles.statLabel}>Total</Text>
+                    <Text style={styles.statValue}>0</Text>
+                    <Text style={styles.statNote}>categories queued</Text>
+                </View>
+                <View style={styles.statCard}>
+                    <Text style={styles.statLabel}>Done</Text>
+                    <Text style={styles.statValue}>0</Text>
+                    <Text style={styles.statNote}>completed today</Text>
+                </View>
+                <View style={styles.statCard}>
+                    <Text style={styles.statLabel}>Active</Text>
+                    <Text style={styles.statValue}>0</Text>
+                    <Text style={styles.statNote}>categories live</Text>
+                </View>
+            </View>
+
             {categories.map((item) => (
-                <View
-                    key={item.id}
-                    style={styles.categoryCard}
-                >
+                <View key={item.id} style={styles.categoryCard}>
+
+                    {/* colored shine line */}
+                    <View style={[styles.categoryShine, { backgroundColor: item.color + "26" }]} />
+
                     <View style={styles.categoryTop}>
-                        <View
-                            style={[
-                                styles.categoryIcon,
-                                {
-                                    backgroundColor:
-                                        item.color,
-                                },
-                            ]}
-                        >
-                            <Text
-                                style={
-                                    styles.categoryIconText
-                                }
-                            >
-                                {item.short}
-                            </Text>
+                        <View style={[styles.categoryIcon, { backgroundColor: item.color }]}>
+                            <Text style={styles.categoryIconText}>{item.short}</Text>
                         </View>
 
-                        <View
-                            style={
-                                styles.categoryContent
+                        <View style={styles.categoryContent}>
+                            <Text style={styles.categoryTitle}>{item.title}</Text>
+                            <Text style={styles.categoryDescription}>{item.description}</Text>
+                        </View>
+
+                        <View style={[
+                            styles.taskBadge,
+                            {
+                                backgroundColor: item.color + "14",
+                                borderColor: item.color + "33",
                             }
-                        >
-                            <Text
-                                style={
-                                    styles.categoryTitle
-                                }
-                            >
-                                {item.title}
-                            </Text>
-
-                            <Text
-                                style={
-                                    styles.categoryDescription
-                                }
-                            >
-                                {item.description}
-                            </Text>
-                        </View>
-
-                        <View style={styles.taskBadge}>
-                            <Text
-                                style={
-                                    styles.taskBadgeText
-                                }
-                            >
+                        ]}>
+                            <Text style={[styles.taskBadgeText, { color: item.color }]}>
                                 {item.tasks}
                             </Text>
                         </View>
                     </View>
 
-                    {/* PROGRESS */}
                     <View style={styles.progressBar}>
-                        <View
-                            style={[
-                                styles.progressFill,
-                                {
-                                    width: typeof item.progress === 'string' ? parseFloat(item.progress) : item.progress,
-                                    backgroundColor:
-                                        item.color,
-                                },
-                            ]}
-                        />
+                        <View style={[
+                            styles.progressFill,
+                            {
+                                width: `${Number.parseInt(item.progress, 10)}%` as `${number}%`,
+                                backgroundColor: item.color,
+                            }
+                        ]} />
                     </View>
 
                     <View style={styles.progressBottom}>
-                        <Text
-                            style={styles.progressText}
-                        >
-                            {item.completed} completed
-                        </Text>
-
-                        <Text
-                            style={styles.progressText}
-                        >
-                            {item.left} left
-                        </Text>
+                        <Text style={styles.progressText}>{item.completed} completed</Text>
+                        <Text style={[styles.progressText, { color: item.color }]}>{item.progress}</Text>
+                        <Text style={styles.progressText}>{item.left} left</Text>
                     </View>
+
                 </View>
             ))}
 
-            
-        </ScrollView>
+            </SmoothScrollView>
+        </SafeAreaView>
     );
 }
  

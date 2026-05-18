@@ -121,6 +121,9 @@ export default function CreateActionCard({
         <>
             {/* ── Card ── */}
             <View style={[styles.card, style]}>
+                <View style={styles.backgroundGlowGreen} />
+                <View style={styles.backgroundGlowBlue} />
+
                 <View style={styles.topRow}>
                     <View style={[styles.graphicWrap, { backgroundColor: accentColor }]}>
                         {image ? (
@@ -163,7 +166,9 @@ export default function CreateActionCard({
                 animationType="fade"
                 onRequestClose={closeModal}
                 statusBarTranslucent
-            >
+            ><View style={styles.backgroundGlowGreen} />
+                <View style={styles.backgroundGlowBlue} />
+
                 <KeyboardAvoidingView
                     style={modalStyles.keyboardAvoid}
                     behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -283,94 +288,134 @@ export default function CreateActionCard({
     );
 }
 
-// ─── Card Styles ──────────────────────────────────────────────────────────────
-
 const styles = StyleSheet.create({
     card: {
         backgroundColor: "#081324",
-        borderRadius: 24,
-        padding: 18,
+        borderRadius: 18,
+        padding: 14,
         borderWidth: 1,
         borderColor: "#1A2C49",
-        marginBottom: 18,
+        marginBottom: 14,
+    },
+    backgroundGlowGreen: {
+        position: "absolute",
+        left: -80,
+        top: 240,
+
+        width: 180,
+        height: 180,
+        borderRadius: 999,
+
+        backgroundColor: "rgba(184,248,79,0.10)",
+
+        opacity: 0.8,
+
+        transform: [{ scale: 1.2 }],
+    },
+
+    backgroundGlowBlue: {
+        position: "absolute",
+        right: -60,
+        bottom: 120,
+
+        width: 160,
+        height: 160,
+        borderRadius: 999,
+
+        backgroundColor: "rgba(80,140,255,0.10)",
+
+        opacity: 0.8,
+
+        transform: [{ scale: 1.2 }],
     },
     topRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 14,
-        marginBottom: 18,
+        gap: 10,
+        marginBottom: 14,
     },
+
     graphicWrap: {
-        width: 68,
-        height: 68,
-        borderRadius: 22,
+        width: 50,
+        height: 50,
+        borderRadius: 16,
         alignItems: "center",
         justifyContent: "center",
     },
+
     image: {
-        width: 42,
-        height: 42,
+        width: 32,
+        height: 32,
     },
+
     copyWrap: {
         flex: 1,
     },
+
     eyebrow: {
         color: "#8EA0BF",
-        fontSize: 11,
+        fontSize: 8,
         fontWeight: "700",
         textTransform: "uppercase",
-        letterSpacing: 0.8,
+        letterSpacing: 0.6,
         marginBottom: 4,
     },
+
     title: {
         color: "#FFFFFF",
-        fontSize: 22,
+        fontSize: 17,
         fontWeight: "900",
         marginBottom: 4,
     },
+
     description: {
-        fontSize: 13,
+        fontSize: 10,
         color: "#A4AFC5",
-        lineHeight: 19,
+        lineHeight: 15,
     },
+
     footer: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
-        gap: 12,
+        gap: 10,
     },
+
     helperChip: {
         flex: 1,
-        minHeight: 42,
-        borderRadius: 14,
+        minHeight: 32,
+        borderRadius: 10,
         backgroundColor: "#101C31",
         borderWidth: 1,
         borderColor: "#1A2C49",
-        paddingHorizontal: 12,
+        paddingHorizontal: 10,
         flexDirection: "row",
         alignItems: "center",
     },
+
     helperText: {
-        marginLeft: 6,
-        fontSize: 11,
+        marginLeft: 5,
+        fontSize: 8,
         fontWeight: "700",
     },
+
     button: {
-        height: 48,
-        minWidth: 100,
-        paddingHorizontal: 16,
-        borderRadius: 14,
+        height: 36,
+        minWidth: 76,
+        paddingHorizontal: 12,
+        borderRadius: 10,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         shadowColor: "#000",
         shadowOpacity: 0.2,
-        shadowRadius: 10,
-        elevation: 4,
+        shadowRadius: 7,
+        elevation: 3,
     },
+
     buttonText: {
-        marginLeft: 6,
-        fontSize: 14,
+        marginLeft: 5,
+        fontSize: 10,
         color: "#061008",
         fontWeight: "800",
     },
@@ -384,8 +429,9 @@ const modalStyles = StyleSheet.create({
     },
     overlay: {
         flex: 1,
+        marginTop:30,
         backgroundColor: "rgba(0,0,0,0.75)",
-        justifyContent: "flex-end",
+        justifyContent: "center",
     },
     container: {
         backgroundColor: "#081324",

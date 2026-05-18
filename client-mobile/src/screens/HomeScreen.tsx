@@ -13,6 +13,7 @@ import Svg, {
 } from "react-native-svg";
 
 import { styles } from "../styling/Page/homeStyles";
+import TopNavbar from "../components/TopNavbar";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
 
 const logo = require("../../assets/logo.png");
@@ -130,29 +131,7 @@ export default function HomeScreen() {
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
             >
-                <View style={styles.header}>
-                    <View style={styles.brandRow}>
-                        <View style={styles.logoFrame}>
-                            <Image
-                                source={logo}
-                                style={styles.logoImage}
-                            />
-                        </View>
-
-                        <Text style={styles.headerHeading}>
-                            Welcome saurabh
-                        </Text>
-                    </View>
-
-                    <TouchableOpacity
-                        activeOpacity={0.85}
-                        style={styles.notificationButton}
-                    >
-                        <Ionicons name="notifications" size={18} color="#FFD45A" />
-                        <View style={styles.notificationDot} />
-                    </TouchableOpacity>
-                </View>
-
+                <TopNavbar />
                 <View style={styles.greetingBlock}>
                     <Text style={styles.greetingEyebrow}>
                         Hey saurabh!

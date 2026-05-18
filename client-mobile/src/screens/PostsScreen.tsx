@@ -48,7 +48,7 @@ export default function FeedScreen() {
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContainer}
             >
-                <TopNavbar username="saurabh" />
+                <TopNavbar />
 
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>

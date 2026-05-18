@@ -1,291 +1,251 @@
-// ProfileScreen.js
-
-import React, { useState } from "react";
+import React from "react";
 import {
     View,
     Text,
-    ScrollView,
     TouchableOpacity,
 } from "react-native";
-
+import { useNavigation } from "@react-navigation/native";
+import SmoothScrollView from "../components/ui/SmoothScrollView";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../styling/Page/profileStyles";
+import TopNavbar from "../components/TopNavbar";
+import { useAuthStore } from "../store/authStore";
 
 export default function ProfileScreen() {
-    const [currentMonth, setCurrentMonth] = useState("May 2026");
+    const navigation = useNavigation();
+    const clearToken = useAuthStore((state) => state.clearToken);
 
-    const achievements = [
-        {
-            icon: "🔥",
-            title: "Consistency Master",
-            text: "You're on a 5 day streak",
-            value: "+60 XP",
-        },
-        {
-            icon: "🎯",
-            title: "Focus Builder",
-            text: "7 days already planned ahead",
-            value: "+40 XP",
-        },
-        {
-            icon: "👑",
-            title: "Category Leader",
-            text: "Workout is dominating",
-            value: "80%",
-        },
-    ];
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const values = [3, 7, 5, 9, 4, 8, 6]
+    const max = Math.max(...values);
 
-    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-    const generateBoxes = () => {
-        return Array.from({ length: 42 }).map((_, index) => {
-            const level = Math.floor(Math.random() * 5);
-
-            return (
-                <View
-                    key={index}
-                    style={[
-                        styles.commitBox,
-                        level === 0 && styles.level0,
-                        level === 1 && styles.level1,
-                        level === 2 && styles.level2,
-                        level === 3 && styles.level3,
-                        level === 4 && styles.level4,
-                    ]}
-                />
-            );
+    const handleLogout = async () => {
+        await clearToken();
+        navigation.reset({
+            index: 0,
+            routes: [{ name: "Login" as const }],
         });
     };
-
+ 
     return (
-        <View style={styles.container}>
-            <ScrollView
+        <SafeAreaView style={styles.container}>
+            <SmoothScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.content}
+                contentContainerStyle={styles.scrollContainer}
             >
-                {/* TOPBAR */}
-                <View style={styles.topbar}>
-                    <View style={styles.brand}>
-                        <View style={styles.logo} />
-
-                        <View>
-                            <Text style={styles.brandSmall}>
-                                FitCore account
-                            </Text>
-
-                            <Text style={styles.brandTitle}>
-                                Profile center
-                            </Text>
-                        </View>
-                    </View>
-
-                    <View style={styles.topbarActions}>
-                        <TouchableOpacity style={styles.iconBtn}>
-                            <Text style={styles.iconText}>!</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.iconBtn}>
-                            <Text style={styles.iconText}>⚙</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
-                {/* HERO */}
-                <View style={[styles.card, styles.hero]}>
+              <TopNavbar/>
+                {/* HERO CARD */}
+                <View style={styles.heroCard}>
+                    <View style={styles.heroShine} />
+                    <View style={styles.heroGlow} />
                     <Text style={styles.eyebrow}>
-                        MEMBER PROFILE
+                        Member Profile
                     </Text>
-
-                    <View style={styles.profileMain}>
+                    <TouchableOpacity
+                        style={styles.logoutBtn}
+                        onPress={handleLogout}
+                    >
+                        <Text style={styles.logoutText}>
+                            Log out
+                        </Text>
+                    </TouchableOpacity>
+                    <View style={styles.profileRow}>
                         <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>AK</Text>
+                            <Text style={styles.avatarText}>
+                                AK
+                            </Text>
                         </View>
-
-                        <View>
-                            <Text style={styles.name}>
+                        <View style={styles.profileInfo}>
+                            <Text style={styles.profileName}>
                                 Alex Kim
                             </Text>
-
                             <View style={styles.badges}>
                                 <View style={styles.badge}>
                                     <Text style={styles.badgeText}>
                                         Level 7
                                     </Text>
                                 </View>
-
                                 <View style={styles.badge}>
                                     <Text style={styles.badgeText}>
-                                        5 day streak
+                                         5 day streak
                                     </Text>
                                 </View>
                             </View>
-
-                            <Text style={styles.taskDone}>
-                                2 tasks done
+                            <Text style={styles.tasksDone}>
+                                2 tasks done today
                             </Text>
                         </View>
                     </View>
+                    <View style={styles.xpWrap}>
+                        <View style={styles.xpLabel}>
+                            <Text style={styles.xpText}>
+                                XP Progress
+                            </Text>
+                            <Text style={styles.xpValue}>
+                                620 / 1000 XP
+                            </Text>
+                        </View>
+                        <View style={styles.xpTrack}>
+                            <View style={styles.xpFill} />
+                        </View>
+                    </View>
                 </View>
-
                 {/* MINI GRID */}
                 <View style={styles.miniGrid}>
-                    <View style={[styles.card, styles.miniCard]}>
+                    <View style={styles.miniCard}>
                         <Text style={styles.cardLabel}>
-                            MONTHLY GOAL
+                            Monthly Goal
                         </Text>
-
                         <Text style={styles.cardValue}>
                             70%
                         </Text>
-
-                        <View style={styles.progress}>
-                            <View
-                                style={[
-                                    styles.progressFill,
-                                    { width: "70%" },
-                                ]}
-                            />
+                        <View style={styles.miniTrack}>
+                            <View style={styles.miniFill} />
                         </View>
-                    </View>
-
-                    <View style={[styles.card, styles.miniCard]}>
-                        <Text style={styles.cardLabel}>
-                            ACTIVE CATEGORIES
+                        <Text style={styles.subText}>
+                            on track
                         </Text>
-
+                    </View>
+                    <View style={styles.miniCard}>
+                        <Text style={styles.cardLabel}>
+                            Active Categories
+                        </Text>
                         <Text style={styles.cardValue}>
                             4
                         </Text>
-
                         <Text style={styles.subText}>
                             areas with planned tasks
                         </Text>
                     </View>
                 </View>
-
-                {/* COMMIT GRAPH */}
-                <View style={[styles.card, styles.commitCard]}>
-                    <View style={styles.commitHeader}>
-                        <Text style={styles.commitTitle}>
-                            Task Completions
+                {/* CHART */}
+                <View style={styles.chartCard}>
+                    <View style={styles.chartHeader}>
+                        <Text style={styles.chartTitle}>
+                            Weekly Activity
                         </Text>
-
-                        <Text style={styles.commitMonth}>
-                            {currentMonth}
+                        <Text style={styles.chartSub}>
+                            Last 7 days
                         </Text>
                     </View>
-
-                    <View style={styles.commitContainer}>
-                        <View style={styles.daysColumn}>
-                            {days.map((day) => (
-                                <Text
-                                    key={day}
-                                    style={styles.dayLabel}
+                    <View style={styles.bars}>
+                        {days.map(function (day, index) {
+                            const value = values[index];
+                            const percentage =
+                                (value / max) * 100;
+                            const isToday = index === 6;
+                            return (
+                                <View
+                                    key={index}
+                                    style={styles.barWrap}
                                 >
-                                    {day}
-                                </Text>
-                            ))}
-                        </View>
-
-                        <View style={styles.grid}>
-                            {generateBoxes()}
-                        </View>
-                    </View>
-
-                    <View style={styles.monthNav}>
-                        <TouchableOpacity style={styles.monthBtn}>
-                            <Text style={styles.monthBtnText}>
-                                ◀
-                            </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.monthBtn}>
-                            <Text style={styles.monthBtnText}>
-                                ▶
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
-                {/* ACHIEVEMENTS */}
-                <View style={[styles.card, styles.achievements]}>
-                    <View style={styles.sectionHead}>
-                        <Text style={styles.sectionTitle}>
-                            Recent Achievements
-                        </Text>
-
-                        <Text style={styles.sectionSub}>
-                            Momentum rewards
-                        </Text>
-                    </View>
-
-                    {achievements.map((item, index) => (
-                        <View
-                            key={index}
-                            style={styles.achItem}
-                        >
-                            <View style={styles.achLeft}>
-                                <View style={styles.achIcon}>
-                                    <Text>{item.icon}</Text>
-                                </View>
-
-                                <View>
-                                    <Text style={styles.achTitle}>
-                                        {item.title}
+                                    <Text
+                                        style={[
+                                            styles.barValue,
+                                            isToday &&
+                                            styles.activeBarText,
+                                        ]}
+                                    >
+                                        {value}
                                     </Text>
-
-                                    <Text style={styles.achText}>
-                                        {item.text}
+                                    <View style={styles.barTrack}>
+                                        <View
+                                            style={[
+                                                styles.barFill,
+                                                {
+                                                    height:
+                                                        `${percentage}%`,
+                                                },
+                                                isToday &&
+                                                styles.activeBarFill,
+                                            ]}
+                                        />
+                                    </View>
+                                    <Text
+                                        style={[
+                                            styles.barDay,
+                                            isToday &&
+                                            styles.activeBarText,
+                                        ]}
+                                    >
+                                        {day}
                                     </Text>
                                 </View>
-                            </View>
-
-                            <View style={styles.achValue}>
-                                <Text style={styles.achValueText}>
-                                    {item.value}
+                            );
+                        })}
+                    </View>
+                </View>
+                {/* POSTS */}
+                <View style={styles.postsCard}>
+                    <View style={styles.postsHeader}>
+                        <Text style={styles.postsTitle}>
+                            My Posts
+                        </Text>
+                        <Text style={styles.postsCount}>
+                            2 posts
+                        </Text>
+                    </View>
+                    <View style={styles.postItem}>
+                        <View style={styles.postTopRow}>
+                            <View style={styles.postTag}>
+                                <Text style={styles.postTagText}>
+                                    Workout
                                 </Text>
                             </View>
+                            <Text style={styles.postTime}>
+                                2h ago
+                            </Text>
                         </View>
-                    ))}
+                        <Text style={styles.postTitle}>
+                            How do I increase bench press
+                            strength fast?
+                        </Text>
+                        <View style={styles.postMeta}>
+                            <Text style={styles.votes}>
+                                ▲ 128
+                            </Text>
+                            <Text style={styles.metaText}>
+                                💬 42 comments
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={styles.postItem}>
+                        <View style={styles.postTopRow}>
+                            <View
+                                style={[
+                                    styles.postTag,
+                                    styles.dietTag,
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.postTagText,
+                                        styles.dietTagText,
+                                    ]}
+                                >
+                                    Diet
+                                </Text>
+                            </View>
+
+                            <Text style={styles.postTime}>
+                                5h ago
+                            </Text>
+                        </View>
+                        <Text style={styles.postTitle}>
+                            Best cheap protein foods for
+                            students?
+                        </Text>
+                        <View style={styles.postMeta}>
+                            <Text style={styles.votes}>
+                                ▲ 94
+                            </Text>
+                            <Text style={styles.metaText}>
+                                💬 38 comments
+                            </Text>
+                        </View>
+                    </View>
                 </View>
-            </ScrollView>
-
-            {/* BOTTOM NAV */}
-            <View style={styles.bottomNav}>
-                <TouchableOpacity>
-                    <Text style={styles.navText}>
-                        Home
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity>
-                    <Text style={styles.navText}>
-                        Progress
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.fab}>
-                    <Text style={styles.fabText}>
-                        +
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity>
-                    <Text style={styles.navText}>
-                        Tasks
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity>
-                    <Text
-                        style={[
-                            styles.navText,
-                            styles.activeNav,
-                        ]}
-                    >
-                        Profile
-                    </Text>
-                </TouchableOpacity>
-            </View>
-        </View>
+            </SmoothScrollView>
+        </SafeAreaView>
     );
 }
