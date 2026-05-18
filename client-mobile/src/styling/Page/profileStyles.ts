@@ -1,370 +1,377 @@
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
+
     container: {
         flex: 1,
-        marginTop: 12,
-        backgroundColor: "#050812",
+        backgroundColor: "#09090D",
     },
 
-    content: {
-        padding: 18,
+    scrollContainer: {
+        padding: 16,
         paddingBottom: 120,
-        gap: 14,
     },
 
-    card: {
-        backgroundColor: "#0d1526",
-        borderRadius: 24,
+    heroCard: {
+        backgroundColor: "rgba(255,255,255,0.03)",
         borderWidth: 1,
-        borderColor: "rgba(98,120,169,0.22)",
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 24,
+        padding: 20,
+        marginBottom: 12,
+        overflow: "hidden",
     },
 
-    topbar: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
+    heroShine: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 1,
+        backgroundColor: "rgba(200,245,59,0.2)",
     },
 
-    brand: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-    },
-
-    logo: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        backgroundColor: "#b8f84f",
-    },
-
-    brandSmall: {
-        color: "#8e9bb6",
-        fontSize: 12,
-    },
-
-    brandTitle: {
-        color: "#fff",
-        fontSize: 18,
-        fontWeight: "700",
-    },
-
-    topbarActions: {
-        flexDirection: "row",
-        gap: 8,
-    },
-
-    iconBtn: {
-        width: 44,
-        height: 44,
-        borderRadius: 16,
-        backgroundColor: "#131f36",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-
-    iconText: {
-        color: "#fff",
-        fontSize: 16,
-    },
-
-    hero: {
-        padding: 18,
+    heroGlow: {
+        position: "absolute",
+        top: -60,
+        right: -60,
+        width: 180,
+        height: 180,
+        borderRadius: 999,
+        backgroundColor: "rgba(200,245,59,0.05)",
     },
 
     eyebrow: {
-        color: "#8e9bb6",
-        fontSize: 11,
-        marginBottom: 10,
+        color: "#ade0a0",
+        fontSize: 9,
+        fontWeight: "700",
+        letterSpacing: 1.2,
+        textTransform: "uppercase",
+        marginBottom: 16,
     },
 
-    profileMain: {
+    logoutBtn: {
+        position: "absolute",
+        top: 16,
+        right: 16,
+        backgroundColor: "rgba(255,80,80,0.08)",
+        borderWidth: 1,
+        borderColor: "rgba(255,80,80,0.2)",
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+    },
+
+    logoutText: {
+        color: "#FF6B6B",
+        fontSize: 11,
+        fontWeight: "600",
+    },
+
+    profileRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 14,
+        gap: 16,
     },
 
     avatar: {
-        width: 78,
-        height: 78,
-        borderRadius: 24,
-        backgroundColor: "#b8f84f",
-        justifyContent: "center",
+        width: 64,
+        height: 64,
+        borderRadius: 18,
+        backgroundColor: "#C8FF4D",
         alignItems: "center",
+        justifyContent: "center",
     },
 
     avatarText: {
-        fontSize: 28,
+        color: "#09090D",
+        fontSize: 20,
         fontWeight: "800",
-        color: "#10170b",
     },
 
-    name: {
-        color: "#fff",
-        fontSize: 20,
+    profileInfo: {
+        flex: 1,
+    },
+
+    profileName: {
+        color: "#F0F4FF",
+        fontSize: 22,
         fontWeight: "700",
         marginBottom: 8,
     },
 
     badges: {
         flexDirection: "row",
-        gap: 8,
-        marginBottom: 10,
+        flexWrap: "wrap",
+        gap: 6,
+        marginBottom: 6,
     },
 
     badge: {
-        backgroundColor: "rgba(117,182,255,0.1)",
+        backgroundColor: "rgba(200,245,59,0.08)",
+        borderWidth: 1,
+        borderColor: "rgba(200,245,59,0.2)",
         borderRadius: 999,
         paddingHorizontal: 10,
-        paddingVertical: 6,
+        paddingVertical: 3,
     },
 
     badgeText: {
-        color: "#75b6ff",
+        color: "#C8FF4D",
+        fontSize: 10,
+        fontWeight: "600",
+    },
+
+    tasksDone: {
+        color: "#ade0a0",
         fontSize: 11,
+    },
+
+    xpWrap: {
+        marginTop: 16,
+    },
+
+    xpLabel: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        marginBottom: 6,
+    },
+
+    xpText: {
+        color: "#ade0a0",
+        fontSize: 10,
+    },
+
+    xpValue: {
+        color: "#C8FF4D",
+        fontSize: 10,
         fontWeight: "700",
     },
 
-    taskDone: {
-        color: "#adc0df",
-        fontSize: 13,
+    xpTrack: {
+        height: 5,
+        borderRadius: 999,
+        overflow: "hidden",
+        backgroundColor: "rgba(255,255,255,0.06)",
+    },
+
+    xpFill: {
+        width: "62%",
+        height: "100%",
+        backgroundColor: "#C8FF4D",
     },
 
     miniGrid: {
         flexDirection: "row",
         gap: 10,
+        marginBottom: 12,
     },
 
     miniCard: {
         flex: 1,
+        backgroundColor: "rgba(255,255,255,0.03)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 20,
         padding: 16,
     },
 
     cardLabel: {
-        color: "#8e9bb6",
-        fontSize: 11,
+        color: "#ade0a0",
+        fontSize: 9,
+        fontWeight: "700",
+        textTransform: "uppercase",
+        marginBottom: 8,
     },
 
     cardValue: {
-        color: "#fff",
-        fontSize: 22,
-        fontWeight: "700",
-        marginTop: 8,
+        color: "#F0F4FF",
+        fontSize: 32,
+        fontWeight: "800",
+        marginBottom: 10,
+    },
+
+    miniTrack: {
+        height: 4,
+        borderRadius: 999,
+        overflow: "hidden",
+        backgroundColor: "rgba(255,255,255,0.06)",
+        marginBottom: 6,
+    },
+
+    miniFill: {
+        width: "70%",
+        height: "100%",
+        backgroundColor: "#C8FF4D",
     },
 
     subText: {
-        color: "#adc0df",
-        fontSize: 11,
-        marginTop: 5,
+        color: "#ade0a0",
+        fontSize: 10,
     },
 
-    progress: {
-        height: 8,
-        backgroundColor: "#25344f",
-        borderRadius: 999,
-        overflow: "hidden",
-        marginTop: 12,
+    chartCard: {
+        backgroundColor: "rgba(255,255,255,0.03)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 20,
+        padding: 16,
+        marginBottom: 12,
     },
 
-    progressFill: {
-        height: "100%",
-        backgroundColor: "#b8f84f",
-    },
-
-    commitCard: {
-        padding: 18,
-    },
-
-    commitHeader: {
+    chartHeader: {
         flexDirection: "row",
         justifyContent: "space-between",
         marginBottom: 20,
     },
 
-    commitTitle: {
-        color: "#fff",
+    chartTitle: {
+        color: "#F0F4FF",
         fontSize: 15,
-        fontWeight: "600",
-    },
-
-    commitMonth: {
-        color: "#8e9bb6",
-        fontSize: 12,
-    },
-
-    commitContainer: {
-        flexDirection: "row",
-        gap: 10,
-    },
-
-    daysColumn: {
-        gap: 6,
-    },
-
-    dayLabel: {
-        color: "#8e9bb6",
-        fontSize: 12,
-        height: 16,
-    },
-
-    grid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        width: 140,
-        gap: 6,
-    },
-
-    commitBox: {
-        width: 16,
-        height: 16,
-        borderRadius: 4,
-    },
-
-    level0: {
-        backgroundColor: "rgba(255,255,255,0.08)",
-    },
-
-    level1: {
-        backgroundColor: "rgba(76,175,80,0.25)",
-    },
-
-    level2: {
-        backgroundColor: "rgba(76,175,80,0.45)",
-    },
-
-    level3: {
-        backgroundColor: "rgba(76,175,80,0.7)",
-    },
-
-    level4: {
-        backgroundColor: "#4caf50",
-    },
-
-    monthNav: {
-        flexDirection: "row",
-        gap: 10,
-        marginTop: 16,
-    },
-
-    monthBtn: {
-        flex: 1,
-        backgroundColor: "rgba(117,182,255,0.08)",
-        paddingVertical: 10,
-        borderRadius: 12,
-        alignItems: "center",
-    },
-
-    monthBtnText: {
-        color: "#75b6ff",
         fontWeight: "700",
     },
 
-    achievements: {
+    chartSub: {
+        color: "#ade0a0",
+        fontSize: 11,
+    },
+
+    bars: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        height: 140,
+        gap: 6,
+    },
+
+    barWrap: {
+        flex: 1,
+        alignItems: "center",
+        gap: 6,
+    },
+
+    barTrack: {
+        flex: 1,
+        width: "100%",
+        backgroundColor: "rgba(255,255,255,0.05)",
+        borderRadius: 6,
+        justifyContent: "flex-end",
+        overflow: "hidden",
+    },
+
+    barFill: {
+        width: "100%",
+        backgroundColor: "rgba(200,245,59,0.3)",
+        borderRadius: 6,
+    },
+
+    activeBarFill: {
+        backgroundColor: "#C8FF4D",
+    },
+
+    barValue: {
+        color: "#C8FF4D",
+        fontSize: 9,
+        fontWeight: "700",
+    },
+
+    barDay: {
+        color: "#ade0a0",
+        fontSize: 9,
+    },
+
+    activeBarText: {
+        color: "#C8FF4D",
+    },
+
+    postsCard: {
+        backgroundColor: "rgba(255,255,255,0.03)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 20,
         padding: 16,
     },
 
-    sectionHead: {
+    postsHeader: {
         flexDirection: "row",
         justifyContent: "space-between",
-        marginBottom: 10,
+        marginBottom: 14,
     },
 
-    sectionTitle: {
-        color: "#fff",
+    postsTitle: {
+        color: "#F0F4FF",
         fontSize: 15,
         fontWeight: "700",
     },
 
-    sectionSub: {
-        color: "#8e9bb6",
+    postsCount: {
+        color: "#555870",
         fontSize: 11,
     },
 
-    achItem: {
-        backgroundColor: "rgba(10,18,35,0.6)",
-        borderRadius: 16,
-        padding: 12,
-        marginTop: 10,
+    postItem: {
+        paddingVertical: 12,
+        borderTopWidth: 1,
+        borderTopColor: "rgba(255,255,255,0.05)",
+    },
+
+    postTopRow: {
         flexDirection: "row",
         justifyContent: "space-between",
-        alignItems: "center",
+        marginBottom: 6,
     },
 
-    achLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
+    postTag: {
+        backgroundColor: "rgba(200,245,59,0.08)",
+        borderWidth: 1,
+        borderColor: "rgba(200,245,59,0.15)",
+        borderRadius: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
     },
 
-    achIcon: {
-        width: 36,
-        height: 36,
-        borderRadius: 12,
-        backgroundColor: "rgba(184,248,79,0.12)",
-        justifyContent: "center",
-        alignItems: "center",
+    postTagText: {
+        color: "#C8FF4D",
+        fontSize: 9,
+        fontWeight: "700",
+        textTransform: "uppercase",
     },
 
-    achTitle: {
-        color: "#fff",
+    dietTag: {
+        backgroundColor: "rgba(80,140,255,0.08)",
+        borderColor: "rgba(80,140,255,0.15)",
+    },
+
+    dietTagText: {
+        color: "#6B9FFF",
+    },
+
+    postTime: {
+        color: "#555870",
+        fontSize: 10,
+    },
+
+    postTitle: {
+        color: "#F0F4FF",
         fontSize: 13,
-        fontWeight: "700",
+        fontWeight: "600",
+        lineHeight: 20,
+        marginBottom: 6,
     },
 
-    achText: {
-        color: "#8e9bb6",
-        fontSize: 11,
-    },
-
-    achValue: {
-        backgroundColor: "rgba(184,248,79,0.12)",
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 999,
-    },
-
-    achValueText: {
-        color: "#b8f84f",
-        fontSize: 11,
-        fontWeight: "700",
-    },
-
-    bottomNav: {
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: 90,
-        backgroundColor: "#081224",
+    postMeta: {
         flexDirection: "row",
-        justifyContent: "space-around",
-        alignItems: "center",
-        paddingBottom: 12,
+        gap: 12,
     },
 
-    navText: {
-        color: "#6f7ea0",
-        fontSize: 12,
+    votes: {
+        color: "#C8FF4D",
+        fontSize: 10,
     },
 
-    activeNav: {
-        color: "#b8f84f",
+    metaText: {
+        color: "#ade0a0",
+        fontSize: 10,
     },
 
-    fab: {
-        width: 58,
-        height: 58,
-        borderRadius: 29,
-        backgroundColor: "#b8f84f",
-        justifyContent: "center",
-        alignItems: "center",
-        marginTop: -30,
-    },
-
-    fabText: {
-        fontSize: 28,
-        color: "#081108",
-        fontWeight: "700",
-    },
 });

@@ -264,7 +264,7 @@ export const styles = StyleSheet.create({
     },
 
     postTime: {
-        color: "#555870",
+        color: "#ade0a0",
         fontSize: 11,
         marginTop: 1,
     },
@@ -278,7 +278,7 @@ export const styles = StyleSheet.create({
     },
 
     postDescription: {
-        color: "#555870",
+        color: "#ade0a0",
         fontSize: 12,
         lineHeight: 18,
     },
