@@ -33,6 +33,7 @@ export default function LoginScreen() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const token = useAuthStore((state) => state.token);
     const setToken = useAuthStore((state) => state.setToken);
+    const setUser = useAuthStore((state) => state.setUser);
 
     type NavigationProp =
         NativeStackNavigationProp<
@@ -62,6 +63,10 @@ export default function LoginScreen() {
 
             if (!response.token) {
                 throw new Error("Token missing from login response");
+            }
+
+            if (response.user) {
+                await setUser(response.user);
             }
 
             await setToken(response.token);
