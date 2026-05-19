@@ -6,12 +6,16 @@ import {
     StyleSheet,
     Alert,
 } from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { styles } from "../styling/Page/categoryStyles";
 import { Ionicons } from "@expo/vector-icons";
 import CreateActionCard from "../components/ui/CreateActionCard";
 import TopNavbar from "../components/TopNavbar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
+
+type NavigationProp = NativeStackNavigationProp<any>;
 
 const categories = [
     {
@@ -53,6 +57,7 @@ const categories = [
 ];
 
 export default function categoriesScreen() {
+    const navigation = useNavigation<NavigationProp>();
 
     const handleCreateCategory = (title: string, description: string) => {
         if (!title.trim()) {
@@ -71,6 +76,10 @@ export default function categoriesScreen() {
                 resolve();
             }, 1000);
         });
+    };
+
+    const handleCategoryPress = (categoryId: number) => {
+        navigation.navigate("Tasks", { categoryId });
     };
 
     return (
@@ -119,8 +128,12 @@ export default function categoriesScreen() {
             </View>
 
             {categories.map((item) => (
-                <View key={item.id} style={styles.categoryCard}>
-
+                <TouchableOpacity 
+                    key={item.id} 
+                    style={styles.categoryCard}
+                    onPress={() => handleCategoryPress(item.id)}
+                    activeOpacity={0.7}
+                >
                     {/* colored shine line */}
                     <View style={[styles.categoryShine, { backgroundColor: item.color + "26" }]} />
 
@@ -128,12 +141,10 @@ export default function categoriesScreen() {
                         <View style={[styles.categoryIcon, { backgroundColor: item.color }]}>
                             <Text style={styles.categoryIconText}>{item.short}</Text>
                         </View>
-
                         <View style={styles.categoryContent}>
                             <Text style={styles.categoryTitle}>{item.title}</Text>
                             <Text style={styles.categoryDescription}>{item.description}</Text>
                         </View>
-
                         <View style={[
                             styles.taskBadge,
                             {
@@ -163,7 +174,7 @@ export default function categoriesScreen() {
                         <Text style={styles.progressText}>{item.left} left</Text>
                     </View>
 
-                </View>
+                </TouchableOpacity>
             ))}
 
             </SmoothScrollView>

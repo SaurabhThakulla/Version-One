@@ -4,254 +4,184 @@ export const styles = StyleSheet.create({
 
     container: {
         flex: 1,
-        backgroundColor: "#050812",
-        padding: 16,
-    },
-
-    backgroundGlowTop: {
-        position: "absolute",
-        width: 300,
-        height: 300,
-        backgroundColor: "rgba(117,182,255,0.12)",
-        borderRadius: 999,
-        top: -120,
-        right: -120,
-    },
-
-    backgroundGlowBottom: {
-        position: "absolute",
-        width: 300,
-        height: 300,
-        backgroundColor: "rgba(184,248,79,0.08)",
-        borderRadius: 999,
-        bottom: -120,
-        left: -120,
-    },
-
-    topbar: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 22,
-    },
-
-    brandSub: {
-        color: "#8E9BB6",
-        fontSize: 12,
-        marginBottom: 2,
-    },
-
-    brandTitle: {
-        color: "#ECF1FF",
-        fontSize: 22,
-        fontWeight: "700",
-    },
-
-    bell: {
-        width: 46,
-        height: 46,
-        borderRadius: 16,
-        justifyContent: "center",
-        alignItems: "center",
-        backgroundColor: "#131F36",
-        borderWidth: 1,
-        borderColor: "#31415F",
-    },
-
-    bellText: {
-        color: "#ECF1FF",
-        fontWeight: "700",
+        backgroundColor: "#030712",
+        paddingHorizontal: 18,
+        paddingTop: 20,
     },
 
     statsRow: {
         flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 18,
+        gap: 14,
+        marginBottom: 24,
     },
 
     statCard: {
         flex: 1,
-        backgroundColor: "#0D1526",
-        padding: 14,
-        borderRadius: 20,
-        marginHorizontal: 4,
+        backgroundColor: "#0F172A",
+        borderRadius: 24,
+        paddingVertical: 20,
+        paddingHorizontal: 18,
         borderWidth: 1,
-        borderColor: "rgba(94,119,168,0.18)",
+        borderColor: "rgba(255,255,255,0.06)",
+
+        shadowColor: "#84CC16",
+        shadowOffset: {
+            width: 0,
+            height: 10,
+        },
+        shadowOpacity: 0.12,
+        shadowRadius: 20,
+        elevation: 8,
     },
 
     statLabel: {
-        color: "#8E9BB6",
-        fontSize: 11,
-        marginBottom: 8,
+        color: "#94A3B8",
+        fontSize: 13,
+        fontWeight: "500",
+        letterSpacing: 0.4,
     },
 
     statValue: {
-        color: "#ECF1FF",
-        fontSize: 24,
-        fontWeight: "700",
+        color: "#FFFFFF",
+        fontSize: 32,
+        fontWeight: "800",
+        marginTop: 8,
     },
 
-    statSub: {
-        color: "#ADC0DF",
-        fontSize: 11,
-        marginTop: 4,
-    },
-
-    quickCard: {
-        backgroundColor: "#0D1526",
-        borderRadius: 24,
-        padding: 16,
-        marginBottom: 18,
-        borderWidth: 1,
-        borderColor: "rgba(98,120,169,0.22)",
-    },
-
-    quickTitle: {
-        color: "#ECF1FF",
-        fontSize: 16,
-        fontWeight: "700",
-        marginBottom: 4,
-    },
-
-    quickDesc: {
-        color: "#8E9BB6",
-        fontSize: 12,
-        marginBottom: 14,
-    },
-
-    inputShell: {
+    composer: {
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "#081224",
-        borderRadius: 18,
-        paddingLeft: 14,
+        backgroundColor: "#0F172A",
+        padding: 10,
+        borderRadius: 22,
         borderWidth: 1,
-        borderColor: "rgba(100,122,168,0.22)",
+        borderColor: "rgba(255,255,255,0.06)",
+
+        shadowColor: "#000",
+        shadowOffset: {
+            width: 0,
+            height: 6,
+        },
+        shadowOpacity: 0.18,
+        shadowRadius: 14,
+        elevation: 5,
     },
 
     input: {
         flex: 1,
-        color: "#ECF1FF",
-        height: 52,
+        color: "#FFFFFF",
+        fontSize: 15,
+        paddingHorizontal: 10,
+        fontWeight: "500",
     },
 
-    addBtn: {
-        width: 44,
-        height: 44,
-        borderRadius: 14,
-        backgroundColor: "#C8FF4D",
+    addButton: {
+        width: 52,
+        height: 52,
+        borderRadius: 18,
+        backgroundColor: "#B8F84F",
         justifyContent: "center",
         alignItems: "center",
-        marginRight: 4,
+
+        shadowColor: "#B8F84F",
+        shadowOffset: {
+            width: 0,
+            height: 8,
+        },
+        shadowOpacity: 0.35,
+        shadowRadius: 16,
+        elevation: 10,
     },
 
-    addBtnText: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#081108",
+    addButtonText: {
+        fontSize: 28,
+        fontWeight: "800",
+        color: "#000000",
+        marginTop: -2,
     },
 
-    sectionHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 14,
+    taskList: {
+        paddingTop: 24,
+        gap: 14,
+        paddingBottom: 120,
     },
 
-    sectionTitle: {
-        color: "#ECF1FF",
-        fontSize: 14,
-        fontWeight: "700",
-    },
-
-    sectionRight: {
-        color: "#8E9BB6",
-        fontSize: 12,
-    },
-
-    categoryCard: {
-        backgroundColor: "#0D1526",
+    taskCard: {
+        backgroundColor: "#0F172A",
         borderRadius: 24,
         padding: 16,
-        marginBottom: 14,
-        borderWidth: 1,
-        borderColor: "rgba(98,120,169,0.20)",
-    },
-
-    categoryTop: {
         flexDirection: "row",
         justifyContent: "space-between",
-        marginBottom: 14,
+        alignItems: "center",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.05)",
+
+        shadowColor: "#000",
+        shadowOffset: {
+            width: 0,
+            height: 6,
+        },
+        shadowOpacity: 0.18,
+        shadowRadius: 12,
+        elevation: 4,
     },
 
-    categoryLeft: {
+    taskDone: {
+        opacity: 0.55,
+        transform: [{ scale: 0.98 }],
+    },
+
+    taskLeft: {
         flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
         flex: 1,
     },
 
-    categoryIcon: {
-        width: 48,
-        height: 48,
-        borderRadius: 16,
+    checkButton: {
+        width: 28,
+        height: 28,
+        borderRadius: 10,
+        borderWidth: 2,
+        borderColor: "#334155",
         justifyContent: "center",
         alignItems: "center",
-        marginRight: 12,
+        backgroundColor: "#111827",
     },
 
-    categoryIconText: {
-        color: "#081108",
-        fontWeight: "700",
+    checkButtonDone: {
+        backgroundColor: "#B8F84F",
+        borderColor: "#B8F84F",
     },
 
-    categoryContent: {
+    checkText: {
+        color: "#000000",
+        fontSize: 13,
+        fontWeight: "800",
+    },
+
+    taskName: {
+        color: "#F8FAFC",
+        fontSize: 16,
+        fontWeight: "600",
         flex: 1,
+        lineHeight: 22,
     },
 
-    categoryTitle: {
-        color: "#ECF1FF",
-        fontSize: 17,
-        fontWeight: "700",
-        marginBottom: 4,
+    taskNameDone: {
+        textDecorationLine: "line-through",
+        color: "#94A3B8",
     },
 
-    categoryDescription: {
-        color: "#8E9BB6",
-        fontSize: 12,
-    },
-
-    badge: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 999,
-        alignSelf: "flex-start",
-    },
-
-    badgeText: {
+    taskTag: {
         fontSize: 11,
+        color: "#38BDF8",
         fontWeight: "700",
-    },
-
-    progressTrack: {
-        width: "100%",
-        height: 8,
+        backgroundColor: "rgba(56,189,248,0.12)",
+        paddingHorizontal: 10,
+        paddingVertical: 5,
         borderRadius: 999,
-        backgroundColor: "#25344F",
         overflow: "hidden",
-    },
-
-    progressFill: {
-        height: "100%",
-        borderRadius: 999,
-    },
-
-    cardMeta: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginTop: 10,
-    },
-
-    metaText: {
-        color: "#8E9BB6",
-        fontSize: 11,
     },
 
 });

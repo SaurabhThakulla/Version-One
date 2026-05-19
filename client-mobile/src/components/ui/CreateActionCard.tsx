@@ -221,7 +221,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={modalStyles.input}
                                             placeholder={titlePlaceholder}
-                                            placeholderTextColor="#4A5568"
+                                            placeholderTextColor="#9beca1"
                                             value={titleValue}
                                             onChangeText={setTitleValue}
                                             editable={!loading}
@@ -242,7 +242,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={[modalStyles.input, modalStyles.descriptionInput]}
                                             placeholder={descriptionPlaceholder}
-                                            placeholderTextColor="#4A5568"
+                                            placeholderTextColor="#9beca1"
                                             value={descriptionValue}
                                             onChangeText={setDescriptionValue}
                                             editable={!loading}
@@ -301,15 +301,11 @@ const styles = StyleSheet.create({
         position: "absolute",
         left: -80,
         top: 240,
-
         width: 180,
         height: 180,
         borderRadius: 999,
-
         backgroundColor: "rgba(184,248,79,0.10)",
-
         opacity: 0.8,
-
         transform: [{ scale: 1.2 }],
     },
 
@@ -317,15 +313,11 @@ const styles = StyleSheet.create({
         position: "absolute",
         right: -60,
         bottom: 120,
-
         width: 160,
         height: 160,
         borderRadius: 999,
-
         backgroundColor: "rgba(80,140,255,0.10)",
-
         opacity: 0.8,
-
         transform: [{ scale: 1.2 }],
     },
     topRow: {

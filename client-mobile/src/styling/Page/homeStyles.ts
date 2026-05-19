@@ -352,10 +352,10 @@ export const styles = StyleSheet.create({
 
     nutritionHeader: {
         flexDirection: "row",
-        alignItems: "center",
+        alignItems:"flex-start",
         justifyContent: "space-between",
         gap: 12,
-        marginBottom: 20,
+        marginBottom: 14,
     },
 
     nutritionCopy: {
@@ -366,7 +366,7 @@ export const styles = StyleSheet.create({
         color: "#F5F7FF",
         fontSize: 18,
         fontWeight: "700",
-        marginBottom: 12,
+        marginBottom: 40,
     },
 
     nutritionSubtitle: {
@@ -376,8 +376,9 @@ export const styles = StyleSheet.create({
     },
 
     avocadoWrap: {
-        width: 64,
+        width: 54,
         height: 64,
+        marginTop: 50,
         alignItems: "center",
         justifyContent: "center",
     },

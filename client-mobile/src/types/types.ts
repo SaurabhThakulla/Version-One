@@ -3,7 +3,7 @@ declare module "*.css";
 export type MainTabKey =
     | "Home"
     | "Scan"
-    | "category"
+    | "Category"
     | "Posts"
     | "Profile";
 
