@@ -1,6 +1,8 @@
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Svg, {
@@ -15,20 +17,24 @@ import Svg, {
 import { styles } from "../styling/Page/homeStyles";
 import TopNavbar from "../components/TopNavbar";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
-
+import { useAuthStore } from "../store/authStore";
 const logo = require("../../assets/logo.png");
 
 const TASK_PERCENT = 82;
 const STEPS_PERCENT = 42;
 
+type NavigationProp = NativeStackNavigationProp<any>;
+
 type ActionButtonProps = {
     title: string;
     variant?: "dark" | "outline" | "accent";
+    onPress?: () => void;
 };
 
 function ActionButton({
     title,
     variant = "dark",
+    onPress,
 }: ActionButtonProps) {
     const buttonStyles = [
         styles.actionButton,
@@ -46,6 +52,7 @@ function ActionButton({
         <TouchableOpacity
             activeOpacity={0.86}
             style={buttonStyles}
+            onPress={onPress}
         >
             <Text style={textStyles}>{title}</Text>
         </TouchableOpacity>
@@ -122,6 +129,15 @@ function AvocadoIcon() {
 }
 
 export default function HomeScreen() {
+    const navigation = useNavigation<NavigationProp>();
+    const user = useAuthStore((state) => state.user);
+    const fullName = user?.username || "User";
+    const handleStepsPress = () => {
+        navigation.navigate("StepCounterScreen");
+    };
+    const handleWorkoutPress = () => {
+        navigation.navigate("WorkoutTasks", { categoryId: 1 });
+    };
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowTop} />
@@ -134,7 +150,7 @@ export default function HomeScreen() {
                 <TopNavbar />
                 <View style={styles.greetingBlock}>
                     <Text style={styles.greetingEyebrow}>
-                        Hey saurabh!
+                        Hey {fullName}
                     </Text>
 
                     <Text style={styles.greetingTitle}>
@@ -199,7 +215,7 @@ export default function HomeScreen() {
                                 <Ionicons name="barbell-outline" size={46} color="#18210E" />
                             </View>
 
-                            <ActionButton title="Start Workout  ->" variant="dark" />
+                            <ActionButton title="Start Workout" variant="dark" onPress={handleWorkoutPress} />
                         </View>
                     </LinearGradient>
 
@@ -223,7 +239,7 @@ export default function HomeScreen() {
                                 </CircularProgress>
                             </View>
 
-                            <ActionButton title="View Details  ->" variant="outline" />
+                            <ActionButton title="View Details" variant="outline" onPress={handleStepsPress} />
                         </View>
                     </View>
                 </View>
