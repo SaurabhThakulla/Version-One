@@ -5,7 +5,10 @@ export type Post = {
     title: string;
     description: string;
     userId: string;
-    votes: number;  // ✅
+    username: string;
+    votes: number;
+    score: number;
+    userVoted: boolean;
     createdAt: string;
     updatedAt: string;
 };
@@ -19,6 +22,8 @@ export type PostsResponse = {
     success: boolean;
     message: string;
     posts: Post[];
+    nextCursor: string | null;
+    hasNextPage: boolean;
 };
 
 export type PostResponse = {
@@ -27,8 +32,15 @@ export type PostResponse = {
 };
 
 // GET /posts/get-posts
-export const getPosts = async (token: string): Promise<PostsResponse> => {
-    const response = await api.get("/posts/get-posts", {
+export const getPosts = async (
+    token: string,
+    cursor?: string | null
+): Promise<PostsResponse> => {
+    const params = new URLSearchParams();
+    params.append("limit", "20");
+    if (cursor) params.append("cursor", cursor);
+
+    const response = await api.get(`/posts/get-posts?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;
@@ -57,8 +69,9 @@ export const deletePost = async (token: string, id: string): Promise<PostRespons
     });
     return response.data;
 };
-export const votePost = async (token: string, id: string, type: "up" | "down"): Promise<PostResponse> => {
-    const response = await api.put(`/posts/vote/${id}`, { type }, {
+
+export const votePost = async (token: string, id: string): Promise<PostResponse> => {
+    const response = await api.put(`/posts/vote/${id}`, {}, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

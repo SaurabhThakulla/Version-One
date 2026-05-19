@@ -17,9 +17,20 @@ export const posts = pgTable("posts", {
         .notNull(),
     title: text("title").notNull(),
     description: text("description").notNull(),
-    votes: integer("votes").notNull().default(0),      // ✅ add this
+    votes: integer("votes").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const postVotes = pgTable("post_votes", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+        .references(() => posts.id, { onDelete: "cascade" })
+        .notNull(),
+    userId: uuid("user_id")
+        .references(() => users.id, { onDelete: "cascade" })
+        .notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const category = pgTable("category", {

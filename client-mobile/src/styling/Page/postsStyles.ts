@@ -14,7 +14,6 @@ export const styles = StyleSheet.create({
         width: 180,
         height: 180,
         borderRadius: 999,
-
         backgroundColor: "rgba(184,248,79,0.10)",
     },
 
