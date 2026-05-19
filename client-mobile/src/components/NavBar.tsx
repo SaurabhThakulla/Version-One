@@ -62,8 +62,8 @@ const navItems: NavItem[] = [
         ),
     },
     {
-        key: "category",
-        label: "category",
+        key: "Category",
+        label: "Category",
         renderIcon: (active) => (
             <Ionicons
                 name={active ? "grid" : "grid-outline"}
