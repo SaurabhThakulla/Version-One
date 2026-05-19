@@ -10,11 +10,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../styling/Page/profileStyles";
 import TopNavbar from "../components/TopNavbar";
 import { useAuthStore } from "../store/authStore";
+import { createLevelStyles, getLevelAnimation } from "../styling/users_pugs/banner";
 
 export default function ProfileScreen() {
     const navigation = useNavigation();
+    const userLevel = 3;
     const clearToken = useAuthStore((state) => state.clearToken);
-
+    const levelStyles = createLevelStyles(userLevel);
+    const anim = getLevelAnimation(userLevel);
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const values = [3, 7, 5, 9, 4, 8, 6]
     const max = Math.max(...values);
@@ -35,8 +38,8 @@ export default function ProfileScreen() {
             >
               <TopNavbar/>
                 {/* HERO CARD */}
-                <View style={styles.heroCard}>
-                    <View style={styles.heroShine} />
+                <View style={[styles.heroCard, levelStyles.levelHeroCard]}>
+                    <View style={[styles.heroShine, levelStyles.levelHeroShine]} />
                     <View style={styles.heroGlow} />
                     <Text style={styles.eyebrow}>
                         Member Profile
@@ -50,7 +53,7 @@ export default function ProfileScreen() {
                         </Text>
                     </TouchableOpacity>
                     <View style={styles.profileRow}>
-                        <View style={styles.avatar}>
+                        <View style={[styles.avatar, levelStyles.levelAvatarBorder]}>
                             <Text style={styles.avatarText}>
                                 AK
                             </Text>
@@ -60,8 +63,8 @@ export default function ProfileScreen() {
                                 Alex Kim
                             </Text>
                             <View style={styles.badges}>
-                                <View style={styles.badge}>
-                                    <Text style={styles.badgeText}>
+                                <View style={[styles.badge, levelStyles.levelBadgeDot]}>
+                                    <Text style={[styles.badgeText, levelStyles.levelBadgeText]}>
                                         Level 7
                                     </Text>
                                 </View>
