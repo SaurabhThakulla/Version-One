@@ -7,8 +7,10 @@ export const users = pgTable("users", {
     username: text("username").notNull(),
     email: text("email").notNull().unique(),
     password: text("password").notNull(),
+    xp: integer("xp").notNull().default(0),
+    level: integer("level").notNull().default(1),
     createdAt: timestamp("created_at").notNull().defaultNow(),
-})
+});
 
 export const posts = pgTable("posts", {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -48,30 +50,38 @@ export const tasks = pgTable("tasks", {
     userId: uuid("user_id")
         .references(() => users.id, { onDelete: "cascade" })
         .notNull(),
-    categoryId: uuid("category_id").references(() => category.id).notNull(),
+    categoryId: uuid("category_id")
+        .references(() => category.id, { onDelete: "cascade" })
+        .notNull(),
     title: text("title").notNull(),
     description: text("description").notNull(),
     status: boolean("done").default(false).notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
-})
+});
 
 export const tasklogs = pgTable("tasklogs", {
     id: uuid("tasklog_id").primaryKey().defaultRandom(),
     userId: uuid("user_id")
         .references(() => users.id, { onDelete: "cascade" })
         .notNull(),
-    categoryId: uuid("category_id").references(() => category.id).notNull(),
-    taskId: uuid("task_id").references(() => tasks.id).notNull(),
+    categoryId: uuid("category_id")
+        .references(() => category.id, { onDelete: "cascade" }) 
+        .notNull(),
+    taskId: uuid("task_id")
+        .references(() => tasks.id, { onDelete: "cascade" }) 
+        .notNull(),
     log: text("log").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
-})
+});
 
 export const streaks = pgTable("streaks", {
     id: uuid("streak_id").primaryKey().defaultRandom(),
     userId: uuid("user_id")
         .references(() => users.id, { onDelete: "cascade" })
         .notNull(),
-    taskId: uuid("task_id").references(() => tasks.id).notNull(),
+    taskId: uuid("task_id")
+        .references(() => tasks.id, { onDelete: "cascade" }) 
+        .notNull(),
     currentStreak: integer("current_streak").notNull().default(0),
     longestStreak: integer("longest_streak").notNull().default(0),
 });
