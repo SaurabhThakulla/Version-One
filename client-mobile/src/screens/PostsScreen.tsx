@@ -1,9 +1,14 @@
-import React from "react";
-import { SafeAreaView } from "react-native-safe-area-context";import {
+import React, { useState, useEffect, useCallback } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
     Text,
     TextInput,
     TouchableOpacity,
     View,
+    Alert,
+    ActivityIndicator,
+    NativeSyntheticEvent,
+    NativeScrollEvent,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -12,52 +17,167 @@ import CreateActionCard from "../components/ui/CreateActionCard";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
 import { styles } from "../styling/Page/postsStyles";
 import TopNavbar from "../components/TopNavbar";
-
-const posts = [
-    {
-        id: 1,
-        author: "Alex Carter",
-        time: "2h ago",
-        tag: "Workout",
-        title: "How do I increase bench press strength fast?",
-        desc: "I've been stuck at 70kg for almost 2 months.",
-        votes: 128,
-        comments: 42,
-        avatar: "A",
-        color: "#C8F53B",
-    },
-    {
-        id: 2,
-        author: "Sophie Lee",
-        time: "5h ago",
-        tag: "Diet",
-        title: "Best cheap protein foods for students?",
-        desc: "Need affordable protein options besides whey.",
-        votes: 94,
-        comments: 38,
-        avatar: "S",
-        color: "#5B8AFF",
-    },
-];
+import { addPost, getPosts, Post, votePost } from "../api/posts";
+import { useAuthStore } from "../store/authStore";
 
 export default function FeedScreen() {
+    const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
+    const [fetching, setFetching] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [votingPostId, setVotingPostId] = useState<string | null>(null);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
+    const [hasNextPage, setHasNextPage] = useState(true);
+    const token = useAuthStore((state) => state.token);
+
+    useEffect(() => {
+        fetchPostsData();
+    }, [token]);
+
+    const fetchPostsData = async () => {
+        if (!token) {
+            setFetching(false);
+            return;
+        }
+
+        try {
+            setFetching(true);
+            // Reset pagination state on fresh fetch
+            setNextCursor(null);
+            setHasNextPage(true);
+
+            const response = await getPosts(token);
+            if (response.success) {
+                setFetchedPosts(response.posts);
+                setNextCursor(response.nextCursor);
+                setHasNextPage(response.hasNextPage);
+            }
+        } catch (error) {
+            console.error("Failed to fetch posts:", error);
+        } finally {
+            setFetching(false);
+        }
+    };
+
+    const fetchMorePosts = useCallback(async () => {
+        // Guard: don't fetch if already loading, no more pages, or no cursor
+        if (loadingMore || !hasNextPage || !nextCursor || !token) return;
+
+        try {
+            setLoadingMore(true);
+            const response = await getPosts(token, nextCursor);
+
+            if (response.success) {
+                // Append new posts to existing list
+                setFetchedPosts(prev => [...prev, ...response.posts]);
+                setNextCursor(response.nextCursor);
+                setHasNextPage(response.hasNextPage);
+            }
+        } catch (error) {
+            console.error("Failed to fetch more posts:", error);
+        } finally {
+            setLoadingMore(false);
+        }
+    }, [loadingMore, hasNextPage, nextCursor, token]);
+
+    // Fires when user scrolls — triggers load when 80% down the page
+    const handleScroll = useCallback(
+        (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+
+            const percentScrolled =
+                (contentOffset.y + layoutMeasurement.height) / contentSize.height;
+
+            if (percentScrolled >= 0.8) {
+                fetchMorePosts();
+            }
+        },
+        [fetchMorePosts]
+    );
+
+    const handleCreatePost = async (title: string, description: string) => {
+        if (!token) {
+            Alert.alert("Error", "You must be logged in to create a post");
+            return;
+        }
+
+        try {
+            setLoading(true);
+            const response = await addPost(token, {
+                title: title.trim(),
+                description: description.trim(),
+            });
+
+            if (response.success) {
+                Alert.alert("Success", "Post created successfully!");
+                await fetchPostsData();
+            } else {
+                Alert.alert("Error", response.message || "Failed to create post");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Failed to create post";
+            Alert.alert("Error", message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const getAvatarColor = (username: string) => {
+        const colors = ["#C8FF4D", "#5B8AFF", "#FF9B6A", "#79A8FF"];
+        return colors[username.charCodeAt(0) % colors.length];
+    };
+
+    const getInitials = (username: string) => {
+        return username.substring(0, 1).toUpperCase();
+    };
+
+    const handleVote = async (postId: string) => {
+        if (!token) {
+            Alert.alert("Error", "You must be logged in to vote");
+            return;
+        }
+
+        try {
+            setVotingPostId(postId);
+            const response = await votePost(token, postId);
+
+            if (response.success) {
+                setFetchedPosts(prevPosts =>
+                    prevPosts.map(post => {
+                        if (post.id === postId) {
+                            return {
+                                ...post,
+                                userVoted: !post.userVoted,
+                                votes: post.userVoted ? post.votes - 1 : post.votes + 1,
+                            };
+                        }
+                        return post;
+                    })
+                );
+            } else {
+                Alert.alert("Error", response.message || "Failed to vote");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Failed to vote";
+            Alert.alert("Error", message);
+        } finally {
+            setVotingPostId(null);
+        }
+    };
+
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContainer}
+                onScroll={handleScroll}
             >
                 <TopNavbar />
 
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>
-                        <Ionicons
-                            name="search"
-                            size={18}
-                            color="#8C8CA1"
-                        />
-
+                        <Ionicons name="search" size={18} color="#8C8CA1" />
                         <TextInput
                             placeholder="Search workouts, diets, discussions..."
                             placeholderTextColor="#8C8CA1"
@@ -75,88 +195,117 @@ export default function FeedScreen() {
                         eyebrow="Community Post"
                         helperText="Photos, progress, questions"
                         accentColor="#C8FF4D"
+                        onCreate={handleCreatePost}
                     />
                 </View>
 
                 <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>
-                        Hot Posts
-                    </Text>
-
+                    <Text style={styles.sectionTitle}>Hot Posts</Text>
                     <View style={styles.trendingBadge}>
                         <Text style={styles.trendingText}>
-                            Trending Now
+                            {fetching ? "Loading..." : "Trending Now"}
                         </Text>
                     </View>
                 </View>
 
+                {fetching && (
+                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
+                        <ActivityIndicator size="large" color="#C8FF4D" />
+                    </View>
+                )}
+
                 <View style={styles.postsWrapper}>
-                    {posts.map((post) => (
-                        <View key={post.id} style={styles.postCard}>
-
-                            {/* shine line */}
-                            <View style={styles.postCardShine} />
-
-                            {/* top row — author + tag */}
-                            <View style={styles.postTop}>
-                                <View style={styles.authorRow}>
-                                    <View style={[styles.avatarBox, { backgroundColor: post.color }]}>
-                                        <Text style={styles.avatarText}>{post.avatar}</Text>
-                                    </View>
-                                    <View>
-                                        <Text style={styles.authorName}>{post.author}</Text>
-                                        <Text style={styles.postTime}>{post.time}</Text>
-                                    </View>
-                                </View>
-
-                                <View style={[
-                                    styles.tagBadge,
-                                    {
-                                        backgroundColor: post.tag === "Workout"
-                                            ? "rgba(200,245,59,0.08)"
-                                            : "rgba(80,140,255,0.08)",
-                                        borderColor: post.tag === "Workout"
-                                            ? "rgba(200,245,59,0.15)"
-                                            : "rgba(80,140,255,0.15)",
-                                    }
-                                ]}>
-                                    <Text style={{ color: post.tag === "Workout" ? "#C8F53B" : "#6B9FFF" }}>
-                                        {post.tag}
-                                    </Text>
-                                </View>
-                            </View>
-
-                            {/* title + desc */}
-                            <Text style={styles.postTitle}>{post.title}</Text>
-                            <Text style={styles.postDescription}>{post.desc}</Text>
-
-                            {/* bottom row — votes + actions */}
-                            <View style={styles.postBottom}>
-                                <View style={styles.voteRow}>
-                                    <TouchableOpacity style={styles.voteButton}>
-                                        <Ionicons name="chevron-up" size={15} color="#C8F53B" />
-                                    </TouchableOpacity>
-                                    <Text style={styles.voteCount}>{post.votes}</Text>
-                                    <TouchableOpacity style={styles.voteButton}>
-                                        <Ionicons name="chevron-down" size={15} color="#555870" />
-                                    </TouchableOpacity>
-                                </View>
-
-                                <View style={styles.actionsRight}>
-                                    <TouchableOpacity style={styles.actionBtn}>
-                                        <Ionicons name="chatbubble-outline" size={12} color="#555870" />
-                                        <Text style={styles.bottomActionText}>{post.comments}</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity style={styles.actionBtn}>
-                                        <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
-                                        <Text style={styles.bottomActionText}>Share</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-
+                    {fetchedPosts.length === 0 && !fetching ? (
+                        <View style={{ alignItems: "center", paddingVertical: 40 }}>
+                            <Text style={{ color: "#8C97B2", fontSize: 14 }}>
+                                No posts yet. Be the first to share!
+                            </Text>
                         </View>
-                    ))}
+                    ) : (
+                        fetchedPosts.map((post) => {
+                            const avatarColor = getAvatarColor(post.username);
+                            const initials = getInitials(post.username);
+
+                            return (
+                                <View key={post.id} style={styles.postCard}>
+                                    <View style={styles.postCardShine} />
+
+                                    <View style={styles.postTop}>
+                                        <View style={styles.authorRow}>
+                                            <View style={[styles.avatarBox, { backgroundColor: avatarColor }]}>
+                                                <Text style={styles.avatarText}>{initials}</Text>
+                                            </View>
+                                            <View>
+                                                <Text style={styles.authorName}>{post.username}</Text>
+                                                <Text style={styles.postTime}>
+                                                    {new Date(post.createdAt).toLocaleDateString()}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        <View style={[
+                                            styles.tagBadge,
+                                            {
+                                                backgroundColor: "rgba(200,245,59,0.08)",
+                                                borderColor: "rgba(200,245,59,0.15)",
+                                            }
+                                        ]}>
+                                            <Text style={{ color: "#C8F53B" }}>Post</Text>
+                                        </View>
+                                    </View>
+
+                                    <Text style={styles.postTitle}>{post.title}</Text>
+                                    <Text style={styles.postDescription}>{post.description}</Text>
+
+                                    <View style={styles.postBottom}>
+                                        <View style={styles.voteRow}>
+                                            <TouchableOpacity
+                                                style={styles.voteButton}
+                                                onPress={() => handleVote(post.id)}
+                                                disabled={votingPostId === post.id}
+                                            >
+                                                <Ionicons
+                                                    name={post.userVoted ? "chevron-up" : "chevron-up-outline"}
+                                                    size={15}
+                                                    color={post.userVoted ? "#C8FF4D" : "#555870"}
+                                                />
+                                            </TouchableOpacity>
+                                            <Text style={styles.voteCount}>{post.votes}</Text>
+                                        </View>
+
+                                        <View style={styles.actionsRight}>
+                                            <TouchableOpacity style={styles.actionBtn}>
+                                                <Ionicons name="chatbubble-outline" size={12} color="#555870" />
+                                                <Text style={styles.bottomActionText}>0</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity style={styles.actionBtn}>
+                                                <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
+                                                <Text style={styles.bottomActionText}>Share</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+                                </View>
+                            );
+                        })
+                    )}
                 </View>
+
+                {/* Footer loader shown while fetching next page */}
+                {loadingMore && (
+                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
+                        <ActivityIndicator size="small" color="#C8FF4D" />
+                    </View>
+                )}
+
+                {/* End of feed message */}
+                {!hasNextPage && fetchedPosts.length > 0 && (
+                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
+                        <Text style={{ color: "#8C97B2", fontSize: 12 }}>
+                            You're all caught up!
+                        </Text>
+                    </View>
+                )}
+
             </SmoothScrollView>
         </SafeAreaView>
     );
