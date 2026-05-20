@@ -44,7 +44,7 @@ export default function CustomInput({
                     secureTextEntry={secureTextEntry && !showPassword}
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
-                    placeholderTextColor="#20ff75"
+                    placeholderTextColor="#E8EDF3"
                     style={[
                         styles.input,
                         emailFocused && styles.inputFocused

@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
         gap: 10,
     },
     ctaText: {
-        color: ACCENT,
+  
         fontSize: 15,
         fontWeight: "700",
         letterSpacing: -0.3,

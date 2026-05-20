@@ -261,7 +261,7 @@ export const styles = StyleSheet.create({
 
     barFill: {
         width: "100%",
-        backgroundColor: "rgba(200,245,59,0.3)",
+        backgroundColor: "#C8FF4D",
         borderRadius: 6,
     },
 

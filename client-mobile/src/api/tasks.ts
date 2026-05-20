@@ -1,0 +1,55 @@
+import api from "./axios";
+
+export type Task = {
+    id: string;
+    title: string;
+    description?: string;
+    status: boolean;
+    categoryId: string;
+    userId: string;
+};
+
+export type TaskPayload = {
+    title: string;
+    description?: string;
+    categoryId: string;
+};
+
+export type TasksResponse = {
+    success: boolean;
+    message: string;
+    tasks: Task[];
+};
+
+export type TaskResponse = {
+    success: boolean;
+    message: string;
+};
+
+export const getTasks = async (token: string, categoryId: string): Promise<TasksResponse> => {
+    const response = await api.get(`/tasks/get-tasks/${categoryId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const addTask = async (token: string, data: TaskPayload): Promise<TaskResponse> => {
+    const response = await api.post(`/tasks/add-task`, data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const updateTask = async (token: string, taskId: string, status: boolean): Promise<TaskResponse> => {
+    const response = await api.put(`/tasks/update-task/${taskId}`, { status }, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const deleteTask = async (token: string, taskId: string): Promise<TaskResponse> => {
+    const response = await api.delete(`/tasks/delete-task/${taskId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};

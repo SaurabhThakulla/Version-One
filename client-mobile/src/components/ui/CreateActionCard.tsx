@@ -194,7 +194,7 @@ export default function CreateActionCard({
                                         <MaterialCommunityIcons name={iconName} size={20} color="#051008" />
                                     </View>
                                     <Text style={modalStyles.headerTitle}>
-                                        {modalTitle ?? `Create ${title}`}
+                                        {modalTitle ?? ` ${title}`}
                                     </Text>
                                     <TouchableOpacity
                                         onPress={closeModal}
