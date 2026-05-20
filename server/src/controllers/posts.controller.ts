@@ -124,9 +124,12 @@ PostsRouter.put("/edit-post/:id", async (req: Request, res: Response) => {
 PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
     try {
         const currentUserId = req.userId!.id;
-
         const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-        const cursor = req.query.cursor ? new Date(req.query.cursor as string) : null;
+        const cursorScore = req.query.cursor ? parseFloat(req.query.cursor as string) : null;
+
+        const scoreExpr = sql<number>`
+            ${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5)
+        `;
 
         const postList = await db
             .select({
@@ -138,6 +141,7 @@ PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
+                score: scoreExpr,
                 userVoted: sql<boolean>`
                     CASE
                         WHEN ${postVotes.userId} IS NOT NULL
@@ -155,28 +159,26 @@ PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
                     eq(postVotes.userId, currentUserId)
                 )
             )
-            .where(cursor ? lt(posts.createdAt, cursor) : undefined)
-            .limit(limit + 1); // fetch one extra to check if there's a next page
+            .where(
+                cursorScore
+                    ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
+                    : undefined
+            )
+            .orderBy(
+                sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) DESC`
+            )
+            .limit(limit + 1);
 
         const hasNextPage = postList.length > limit;
         const pagePosts = hasNextPage ? postList.slice(0, limit) : postList;
 
-        const scored = pagePosts
-            .map(post => {
-                const ageInHours =
-                    (Date.now() - new Date(post.createdAt).getTime()) / 36e5;
-                const score = post.votes / Math.pow(ageInHours + 2, 1.5);
-                return { ...post, score };
-            })
-            .sort((a, b) => b.score - a.score);
-
         const nextCursor = hasNextPage
-            ? pagePosts[pagePosts.length - 1]!.createdAt
+            ? pagePosts[pagePosts.length - 1]!.score
             : null;
 
         return res.status(200).json({
             success: true,
-            posts: scored,
+            posts: pagePosts,
             nextCursor,
             hasNextPage,
             message: "Fetched posts",
@@ -184,7 +186,6 @@ PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
 
     } catch (error) {
         console.error("Failed to fetch posts:", error);
-
         return res.status(500).json({
             success: false,
             message: "Failed to fetch posts",
@@ -246,6 +247,9 @@ PostsRouter.put("/vote/:id", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "Post not found" });
         }
 
+        // ✅ Get the post owner's id
+        const postOwnerId = existing[0].userId;
+
         const userVote = await db
             .select()
             .from(postVotes)
@@ -260,11 +264,19 @@ PostsRouter.put("/vote/:id", async (req: Request, res: Response) => {
                 await tx.update(posts)
                     .set({ votes: sql`${posts.votes} - 1` })
                     .where(eq(posts.id, id));
+                // Remove 5 XP from post owner
+                await tx.update(users)
+                    .set({ xp: sql`GREATEST(${users.xp} - 5, 0)` })
+                    .where(eq(users.id, postOwnerId));
             } else {
                 await tx.insert(postVotes).values({ postId: id, userId });
                 await tx.update(posts)
                     .set({ votes: sql`${posts.votes} + 1` })
                     .where(eq(posts.id, id));
+                //  Add 5 XP to post owner
+                await tx.update(users)
+                    .set({ xp: sql`${users.xp} + 5` })
+                    .where(eq(users.id, postOwnerId));
             }
         });
 

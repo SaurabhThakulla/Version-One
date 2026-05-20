@@ -1,0 +1,112 @@
+import { db } from "../db/index.js";
+import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
+import express from "express";
+import type { Request, Response } from "express";
+import { and, eq, gte, sql } from "drizzle-orm";
+
+export const ProfileRouter = express.Router();
+
+ProfileRouter.get("/me", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+
+        // User base info
+        const userResult = await db
+            .select({
+                id: users.id,
+                username: users.username,
+                email: users.email,
+                xp: users.xp,
+                level: users.level,
+                createdAt: users.createdAt,
+            })
+            .from(users)
+            .where(eq(users.id, userId));
+
+        const user = userResult[0];
+        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+        // Tasks done today
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+
+        const tasksDoneToday = await db
+            .select({ count: sql<number>`count(*)` })
+            .from(tasks)
+            .where(
+                and(
+                    eq(tasks.userId, userId),
+                    eq(tasks.status, true),
+                    gte(tasks.createdAt, todayStart)
+                )
+            );
+
+        // Weekly activity — tasks completed per day for last 7 days
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+
+        const weeklyActivity = await db
+            .select({
+                day: sql<string>`TO_CHAR(${tasks.createdAt}, 'Dy')`,
+                count: sql<number>`count(*)`,
+            })
+            .from(tasks)
+            .where(
+                and(
+                    eq(tasks.userId, userId),
+                    eq(tasks.status, true),
+                    gte(tasks.createdAt, sevenDaysAgo)
+                )
+            )
+            .groupBy(sql`TO_CHAR(${tasks.createdAt}, 'Dy'), DATE(${tasks.createdAt})`)
+            .orderBy(sql`DATE(${tasks.createdAt})`);
+
+        // Current streak
+        const streakResult = await db
+            .select({
+                currentStreak: sql<number>`MAX(${streaks.currentStreak})`,
+                longestStreak: sql<number>`MAX(${streaks.longestStreak})`,
+            })
+            .from(streaks)
+            .where(eq(streaks.userId, userId));
+
+        // User's posts
+        const userPosts = await db
+            .select({
+                id: posts.id,
+                title: posts.title,
+                description: posts.description,
+                votes: posts.votes,
+                createdAt: posts.createdAt,
+            })
+            .from(posts)
+            .where(eq(posts.userId, userId))
+            .orderBy(sql`${posts.createdAt} DESC`)
+            .limit(10);
+
+        // XP to next level (100 XP per level)
+        const xpForNextLevel = user.level * 100;
+
+        return res.status(200).json({
+            success: true,
+            profile: {
+                id: user.id,
+                username: user.username,
+                email: user.email,
+                xp: user.xp,
+                level: user.level,
+                xpForNextLevel,
+                tasksDoneToday: Number(tasksDoneToday[0]?.count || 0),
+                currentStreak: Number(streakResult[0]?.currentStreak || 0),
+                longestStreak: Number(streakResult[0]?.longestStreak || 0),
+                weeklyActivity,
+                posts: userPosts,
+            },
+        });
+
+    } catch (error) {
+        console.error("Failed to fetch profile:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch profile" });
+    }
+});
