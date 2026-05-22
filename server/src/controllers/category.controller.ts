@@ -8,6 +8,10 @@ import { ZodError } from "zod";
 
 export const categoriesRouter = express.Router()
 
+type CategoryParams = {
+    id: string
+}
+
 categoriesRouter.post('/add-categories', async (req: Request, res: Response) => {
     try {
        const parsed = Category.parse(req.body)
@@ -49,7 +53,7 @@ categoriesRouter.post('/add-categories', async (req: Request, res: Response) => 
    }
 })
 
-categoriesRouter.put("/update-categories/:id", async (req: Request, res: Response) => {
+categoriesRouter.put("/update-categories/:id", async (req: Request<CategoryParams>, res: Response) => {
     try {
         const parse = Category.parse(req.body)
         const { title } = parse;
@@ -98,7 +102,7 @@ categoriesRouter.put("/update-categories/:id", async (req: Request, res: Respons
     }
 })
 
-categoriesRouter.delete("/delete-categories/:id", async (req: Request, res: Response) => {
+categoriesRouter.delete("/delete-categories/:id", async (req: Request<CategoryParams>, res: Response) => {
     try {
         const { id } = req.params
         const userId = req.userId!.id

@@ -35,30 +35,6 @@ export const signup = async (req: Request, res: Response) => {
                 throw new Error("failed to create the user");
             }
 
-            await tx.insert(category).values([
-                {
-                    title: "General",
-                    userid: createdUser.id,
-                },
-                {
-                    title: "Ideas",
-                    userid: createdUser.id,
-                }
-            ]);
-
-            await tx.insert(posts).values([
-                {
-                    title: "Welcome",
-                    description: "Start sharing updates and notes here.",
-                    userId: createdUser.id,
-                },
-                {
-                    title: "Getting Started",
-                    description: "Add your first post and organize it with categories.",
-                    userId: createdUser.id,
-                }
-            ]);
-
             return createdUser;
         });
 

@@ -26,11 +26,12 @@ app.use("/categories", authmiddleware, categoriesRouter)
 app.use("/tasks", authmiddleware, TaskRouter)
 app.use("/posts", authmiddleware, PostsRouter)
 app.use("/profile", authmiddleware, ProfileRouter);
+// app.use("/foods", authmiddleware, );
 
 app.get("/", (req, res) => {
     res.send("Server is Running");
 })
 
-app.listen(process.env.PORT || 4000, () => {
-    console.log("Server is Running on Port " + (process.env.PORT || 4000));
+app.listen(process.env.PORT || 5000, () => {
+    console.log("Server is Running on Port " + (process.env.PORT || 5000));
 })

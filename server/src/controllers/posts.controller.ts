@@ -4,10 +4,19 @@ import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
 import { posts, users, postVotes } from "../db/schema.js";
-import { and, eq, sql, lt } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 
 export const PostsRouter = express.Router();
+
+type PostParams = {
+    id: string
+}
+
+type GetPostsQuery = {
+    limit?: string
+    cursor?: string
+}
 
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
     try {
@@ -56,19 +65,12 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
 })
 
 
-PostsRouter.put("/edit-post/:id", async (req: Request, res: Response) => {
+PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response) => {
     try {
         const parse = Posts.parse(req.body);
         const { title, description } = parse;
         const { id } = req.params;
         const userId = req.userId!.id;
-
-        if (typeof id !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid post id"
-            });
-        }
 
         const existingPost = await db.select().from(posts).where(and(
             eq(posts.id, id),
@@ -121,11 +123,13 @@ PostsRouter.put("/edit-post/:id", async (req: Request, res: Response) => {
     }
 })
 
-PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
+PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown, unknown, GetPostsQuery>, res: Response) => {
     try {
         const currentUserId = req.userId!.id;
-        const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
-        const cursorScore = req.query.cursor ? parseFloat(req.query.cursor as string) : null;
+        const parsedLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : Number.NaN;
+        const limit = Math.min(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 20, 100);
+        const parsedCursor = req.query.cursor ? Number.parseFloat(req.query.cursor) : Number.NaN;
+        const cursorScore = Number.isFinite(parsedCursor) ? parsedCursor : null;
 
         const scoreExpr = sql<number>`
             ${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5)
@@ -160,7 +164,7 @@ PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
                 )
             )
             .where(
-                cursorScore
+                cursorScore !== null
                     ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
                     : undefined
             )
@@ -193,17 +197,10 @@ PostsRouter.get("/get-posts", async (req: Request, res: Response) => {
     }
 });
 
-PostsRouter.delete("/delete-post/:id", async (req: Request, res: Response) => {
+PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Response) => {
     try {
         const { id } = req.params;
         const userId = req.userId!.id;
-
-        if (typeof id !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid post id"
-            });
-        }
 
         const existingPost = await db.select().from(posts).where(and(
             eq(posts.id, id),
@@ -237,18 +234,20 @@ PostsRouter.delete("/delete-post/:id", async (req: Request, res: Response) => {
     }
 })
 
-PostsRouter.put("/vote/:id", async (req: Request, res: Response) => {
+PostsRouter.put("/vote/:id", async (req: Request<PostParams>, res: Response) => {
     try {
         const { id } = req.params;
         const userId = req.userId!.id;
 
         const existing = await db.select().from(posts).where(eq(posts.id, id));
-        if (existing.length === 0) {
+        const [postRecord] = existing;
+
+        if (!postRecord) {
             return res.status(404).json({ success: false, message: "Post not found" });
         }
 
         // ✅ Get the post owner's id
-        const postOwnerId = existing[0].userId;
+        const postOwnerId = postRecord.userId;
 
         const userVote = await db
             .select()

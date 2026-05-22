@@ -75,9 +75,7 @@ const styles = StyleSheet.create({
         height: 50,
         borderRadius: 25,
         overflow: "hidden",
-        backgroundColor: "#B8F84F",
         elevation: 8,
-        shadowColor: "#B8F84F",
         shadowOpacity: 0.22,
         shadowRadius: 16,
         shadowOffset: {

@@ -2,7 +2,7 @@ import { NavigationContainer }
   from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
-
+import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator
   from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
@@ -19,14 +19,18 @@ export default function App() {
 
   useEffect(() => {
     if (isHydrated) {
-      setIsReady(true);
+      const timer = setTimeout(() => {
+        setIsReady(true);
+      }, 4000);
+
+      return () => clearTimeout(timer);
     }
   }, [isHydrated]);
 
   if (!isReady) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#020617" }}>
-        <ActivityIndicator size="large" color="#2DD4BF" />
+      <View style={{ flex: 1 }}>
+        <SplashScreen />
       </View>
     );
   }

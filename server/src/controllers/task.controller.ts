@@ -8,6 +8,14 @@ import { ZodError } from "zod";
 
 export const TaskRouter = express.Router();
 
+type TaskParams = {
+    id: string
+}
+
+type TaskCategoryParams = {
+    categoryId: string
+}
+
 TaskRouter.post("/add-task",async (req: Request, res: Response) => {
     try {
         const parse = Task.parse(req.body)
@@ -32,7 +40,7 @@ TaskRouter.post("/add-task",async (req: Request, res: Response) => {
         }
          await db.insert(tasks).values({
             title,
-            description,
+            description: description ?? "",
             userId: userId,
             categoryId
         })
@@ -56,7 +64,7 @@ TaskRouter.post("/add-task",async (req: Request, res: Response) => {
 })
 
 
-TaskRouter.put("/edit-task/:id", async (req: Request, res: Response) => {
+TaskRouter.put("/edit-task/:id", async (req: Request<TaskParams>, res: Response) => {
     try {
         const parse = EditTask.parse(req.body)
         const { title, description } = parse
@@ -89,7 +97,7 @@ TaskRouter.put("/edit-task/:id", async (req: Request, res: Response) => {
     }
 })
 
-TaskRouter.put("/update-task/:id", async (req: Request, res: Response) => {
+TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Response) => {
     try {
         const parse = UpdateTask.parse(req.body);
         const { status } = parse;
@@ -181,7 +189,7 @@ TaskRouter.put("/update-task/:id", async (req: Request, res: Response) => {
         return res.status(500).json({ success: false, message: "Failed to update task" });
     }
 });
-TaskRouter.delete("/delete-task/:id", async (req: Request, res: Response) => {
+TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Response) => {
     try {
         const { id } = req.params;
         const userId = req.userId!.id;
@@ -207,7 +215,7 @@ TaskRouter.delete("/delete-task/:id", async (req: Request, res: Response) => {
     }
 })
 
-TaskRouter.get("/get-tasks/:categoryId", async (req: Request, res: Response) => {
+TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>, res: Response) => {
     try {
         const { categoryId } = req.params;
         const userId = req.userId!.id;
