@@ -1,6 +1,6 @@
 import type { AdminDashboardViewModel } from "@/api/adminDashboardApi";
 import { DashboardData, User } from "@/types/dashboard";
-import { Activity, CheckSquare, FileText, LucideIcon, ThumbsUp, Users, Tag, Rocket, Settings } from "lucide-react";
+import { CheckSquare, FileText, LucideIcon, ThumbsUp, Users, Tag, Rocket, Settings } from "lucide-react";
 export type DashboardStat = {
     title: string;
     value: string;
@@ -25,6 +25,15 @@ export function buildAdminDashboardViewModel(data: DashboardData): AdminDashboar
             title: post.title,
             votes: post.votes,
             author: users.find((u: User) => u.id === post.userId)?.username ?? "Unknown",
+        }));
+
+    const topUsers = [...users]
+        .sort((a, b) => b.xp - a.xp || b.level - a.level)
+        .slice(0, 10)
+        .map((user) => ({
+            username: user.username,
+            xp: user.xp,
+            level: user.level,
         }));
 
     const toDateKey = (d: Date) => d.toISOString().slice(0, 10);
@@ -56,7 +65,7 @@ export function buildAdminDashboardViewModel(data: DashboardData): AdminDashboar
         { label: "Posts", value: String(summary.posts), color: "text-amber-300" },
     ];
 
-    return { stats, posts: topPosts, chartData7Days: chartData7, chartData30Days: chartData30, controls };
+    return { stats, posts: topPosts, topUsers, chartData7Days: chartData7, chartData30Days: chartData30, controls };
 }
 
 export type DashboardPost = { title: string; votes: number; author?: string };
@@ -95,24 +104,9 @@ export function can(role: Role, permission: Permission) {
 }
 
 export const STATS_BY_ROLE: Record<Role, DashboardStat[]> = {
-    admin: [
-        { title: "Total users", value: "1,284", subtitle: "+24 this week", icon: Users, color: "from-cyan-400 to-sky-500" },
-        { title: "Posts created", value: "3,910", subtitle: "+142 today", icon: FileText, color: "from-emerald-400 to-teal-500" },
-        { title: "Tasks completed", value: "8,732", subtitle: "+67% rate", icon: CheckSquare, color: "from-indigo-400 to-violet-500" },
-        { title: "Daily active", value: "398", subtitle: "-12 vs yesterday", icon: Activity, color: "from-orange-300 to-amber-500" },
-    ],
-    premium: [
-        { title: "My votes", value: "142", subtitle: "+4 today", icon: ThumbsUp, color: "from-cyan-400 to-sky-500" },
-        { title: "My posts", value: "24", subtitle: "recent activity", icon: FileText, color: "from-emerald-400 to-teal-500" },
-        { title: "Tasks", value: "18", subtitle: "in progress", icon: CheckSquare, color: "from-indigo-400 to-violet-500" },
-        { title: "Streak", value: "7", subtitle: "current days", icon: Activity, color: "from-orange-300 to-amber-500" },
-    ],
-    freemium: [
-        { title: "My votes", value: "12", subtitle: "limited", icon: ThumbsUp, color: "from-cyan-400 to-sky-500" },
-        { title: "My posts", value: "3", subtitle: "new", icon: FileText, color: "from-emerald-400 to-teal-500" },
-        { title: "Tasks", value: "2", subtitle: "starter", icon: CheckSquare, color: "from-indigo-400 to-violet-500" },
-        { title: "Streak", value: "0", subtitle: "start now", icon: Activity, color: "from-orange-300 to-amber-500" },
-    ],
+    admin: [],
+    premium: [],
+    freemium: [],
 };
 
 export const adminChartData: DashboardChartPoint[] = [

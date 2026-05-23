@@ -8,6 +8,7 @@ import { DashboardData, User } from "@/types/dashboard";
 export type AdminDashboardViewModel = {
     stats: DashboardStat[];
     posts: { title: string; votes: number; author: string }[];
+    topUsers: { username: string; xp: number; level: number }[];
     chartData7Days: { day: string; users: number }[];
     chartData30Days: { day: string; users: number }[];
     controls: { label: string; value: string; color: string }[];
@@ -41,6 +42,15 @@ export function buildAdminDashboardViewModel(data: DashboardData): AdminDashboar
             author: users.find((u: User) => u.id === post.userId)?.username ?? "Unknown",
         }));
 
+    const topUsers = [...users]
+        .sort((a, b) => b.xp - a.xp || b.level - a.level)
+        .slice(0, 10)
+        .map((user) => ({
+            username: user.username,
+            xp: user.xp,
+            level: user.level,
+        }));
+
     // Build a date-keyed counts map for precise per-day counts
     const toDateKey = (d: Date) => d.toISOString().slice(0, 10);
     const counts: Record<string, number> = users.reduce((m: Record<string, number>, user: User) => {
@@ -71,5 +81,5 @@ export function buildAdminDashboardViewModel(data: DashboardData): AdminDashboar
         { label: "Posts", value: formatCount(summary.posts), color: "text-amber-300" },
     ];
 
-    return { stats, posts: topPosts, chartData7Days: chartData7, chartData30Days: chartData30, controls };
+    return { stats, posts: topPosts, topUsers, chartData7Days: chartData7, chartData30Days: chartData30, controls };
 }

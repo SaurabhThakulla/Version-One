@@ -6,7 +6,7 @@ import { OverviewChartCard } from "./OverviewChartCard";
 import { XpCard } from "./XpCard";
 import { PostsCard } from "./PostsCard";
 import { StatCard } from "./StatCard";
-import { xpLevels, type ChartRange, type DashboardPost, STATS_BY_ROLE, premiumPosts, freemiumPosts, premiumVotesChartData, getRollingDayLabels, ROLES } from "./dashboardData";
+import { xpLevels, type ChartRange, type DashboardPost, premiumPosts, freemiumPosts, premiumVotesChartData, getRollingDayLabels, ROLES } from "./dashboardData";
 
 export default function DashboardView() {
   const { role } = useRole();
@@ -18,33 +18,35 @@ export default function DashboardView() {
   const [chartRange, setChartRange] = useState<ChartRange>(7);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      setAdminDashboard(null);
+      return;
+    }
 
     let active = true;
 
     async function load() {
-      setAdminLoading(true);
-      setAdminError(null);
       try {
-        const snap = await getAdminDashboard();
-        if (active) setAdminDashboard(buildAdminDashboardViewModel(snap));
-      } catch (err) {
+        const dashboard = await getAdminDashboard();
         if (active) {
-          setAdminError(err instanceof Error ? err.message : "Failed to load admin data");
+          setAdminDashboard(buildAdminDashboardViewModel(dashboard));
+        }
+      } catch {
+        if (active) {
           setAdminDashboard(null);
         }
-      } finally {
-        if (active) setAdminLoading(false);
       }
     }
 
     void load();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [isAdmin]);
 
-  const stats = isAdmin && adminDashboard ? adminDashboard.stats : STATS_BY_ROLE[role];
-  const posts: DashboardPost[] = isAdmin && adminDashboard ? adminDashboard.posts : isAdmin ? [] : isPremium ? premiumPosts : freemiumPosts;
+  const stats = isAdmin && adminDashboard ? adminDashboard.stats : [];
+  const posts: DashboardPost[] = isAdmin && adminDashboard ? adminDashboard.posts : isPremium ? premiumPosts : freemiumPosts;
 
   const rollingSevenDayLabels = getRollingDayLabels(7);
   const rollingThirtyDayLabels = getRollingDayLabels(30);
@@ -56,7 +58,6 @@ export default function DashboardView() {
     day: rollingThirtyDayLabels[index] ?? "",
     votes: index >= 23 ? premiumVotesChartData[index - 23]?.votes ?? 0 : 0,
   }));
-
   const chartData = isAdmin && adminDashboard
     ? chartRange === 30
       ? adminDashboard.chartData30Days
@@ -86,7 +87,12 @@ export default function DashboardView() {
           onChartRangeChange={setChartRange}
         />
 
-        <XpCard xpLevels={xpLevels} />
+        <XpCard
+          xpLevels={xpLevels}
+          topUsers={isAdmin && adminDashboard ? adminDashboard.topUsers : undefined}
+          currentRank={isAdmin && adminDashboard?.topUsers[0] ? `#1 ${adminDashboard.topUsers[0].username}` : "Top Performer"}
+          totalXp={isAdmin && adminDashboard ? adminDashboard.topUsers.reduce((sum, user) => sum + user.xp, 0) : 12_840}
+        />
 
         <PostsCard postsTitle={isAdmin ? "Most voted posts" : "My posts"} posts={posts} isAdmin={isAdmin} isFreemium={isFreemium} />
       </div>

@@ -18,8 +18,8 @@ export default function SplashScreen() {
         Animated.loop(
             Animated.sequence([
                 Animated.timing(rotateAnim, {
-                    toValue: 1,
-                    duration: 2500,
+                    toValue: 1.2,
+                    duration: 4000,
                     easing: Easing.inOut(Easing.ease),
                     useNativeDriver: true,
                 }),
@@ -35,14 +35,8 @@ export default function SplashScreen() {
         Animated.loop(
             Animated.sequence([
                 Animated.timing(scaleAnim, {
-                    toValue: 1,
-                    duration: 1800,
-                    easing: Easing.inOut(Easing.ease),
-                    useNativeDriver: true,
-                }),
-                Animated.timing(scaleAnim, {
-                    toValue: 0.92,
-                    duration: 1800,
+                    toValue: 1.2,
+                    duration: 4000,
                     easing: Easing.inOut(Easing.ease),
                     useNativeDriver: true,
                 }),
@@ -57,7 +51,7 @@ export default function SplashScreen() {
                     useNativeDriver: true,
                 }),
                 Animated.timing(fadeAnim, {
-                    toValue: 0.7,
+                    toValue: 1,
                     duration: 1500,
                     useNativeDriver: true,
                 }),

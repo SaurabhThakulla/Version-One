@@ -3,7 +3,6 @@ import { NavLink, useLocation } from "react-router-dom";
 
 import {
   Lock,
-  Rocket,
   LogOut,
   Settings,
   Users,
@@ -17,11 +16,7 @@ import { useNavigate } from "react-router-dom";
 
 import logo from "../../assets/logo.png";
 
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";;
 import { useAuth } from "@/contexts/AuthContext";
 
 import { sidebarGroups } from "./dashboardData";
@@ -96,7 +91,7 @@ function SidebarItem({
 export const Sidebar = memo(function Sidebar({
   canManageUsers,
   canSeeSystem,
-  showUpgrade,
+  // showUpgrade,
 }: SidebarProps) {
   const { logout } = useAuth();
   const navigate = useNavigate();
