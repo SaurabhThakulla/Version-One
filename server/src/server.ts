@@ -2,6 +2,7 @@ import express from "express";
 import "dotenv/config";
 import cors from "cors";
 import { login, signup } from "./controllers/auth.controller.js";
+import { getAdminDashboard } from "./controllers/web/admin.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
@@ -20,6 +21,7 @@ app.use((req, res, next) => {
     next();
 });
 
+// APP
 app.post("/signup", signup)
 app.post("/login", login)
 app.use("/categories", authmiddleware, categoriesRouter)
@@ -27,6 +29,9 @@ app.use("/tasks", authmiddleware, TaskRouter)
 app.use("/posts", authmiddleware, PostsRouter)
 app.use("/profile", authmiddleware, ProfileRouter);
 // app.use("/foods", authmiddleware, );
+
+// Web
+app.get("/admin/dashboard", getAdminDashboard)
 
 app.get("/", (req, res) => {
     res.send("Server is Running");

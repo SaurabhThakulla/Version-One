@@ -1,6 +1,4 @@
 import { pgTable, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
-import { title } from "node:process";
-import { string } from "zod";
 
 export const users = pgTable("users", {
     id: uuid("id").primaryKey().defaultRandom(),
