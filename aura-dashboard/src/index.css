@@ -12,10 +12,27 @@ body {
   margin: 0;
   min-width: 100vw;
   min-height: 100vh;
-  background: #020617;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.24), transparent 26%),
+    radial-gradient(circle at 82% 10%, rgba(168, 85, 247, 0.22), transparent 24%),
+    radial-gradient(circle at 50% 82%, rgba(59, 130, 246, 0.16), transparent 30%),
+    linear-gradient(135deg, #020617 0%, #08111f 46%, #0d1730 100%);
   color: white;
   font-family: Inter, sans-serif;
   overflow-x: hidden;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(circle at center, black 38%, transparent 100%);
+  opacity: 0.7;
 }
 
 #root {
