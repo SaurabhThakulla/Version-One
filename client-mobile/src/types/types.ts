@@ -12,6 +12,10 @@ export type RootStackParamList = {
     Login: undefined;
     Signup: undefined;
     WorkoutScreen: undefined;
+    WorkoutLogScreen: {
+        splitId: string;
+        splitTitle: string;
+    };
     Main:
     | {
         initialTab?: MainTabKey;

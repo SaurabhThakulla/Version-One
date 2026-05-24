@@ -40,6 +40,12 @@ type WorkoutSplitsResponse = {
     splits: WorkoutSplit[];
 };
 
+type WorkoutSplitResponse = {
+    success: boolean;
+    message: string;
+    split: WorkoutSplit | null;
+};
+
 type WorkoutSessionsResponse = {
     success: boolean;
     message: string;
@@ -54,6 +60,16 @@ type WorkoutSessionResponse = {
 
 export const getWorkoutSplits = async (token: string): Promise<WorkoutSplitsResponse> => {
     const response = await api.get("/workouts/splits", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getWorkoutSplit = async (
+    token: string,
+    splitId: string
+): Promise<WorkoutSplitResponse> => {
+    const response = await api.get(`/workouts/splits/${splitId}`, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;
@@ -78,6 +94,19 @@ export const createWorkoutExercise = async (
 ): Promise<{ success: boolean; message: string; exerciseId?: string }> => {
     const response = await api.post(
         `/workouts/splits/${splitId}/exercises`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const createWorkoutSet = async (
+    token: string,
+    exerciseId: string,
+    payload: { setNumber: number; reps: number; weight?: number; completed?: boolean }
+): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
+    const response = await api.post(
+        `/workouts/exercises/${exerciseId}/sets`,
         payload,
         { headers: { Authorization: `Bearer ${token}` } }
     );

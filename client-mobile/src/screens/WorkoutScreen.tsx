@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 
 import TopNavbar from "../components/TopNavbar";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
@@ -12,12 +12,16 @@ import { useWorkoutStore } from "../store/workoutStore";
 import { getWorkoutSplits, startWorkoutSession, WorkoutSplit, createWorkoutSplit, deleteWorkoutSplit } from "../api/workout";
 
 export default function WorkoutScreen() {
+    const navigation = useNavigation<any>();
     const token = useAuthStore((state) => state.token);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
     const [splits, setSplits] = useState<WorkoutSplit[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
+    const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
+    const activeSplitLabel = activeWorkout.splitTitle ?? "No active workout";
+    const hasActiveWorkout = Boolean(activeWorkout.splitId);
 
     const loadSplits = useCallback(async () => {
         if (!token) {
@@ -78,7 +82,7 @@ export default function WorkoutScreen() {
 
     const handleStartRoutine = async (split: WorkoutSplit) => {
         if (!token) {
-            return;
+            return false;
         }
 
         try {
@@ -90,10 +94,13 @@ export default function WorkoutScreen() {
                     sessionId: response.session.id,
                     startedAt: response.session.startedAt,
                 });
+                return true;
             }
         } catch (startError) {
             console.error("Failed to start routine:", startError);
         }
+
+        return false;
     };
 
     const handleCreateSplit = async (title: string, description: string) => {
@@ -160,8 +167,8 @@ export default function WorkoutScreen() {
                 <TopNavbar />
 
                 <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>Splits</Text>
-                    <Text style={styles.sectionSubtitle}>{splits.length} splits</Text>
+                    <Text style={styles.sectionTitle}>Your Splits</Text>
+                    <Text style={styles.sectionSubtitle}>{splits.length} total</Text>
                 </View>
 
                 <CreateActionCard
@@ -179,12 +186,30 @@ export default function WorkoutScreen() {
                     <ActivityIndicator color="#C8FF4D" style={{ marginTop: 24 }} />
                 ) : error ? (
                     <Text style={styles.errorText}>{error}</Text>
+                ) : splits.length === 0 ? (
+                    <View style={styles.emptyStateCard}>
+                        <View style={styles.emptyStateIconWrap}>
+                            <Ionicons name="barbell-outline" size={28} color="#C8FF4D" />
+                        </View>
+                        <Text style={styles.emptyStateTitle}>No splits yet</Text>
+                        <Text style={styles.emptyStateCopy}>
+                            Create your first split, then start stacking exercises and sets inside it.
+                        </Text>
+                    </View>
                 ) : (
                     <View style={styles.routineList}>
                         {splits.map((split) => (
                             <View key={split.id} style={styles.routineCard}>
+                                <View style={styles.cardAccent} />
                                 <View style={styles.routineTopRow}>
                                     <View style={{ flex: 1 }}>
+                                        <View style={styles.cardEyebrowRow}>
+                                            <Text style={styles.cardEyebrow}>Split</Text>
+                                            <View style={styles.countPill}>
+                                                <Ionicons name="list-outline" size={12} color="#C8FF4D" />
+                                                <Text style={styles.countPillText}>{split.exercises.length} exercises</Text>
+                                            </View>
+                                        </View>
                                         <Text style={styles.routineTitle}>{split.title}</Text>
                                         <Text style={styles.routineDescription}>{split.description}</Text>
                                     </View>
@@ -199,14 +224,37 @@ export default function WorkoutScreen() {
                                     </View>
                                 </View>
 
-                                <Text style={styles.exerciseSummary}>
-                                    {split.exercises.map((exercise) => exercise.title).join(", ")}
-                                </Text>
+                                <View style={styles.exerciseSummaryRow}>
+                                    <Ionicons name="fitness-outline" size={16} color="#79A8FF" />
+                                    <Text style={styles.exerciseSummary}>
+                                        {split.exercises.length > 0
+                                            ? `${split.exercises.length} exercises ready`
+                                            : "No exercises yet"}
+                                    </Text>
+                                </View>
+
+                                {split.exercises.length > 0 && (
+                                    <View style={styles.previewChipsRow}>
+                                        {split.exercises.slice(0, 3).map((exercise) => (
+                                            <View key={exercise.id} style={styles.previewChip}>
+                                                <Text style={styles.previewChipText}>{exercise.title}</Text>
+                                            </View>
+                                        ))}
+                                    </View>
+                                )}
 
                                 <TouchableOpacity
                                     activeOpacity={0.86}
                                     style={styles.routineButton}
-                                    onPress={() => handleStartRoutine(split)}
+                                    onPress={async () => {
+                                        const started = await handleStartRoutine(split);
+                                        if (started) {
+                                            navigation.navigate("WorkoutLogScreen", {
+                                                splitId: split.id,
+                                                splitTitle: split.title,
+                                            });
+                                        }
+                                    }}
                                 >
                                     <Text style={styles.routineButtonText}>Start Split</Text>
                                 </TouchableOpacity>
@@ -283,7 +331,7 @@ const styles = StyleSheet.create({
     scrollContent: {
         paddingBottom: 30,
     },
-    headerCard: {
+    heroCard: {
         marginHorizontal: 16,
         marginTop: 12,
         padding: 18,
@@ -291,18 +339,81 @@ const styles = StyleSheet.create({
         backgroundColor: "#0E1526",
         borderWidth: 1,
         borderColor: "#1D2A42",
+        overflow: "hidden",
     },
-    headerTitle: {
+    heroTopRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginBottom: 14,
+    },
+    heroBadge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 999,
+        backgroundColor: "rgba(200,255,77,0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(200,255,77,0.26)",
+    },
+    heroBadgeText: {
+        color: "#C8FF4D",
+        fontSize: 12,
+        fontWeight: "800",
+        textTransform: "uppercase",
+        letterSpacing: 0.7,
+    },
+    heroMiniStat: {
+        color: "#9BACD3",
+        fontSize: 12,
+        fontWeight: "700",
+        textTransform: "uppercase",
+    },
+    heroTitle: {
         color: "#F5F7FF",
-        fontSize: 34,
+        fontSize: 30,
         fontWeight: "900",
         marginBottom: 8,
+        lineHeight: 36,
     },
-    headerCopy: {
+    heroCopy: {
         color: "#9BACD3",
         fontSize: 14,
         lineHeight: 20,
+        marginBottom: 16,
+    },
+    heroStatsRow: {
+        flexDirection: "row",
+        gap: 10,
         marginBottom: 14,
+    },
+    heroStatChip: {
+        flex: 1,
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        borderRadius: 16,
+        backgroundColor: "#111A2B",
+        borderWidth: 1,
+        borderColor: "#22304A",
+    },
+    heroStatLabel: {
+        color: "#7D8AA8",
+        fontSize: 11,
+        fontWeight: "700",
+        textTransform: "uppercase",
+        marginBottom: 4,
+    },
+    heroStatValue: {
+        color: "#F5F7FF",
+        fontSize: 22,
+        fontWeight: "900",
+    },
+    heroStatValueSmall: {
+        color: "#F5F7FF",
+        fontSize: 16,
+        fontWeight: "900",
     },
     activeBanner: {
         borderRadius: 16,
@@ -367,13 +478,53 @@ const styles = StyleSheet.create({
         backgroundColor: "#111A2B",
         borderWidth: 1,
         borderColor: "#22304A",
+        overflow: "hidden",
+    },
+    cardAccent: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 4,
+        backgroundColor: "#C8FF4D",
     },
     routineTopRow: {
         flexDirection: "row",
         alignItems: "flex-start",
         justifyContent: "space-between",
         gap: 12,
+        marginBottom: 10,
+        marginTop: 6,
+    },
+    cardEyebrowRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
         marginBottom: 8,
+        gap: 8,
+    },
+    cardEyebrow: {
+        color: "#79A8FF",
+        fontSize: 11,
+        fontWeight: "800",
+        textTransform: "uppercase",
+        letterSpacing: 0.7,
+    },
+    countPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 999,
+        backgroundColor: "rgba(200,255,77,0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(200,255,77,0.25)",
+    },
+    countPillText: {
+        color: "#C8FF4D",
+        fontSize: 11,
+        fontWeight: "800",
     },
     routineTitle: {
         color: "#F5F7FF",
@@ -385,6 +536,12 @@ const styles = StyleSheet.create({
         color: "#9BACD3",
         fontSize: 13,
         lineHeight: 18,
+    },
+    exerciseSummaryRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        marginBottom: 12,
     },
     moreButton: {
         width: 40,
@@ -398,7 +555,57 @@ const styles = StyleSheet.create({
         color: "#D5DEEF",
         fontSize: 13,
         lineHeight: 18,
+    },
+    previewChipsRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
         marginBottom: 14,
+    },
+    previewChip: {
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        borderRadius: 999,
+        backgroundColor: "#17233A",
+        borderWidth: 1,
+        borderColor: "#2A3957",
+    },
+    previewChipText: {
+        color: "#D5DEEF",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    emptyStateCard: {
+        marginHorizontal: 16,
+        padding: 20,
+        borderRadius: 22,
+        backgroundColor: "#111A2B",
+        borderWidth: 1,
+        borderColor: "#22304A",
+        alignItems: "center",
+    },
+    emptyStateIconWrap: {
+        width: 56,
+        height: 56,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(200,255,77,0.12)",
+        borderWidth: 1,
+        borderColor: "rgba(200,255,77,0.22)",
+        marginBottom: 14,
+    },
+    emptyStateTitle: {
+        color: "#F5F7FF",
+        fontSize: 18,
+        fontWeight: "800",
+        marginBottom: 6,
+    },
+    emptyStateCopy: {
+        color: "#9BACD3",
+        fontSize: 13,
+        lineHeight: 18,
+        textAlign: "center",
     },
     routineButton: {
         backgroundColor: "#1586FF",

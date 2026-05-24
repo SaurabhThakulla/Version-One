@@ -45,15 +45,27 @@ export default function WorkoutLogScreen() {
     const token = useAuthStore((state) => state.token);
     const { activeWorkout, resetActiveWorkout } = useWorkoutStore();
 
+    const exerciseOptions = [
+        "Pull Up",
+        "Push Up",
+        "Bench Press",
+        "Squat",
+        "Deadlift",
+        "Shoulder Press",
+        "Barbell Row",
+        "Bicep Curl",
+        "Lunges",
+        "Plank",
+    ];
+
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [secondsElapsed, setSecondsElapsed] = useState(0);
-    const [exerciseDrafts, setExerciseDrafts] = useState<Record<string, { title: string; targetMuscle: string }>>({});
     const [setDrafts, setSetDrafts] = useState<Record<string, { reps: string; weight: string }>>({});
-    const [newExerciseTitle, setNewExerciseTitle] = useState("");
-    const [newExerciseMuscle, setNewExerciseMuscle] = useState("");
+    const [showExercisePicker, setShowExercisePicker] = useState(false);
+    const [selectedExercise, setSelectedExercise] = useState<string | null>(exerciseOptions[0] ?? null);
 
     const loadSplit = useCallback(async () => {
         if (!token) {
@@ -102,21 +114,14 @@ export default function WorkoutLogScreen() {
     }, [activeWorkout.startedAt]);
 
     const handleAddExercise = async () => {
-        if (!token || !split) {
-            return;
-        }
-
-        const title = newExerciseTitle.trim();
-        if (!title) {
-            setError("Enter an exercise title");
+        if (!token || !split || !selectedExercise) {
             return;
         }
 
         try {
             setSaving(true);
             const response = await createWorkoutExercise(token, split.id, {
-                title,
-                targetMuscle: newExerciseMuscle.trim(),
+                title: selectedExercise,
                 orderIndex: split.exercises.length,
             });
 
@@ -125,8 +130,6 @@ export default function WorkoutLogScreen() {
                 return;
             }
 
-            setNewExerciseTitle("");
-            setNewExerciseMuscle("");
             await loadSplit();
         } catch (createError) {
             console.error("Failed to add exercise:", createError);
@@ -239,10 +242,6 @@ export default function WorkoutLogScreen() {
                     <Text style={styles.statLabel}>Sets</Text>
                     <Text style={styles.statValue}>{totalSets}</Text>
                 </View>
-                <View style={styles.bodiesCard}>
-                    <Ionicons name="fitness" size={28} color="#E8EDF3" />
-                    <Ionicons name="fitness" size={28} color="#E8EDF3" />
-                </View>
             </View>
 
             {loading ? (
@@ -264,9 +263,9 @@ export default function WorkoutLogScreen() {
                                     <Text style={styles.exerciseAvatarText}>W</Text>
                                 </View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.exerciseTitle}>{exercise.title}</Text>
-                                    <Text style={styles.exerciseSubtitle}>
-                                        {exercise.targetMuscle || "Add target muscle"}
+                                    <Text style={styles.addExerciseTitle}>{exercise.title}</Text>
+                                    <Text style={styles.addExercisepara}>
+                                        {exercise.sets.length > 0 ? `${exercise.sets.length} sets logged` : "No sets yet"}
                                     </Text>
                                 </View>
                                 <TouchableOpacity style={styles.menuBtn}>
@@ -274,19 +273,15 @@ export default function WorkoutLogScreen() {
                                 </TouchableOpacity>
                             </View>
 
-                            <Text style={styles.notesText}>Add notes here...</Text>
-
-                            <View style={styles.restRow}>
-                                <Ionicons name="stopwatch-outline" size={18} color="#1E90FF" />
-                                <Text style={styles.restText}>Rest Timer: OFF</Text>
-                            </View>
 
                             <View style={styles.setHeaderRow}>
                                 <Text style={styles.setHeaderCell}>SET</Text>
                                 <Text style={styles.setHeaderCell}>PREVIOUS</Text>
                                 <Text style={styles.setHeaderCell}>WEIGHT</Text>
                                 <Text style={styles.setHeaderCell}>REPS</Text>
-                                <Text style={styles.setHeaderCheck}>✓</Text>
+                                <View style={styles.setCheckWrap}>
+                                    <Text style={styles.setHeaderCheck}>✓</Text>
+                                </View>
                             </View>
 
                             {exercise.sets.map((set, index) => (
@@ -295,8 +290,10 @@ export default function WorkoutLogScreen() {
                                     <Text style={styles.setCell}>x {set.reps}</Text>
                                     <Text style={styles.setCell}>{set.weight}kg</Text>
                                     <Text style={styles.setCell}>{set.reps}</Text>
-                                    <View style={styles.checkCircle}>
-                                        <Ionicons name="checkmark" size={18} color="#FFF" />
+                                    <View style={styles.setCheckWrap}>
+                                        <View style={styles.checkCircle}>
+                                            <Ionicons name="checkmark" size={16} color="#FFF" />
+                                        </View>
                                     </View>
                                 </View>
                             ))}
@@ -347,30 +344,65 @@ export default function WorkoutLogScreen() {
 
                     <View style={styles.addExerciseCard}>
                         <Text style={styles.addExerciseTitle}>Add Exercise</Text>
-                        <TextInput
-                            value={newExerciseTitle}
-                            onChangeText={setNewExerciseTitle}
-                            placeholder="Exercise name"
-                            placeholderTextColor="#7586a8"
-                            style={styles.inlineInput}
-                        />
-                        <TextInput
-                            value={newExerciseMuscle}
-                            onChangeText={setNewExerciseMuscle}
-                            placeholder="Target muscle"
-                            placeholderTextColor="#7586a8"
-                            style={styles.inlineInput}
-                        />
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            style={styles.exerciseSelectButton}
+                            onPress={() => setShowExercisePicker((current) => !current)}
+                        >
+                            <View>
+                                <Text style={styles.exerciseSelectLabel}>Selected exercise</Text>
+                                <Text style={styles.exerciseSelectValue}>
+                                    {selectedExercise ?? "Choose an exercise"}
+                                </Text>
+                            </View>
+                            <Ionicons
+                                name={showExercisePicker ? "chevron-up" : "chevron-down"}
+                                size={20}
+                                color="#C8FF4D"
+                            />
+                        </TouchableOpacity>
+                        {showExercisePicker && (
+                            <View style={styles.pickerListInline}>
+                                {exerciseOptions.map((exerciseName) => {
+                                    const isSelected = selectedExercise === exerciseName;
+                                    return (
+                                        <TouchableOpacity
+                                            key={exerciseName}
+                                            activeOpacity={0.86}
+                                            style={[styles.pickerItem, isSelected && styles.pickerItemSelected]}
+                                            onPress={() => {
+                                                setSelectedExercise(exerciseName);
+                                                setShowExercisePicker(false);
+                                            }}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.pickerItemText,
+                                                    isSelected && styles.pickerItemTextSelected,
+                                                ]}
+                                            >
+                                                {exerciseName}
+                                            </Text>
+                                            {isSelected && (
+                                                <Ionicons name="checkmark" size={18} color="#08110A" />
+                                            )}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        )}
                         <TouchableOpacity
                             activeOpacity={0.86}
                             style={styles.addExerciseButton}
                             onPress={handleAddExercise}
+                            disabled={saving || !selectedExercise}
                         >
                             <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
                         </TouchableOpacity>
                     </View>
                 </ScrollView>
             )}
+
         </SafeAreaView>
     );
 }
@@ -418,6 +450,7 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
+        justifyContent: "space-around",
         paddingHorizontal: 16,
         paddingVertical: 18,
         borderBottomWidth: 1,
@@ -425,16 +458,19 @@ const styles = StyleSheet.create({
     },
     statCard: {
         flex: 1,
+        alignItems: "center",
     },
     statLabel: {
         color: "#E8EDF3",
         fontSize: 14,
         marginBottom: 6,
+        textAlign: "center",
     },
     statValue: {
         color: "#FFFFFF",
         fontSize: 22,
         fontWeight: "500",
+        textAlign: "center",
     },
     bodiesCard: {
         width: 80,
@@ -451,11 +487,11 @@ const styles = StyleSheet.create({
     activeBadge: {
         margin: 16,
         marginBottom: 12,
-        backgroundColor: "#0F151D",
         borderRadius: 18,
         borderWidth: 1,
         borderColor: "rgba(255,255,255,0.08)",
         padding: 16,
+        backgroundColor: "#0A0A",
     },
     activeBadgeLabel: {
         color: "#7586a8",
@@ -490,8 +526,8 @@ const styles = StyleSheet.create({
         marginBottom: 10,
     },
     exerciseAvatar: {
-        width: 56,
-        height: 56,
+        width: 46,
+        height: 46,
         borderRadius: 28,
         backgroundColor: "#FFFFFF",
         alignItems: "center",
@@ -501,15 +537,29 @@ const styles = StyleSheet.create({
         color: "#0A0A0A",
         fontWeight: "900",
     },
-    exerciseTitle: {
-        color: "#FFFFFF",
-        fontSize: 24,
-        fontWeight: "800",
+    exerciseSelectButton: {
+        borderRadius: 14,
+        backgroundColor: "#151B24",
+        borderWidth: 1,
+        borderColor: "rgba(200,255,77,0.35)",
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
     },
-    exerciseSubtitle: {
-        color: "#E0E0E0",
-        fontSize: 14,
-        marginTop: 4,
+    exerciseSelectLabel: {
+        color: "#8DA0C7",
+        fontSize: 12,
+        marginBottom: 4,
+    },
+    exerciseSelectValue: {
+        color: "#FFFFFF",
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    pickerListInline: {
+        gap: 10,
     },
     menuBtn: {
         width: 36,
@@ -534,6 +584,7 @@ const styles = StyleSheet.create({
     },
     setHeaderRow: {
         flexDirection: "row",
+        marginTop:5,
         alignItems: "center",
         paddingBottom: 10,
     },
@@ -542,10 +593,11 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: "700",
         flex: 1,
+        textAlign: "center",
     },
     setHeaderCheck: {
         color: "#F1F1F1",
-        width: 30,
+        width: "100%",
         textAlign: "center",
         fontWeight: "800",
     },
@@ -564,11 +616,17 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 16,
         fontWeight: "700",
+        textAlign: "center",
+    },
+    setCheckWrap: {
+        width: 34,
+        alignItems: "center",
+        justifyContent: "center",
     },
     checkCircle: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
+        width: 30,
+        height: 30,
+        borderRadius: 15,
         backgroundColor: "#7F8A98",
         alignItems: "center",
         justifyContent: "center",
@@ -620,6 +678,11 @@ const styles = StyleSheet.create({
         fontSize: 18,
         fontWeight: "800",
     },
+    addExercisepara: {
+        color: "#F5F7FF",
+        fontSize: 13,
+        fontWeight: "800",
+    },
     addExerciseButton: {
         backgroundColor: "#1E90FF",
         borderRadius: 12,
@@ -631,6 +694,29 @@ const styles = StyleSheet.create({
         color: "#0B1118",
         fontSize: 15,
         fontWeight: "800",
+    },
+    pickerItem: {
+        borderRadius: 14,
+        backgroundColor: "#121A28",
+        borderWidth: 1,
+        borderColor: "#22304A",
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    pickerItemSelected: {
+        backgroundColor: "#C8FF4D",
+        borderColor: "#C8FF4D",
+    },
+    pickerItemText: {
+        color: "#F5F7FF",
+        fontSize: 15,
+        fontWeight: "700",
+    },
+    pickerItemTextSelected: {
+        color: "#08110A",
     },
     errorText: {
         color: "#FF8A8A",
