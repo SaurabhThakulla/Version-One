@@ -83,3 +83,5 @@ export const streaks = pgTable("streaks", {
     currentStreak: integer("current_streak").notNull().default(0),
     longestStreak: integer("longest_streak").notNull().default(0),
 });
+
+export * from "./workout.schema.js";

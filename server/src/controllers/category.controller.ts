@@ -74,6 +74,22 @@ categoriesRouter.put("/update-categories/:id", async (req: Request<CategoryParam
             })
         }
 
+        const duplicateTitle = await db.select().from(category).where(
+            and(
+                eq(category.userid, userId),
+                eq(category.title, title)
+            )
+        )
+
+        const duplicateExists = duplicateTitle.some((item) => item.id !== id)
+
+        if (duplicateExists) {
+            return res.status(409).json({
+                success: false,
+                message: "Category already exist"
+            })
+        }
+
         await db.update(category).set({ title }).where(
             and(
                 eq(category.id, id),

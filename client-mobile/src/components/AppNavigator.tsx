@@ -5,6 +5,7 @@ import MainShell from "./MainShell";
 import PreSignupScreen from "../screens/PreSignupScreen";
 import LoginScreen from "../screens/LoginScreen";
 import SignupScreen from "../screens/SignupScreen";
+import WorkoutScreen from "../screens/WorkoutScreen";
 import { RootStackParamList } from "../types/types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -21,6 +22,10 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                 headerShown: false,
             }}
         >
+            <Stack.Screen
+                name="WorkoutScreen"
+                component={WorkoutScreen}
+            />
             {token ? (
                 <Stack.Screen
                     name="Main"

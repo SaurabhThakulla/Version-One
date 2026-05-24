@@ -238,3 +238,18 @@ TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>
         return res.status(500).json({ success: false, message: "Failed to fetch tasks" });
     }
 });
+
+// Reset all tasks for the authenticated user to incomplete (status = false)
+// This reset does NOT adjust XP or streaks — it only clears the `status` flag so
+// users start a new day with tasks unchecked. Intended to be idempotent and
+// safe to call daily.
+TaskRouter.post("/reset-daily", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        await db.update(tasks).set({ status: false }).where(eq(tasks.userId, userId));
+        return res.status(200).json({ success: true, message: "Tasks reset for the day" });
+    } catch (error) {
+        console.error("Failed to reset tasks:", error);
+        return res.status(500).json({ success: false, message: "Failed to reset tasks" });
+    }
+});

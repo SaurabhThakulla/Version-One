@@ -11,12 +11,12 @@ import {
     Modal,
     TextInput,
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import TopToast from "../TopToast";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -79,6 +79,7 @@ export default function CreateActionCard({
     const [titleValue, setTitleValue] = useState("");
     const [descriptionValue, setDescriptionValue] = useState("");
     const [loading, setLoading] = useState(false);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -95,7 +96,7 @@ export default function CreateActionCard({
 
     const handleCreate = async () => {
         if (!titleValue.trim()) {
-            Alert.alert("Required", `Please enter a ${titleLabel.toLowerCase()}.`);
+            setToastMsg(`Please enter a ${titleLabel.toLowerCase()}.`);
             return;
         }
 
@@ -109,7 +110,7 @@ export default function CreateActionCard({
                 error instanceof Error
                     ? error.message
                     : "Something went wrong. Please try again.";
-            Alert.alert("Error", message);
+            setToastMsg(message);
         } finally {
             setLoading(false);
         }
@@ -119,6 +120,7 @@ export default function CreateActionCard({
 
     return (
         <>
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             {/* ── Card ── */}
             <View style={[styles.card, style]}>
                 <View style={styles.backgroundGlowGreen} />

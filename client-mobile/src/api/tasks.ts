@@ -53,3 +53,10 @@ export const deleteTask = async (token: string, taskId: string): Promise<TaskRes
     });
     return response.data;
 };
+
+export const resetDaily = async (token: string): Promise<TaskResponse> => {
+    const response = await api.post(`/tasks/reset-daily`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};

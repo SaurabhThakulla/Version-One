@@ -8,6 +8,7 @@ import { authmiddleware } from "./middleware/auth.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
+import { workoutRouter } from "./controllers/workout.controller.js";
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.post("/signup", signup)
 app.post("/login", login)
 app.use("/categories", authmiddleware, categoriesRouter)
 app.use("/tasks", authmiddleware, TaskRouter)
+app.use("/workouts", authmiddleware, workoutRouter)
 app.use("/posts", authmiddleware, PostsRouter)
 app.use("/profile", authmiddleware, ProfileRouter);
 // app.use("/foods", authmiddleware, );

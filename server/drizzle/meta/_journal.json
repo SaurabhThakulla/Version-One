@@ -57,6 +57,13 @@
       "when": 1779308614382,
       "tag": "0007_graceful_roulette",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1779616059166,
+      "tag": "0008_nebulous_wolverine",
+      "breakpoints": true
     }
   ]
 }

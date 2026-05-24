@@ -3,9 +3,7 @@ import {
     View,
     Text,
     TouchableOpacity,
-    StyleSheet,
-    Alert,
-    ActivityIndicator,
+    Modal,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -13,6 +11,7 @@ import { styles } from "../styling/Page/categoryStyles";
 import { Ionicons } from "@expo/vector-icons";
 import CreateActionCard from "../components/ui/CreateActionCard";
 import TopNavbar from "../components/TopNavbar";
+import TopToast from "../components/TopToast";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
 import { getCategories, addCategory, deleteCategory, Category } from "../api/categories";
@@ -26,6 +25,8 @@ export default function categoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [categories, setCategories] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
     const token = useAuthStore((state) => state.token);
 
     useEffect(() => {
@@ -58,12 +59,12 @@ export default function categoriesScreen() {
 
     const handleCreateCategory = async (title: string, description: string) => {
         if (!title.trim()) {
-            Alert.alert("Error", "Please enter a category title");
+            setToastMsg("Please enter a category title");
             return;
         }
 
         if (!token) {
-            Alert.alert("Error", "You must be logged in");
+            setToastMsg("You must be logged in");
             return;
         }
 
@@ -71,54 +72,52 @@ export default function categoriesScreen() {
             setLoading(true);
             const response = await addCategory(token, { title: title.trim() });
             if (response.success) {
-                Alert.alert("Success", `Category "${title}" created!`);
+                setToastMsg(`Category "${title}" created!`);
                 await fetchCategories();
             } else {
-                Alert.alert("Error", response.message || "Failed to create category");
+                setToastMsg(response.message || "Failed to create category");
             }
         } catch (error) {
-            Alert.alert("Error", error instanceof Error ? error.message : "Failed to create category");
+            setToastMsg(error instanceof Error ? error.message : "Failed to create category");
         } finally {
             setLoading(false);
         }
     };
 
     const handleDeleteCategory = async (categoryId: string, categoryTitle: string) => {
-        Alert.alert(
-            "Delete Category",
-            `Are you sure you want to delete "${categoryTitle}"?`,
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete",
-                    onPress: async () => {
-                        if (!token) return;
-                        try {
-                            const response = await deleteCategory(token, categoryId);
-                            if (response.success) {
-                                Alert.alert("Success", "Category deleted!");
-                                setCategories(prev => prev.filter(cat => cat.id !== categoryId));
-                            } else {
-                                Alert.alert("Error", response.message || "Failed to delete");
-                            }
-                        } catch (error) {
-                            Alert.alert("Error", error instanceof Error ? error.message : "Failed to delete");
-                        }
-                    },
-                    style: "destructive",
-                },
-            ]
-        );
+        setPendingDelete({ id: categoryId, title: categoryTitle });
+    };
+
+    const confirmDeleteCategory = async () => {
+        if (!token || !pendingDelete) return;
+        try {
+            const response = await deleteCategory(token, pendingDelete.id);
+            if (response.success) {
+                setCategories(prev => prev.filter(cat => cat.id !== pendingDelete.id));
+                setToastMsg("Category deleted!");
+            } else {
+                setToastMsg(response.message || "Failed to delete");
+            }
+        } catch (error) {
+            setToastMsg(error instanceof Error ? error.message : "Failed to delete");
+        } finally {
+            setPendingDelete(null);
+        }
     };
 
     const handleCategoryPress = (categoryId: string) => {
         navigation.navigate("Tasks", { categoryId });
     };
 
+    const handleWorkoutPress = () => {
+        navigation.navigate("WorkoutScreen");
+    };
+
     return (
         <SafeAreaView style={styles.container}> 
             <View style={styles.backgroundGlowRight} />
             <View style={styles.backgroundGlowTop} />
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView
             style={styles.container}
             showsVerticalScrollIndicator={false}
@@ -130,14 +129,13 @@ export default function categoriesScreen() {
                 <Text style={styles.sectionTitle}>Categories</Text>
                 <Text style={styles.sectionRight}>{categories.length} total</Text>
             </View>
-
             <CreateActionCard
                 title="Add Category"
-                description="Create and organize workout, diet, and habit categories."
+                description="Create and organize your diet and habit categories."
                 iconName="view-grid-plus-outline"
                 buttonText="Create Category"
                 eyebrow="Category Tools"
-                helperText="Workout, diet, habits"
+                helperText="Diet, habits"
                 accentColor="#C8FF4D"
                 onCreate={handleCreateCategory}
             />
@@ -164,7 +162,7 @@ export default function categoriesScreen() {
                 <View key={item.id} style={{ position: "relative" }}>
                     <TouchableOpacity 
                         style={styles.categoryCard}
-                        onPress={() => handleCategoryPress(item.id)}
+                        onPress={() => item.title?.trim().toLowerCase() === "workout" ? handleWorkoutPress() : handleCategoryPress(item.id)}
                         activeOpacity={0.7}
                     >
                         {/* colored shine line */}
@@ -213,6 +211,36 @@ export default function categoriesScreen() {
             ))}
 
             </SmoothScrollView>
+
+            <Modal
+                visible={!!pendingDelete}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPendingDelete(null)}
+            >
+                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
+                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Category</Text>
+                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                            Delete "{pendingDelete?.title}"?
+                        </Text>
+                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                            <TouchableOpacity
+                                onPress={() => setPendingDelete(null)}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                            >
+                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={confirmDeleteCategory}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                            >
+                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

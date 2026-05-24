@@ -5,7 +5,6 @@ import {
     TouchableOpacity,
     FlatList,
     Modal,
-    Alert,
     ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { styles } from "../styling/Page/taskStyles";
 import CreateActionCard from "../components/ui/CreateActionCard";
+import TopToast from "../components/TopToast";
 import { useAuthStore } from "../store/authStore";
 import { getCategories, Category } from "../api/categories";
 import { getTasks, addTask, updateTask, deleteTask, Task } from "../api/tasks";
@@ -35,6 +35,8 @@ export default function TaskScreen() {
     const [loadingCategories, setLoadingCategories] = useState(true);
     const [loadingTasks, setLoadingTasks] = useState(false);
     const [showModal, setShowModal] = useState(false);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
     // Fetch categories on mount
     useEffect(() => {
@@ -97,13 +99,13 @@ export default function TaskScreen() {
                 categoryId: selectedCategoryId,
             });
             if (response.success) {
-                Alert.alert("Success", `Task "${title}" created!`);
+                setToastMsg(`Task "${title}" created!`);
                 fetchTasks(selectedCategoryId);
             } else {
-                Alert.alert("Error", response.message || "Failed to create task");
+                setToastMsg(response.message || "Failed to create task");
             }
         } catch (error) {
-            Alert.alert("Error", "Failed to create task");
+            setToastMsg("Failed to create task");
         }
     };
 
@@ -115,27 +117,25 @@ export default function TaskScreen() {
                 prev.map(t => t.id === taskId ? { ...t, status: !currentStatus } : t)
             );
         } catch (error) {
-            Alert.alert("Error", "Failed to update task");
+            setToastMsg("Failed to update task");
         }
     };
 
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
-        Alert.alert("Delete Task", `Delete "${taskTitle}"?`, [
-            { text: "Cancel", style: "cancel" },
-            {
-                text: "Delete",
-                style: "destructive",
-                onPress: async () => {
-                    if (!token) return;
-                    try {
-                        await deleteTask(token, taskId);
-                        setTasks(prev => prev.filter(t => t.id !== taskId));
-                    } catch {
-                        Alert.alert("Error", "Failed to delete task");
-                    }
-                },
-            },
-        ]);
+        setPendingDelete({ id: taskId, title: taskTitle });
+    };
+
+    const confirmDeleteTask = async () => {
+        if (!token || !pendingDelete) return;
+        try {
+            await deleteTask(token, pendingDelete.id);
+            setTasks(prev => prev.filter(t => t.id !== pendingDelete.id));
+            setToastMsg(`Task "${pendingDelete.title}" deleted.`);
+        } catch (error) {
+            setToastMsg("Failed to delete task");
+        } finally {
+            setPendingDelete(null);
+        }
     };
 
     const selectedCategory = categories.find(c => c.id === selectedCategoryId);
@@ -151,6 +151,7 @@ export default function TaskScreen() {
 
     return (
         <View style={styles.container}>
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             {/* Header */}
             {categoryIdFromRoute && (
                 <View style={{
@@ -239,6 +240,35 @@ export default function TaskScreen() {
                 />
             )}
 
+            <Modal
+                visible={!!pendingDelete}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPendingDelete(null)}
+            >
+                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
+                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Task</Text>
+                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                            Delete "{pendingDelete?.title}"?
+                        </Text>
+                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                            <TouchableOpacity
+                                onPress={() => setPendingDelete(null)}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                            >
+                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={confirmDeleteTask}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                            >
+                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
             {/* Category Detail Modal */}
             <Modal
                 visible={showModal}

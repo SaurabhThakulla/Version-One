@@ -5,7 +5,6 @@ import {
     TextInput,
     TouchableOpacity,
     View,
-    Alert,
     ActivityIndicator,
     NativeSyntheticEvent,
     NativeScrollEvent,
@@ -17,6 +16,7 @@ import CreateActionCard from "../components/ui/CreateActionCard";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
 import { styles } from "../styling/Page/postsStyles";
 import TopNavbar from "../components/TopNavbar";
+import TopToast from "../components/TopToast";
 import { addPost, getPosts, Post, votePost } from "../api/posts";
 import { useAuthStore } from "../store/authStore";
 
@@ -28,6 +28,7 @@ export default function FeedScreen() {
     const [votingPostId, setVotingPostId] = useState<string | null>(null);
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasNextPage, setHasNextPage] = useState(true);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.token);
 
     useEffect(() => {
@@ -97,7 +98,7 @@ export default function FeedScreen() {
 
     const handleCreatePost = async (title: string, description: string) => {
         if (!token) {
-            Alert.alert("Error", "You must be logged in to create a post");
+            setToastMsg("You must be logged in to create a post");
             return;
         }
 
@@ -109,14 +110,14 @@ export default function FeedScreen() {
             });
 
             if (response.success) {
-                Alert.alert("Success", "Post created successfully!");
+                setToastMsg("Post created successfully!");
                 await fetchPostsData();
             } else {
-                Alert.alert("Error", response.message || "Failed to create post");
+                setToastMsg(response.message || "Failed to create post");
             }
         } catch (error) {
             const message = error instanceof Error ? error.message : "Failed to create post";
-            Alert.alert("Error", message);
+            setToastMsg(message);
         } finally {
             setLoading(false);
         }
@@ -133,7 +134,7 @@ export default function FeedScreen() {
 
     const handleVote = async (postId: string) => {
         if (!token) {
-            Alert.alert("Error", "You must be logged in to vote");
+            setToastMsg("You must be logged in to vote");
             return;
         }
 
@@ -155,11 +156,11 @@ export default function FeedScreen() {
                     })
                 );
             } else {
-                Alert.alert("Error", response.message || "Failed to vote");
+                setToastMsg(response.message || "Failed to vote");
             }
         } catch (error) {
             const message = error instanceof Error ? error.message : "Failed to vote";
-            Alert.alert("Error", message);
+            setToastMsg(message);
         } finally {
             setVotingPostId(null);
         }
@@ -169,6 +170,7 @@ export default function FeedScreen() {
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContainer}
                 onScroll={handleScroll}

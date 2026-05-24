@@ -1,20 +1,12 @@
 import React from "react";
-import {
-    View,
-    Text,
-    TouchableOpacity,
-    Image,
-    StyleSheet,
-} from "react-native";
-
-import { Ionicons } from "@expo/vector-icons";
+import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
 import { useAuthStore } from "../store/authStore";
 
 const logo = require("../../assets/logo.png");
 
 export default function TopNavbar() {
     const user = useAuthStore((state) => state.user);
-    
+
     const fullName = user?.username || "User";
     const firstName = fullName.split(" ")[0];
 
@@ -23,28 +15,17 @@ export default function TopNavbar() {
             <View style={styles.header}>
                 <View style={styles.brandRow}>
                     <View style={styles.logoFrame}>
-                        <Image
-                            source={logo}
-                            style={styles.logoImage}
-                        />
+                        <Image source={logo} style={styles.logoImage} />
                     </View>
 
-                    <Text style={styles.headerHeading}>
-                        Welcome {firstName}
-                    </Text>
+                    <Text style={styles.headerHeading}>Welcome {firstName}</Text>
                 </View>
 
-                <TouchableOpacity
-                    activeOpacity={0.85}
-                    style={styles.notificationButton}
-                >
-                    <Ionicons
-                        name="notifications"
-                        size={18}
-                        color="#FFD45A"
-                    />
-
-                    <View style={styles.notificationDot} />
+                <TouchableOpacity activeOpacity={0.85} style={styles.notificationButton}>
+                    <View style={styles.coinStack}>
+                        <View style={styles.smallCoin} />
+                        <View style={styles.smallCoinOverlap} />
+                    </View>
                 </TouchableOpacity>
             </View>
         </View>
@@ -78,15 +59,9 @@ const styles = StyleSheet.create({
         elevation: 8,
         shadowOpacity: 0.22,
         shadowRadius: 16,
-        shadowOffset: {
-            width: 0,
-            height: 8,
-        },
+        shadowOffset: { width: 0, height: 8 },
     },
-    logoImage: {
-        width: "100%",
-        height: "100%",
-    },
+    logoImage: { width: "100%", height: "100%" },
     headerHeading: {
         color: "#F5F7FF",
         fontSize: 18,
@@ -103,13 +78,33 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
-    notificationDot: {
+    coinStack: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    smallCoin: {
         position: "absolute",
-        top: 8,
-        right: 8,
-        width: 8,
-        height: 8,
-        borderRadius: 999,
-        backgroundColor: "#B8F84F",
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        backgroundColor: "#FFD45A",
+        borderWidth: 1,
+        borderColor: "#D1A43A",
+        transform: [{ translateX: -4 }, { translateY: -4 }],
+        elevation: 2,
+    },
+    smallCoinOverlap: {
+        position: "absolute",
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        backgroundColor: "#FFD45A",
+        borderWidth: 1,
+        borderColor: "#D1A43A",
+        transform: [{ translateX: 4 }, { translateY: 4 }],
+        elevation: 1,
+        opacity: 0.95,
     },
 });

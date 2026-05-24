@@ -11,6 +11,7 @@ export type RootStackParamList = {
     PreSignup: undefined;
     Login: undefined;
     Signup: undefined;
+    WorkoutScreen: undefined;
     Main:
     | {
         initialTab?: MainTabKey;

@@ -1,0 +1,129 @@
+import api from "./axios";
+
+export type WorkoutSet = {
+    id: string;
+    setNumber: number;
+    reps: number;
+    weight: number;
+    completed: boolean;
+};
+
+export type WorkoutExercise = {
+    id: string;
+    title: string;
+    targetMuscle: string;
+    orderIndex: number;
+    sets: WorkoutSet[];
+};
+
+export type WorkoutSplit = {
+    id: string;
+    title: string;
+    description: string;
+    exercises: WorkoutExercise[];
+};
+
+export type WorkoutSession = {
+    id: string;
+    splitId: string;
+    userId: string;
+    status: string;
+    notes: string;
+    durationMinutes: number;
+    startedAt: string;
+    finishedAt: string | null;
+};
+
+type WorkoutSplitsResponse = {
+    success: boolean;
+    message: string;
+    splits: WorkoutSplit[];
+};
+
+type WorkoutSessionsResponse = {
+    success: boolean;
+    message: string;
+    sessions: WorkoutSession[];
+};
+
+type WorkoutSessionResponse = {
+    success: boolean;
+    message: string;
+    session: WorkoutSession;
+};
+
+export const getWorkoutSplits = async (token: string): Promise<WorkoutSplitsResponse> => {
+    const response = await api.get("/workouts/splits", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const createWorkoutSplit = async (
+    token: string,
+    payload: { title: string; description?: string }
+): Promise<{ success: boolean; message: string; splitId?: string }> => {
+    const response = await api.post(
+        "/workouts/splits",
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const createWorkoutExercise = async (
+    token: string,
+    splitId: string,
+    payload: { title: string; targetMuscle?: string; orderIndex?: number }
+): Promise<{ success: boolean; message: string; exerciseId?: string }> => {
+    const response = await api.post(
+        `/workouts/splits/${splitId}/exercises`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const deleteWorkoutSplit = async (
+    token: string,
+    splitId: string
+): Promise<{ success: boolean; message: string }> => {
+    const response = await api.delete(`/workouts/splits/${splitId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getWorkoutSessions = async (token: string): Promise<WorkoutSessionsResponse> => {
+    const response = await api.get("/workouts/sessions", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const startWorkoutSession = async (
+    token: string,
+    splitId: string,
+    notes = ""
+): Promise<WorkoutSessionResponse> => {
+    const response = await api.post(
+        "/workouts/sessions/start",
+        { splitId, notes },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const finishWorkoutSession = async (
+    token: string,
+    sessionId: string,
+    durationMinutes = 0,
+    notes = ""
+): Promise<WorkoutSessionResponse> => {
+    const response = await api.post(
+        `/workouts/sessions/${sessionId}/finish`,
+        { durationMinutes, notes },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};

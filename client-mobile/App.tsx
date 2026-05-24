@@ -1,14 +1,19 @@
 import { NavigationContainer }
   from "@react-navigation/native";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
+import TopToast from "./src/components/TopToast";
+import * as SecureStore from "expo-secure-store";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator
   from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
+import { resetDaily } from "./src/api/tasks";
 
 export default function App() {
   const [isReady, setIsReady] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [pendingToastMessage, setPendingToastMessage] = useState<string | null>(null);
   const token = useAuthStore((state) => state.token);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const hydrateToken = useAuthStore((state) => state.hydrateToken);
@@ -19,13 +24,47 @@ export default function App() {
 
   useEffect(() => {
     if (isHydrated) {
-      const timer = setTimeout(() => {
-        setIsReady(true);
-      }, 4000);
+      const doInit = async () => {
+        // perform one-time daily reset for tasks if needed
+        try {
+          const tokenVal = token;
+          const user = useAuthStore.getState().user;
+          if (tokenVal && user) {
+            const key = `last_tasks_reset_${user.id}`;
+            const last = await SecureStore.getItemAsync(key);
+            const today = new Date().toISOString().slice(0, 10);
+            if (last !== today) {
+              const res = await resetDaily(tokenVal);
+              await SecureStore.setItemAsync(key, today);
+              // store message for popup after app becomes ready
+              setPendingToastMessage(res?.message || "Tasks reset for the day");
+            }
+          }
+        } catch (err) {
+          // capture error message for popup (do not block startup)
+          // eslint-disable-next-line no-console
+          console.warn("Daily reset failed:", err);
+          setPendingToastMessage(err instanceof Error ? err.message : "Daily reset failed");
+        } finally {
+          const timer = setTimeout(() => {
+            setIsReady(true);
+          }, 3000);
 
-      return () => clearTimeout(timer);
+          return () => clearTimeout(timer);
+        }
+      };
+
+      // invoke init
+      void doInit();
     }
   }, [isHydrated]);
+
+  useEffect(() => {
+    if (isReady && pendingToastMessage) {
+      setStatusMsg(pendingToastMessage);
+      setPendingToastMessage(null);
+    }
+  }, [isReady, pendingToastMessage]);
 
   if (!isReady) {
     return (
@@ -38,6 +77,7 @@ export default function App() {
   return (
     <NavigationContainer>
       <AppNavigator token={token} />
+      <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
     </NavigationContainer>
   );
 }

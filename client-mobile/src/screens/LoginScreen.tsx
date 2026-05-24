@@ -16,7 +16,7 @@ import SmoothScrollView from "../components/ui/SmoothScrollView";
 import { styles } from "../styling/Auth/signupStyles";
 import { login } from "../api/auth";
 import { useAuthStore } from "../store/authStore";
-import { Alert } from "react-native";
+import TopToast from "../components/TopToast";
 import axios from "axios";
 
 const logo = require("../../assets/logo.png");
@@ -31,6 +31,7 @@ export default function LoginScreen() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.token);
     const setToken = useAuthStore((state) => state.setToken);
     const setUser = useAuthStore((state) => state.setUser);
@@ -53,7 +54,7 @@ export default function LoginScreen() {
 
     const handleLogin = async () => {
         if (!email || !password) {
-            Alert.alert("Missing details", "Please fill in email and password.");
+            setToastMsg("Please fill in email and password.");
             return;
         }
 
@@ -77,7 +78,7 @@ export default function LoginScreen() {
                     ? "Cannot reach server. Check EXPO_PUBLIC_API_URL and ensure backend is running on port 4000."
                     : "Please check your details and try again.")
                 : "Please check your details and try again.";
-            Alert.alert("Login failed", message);
+            setToastMsg(message);
         } finally {
             setIsSubmitting(false);
         }
@@ -203,6 +204,7 @@ export default function LoginScreen() {
                         </Text>
                     </TouchableOpacity>
                 </View>
+                <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             </SmoothScrollView>
         </ScreenWrapper>
     );

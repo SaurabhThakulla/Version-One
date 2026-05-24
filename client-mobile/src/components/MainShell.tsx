@@ -49,11 +49,6 @@ const HomeNavigator = React.memo(() => (
             name="StepCounterScreen"
             component={StepCounterScreen}
         />
-        
-        <Home.Screen
-            name="WorkoutTasks"
-            component={TaskScreen}
-        />
     </Home.Navigator>
 ));
 HomeNavigator.displayName = "HomeNavigator";

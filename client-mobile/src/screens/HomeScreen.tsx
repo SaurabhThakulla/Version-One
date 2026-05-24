@@ -1,7 +1,7 @@
-import React from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,9 +18,10 @@ import { styles } from "../styling/Page/homeStyles";
 import TopNavbar from "../components/TopNavbar";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
 import { useAuthStore } from "../store/authStore";
+import { getCategories } from "../api/categories";
+import { getTasks } from "../api/tasks";
 const logo = require("../../assets/logo.png");
 
-const TASK_PERCENT = 82;
 const STEPS_PERCENT = 42;
 
 type NavigationProp = NativeStackNavigationProp<any>;
@@ -131,12 +132,68 @@ function AvocadoIcon() {
 export default function HomeScreen() {
     const navigation = useNavigation<NavigationProp>();
     const user = useAuthStore((state) => state.user);
+    const token = useAuthStore((state) => state.token);
+    const [taskTotal, setTaskTotal] = useState(0);
+    const [taskCompleted, setTaskCompleted] = useState(0);
+    const [taskLoading, setTaskLoading] = useState(false);
     const fullName = user?.username || "User";
+    const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
+
+    const loadOverallTaskCompletion = useCallback(async () => {
+        if (!token) {
+            setTaskTotal(0);
+            setTaskCompleted(0);
+            return;
+        }
+
+        setTaskLoading(true);
+
+        try {
+            const categoriesResponse = await getCategories(token);
+
+            if (!categoriesResponse.success) {
+                setTaskTotal(0);
+                setTaskCompleted(0);
+                return;
+            }
+
+            const taskLists = await Promise.all(
+                categoriesResponse.categories.map(async (category) => {
+                    try {
+                        const response = await getTasks(token, category.id);
+                        return response.success ? response.tasks : [];
+                    } catch (error) {
+                        console.error(`Failed to fetch tasks for category ${category.id}:`, error);
+                        return [];
+                    }
+                })
+            );
+
+            const allTasks = taskLists.flat();
+            const completedCount = allTasks.filter((task) => task.status).length;
+
+            setTaskTotal(allTasks.length);
+            setTaskCompleted(completedCount);
+        } catch (error) {
+            console.error("Failed to fetch overall task completion:", error);
+            setTaskTotal(0);
+            setTaskCompleted(0);
+        } finally {
+            setTaskLoading(false);
+        }
+    }, [token]);
+
+    useFocusEffect(
+        useCallback(() => {
+            loadOverallTaskCompletion();
+        }, [loadOverallTaskCompletion])
+    );
+
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
     };
     const handleWorkoutPress = () => {
-        navigation.navigate("WorkoutTasks", { categoryId: 1 });
+        navigation.navigate("WorkoutScreen");
     };
     return (
         <SafeAreaView style={styles.container}>
@@ -177,24 +234,35 @@ export default function HomeScreen() {
                     <View style={styles.progressHeaderRow}>
                         <View style={styles.progressCopy}>
                             <View style={styles.metricRow}>
-                                <Text style={styles.metricValue}>82</Text>
-                                <Text style={styles.metricLabel}>/ 100 tasks</Text>
+                                <Text style={styles.metricValue}>
+                                    {taskLoading ? "--" : taskCompleted}
+                                </Text>
+                                <Text style={styles.metricLabel}>
+                                    / {taskLoading ? "--" : taskTotal} tasks
+                                </Text>
                             </View>
                         </View>
 
                         <CircularProgress
-                            progress={TASK_PERCENT}
+                            progress={taskPercent}
                             size={86}
                             strokeWidth={10}
                             progressColor="#B8F84F"
                             trackColor="#2A3551"
                         >
-                            <Text style={styles.progressPercentText}>82%</Text>
+                            <Text style={styles.progressPercentText}>
+                                {taskLoading ? "--" : `${taskPercent}%`}
+                            </Text>
                         </CircularProgress>
                     </View>
 
                     <View style={styles.progressBarTrack}>
-                        <View style={styles.progressBarFill} />
+                        <View
+                            style={[
+                                styles.progressBarFill,
+                                { width: `${taskPercent}%` },
+                            ]}
+                        />
                     </View>
                 </View>
 

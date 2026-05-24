@@ -3,8 +3,8 @@ import {
     Text,
     TouchableOpacity,
     Image,
-    Alert,
 } from "react-native";
+import TopToast from "../components/TopToast";
 import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
@@ -52,14 +52,16 @@ export default function SignupScreen() {
         }
     }, [token]);
 
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+
     const handleSignup = async () => {
         if (!isAgreed) {
-            Alert.alert("Terms required", "Please accept the terms to continue.");
+            setToastMsg("Please accept the terms to continue.");
             return;
         }
 
         if (!username || !email || !password) {
-            Alert.alert("Missing details", "Please fill in username, email, and password.");
+            setToastMsg("Please fill in username, email, and password.");
             return;
         }
 
@@ -77,7 +79,7 @@ export default function SignupScreen() {
 
             await setToken(response.token);
         } catch (error) {
-            Alert.alert("Signup failed", "Please check your details and try again.");
+            setToastMsg("Signup failed. Please check your details and try again.");
         } finally {
             setIsSubmitting(false);
         }
@@ -231,6 +233,7 @@ export default function SignupScreen() {
                         </Text>
                     </TouchableOpacity>
                 </View>
+                <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             </SmoothScrollView>
         </ScreenWrapper>
     );
