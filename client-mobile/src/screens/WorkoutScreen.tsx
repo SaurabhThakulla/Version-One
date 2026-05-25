@@ -1,8 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 
 import TopNavbar from "../components/TopNavbar";
 import SmoothScrollView from "../components/ui/SmoothScrollView";
@@ -19,6 +19,8 @@ export default function WorkoutScreen() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
+    const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
+    const [splitsRefreshKey, setSplitsRefreshKey] = useState(0);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const activeSplitLabel = activeWorkout.splitTitle ?? "No active workout";
     const hasActiveWorkout = Boolean(activeWorkout.splitId);
@@ -49,11 +51,9 @@ export default function WorkoutScreen() {
         }
     }, [token]);
 
-    useFocusEffect(
-        useCallback(() => {
-            loadSplits();
-        }, [loadSplits])
-    );
+    useEffect(() => {
+        void loadSplits();
+    }, [loadSplits, splitsRefreshKey]);
 
     const handleStartEmptyWorkout = async () => {
         if (!token || splits.length === 0) {
@@ -113,20 +113,53 @@ export default function WorkoutScreen() {
             return;
         }
 
+        let optimisticId: string | null = null;
+
         try {
             setLoading(true);
+
+            const optimisticSplit: WorkoutSplit = {
+                id: `temp-${Date.now()}`,
+                title: splitTitle,
+                description: description.trim(),
+                exercises: [],
+            };
+            optimisticId = optimisticSplit.id;
+            setSplits((prev) => [optimisticSplit, ...prev]);
+
             const response = await createWorkoutSplit(token, {
                 title: splitTitle,
                 description: description.trim(),
             });
 
-            if (!response.success || !response.splitId) {
+            if (!response.success || (!response.split && !response.splitId)) {
+                setSplits((prev) => prev.filter((split) => split.id !== optimisticSplit.id));
                 setError(response.message || "Failed to create split");
                 return;
             }
 
-            await loadSplits();
+            const createdSplit = response.split;
+
+            if (createdSplit?.id) {
+                setSplits((prev) =>
+                    prev.map((split) =>
+                        split.id === optimisticSplit.id
+                            ? {
+                                  id: createdSplit.id,
+                                  title: createdSplit.title,
+                                  description: createdSplit.description,
+                                  exercises: createdSplit.exercises ?? [],
+                              }
+                            : split
+                    )
+                );
+            } else {
+                setSplitsRefreshKey((current) => current + 1);
+            }
         } catch (createError) {
+            if (optimisticId) {
+                setSplits((prev) => prev.filter((split) => split.id !== optimisticId));
+            }
             console.error("Failed to create split:", createError);
             setError("Failed to create split");
         } finally {
@@ -139,23 +172,29 @@ export default function WorkoutScreen() {
             return;
         }
 
+        const splitToDelete = pendingDeleteSplit;
+        const previousSplits = splits;
+
         try {
-            setLoading(true);
-            const response = await deleteWorkoutSplit(token, pendingDeleteSplit.id);
+            setMutatingSplitId(splitToDelete.id);
+            setSplits((prev) => prev.filter((split) => split.id !== splitToDelete.id));
+
+            const response = await deleteWorkoutSplit(token, splitToDelete.id);
             if (response.success) {
-                if (activeWorkout.splitId === pendingDeleteSplit.id) {
+                if (activeWorkout.splitId === splitToDelete.id) {
                     resetActiveWorkout();
                 }
-                await loadSplits();
                 setPendingDeleteSplit(null);
             } else {
+                setSplits(previousSplits);
                 setError(response.message || "Failed to delete split");
             }
         } catch (deleteError) {
+            setSplits(previousSplits);
             console.error("Failed to delete split:", deleteError);
             setError("Failed to delete split");
         } finally {
-            setLoading(false);
+            setMutatingSplitId(null);
         }
     };
 
@@ -165,9 +204,13 @@ export default function WorkoutScreen() {
             <View style={styles.backgroundGlowLeft} />
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <TopNavbar />
-
                 <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>Your Splits</Text>
+                    <View style={styles.topBar}>
+                        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+                            <Ionicons name="arrow-back-outline" size={22} color="#F5F7FF" />
+                        </TouchableOpacity>
+                        <Text style={styles.sectionTitle}>Your Splits</Text>
+                    </View>
                     <Text style={styles.sectionSubtitle}>{splits.length} total</Text>
                 </View>
 
@@ -218,6 +261,7 @@ export default function WorkoutScreen() {
                                         <TouchableOpacity
                                             onPress={() => setPendingDeleteSplit(split)}
                                             style={styles.moreButton}
+                                            disabled={mutatingSplitId === split.id}
                                         >
                                             <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
                                         </TouchableOpacity>
@@ -246,6 +290,7 @@ export default function WorkoutScreen() {
                                 <TouchableOpacity
                                     activeOpacity={0.86}
                                     style={styles.routineButton}
+                                    disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
                                     onPress={async () => {
                                         const started = await handleStartRoutine(split);
                                         if (started) {
@@ -262,15 +307,6 @@ export default function WorkoutScreen() {
                         ))}
                     </View>
                 )}
-
-                <TouchableOpacity
-                    activeOpacity={0.8}
-                    style={styles.resetButton}
-                    onPress={resetActiveWorkout}
-                >
-                    <Text style={styles.resetButtonText}>Reset Active Workout</Text>
-                </TouchableOpacity>
-
                 <Modal
                     visible={!!pendingDeleteSplit}
                     transparent
@@ -314,7 +350,7 @@ const styles = StyleSheet.create({
         position: "absolute",
         top: -60,
         right: -30,
-        width: 220,
+        width: 200,
         height: 220,
         borderRadius: 220,
         backgroundColor: "rgba(200, 255, 77, 0.12)",
@@ -330,6 +366,24 @@ const styles = StyleSheet.create({
     },
     scrollContent: {
         paddingBottom: 30,
+    },
+    topBar: {
+        display:"flex",
+        flexDirection:"row",
+        marginBottom: 4,
+        gap:"8",
+        justifyContent:"space-between",
+        alignItems: "center",
+    },
+    backButton: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#152033",
+        borderWidth: 1,
+        borderColor: "#24324A",
     },
     heroCard: {
         marginHorizontal: 16,

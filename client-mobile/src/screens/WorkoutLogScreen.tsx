@@ -4,6 +4,7 @@ import {
     Text,
     TouchableOpacity,
     ActivityIndicator,
+    Modal,
     StyleSheet,
     TextInput,
     ScrollView,
@@ -11,14 +12,26 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
+import axios from "axios";
 
-import { getWorkoutSplit, createWorkoutExercise, createWorkoutSet, finishWorkoutSession, WorkoutSplit } from "../api/workout";
+import { getWorkoutSplit, createWorkoutExercise, createWorkoutSet, deleteWorkoutSet, finishWorkoutSession, updateWorkoutSet, WorkoutSplit } from "../api/workout";
 import { useAuthStore } from "../store/authStore";
 import { useWorkoutStore } from "../store/workoutStore";
 
 type RouteParams = {
     splitId: string;
     splitTitle: string;
+};
+
+type SetDraft = {
+    previousReps?: string;
+    reps: string;
+    weight: string;
+};
+
+type PendingDeleteSet = {
+    id: string;
+    setNumber: number;
 };
 
 function formatDuration(seconds: number) {
@@ -63,9 +76,21 @@ export default function WorkoutLogScreen() {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [secondsElapsed, setSecondsElapsed] = useState(0);
-    const [setDrafts, setSetDrafts] = useState<Record<string, { reps: string; weight: string }>>({});
+    const [setDrafts, setSetDrafts] = useState<Record<string, SetDraft[]>>({});
+    const [setEditDrafts, setSetEditDrafts] = useState<Record<string, SetDraft>>({});
+    const [checkedSets, setCheckedSets] = useState<Record<string, boolean>>({});
+    const [pendingDeleteSet, setPendingDeleteSet] = useState<PendingDeleteSet | null>(null);
+    const [pendingEndSession, setPendingEndSession] = useState(false);
     const [showExercisePicker, setShowExercisePicker] = useState(false);
     const [selectedExercise, setSelectedExercise] = useState<string | null>(exerciseOptions[0] ?? null);
+
+    const patchSplit = useCallback((updater: (current: WorkoutSplit) => WorkoutSplit) => {
+        setSplit((current) => (current ? updater(current) : current));
+    }, []);
+
+    const getSetEditDraft = useCallback((setId: string, fallback: SetDraft) => {
+        return setEditDrafts[setId] ?? fallback;
+    }, [setEditDrafts]);
 
     const loadSplit = useCallback(async () => {
         if (!token) {
@@ -79,14 +104,27 @@ export default function WorkoutLogScreen() {
             const response = await getWorkoutSplit(token, params.splitId);
             if (response.success && response.split) {
                 setSplit(response.split);
+                const nextSetEdits: Record<string, SetDraft> = {};
+                response.split.exercises.forEach((exercise) => {
+                    exercise.sets.forEach((set) => {
+                        nextSetEdits[set.id] = {
+                            previousReps: String(set.reps),
+                            reps: String(set.reps),
+                            weight: String(set.weight),
+                        };
+                    });
+                });
+                setSetEditDrafts(nextSetEdits);
             } else {
                 setSplit(null);
                 setError(response.message || "Failed to load workout");
+                setSetEditDrafts({});
             }
         } catch (loadError) {
             console.error("Failed to load workout split:", loadError);
             setSplit(null);
             setError("Failed to load workout");
+            setSetEditDrafts({});
         } finally {
             setLoading(false);
         }
@@ -130,7 +168,25 @@ export default function WorkoutLogScreen() {
                 return;
             }
 
-            await loadSplit();
+            const createdExercise = response.exercise;
+
+            if (createdExercise?.id) {
+                patchSplit((current) => ({
+                    ...current,
+                    exercises: [
+                        ...current.exercises,
+                        {
+                            id: createdExercise.id,
+                            title: createdExercise.title,
+                            targetMuscle: createdExercise.targetMuscle,
+                            orderIndex: createdExercise.orderIndex,
+                            sets: [],
+                        },
+                    ],
+                }));
+            } else {
+                await loadSplit();
+            }
         } catch (createError) {
             console.error("Failed to add exercise:", createError);
             setError("Failed to create exercise");
@@ -139,21 +195,51 @@ export default function WorkoutLogScreen() {
         }
     };
 
-    const handleAddSet = async (exercise: WorkoutSplit["exercises"][number]) => {
+    const handleAddSet = (exercise: WorkoutSplit["exercises"][number]) => {
+        setSetDrafts((prev) => ({
+            ...prev,
+            [exercise.id]: [...(prev[exercise.id] ?? []), { reps: "0", weight: "0" }],
+        }));
+    };
+
+    const handleUpdateDraftSet = (
+        exerciseId: string,
+        draftIndex: number,
+        field: "reps" | "weight",
+        value: string
+    ) => {
+        setSetDrafts((prev) => ({
+            ...prev,
+            [exerciseId]: (prev[exerciseId] ?? []).map((draft, index) =>
+                index === draftIndex ? { ...draft, [field]: value } : draft
+            ),
+        }));
+    };
+
+    const handleSaveDraftSet = async (
+        exercise: WorkoutSplit["exercises"][number],
+        draftIndex: number
+    ) => {
         if (!token) {
             return;
         }
 
-        const draft = setDrafts[exercise.id] ?? { reps: "", weight: "" };
-        const reps = Number(draft.reps);
-        const weight = draft.weight.trim() ? Number(draft.weight) : 0;
+        const draft = setDrafts[exercise.id]?.[draftIndex];
+        if (!draft) {
+            return;
+        }
 
-        if (!Number.isFinite(reps) || reps <= 0) {
+        const repsInput = draft.reps.trim();
+        const weightInput = draft.weight.trim();
+        const reps = Number(repsInput);
+        const weight = weightInput ? Number(weightInput) : 0;
+
+        if (!repsInput || !Number.isFinite(reps) || reps < 0) {
             setError("Enter valid reps");
             return;
         }
 
-        if (Number.isNaN(weight) || weight < 0) {
+        if (weightInput && (!Number.isFinite(weight) || weight < 0)) {
             setError("Enter valid weight");
             return;
         }
@@ -173,15 +259,211 @@ export default function WorkoutLogScreen() {
 
             setSetDrafts((prev) => ({
                 ...prev,
-                [exercise.id]: { reps: "", weight: "" },
+                [exercise.id]: (prev[exercise.id] ?? []).filter((_, index) => index !== draftIndex),
             }));
-            await loadSplit();
+
+            const createdSet = response.set;
+
+            if (createdSet) {
+                patchSplit((current) => ({
+                    ...current,
+                    exercises: current.exercises.map((item) =>
+                        item.id === exercise.id
+                            ? {
+                                  ...item,
+                                  sets: [...item.sets, createdSet],
+                              }
+                            : item
+                    ),
+                }));
+
+                setSetEditDrafts((prev) => ({
+                    ...prev,
+                    [createdSet.id]: {
+                        previousReps: String(createdSet.reps),
+                        reps: "0",
+                        weight: String(createdSet.weight),
+                    },
+                }));
+                setCheckedSets((prev) => ({ ...prev, [createdSet.id]: true }));
+            } else {
+                await loadSplit();
+            }
         } catch (createError) {
             console.error("Failed to add set:", createError);
             setError("Failed to create set");
         } finally {
             setSaving(false);
         }
+    };
+
+    const handleDeleteSet = async () => {
+        if (!token || !pendingDeleteSet) {
+            return;
+        }
+
+        const setId = pendingDeleteSet.id;
+        if (!token) {
+            return;
+        }
+
+        const previousSplit = split;
+
+        patchSplit((current) => ({
+            ...current,
+            exercises: current.exercises.map((exercise) => ({
+                ...exercise,
+                sets: exercise.sets.filter((set) => set.id !== setId),
+            })),
+        }));
+
+        setSetEditDrafts((prev) => {
+            if (!prev[setId]) {
+                return prev;
+            }
+
+            const next = { ...prev };
+            delete next[setId];
+            return next;
+        });
+        setCheckedSets((prev) => {
+            if (!prev[setId]) return prev;
+            const next = { ...prev };
+            delete next[setId];
+            return next;
+        });
+
+        try {
+            setSaving(true);
+            const response = await deleteWorkoutSet(token, setId);
+
+            if (!response.success) {
+                setSplit(previousSplit);
+                setError(response.message || "Failed to delete set");
+                return;
+            }
+
+            setPendingDeleteSet(null);
+        } catch (deleteError) {
+            setSplit(previousSplit);
+            console.error("Failed to delete set:", deleteError);
+            setError("Failed to delete set");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleUpdateSetField = (setId: string, field: keyof SetDraft, value: string) => {
+        setSetEditDrafts((prev) => ({
+            ...prev,
+            [setId]: {
+                ...(prev[setId] ?? { previousReps: "0", reps: "0", weight: "0" }),
+                [field]: value,
+            },
+        }));
+    };
+
+    const handleSaveSet = async (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
+        if (!token) {
+            return;
+        }
+
+        const draft = getSetEditDraft(set.id, { previousReps: String(set.reps), reps: String(set.reps), weight: String(set.weight) });
+        const repsInput = draft.reps.trim();
+        const weightInput = draft.weight.trim();
+        const reps = Number(repsInput);
+        const weight = weightInput ? Number(weightInput) : 0;
+
+        if (!repsInput || !Number.isFinite(reps) || reps < 0) {
+            setError("Enter valid reps");
+            return;
+        }
+
+        if (weightInput && (!Number.isFinite(weight) || weight < 0)) {
+            setError("Enter valid weight");
+            return;
+        }
+
+        const previousSplit = split;
+        const prevChecked = checkedSets[set.id] ?? false;
+
+        try {
+            // show checked immediately for instant feedback
+            setCheckedSets((prev) => ({ ...prev, [set.id]: true }));
+            setSaving(true);
+            patchSplit((current) => ({
+                ...current,
+                exercises: current.exercises.map((exercise) => ({
+                    ...exercise,
+                    sets: exercise.sets.map((item) =>
+                        item.id === set.id
+                            ? {
+                                  ...item,
+                                  reps,
+                                  weight,
+                              }
+                            : item
+                    ),
+                })),
+            }));
+
+            const response = await updateWorkoutSet(token, set.id, { reps, weight });
+
+            if (!response.success) {
+                setSplit(previousSplit);
+                setError(response.message || "Failed to update set");
+                return;
+            }
+
+            setSetEditDrafts((prev) => ({
+                ...prev,
+                [set.id]: {
+                    previousReps: String(reps),
+                    reps: "0",
+                    weight: String(weight),
+                },
+            }));
+
+            const updatedSet = response.set;
+
+            if (updatedSet) {
+                patchSplit((current) => ({
+                    ...current,
+                    exercises: current.exercises.map((exercise) => ({
+                        ...exercise,
+                        sets: exercise.sets.map((item) =>
+                            item.id === updatedSet.id ? { ...item, ...updatedSet } : item
+                        ),
+                    })),
+                }));
+                setCheckedSets((prev) => ({ ...prev, [updatedSet.id]: true }));
+            }
+        } catch (updateError) {
+            setSplit(previousSplit);
+            // rollback checked visual
+            setCheckedSets((prev) => {
+                const next = { ...prev };
+                if (!prevChecked) {
+                    delete next[set.id];
+                } else {
+                    next[set.id] = prevChecked;
+                }
+                return next;
+            });
+            console.error("Failed to update set:", updateError);
+            setError("Failed to update set");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const confirmDeleteSet = (setId: string, setNumber: number) => {
+        setPendingDeleteSet({ id: setId, setNumber });
+    };
+
+    const getExerciseDrafts = (exerciseId: string) => {
+        const drafts = setDrafts[exerciseId];
+        return Array.isArray(drafts) ? drafts : [];
     };
 
     const handleFinish = async () => {
@@ -192,9 +474,43 @@ export default function WorkoutLogScreen() {
         }
 
         try {
+            // Clear current reps in UI before finishing
+            if (split) {
+                patchSplit((current) => ({
+                    ...current,
+                    exercises: current.exercises.map((exercise) => ({
+                        ...exercise,
+                        sets: exercise.sets.map((s) => ({ ...s, reps: 0 })),
+                    })),
+                }));
+
+                setSetEditDrafts((prev) => {
+                    const next: Record<string, SetDraft> = {};
+                    Object.keys(prev).forEach((id) => {
+                        const existing = prev[id] ?? { previousReps: "0", reps: "0", weight: "0" };
+                        next[id] = { ...existing, previousReps: "0", reps: "0" };
+                    });
+                    return next;
+                });
+
+                // clear checked visuals
+                setCheckedSets({});
+            }
+
             setSaving(true);
             const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
-            await finishWorkoutSession(token, activeWorkout.sessionId, durationMinutes);
+            try {
+                await finishWorkoutSession(token, activeWorkout.sessionId, durationMinutes);
+            } catch (finishError) {
+                const status = axios.isAxiosError(finishError) ? finishError.response?.status : undefined;
+
+                if (status !== 503) {
+                    throw finishError;
+                }
+
+                console.warn("Workout finish endpoint returned 503; ending session locally.");
+            }
+
             resetActiveWorkout();
             navigation.goBack();
         } catch (finishError) {
@@ -203,6 +519,11 @@ export default function WorkoutLogScreen() {
         } finally {
             setSaving(false);
         }
+    };
+
+    const confirmFinishSession = async () => {
+        setPendingEndSession(false);
+        await handleFinish();
     };
 
     const totalSets = split?.exercises.reduce((count, exercise) => count + exercise.sets.length, 0) ?? 0;
@@ -216,13 +537,13 @@ export default function WorkoutLogScreen() {
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.header}>
-                <TouchableOpacity style={styles.headerIconBtn} onPress={() => navigation.goBack()}>
-                    <Ionicons name="chevron-down" size={24} color="#F5F7FF" />
+                <TouchableOpacity style={styles.headerIconBtn} onPress={() => setPendingEndSession(true)}>
+                    <Ionicons name="arrow-back-outline" size={24} color="#F5F7FF" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Log Workout</Text>
                 <TouchableOpacity
                     style={[styles.finishBtn, saving && { opacity: 0.75 }]}
-                    onPress={handleFinish}
+                    onPress={() => setPendingEndSession(true)}
                     disabled={saving}
                 >
                     <Text style={styles.finishBtnText}>Finish</Text>
@@ -284,61 +605,108 @@ export default function WorkoutLogScreen() {
                                 </View>
                             </View>
 
-                            {exercise.sets.map((set, index) => (
-                                <View key={set.id} style={[styles.setRow, index % 2 === 1 && styles.setRowAlt]}>
-                                    <Text style={styles.setCell}>{set.setNumber}</Text>
-                                    <Text style={styles.setCell}>x {set.reps}</Text>
-                                    <Text style={styles.setCell}>{set.weight}kg</Text>
-                                    <Text style={styles.setCell}>{set.reps}</Text>
-                                    <View style={styles.setCheckWrap}>
-                                        <View style={styles.checkCircle}>
-                                            <Ionicons name="checkmark" size={16} color="#FFF" />
+                            {exercise.sets.map((set, index) => {
+                                const draft = getSetEditDraft(set.id, {
+                                    previousReps: String(set.reps),
+                                    reps: "0",
+                                    weight: String(set.weight),
+                                });
+
+                                return (
+                                    <View key={set.id} style={[styles.setRow, index % 2 === 1 && styles.setRowAlt]}>
+                                        <TouchableOpacity
+                                            style={styles.setCellButton}
+                                            activeOpacity={0.7}
+                                            onPress={() => confirmDeleteSet(set.id, set.setNumber)}
+                                            disabled={saving}
+                                        >
+                                            <Text style={styles.setCell}>{set.setNumber}</Text>
+                                        </TouchableOpacity>
+                                        <Text style={styles.setCell}>{draft.previousReps ?? String(set.reps)}</Text>
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={draft.weight}
+                                                onChangeText={(text) => handleUpdateSetField(set.id, "weight", text)}
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={draft.reps}
+                                                onChangeText={(text) => handleUpdateSetField(set.id, "reps", text)}
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        <View style={styles.setCheckWrap}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.86}
+                                                style={[
+                                                    styles.checkCircle,
+                                                    checkedSets[set.id] && styles.checkCircleChecked,
+                                                ]}
+                                                onPress={() => handleSaveSet(set)}
+                                                disabled={saving}
+                                            >
+                                                <Ionicons name="checkmark" size={16} color="#FFF" />
+                                            </TouchableOpacity>
                                         </View>
                                     </View>
-                                </View>
-                            ))}
+                                );
+                            })}
 
-                            <View style={styles.addSetRow}>
-                                <TextInput
-                                    value={setDrafts[exercise.id]?.reps ?? ""}
-                                    onChangeText={(text) =>
-                                        setSetDrafts((prev) => ({
-                                            ...prev,
-                                            [exercise.id]: {
-                                                reps: text,
-                                                weight: prev[exercise.id]?.weight ?? "",
-                                            },
-                                        }))
-                                    }
-                                    placeholder="Reps"
-                                    placeholderTextColor="#7586a8"
-                                    keyboardType="numeric"
-                                    style={[styles.inlineInput, styles.setInput]}
-                                />
-                                <TextInput
-                                    value={setDrafts[exercise.id]?.weight ?? ""}
-                                    onChangeText={(text) =>
-                                        setSetDrafts((prev) => ({
-                                            ...prev,
-                                            [exercise.id]: {
-                                                reps: prev[exercise.id]?.reps ?? "",
-                                                weight: text,
-                                            },
-                                        }))
-                                    }
-                                    placeholder="Weight"
-                                    placeholderTextColor="#7586a8"
-                                    keyboardType="numeric"
-                                    style={[styles.inlineInput, styles.setInput]}
-                                />
-                                <TouchableOpacity
-                                    activeOpacity={0.86}
-                                    style={styles.addSetButton}
-                                    onPress={() => handleAddSet(exercise)}
-                                >
-                                    <Text style={styles.addSetButtonText}>+ Add Set</Text>
-                                </TouchableOpacity>
-                            </View>
+                            {getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
+                                const setNumber = exercise.sets.length + draftIndex + 1;
+                                return (
+                                    <View
+                                        key={`${exercise.id}-draft-${draftIndex}`}
+                                        style={[styles.setRow, styles.setRowDraft, (exercise.sets.length + draftIndex) % 2 === 1 && styles.setRowAlt]}
+                                    >
+                                        <Text style={styles.setCell}>{setNumber}</Text>
+                                        <Text style={styles.setCell}>New</Text>
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={draft.weight}
+                                                onChangeText={(text) => handleUpdateDraftSet(exercise.id, draftIndex, "weight", text)}
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={draft.reps}
+                                                onChangeText={(text) => handleUpdateDraftSet(exercise.id, draftIndex, "reps", text)}
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        <View style={styles.setCheckWrap}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.86}
+                                                style={styles.checkCircle}
+                                                onPress={() => handleSaveDraftSet(exercise, draftIndex)}
+                                                disabled={saving}
+                                            >
+                                                <Ionicons name="checkmark" size={16} color="#FFF" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+                                );
+                            })}
+
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.addSetButton}
+                                onPress={() => handleAddSet(exercise)}
+                                disabled={saving}
+                            >
+                                <Text style={styles.addSetButtonText}>+ Add Set</Text>
+                            </TouchableOpacity>
                         </View>
                     ))}
 
@@ -402,6 +770,66 @@ export default function WorkoutLogScreen() {
                     </View>
                 </ScrollView>
             )}
+
+            <Modal
+                visible={!!pendingDeleteSet}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPendingDeleteSet(null)}
+            >
+                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
+                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Set</Text>
+                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                            Delete set {pendingDeleteSet?.setNumber}?
+                        </Text>
+                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                            <TouchableOpacity
+                                onPress={() => setPendingDeleteSet(null)}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                            >
+                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={handleDeleteSet}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                            >
+                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={pendingEndSession}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPendingEndSession(false)}
+            >
+                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
+                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>End Workout Session</Text>
+                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                            Do you really want to end the workout session?
+                        </Text>
+                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                            <TouchableOpacity
+                                onPress={() => setPendingEndSession(false)}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                            >
+                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={confirmFinishSession}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                            >
+                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>End</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
         </SafeAreaView>
     );
@@ -516,7 +944,8 @@ const styles = StyleSheet.create({
         backgroundColor: "#0A0A0A",
         borderRadius: 18,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.08)",
+        borderTopColor: "#0A0A",
+        borderBottomColor: "#0A0A",
         padding: 16,
     },
     exerciseTopRow: {
@@ -611,12 +1040,31 @@ const styles = StyleSheet.create({
     setRowAlt: {
         backgroundColor: "rgba(255,255,255,0.03)",
     },
+    setRowDraft: {
+        backgroundColor: "rgba(200,255,77,0.04)",
+    },
     setCell: {
         color: "#FFFFFF",
         flex: 1,
         fontSize: 16,
         fontWeight: "700",
         textAlign: "center",
+    },
+    setCellButton: {
+        flex: 1,
+    },
+    setCellInputWrap: {
+        flex: 1,
+        paddingHorizontal: 6,
+    },
+    setCellInput: {
+        color: "#C8FF4D",
+        fontSize: 16,
+        fontWeight: "700",
+        textAlign: "center",
+        paddingVertical: 0,
+        paddingHorizontal: 0,
+        minHeight: 24,
     },
     setCheckWrap: {
         width: 34,
@@ -631,30 +1079,14 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
-    addSetRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        marginTop: 14,
-    },
-    inlineInput: {
-        flex: 1,
-        backgroundColor: "#09101A",
-        borderWidth: 1,
-        borderColor: "#22304A",
-        color: "#F5F7FF",
-        borderRadius: 12,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        fontSize: 14,
-    },
-    setInput: {
-        flexBasis: 84,
-        flexGrow: 1,
+    checkCircleChecked: {
+        backgroundColor: "#C8FF4D",
     },
     addSetButton: {
+        marginTop: 14,
         backgroundColor: "#1D1D1D",
         borderRadius: 12,
+        alignSelf: "flex-start",
         paddingHorizontal: 12,
         paddingVertical: 12,
     },

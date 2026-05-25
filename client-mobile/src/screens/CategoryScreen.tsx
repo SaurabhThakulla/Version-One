@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
     View,
     Text,
@@ -21,43 +21,56 @@ type NavigationProp = NativeStackNavigationProp<any>;
 
 const COLORS = ["#C8FF4D", "#79A8FF", "#FF9B6A", "#FFD45A"];
 
-export default function categoriesScreen() {
+type UICategory = Category & {
+    short: string;
+    description: string;
+    tasks: string;
+    completed: number;
+    left: number;
+    color: string;
+    progress: string;
+};
+
+const toUICategory = (cat: Category, index: number): UICategory => ({
+    ...cat,
+    short: cat.title.substring(0, 2).toUpperCase(),
+    description: "Tap to manage tasks",
+    tasks: "0 tasks",
+    completed: 0,
+    left: 0,
+    color: COLORS[index % COLORS.length],
+    progress: "0%",
+});
+
+export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const [categories, setCategories] = useState<any[]>([]);
+    const [categories, setCategories] = useState<UICategory[]>([]);
     const [loading, setLoading] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
     const token = useAuthStore((state) => state.token);
 
-    useEffect(() => {
-        fetchCategories();
-    }, [token]);
+    const fetchCategories = useCallback(async () => {
+        if (!token) {
+            setCategories([]);
+            return;
+        }
 
-    const fetchCategories = async () => {
-        if (!token) return;
         try {
             const response = await getCategories(token);
             if (response.success) {
-                const enrichedCategories = response.categories.map((cat, index) => ({
-                    ...cat,
-                    id: cat.id,
-                    title: cat.title,
-                    short: cat.title.substring(0, 2).toUpperCase(),
-                    description: "Tap to manage tasks",
-                    tasks: "0 tasks",
-                    completed: 0,
-                    left: 0,
-                    color: COLORS[index % COLORS.length],
-                    progress: "0%",
-                }));
-                setCategories(enrichedCategories);
+                setCategories(response.categories.map((cat, index) => toUICategory(cat, index)));
             }
         } catch (error) {
             console.error("Failed to fetch categories:", error);
         }
-    };
+    }, [token]);
 
-    const handleCreateCategory = async (title: string, description: string) => {
+    useEffect(() => {
+        void fetchCategories();
+    }, [fetchCategories]);
+
+    const handleCreateCategory = async (title: string, _description: string) => {
         if (!title.trim()) {
             setToastMsg("Please enter a category title");
             return;
@@ -70,14 +83,34 @@ export default function categoriesScreen() {
 
         try {
             setLoading(true);
+
+            const optimisticId = `temp-${Date.now()}`;
+            const optimisticCategory: UICategory = {
+                id: optimisticId,
+                userid: "",
+                createdAt: new Date().toISOString(),
+                title: title.trim(),
+                short: title.trim().substring(0, 2).toUpperCase(),
+                description: "Tap to manage tasks",
+                tasks: "0 tasks",
+                completed: 0,
+                left: 0,
+                color: COLORS[categories.length % COLORS.length],
+                progress: "0%",
+            };
+
+            setCategories((prev) => [optimisticCategory, ...prev]);
+
             const response = await addCategory(token, { title: title.trim() });
             if (response.success) {
                 setToastMsg(`Category "${title}" created!`);
-                await fetchCategories();
+                void fetchCategories();
             } else {
+                setCategories((prev) => prev.filter((cat) => cat.id !== optimisticId));
                 setToastMsg(response.message || "Failed to create category");
             }
         } catch (error) {
+            setCategories((prev) => prev.filter((cat) => !cat.id.startsWith("temp-")));
             setToastMsg(error instanceof Error ? error.message : "Failed to create category");
         } finally {
             setLoading(false);
@@ -90,18 +123,27 @@ export default function categoriesScreen() {
 
     const confirmDeleteCategory = async () => {
         if (!token || !pendingDelete) return;
+
+        const categoryToDelete = pendingDelete;
+        const previousCategories = categories;
+
         try {
-            const response = await deleteCategory(token, pendingDelete.id);
+            setLoading(true);
+            setCategories((prev) => prev.filter((cat) => cat.id !== categoryToDelete.id));
+
+            const response = await deleteCategory(token, categoryToDelete.id);
             if (response.success) {
-                setCategories(prev => prev.filter(cat => cat.id !== pendingDelete.id));
                 setToastMsg("Category deleted!");
             } else {
+                setCategories(previousCategories);
                 setToastMsg(response.message || "Failed to delete");
             }
         } catch (error) {
+            setCategories(previousCategories);
             setToastMsg(error instanceof Error ? error.message : "Failed to delete");
         } finally {
             setPendingDelete(null);
+            setLoading(false);
         }
     };
 
@@ -205,7 +247,9 @@ export default function categoriesScreen() {
                         }}
                         onPress={() => handleDeleteCategory(item.id, item.title)}
                     >
-                        <Ionicons name="trash" size={18} color="#FF6B6B" />
+                        {item.title !== "Workout" && (
+                            <Ionicons name="trash" size={18} color="#FF6B6B" />
+                        )}
                     </TouchableOpacity>
                 </View>
             ))}

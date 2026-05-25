@@ -78,7 +78,7 @@ export const getWorkoutSplit = async (
 export const createWorkoutSplit = async (
     token: string,
     payload: { title: string; description?: string }
-): Promise<{ success: boolean; message: string; splitId?: string }> => {
+): Promise<{ success: boolean; message: string; split?: WorkoutSplit; splitId?: string }> => {
     const response = await api.post(
         "/workouts/splits",
         payload,
@@ -91,7 +91,7 @@ export const createWorkoutExercise = async (
     token: string,
     splitId: string,
     payload: { title: string; targetMuscle?: string; orderIndex?: number }
-): Promise<{ success: boolean; message: string; exerciseId?: string }> => {
+): Promise<{ success: boolean; message: string; exercise?: WorkoutExercise; exerciseId?: string }> => {
     const response = await api.post(
         `/workouts/splits/${splitId}/exercises`,
         payload,
@@ -110,6 +110,29 @@ export const createWorkoutSet = async (
         payload,
         { headers: { Authorization: `Bearer ${token}` } }
     );
+    return response.data;
+};
+
+export const updateWorkoutSet = async (
+    token: string,
+    setId: string,
+    payload: { setNumber?: number; reps?: number; weight?: number; completed?: boolean }
+): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
+    const response = await api.put(
+        `/workouts/sets/${setId}`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const deleteWorkoutSet = async (
+    token: string,
+    setId: string
+): Promise<{ success: boolean; message: string }> => {
+    const response = await api.delete(`/workouts/sets/${setId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
     return response.data;
 };
 

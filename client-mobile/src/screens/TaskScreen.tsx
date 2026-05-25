@@ -8,7 +8,7 @@ import {
     ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -37,20 +37,9 @@ export default function TaskScreen() {
     const [showModal, setShowModal] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+    const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
 
-    // Fetch categories on mount
-    useEffect(() => {
-        fetchCategories();
-    }, [token]);
-
-    // Fetch tasks whenever selected category changes
-    useEffect(() => {
-        if (selectedCategoryId) {
-            fetchTasks(selectedCategoryId);
-        }
-    }, [selectedCategoryId]);
-
-    const fetchCategories = async () => {
+    const fetchCategories = useCallback(async () => {
         if (!token) return;
         try {
             setLoadingCategories(true);
@@ -73,9 +62,9 @@ export default function TaskScreen() {
         } finally {
             setLoadingCategories(false);
         }
-    };
+    }, [token, selectedCategoryId]);
 
-    const fetchTasks = async (categoryId: string) => {
+    const fetchTasks = useCallback(async (categoryId: string) => {
         if (!token) return;
         try {
             setLoadingTasks(true);
@@ -88,11 +77,36 @@ export default function TaskScreen() {
         } finally {
             setLoadingTasks(false);
         }
-    };
+    }, [token]);
+
+    useEffect(() => {
+        void fetchCategories();
+    }, [fetchCategories]);
+
+    useEffect(() => {
+        if (!selectedCategoryId) {
+            setTasks([]);
+            return;
+        }
+        void fetchTasks(selectedCategoryId);
+    }, [fetchTasks, selectedCategoryId]);
 
     const handleCreateTask = async (title: string, description: string) => {
         if (!title.trim() || !selectedCategoryId || !token) return;
+
+        const optimisticTask: Task = {
+            id: `temp-${Date.now()}`,
+            title: title.trim(),
+            description: description.trim(),
+            status: false,
+            categoryId: selectedCategoryId,
+            userId: "",
+        };
+
+        setTasks((prev) => [optimisticTask, ...prev]);
+
         try {
+            setMutatingTaskId(optimisticTask.id);
             const response = await addTask(token, {
                 title: title.trim(),
                 description: description.trim(),
@@ -100,24 +114,55 @@ export default function TaskScreen() {
             });
             if (response.success) {
                 setToastMsg(`Task "${title}" created!`);
-                fetchTasks(selectedCategoryId);
+                // Backend add endpoint does not return created task payload.
+                // Reconcile in background so temp ids are replaced with server ids.
+                void fetchTasks(selectedCategoryId);
             } else {
+                setTasks((prev) => prev.filter((task) => task.id !== optimisticTask.id));
                 setToastMsg(response.message || "Failed to create task");
             }
         } catch (error) {
+            setTasks((prev) => prev.filter((task) => task.id !== optimisticTask.id));
             setToastMsg("Failed to create task");
+        } finally {
+            setMutatingTaskId(null);
         }
     };
 
     const handleToggleTask = async (taskId: string, currentStatus: boolean) => {
         if (!token) return;
+
+        if (taskId.startsWith("temp-")) {
+            setToastMsg("Please wait for task sync");
+            return;
+        }
+
+        setMutatingTaskId(taskId);
+        setTasks((prev) =>
+            prev.map((task) =>
+                task.id === taskId ? { ...task, status: !currentStatus } : task
+            )
+        );
+
         try {
-            await updateTask(token, taskId, !currentStatus);
-            setTasks(prev =>
-                prev.map(t => t.id === taskId ? { ...t, status: !currentStatus } : t)
-            );
+            const response = await updateTask(token, taskId, !currentStatus);
+            if (!response.success) {
+                setTasks((prev) =>
+                    prev.map((task) =>
+                        task.id === taskId ? { ...task, status: currentStatus } : task
+                    )
+                );
+                setToastMsg(response.message || "Failed to update task");
+            }
         } catch (error) {
+            setTasks((prev) =>
+                prev.map((task) =>
+                    task.id === taskId ? { ...task, status: currentStatus } : task
+                )
+            );
             setToastMsg("Failed to update task");
+        } finally {
+            setMutatingTaskId(null);
         }
     };
 
@@ -127,14 +172,30 @@ export default function TaskScreen() {
 
     const confirmDeleteTask = async () => {
         if (!token || !pendingDelete) return;
+
+        const taskToDelete = pendingDelete;
+        const previousTasks = tasks;
+
+        setMutatingTaskId(taskToDelete.id);
+        setTasks((prev) => prev.filter((task) => task.id !== taskToDelete.id));
+
         try {
-            await deleteTask(token, pendingDelete.id);
-            setTasks(prev => prev.filter(t => t.id !== pendingDelete.id));
-            setToastMsg(`Task "${pendingDelete.title}" deleted.`);
+            if (!taskToDelete.id.startsWith("temp-")) {
+                const response = await deleteTask(token, taskToDelete.id);
+                if (!response.success) {
+                    setTasks(previousTasks);
+                    setToastMsg(response.message || "Failed to delete task");
+                    return;
+                }
+            }
+
+            setToastMsg(`Task "${taskToDelete.title}" deleted.`);
         } catch (error) {
+            setTasks(previousTasks);
             setToastMsg("Failed to delete task");
         } finally {
             setPendingDelete(null);
+            setMutatingTaskId(null);
         }
     };
 
@@ -222,6 +283,7 @@ export default function TaskScreen() {
                                 <TouchableOpacity
                                     style={[styles.checkButton, item.status && styles.checkButtonDone]}
                                     onPress={() => handleToggleTask(item.id, item.status)}
+                                    disabled={mutatingTaskId === item.id || item.id.startsWith("temp-")}
                                 >
                                     <Text style={styles.checkText}>✓</Text>
                                 </TouchableOpacity>
@@ -231,7 +293,7 @@ export default function TaskScreen() {
                             </View>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                                 <Text style={styles.taskTag}>{item.status ? "DONE" : "ACTIVE"}</Text>
-                                <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)}>
+                                <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)} disabled={mutatingTaskId === item.id}>
                                     <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
                                 </TouchableOpacity>
                             </View>
@@ -329,6 +391,7 @@ export default function TaskScreen() {
                                     }}>
                                         <TouchableOpacity
                                             onPress={() => handleToggleTask(item.id, item.status)}
+                                            disabled={mutatingTaskId === item.id || item.id.startsWith("temp-")}
                                             style={{
                                                 width: 24,
                                                 height: 24,
@@ -354,7 +417,7 @@ export default function TaskScreen() {
                                             {item.title}
                                         </Text>
 
-                                        <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)}>
+                                        <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)} disabled={mutatingTaskId === item.id}>
                                             <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
                                         </TouchableOpacity>
                                     </View>

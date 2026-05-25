@@ -30,12 +30,13 @@ export default function FeedScreen() {
     const [hasNextPage, setHasNextPage] = useState(true);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.token);
+    const user = useAuthStore((state) => state.user);
 
     useEffect(() => {
-        fetchPostsData();
+        void fetchPostsData();
     }, [token]);
 
-    const fetchPostsData = async () => {
+    const fetchPostsData = useCallback(async () => {
         if (!token) {
             setFetching(false);
             return;
@@ -58,7 +59,7 @@ export default function FeedScreen() {
         } finally {
             setFetching(false);
         }
-    };
+    }, [token]);
 
     const fetchMorePosts = useCallback(async () => {
         // Guard: don't fetch if already loading, no more pages, or no cursor
@@ -102,6 +103,22 @@ export default function FeedScreen() {
             return;
         }
 
+        const now = new Date().toISOString();
+        const optimisticPost: Post = {
+            id: `temp-${Date.now()}`,
+            title: title.trim(),
+            description: description.trim(),
+            userId: user?.id ?? "",
+            username: user?.username ?? "You",
+            votes: 0,
+            score: Number.MAX_SAFE_INTEGER,
+            userVoted: false,
+            createdAt: now,
+            updatedAt: now,
+        };
+
+        setFetchedPosts((prev) => [optimisticPost, ...prev]);
+
         try {
             setLoading(true);
             const response = await addPost(token, {
@@ -111,11 +128,15 @@ export default function FeedScreen() {
 
             if (response.success) {
                 setToastMsg("Post created successfully!");
-                await fetchPostsData();
+                // Backend create endpoint does not return the created post entity.
+                // Reconcile optimistic temp ids with server ids after success.
+                void fetchPostsData();
             } else {
+                setFetchedPosts((prev) => prev.filter((post) => post.id !== optimisticPost.id));
                 setToastMsg(response.message || "Failed to create post");
             }
         } catch (error) {
+            setFetchedPosts((prev) => prev.filter((post) => post.id !== optimisticPost.id));
             const message = error instanceof Error ? error.message : "Failed to create post";
             setToastMsg(message);
         } finally {
@@ -138,27 +159,37 @@ export default function FeedScreen() {
             return;
         }
 
+        if (postId.startsWith("temp-")) {
+            setToastMsg("Post is still syncing. Try again in a moment.");
+            return;
+        }
+
+        const previousPosts = fetchedPosts;
+
+        setFetchedPosts((prevPosts) =>
+            prevPosts.map((post) => {
+                if (post.id !== postId) {
+                    return post;
+                }
+
+                return {
+                    ...post,
+                    userVoted: !post.userVoted,
+                    votes: post.userVoted ? post.votes - 1 : post.votes + 1,
+                };
+            })
+        );
+
         try {
             setVotingPostId(postId);
             const response = await votePost(token, postId);
 
-            if (response.success) {
-                setFetchedPosts(prevPosts =>
-                    prevPosts.map(post => {
-                        if (post.id === postId) {
-                            return {
-                                ...post,
-                                userVoted: !post.userVoted,
-                                votes: post.userVoted ? post.votes - 1 : post.votes + 1,
-                            };
-                        }
-                        return post;
-                    })
-                );
-            } else {
+            if (!response.success) {
+                setFetchedPosts(previousPosts);
                 setToastMsg(response.message || "Failed to vote");
             }
         } catch (error) {
+            setFetchedPosts(previousPosts);
             const message = error instanceof Error ? error.message : "Failed to vote";
             setToastMsg(message);
         } finally {
