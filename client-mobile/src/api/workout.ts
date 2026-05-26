@@ -126,6 +126,16 @@ export const updateWorkoutSet = async (
     return response.data;
 };
 
+export const deleteWorkoutExercise = async (
+    token: string,
+    exerciseId: string
+): Promise<{ success: boolean; message: string }> => {
+    const response = await api.delete(`/workouts/exercises/${exerciseId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 export const deleteWorkoutSet = async (
     token: string,
     setId: string

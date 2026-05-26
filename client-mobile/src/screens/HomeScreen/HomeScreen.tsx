@@ -14,13 +14,13 @@ import Svg, {
     Stop,
 } from "react-native-svg";
 
-import { styles } from "../styling/Page/homeStyles";
-import TopNavbar from "../components/TopNavbar";
-import SmoothScrollView from "../components/ui/SmoothScrollView";
-import { useAuthStore } from "../store/authStore";
-import { getCategories } from "../api/categories";
-import { getTasks } from "../api/tasks";
-const logo = require("../../assets/logo.png");
+import { styles } from "../../styling/Page/homeStyles";
+import TopNavbar from "../../components/TopNavbar";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { useAuthStore } from "../../store/authStore";
+import { getCategories } from "../../api/categories";
+import { getTasks } from "../../api/tasks";
+const logo = require("../../../assets/logo.png");
 
 const STEPS_PERCENT = 42;
 

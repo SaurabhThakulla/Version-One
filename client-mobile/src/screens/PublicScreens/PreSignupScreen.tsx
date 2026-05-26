@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 
-import { RootStackParamList } from "../types/types";
+import { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type StepKey = "fitness" | "habits" | "diet" | "community" | "lifestyle";

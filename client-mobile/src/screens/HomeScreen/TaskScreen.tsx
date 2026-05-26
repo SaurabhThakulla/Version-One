@@ -12,12 +12,12 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { styles } from "../styling/Page/taskStyles";
-import CreateActionCard from "../components/ui/CreateActionCard";
-import TopToast from "../components/TopToast";
-import { useAuthStore } from "../store/authStore";
-import { getCategories, Category } from "../api/categories";
-import { getTasks, addTask, updateTask, deleteTask, Task } from "../api/tasks";
+import { styles } from "../../styling/Page/taskStyles";
+import CreateActionCard from "../../components/ui/CreateActionCard";
+import TopToast from "../../components/TopToast";
+import { useAuthStore } from "../../store/authStore";
+import { getCategories, Category } from "../../api/categories";
+import { getTasks, addTask, updateTask, deleteTask, Task } from "../../api/tasks";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 

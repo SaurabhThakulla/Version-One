@@ -2,15 +2,15 @@ import React, { useState, useCallback } from "react";
 import { View, StyleSheet } from "react-native";
 import { RouteProp, useRoute } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import ProfileScreen from "../screens/ProfileScreen";
-import ScanScreen from "../screens/ScanScreen";
-import PostsScreen from "../screens/PostsScreen";
-import CategoriesScreen from "../screens/CategoryScreen"
-import TaskScreen from "../screens/TaskScreen";
+import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
+import ScanScreen from "../screens/HomeScreen/ScanScreen";
+import PostsScreen from "../screens/HomeScreen/PostsScreen";
+import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
+import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar from "./NavBar";
-import StepCounterScreen from "../screens/StepCounterScreen";
+import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
-import HomeScreen from "../screens/HomeScreen";
+import HomeScreen from "../screens/HomeScreen/HomeScreen";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
 

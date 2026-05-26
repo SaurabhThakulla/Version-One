@@ -2,11 +2,12 @@ import { createNativeStackNavigator }
     from "@react-navigation/native-stack";
 
 import MainShell from "./MainShell";
-import PreSignupScreen from "../screens/PreSignupScreen";
-import LoginScreen from "../screens/LoginScreen";
-import SignupScreen from "../screens/SignupScreen";
-import WorkoutScreen from "../screens/WorkoutScreen";
-import WorkoutLogScreen from "../screens/WorkoutLogScreen";
+import PreSignupScreen from "../screens/PublicScreens/PreSignupScreen";
+import LoginScreen from "../screens/PublicScreens/LoginScreen";
+import SignupScreen from "../screens/PublicScreens/SignupScreen";
+import WorkoutScreen from "../screens/workout/SpiltsScreen";
+import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
+import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import { RootStackParamList } from "../types/types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -26,6 +27,10 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="WorkoutScreen"
                 component={WorkoutScreen}
+            />
+            <Stack.Screen
+                name="WorkoutBreakdownScreen"
+                component={WorkoutBreakdownScreen}
             />
             <Stack.Screen
                 name="WorkoutLogScreen"

@@ -4,34 +4,34 @@ import {
     TouchableOpacity,
     Image,
 } from "react-native";
+import TopToast from "../../components/TopToast";
 import { useState, useEffect } from "react";
-
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { useNavigation } from "@react-navigation/native";
-import ScreenWrapper from "../components/ui/ScreenWrapper";
-import CustomInput from "../components/ui/CustomInput";
-import CustomButton from "../components/ui/CustomButton";
-import SmoothScrollView from "../components/ui/SmoothScrollView";
-import { styles } from "../styling/Auth/signupStyles";
-import { login } from "../api/auth";
-import { useAuthStore } from "../store/authStore";
-import TopToast from "../components/TopToast";
-import axios from "axios";
+import ScreenWrapper from "../../components/ui/ScreenWrapper";
+import CustomInput from "../../components/ui/CustomInput";
+import CustomButton from "../../components/ui/CustomButton";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+const logo = require("../../../assets/logo.png");
+import { styles } from "../../styling/Auth/signupStyles";
+import { useNavigation }
+    from "@react-navigation/native";
 
-const logo = require("../../assets/logo.png");
 import {
     NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
 
 import { RootStackParamList }
-    from "../types/types";
+    from "../../types/types";
+import { signup } from "../../api/auth";
+import { useAuthStore } from "../../store/authStore";
 
-export default function LoginScreen() {
+export default function SignupScreen() {
+    const [isAgreed, setIsAgreed] = useState(false);
+    const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.token);
     const setToken = useAuthStore((state) => state.setToken);
     const setUser = useAuthStore((state) => state.setUser);
@@ -52,18 +52,25 @@ export default function LoginScreen() {
         }
     }, [token]);
 
-    const handleLogin = async () => {
-        if (!email || !password) {
-            setToastMsg("Please fill in email and password.");
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+    const handleSignup = async () => {
+        if (!isAgreed) {
+            setToastMsg("Please accept the terms to continue.");
+            return;
+        }
+
+        if (!username || !email || !password) {
+            setToastMsg("Please fill in username, email, and password.");
             return;
         }
 
         try {
             setIsSubmitting(true);
-            const response = await login({ email, password });
+            const response = await signup({ username, email, password });
 
             if (!response.token) {
-                throw new Error("Token missing from login response");
+                throw new Error("Token missing from signup response");
             }
 
             if (response.user) {
@@ -72,13 +79,7 @@ export default function LoginScreen() {
 
             await setToken(response.token);
         } catch (error) {
-            const message = axios.isAxiosError<{ message?: string }>(error)
-                ? error.response?.data?.message ??
-                (error.message.includes("Network Error")
-                    ? "Cannot reach server. Check EXPO_PUBLIC_API_URL and ensure backend is running on port 4000."
-                    : "Please check your details and try again.")
-                : "Please check your details and try again.";
-            setToastMsg(message);
+            setToastMsg("Signup failed. Please check your details and try again.");
         } finally {
             setIsSubmitting(false);
         }
@@ -93,24 +94,27 @@ export default function LoginScreen() {
                 <View style={styles.headerWrapper}>
                     <View style={styles.headerRow}>
                         <Text style={styles.heading}>
-                            Welcome Back
+                            Create Account
                         </Text>
-
                         <Image
                             source={logo}
                             style={styles.logo}
                         />
                     </View>
 
-                    <Text style={styles.footerText}>
-                        Login to continue your journey
-                    </Text>
-
                     <View style={styles.headingLine} />
                 </View>
 
                 {/* Form Card */}
                 <View style={styles.formCard}>
+                    <CustomInput
+                        label="Username"
+                        placeholder="Enter your username"
+                        value={username}
+                        onChangeText={setUsername}
+                        autoCapitalize="words"
+                    />
+
                     <CustomInput
                         label="Email"
                         placeholder="Enter your email"
@@ -122,22 +126,47 @@ export default function LoginScreen() {
 
                     <CustomInput
                         label="Password"
-                        placeholder="Enter your password"
+                        placeholder="Create a password"
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry
                         
                     />
 
-                    {/* Forgot Password */}
-                    {/* <TouchableOpacity style={styles.footerWrapper}>
-                        <Text style={styles.footerLink}>
-                            Forgot Password?
-                        </Text>
-                    </TouchableOpacity> */}
+                    {/* Terms */}
+                    <TouchableOpacity
+                        style={styles.termsWrapper}
+                        activeOpacity={0.8}
+                        onPress={() => setIsAgreed((value) => !value)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isAgreed }}
+                    >
+                        <View
+                            style={[
+                                styles.checkbox,
+                                isAgreed && styles.checkboxChecked,
+                            ]}
+                        >
+                            {isAgreed && (
+                                <Ionicons
+                                    name="checkmark"
+                                    size={12}
+                                    color="#0D1117"
+                                />
+                            )}
+                        </View>
 
-                    {/* Button */}
-                    <CustomButton title={isSubmitting ? "Logging in..." : "Login "} onPress={handleLogin} />
+                        <Text style={styles.termsText}>
+                            I agree to the{" "}
+                            <Text style={styles.linkText}>Terms of Service</Text>{" "}
+                            and{" "}
+                            <Text style={styles.linkText}>Privacy Policy</Text>
+                        </Text>
+                    </TouchableOpacity>
+                    <CustomButton
+                        title={isSubmitting ? "Creating..." : "Create Account"}
+                        onPress={handleSignup}
+                    />
                 </View>
 
                 {/* Divider */}
@@ -145,18 +174,18 @@ export default function LoginScreen() {
                     <View style={styles.dividerLine} />
 
                     <Text style={styles.dividerText}>
-                        or continue with
+                        or sign up with
                     </Text>
 
                     <View style={styles.dividerLine} />
                 </View>
 
-                {/* Socials */}
+                {/* Social Buttons */}
                 <View style={styles.socialWrapper}>
                     <TouchableOpacity style={styles.socialButton}>
                         <FontAwesome
                             name="google"
-                            size={20}
+                            size={16}
                             color="#EA4335"
                         />
 
@@ -168,7 +197,7 @@ export default function LoginScreen() {
                     <TouchableOpacity style={styles.socialButton}>
                         <Ionicons
                             name="logo-apple"
-                            size={22}
+                            size={18}
                             color="white"
                         />
 
@@ -180,7 +209,7 @@ export default function LoginScreen() {
                     <TouchableOpacity style={styles.socialButton}>
                         <Ionicons
                             name="logo-facebook"
-                            size={20}
+                            size={18}
                             color="#1877F2"
                         />
 
@@ -193,14 +222,14 @@ export default function LoginScreen() {
                 {/* Footer */}
                 <View style={styles.footerWrapper}>
                     <Text style={styles.footerText}>
-                        Don't have an account?
+                        Already have an account?
                     </Text>
 
                     <TouchableOpacity
-                        onPress={() => navigation.navigate("Signup")}
+                        onPress={() => navigation.navigate("Login")}
                     >
                         <Text style={styles.footerLink}>
-                            Sign Up
+                            Login
                         </Text>
                     </TouchableOpacity>
                 </View>

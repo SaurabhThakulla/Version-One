@@ -7,15 +7,15 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { styles } from "../styling/Page/categoryStyles";
+import { styles } from "../../styling/Page/categoryStyles";
 import { Ionicons } from "@expo/vector-icons";
-import CreateActionCard from "../components/ui/CreateActionCard";
-import TopNavbar from "../components/TopNavbar";
-import TopToast from "../components/TopToast";
+import CreateActionCard from "../../components/ui/CreateActionCard";
+import TopNavbar from "../../components/TopNavbar";
+import TopToast from "../../components/TopToast";
 import { SafeAreaView } from "react-native-safe-area-context";
-import SmoothScrollView from "../components/ui/SmoothScrollView";
-import { getCategories, addCategory, deleteCategory, Category } from "../api/categories";
-import { useAuthStore } from "../store/authStore";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { getCategories, addCategory, deleteCategory, Category } from "../../api/categories";
+import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 

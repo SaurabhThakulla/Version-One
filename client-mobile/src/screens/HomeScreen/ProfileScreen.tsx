@@ -2,14 +2,14 @@ import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ImageBackground, ActivityIndicator } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import SmoothScrollView from "../components/ui/SmoothScrollView";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { styles } from "../styling/Page/profileStyles";
-import TopNavbar from "../components/TopNavbar";
-import { useAuthStore } from "../store/authStore";
-import { createLevelStyles, getLevelBanner, normalizeLevel } from "../styling/users_pugs/banner";
-import { RootStackParamList } from "../types/types";
-import { getProfile, Profile } from "../api/profile";
+import { styles } from "../../styling/Page/profileStyles";
+import TopNavbar from "../../components/TopNavbar";
+import { useAuthStore } from "../../store/authStore";
+import { createLevelStyles, getLevelBanner, normalizeLevel } from "../../styling/users_pugs/banner";
+import { RootStackParamList } from "../../types/types";
+import { getProfile, Profile } from "../../api/profile";
 
 export default function ProfileScreen() {
     type NavigationProp = NativeStackNavigationProp<RootStackParamList>;

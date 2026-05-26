@@ -12,13 +12,13 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 
-import CreateActionCard from "../components/ui/CreateActionCard";
-import SmoothScrollView from "../components/ui/SmoothScrollView";
-import { styles } from "../styling/Page/postsStyles";
-import TopNavbar from "../components/TopNavbar";
-import TopToast from "../components/TopToast";
-import { addPost, getPosts, Post, votePost } from "../api/posts";
-import { useAuthStore } from "../store/authStore";
+import CreateActionCard from "../../components/ui/CreateActionCard";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { styles } from "../../styling/Page/postsStyles";
+import TopNavbar from "../../components/TopNavbar";
+import TopToast from "../../components/TopToast";
+import { addPost, getPosts, Post, votePost } from "../../api/posts";
+import { useAuthStore } from "../../store/authStore";
 
 export default function FeedScreen() {
     const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);

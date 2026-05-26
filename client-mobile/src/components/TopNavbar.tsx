@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "../store/authStore";
 
 const logo = require("../../assets/logo.png");
@@ -22,10 +23,8 @@ export default function TopNavbar() {
                 </View>
 
                 <TouchableOpacity activeOpacity={0.85} style={styles.notificationButton}>
-                    <View style={styles.coinStack}>
-                        <View style={styles.smallCoin} />
-                        <View style={styles.smallCoinOverlap} />
-                    </View>
+                    <Ionicons name="cart-outline" size={18} color="#C8FF4D" />
+                    <Text style={styles.shopText}>Shop</Text>
                 </TouchableOpacity>
             </View>
         </View>
@@ -69,7 +68,6 @@ const styles = StyleSheet.create({
         letterSpacing: 0.2,
     },
     notificationButton: {
-        width: 44,
         height: 44,
         borderRadius: 16,
         borderWidth: 1,
@@ -77,6 +75,8 @@ const styles = StyleSheet.create({
         backgroundColor: "#16233C",
         alignItems: "center",
         justifyContent: "center",
+        paddingHorizontal: 10,
+        flexDirection: "row",
     },
     coinStack: {
         width: 36,
@@ -106,5 +106,10 @@ const styles = StyleSheet.create({
         transform: [{ translateX: 4 }, { translateY: 4 }],
         elevation: 1,
         opacity: 0.95,
+    },
+    shopText: {
+        color: "#C8FF4D",
+        marginLeft: 8,
+        fontWeight: "700",
     },
 });

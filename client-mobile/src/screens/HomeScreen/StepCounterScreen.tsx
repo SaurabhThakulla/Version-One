@@ -13,8 +13,8 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Svg, Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 
-import { styles } from "../styling/Page/stepsStyles";
-import TopNavbar from "../components/TopNavbar";
+import { styles } from "../../styling/Page/stepsStyles";
+import TopNavbar from "../../components/TopNavbar";
 type NavigationProp = NativeStackNavigationProp<any>;
 const weekData = [
     { day: "Mon", steps: 11200, type: "done" },

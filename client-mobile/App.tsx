@@ -5,8 +5,7 @@ import { View, ActivityIndicator } from "react-native";
 import TopToast from "./src/components/TopToast";
 import * as SecureStore from "expo-secure-store";
 import SplashScreen from "./src/components/SplashScreen";
-import AppNavigator
-  from "./src/components/AppNavigator";
+import AppNavigator from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
 
