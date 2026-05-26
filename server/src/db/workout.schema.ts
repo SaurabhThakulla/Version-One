@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, integer, boolean, jsonb } from "drizzle-orm/pg-core";
 import { users } from "./schema.js";
 
 export const workoutSplits = pgTable("workout_splits", {
@@ -44,14 +44,15 @@ export const workoutSets = pgTable("workout_sets", {
 export const workoutSessions = pgTable("workout_sessions", {
     id: uuid("workout_session_id").primaryKey().defaultRandom(),
     splitId: uuid("split_id")
-        .references(() => workoutSplits.id, { onDelete: "cascade" })
-        .notNull(),
+        .references(() => workoutSplits.id, { onDelete: "set null" }),
     userId: uuid("user_id")
         .references(() => users.id, { onDelete: "cascade" })
         .notNull(),
     status: text("status").notNull().default("active"),
     notes: text("notes").notNull().default(""),
     durationMinutes: integer("duration_minutes").notNull().default(0),
+    caloriesBurned: integer("calories_burned").notNull().default(0),
+    snapshot: jsonb("snapshot"),
     startedAt: timestamp("started_at").notNull().defaultNow(),
     finishedAt: timestamp("finished_at"),
 });

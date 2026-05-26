@@ -64,6 +64,13 @@
       "when": 1779616059166,
       "tag": "0008_nebulous_wolverine",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1779822433240,
+      "tag": "0009_workout_session_history",
+      "breakpoints": true
     }
   ]
 }
