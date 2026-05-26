@@ -57,4 +57,5 @@ export const workoutSessionUpdateSchema = z.object({
 export const workoutSessionFinishSchema = z.object({
     durationMinutes: z.number().int().min(0).optional().default(0),
     notes: z.string().trim().max(160).optional().default(""),
+    completedSetIds: z.array(z.string().uuid()).max(300).optional(),
 });

@@ -25,13 +25,34 @@ export type WorkoutSplit = {
 
 export type WorkoutSession = {
     id: string;
-    splitId: string;
+    splitId: string | null;
     userId: string;
     status: string;
     notes: string;
     durationMinutes: number;
+    caloriesBurned: number;
     startedAt: string;
     finishedAt: string | null;
+};
+
+export type CompletedWorkoutSnapshot = {
+    splitId: string;
+    title: string;
+    category: string;
+    exercises: WorkoutExercise[];
+    totalSets: number;
+    totalReps: number;
+    totalVolume: number;
+    muscleGroups: Array<{
+        name: string;
+        sets: number;
+        volume: number;
+    }>;
+};
+
+export type CompletedWorkoutSession = WorkoutSession & {
+    snapshot: CompletedWorkoutSnapshot | null;
+    totalVolume: number;
 };
 
 type WorkoutSplitsResponse = {
@@ -56,6 +77,12 @@ type WorkoutSessionResponse = {
     success: boolean;
     message: string;
     session: WorkoutSession;
+};
+
+type CompletedWorkoutHistoryResponse = {
+    success: boolean;
+    message: string;
+    sessions: CompletedWorkoutSession[];
 };
 
 export const getWorkoutSplits = async (token: string): Promise<WorkoutSplitsResponse> => {
@@ -163,6 +190,15 @@ export const getWorkoutSessions = async (token: string): Promise<WorkoutSessions
     return response.data;
 };
 
+export const getCompletedWorkoutHistory = async (
+    token: string
+): Promise<CompletedWorkoutHistoryResponse> => {
+    const response = await api.get("/workouts/sessions/history", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 export const startWorkoutSession = async (
     token: string,
     splitId: string,
@@ -179,12 +215,15 @@ export const startWorkoutSession = async (
 export const finishWorkoutSession = async (
     token: string,
     sessionId: string,
-    durationMinutes = 0,
-    notes = ""
+    payload: {
+        durationMinutes?: number;
+        notes?: string;
+        completedSetIds?: string[];
+    } = {}
 ): Promise<WorkoutSessionResponse> => {
     const response = await api.post(
         `/workouts/sessions/${sessionId}/finish`,
-        { durationMinutes, notes },
+        payload,
         { headers: { Authorization: `Bearer ${token}` } }
     );
     return response.data;

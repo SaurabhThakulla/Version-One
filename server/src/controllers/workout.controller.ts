@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -59,6 +59,89 @@ type WorkoutSplitDetail = {
             completed: boolean;
         }>;
     }>;
+};
+
+type WorkoutSnapshot = {
+    splitId: string;
+    title: string;
+    category: string;
+    exercises: WorkoutSplitDetail["exercises"];
+    totalSets: number;
+    totalReps: number;
+    totalVolume: number;
+    muscleGroups: Array<{
+        name: string;
+        sets: number;
+        volume: number;
+    }>;
+};
+
+const fallbackMuscleForExercise = (title: string) => {
+    const normalized = title.toLowerCase();
+
+    if (normalized.includes("press") || normalized.includes("push")) return "Chest";
+    if (normalized.includes("squat") || normalized.includes("lunge")) return "Legs";
+    if (normalized.includes("pull") || normalized.includes("row")) return "Back";
+    if (normalized.includes("curl")) return "Arms";
+    if (normalized.includes("shoulder")) return "Shoulders";
+    return "Full Body";
+};
+
+const makeWorkoutSnapshot = (
+    split: WorkoutSplitDetail,
+    completedSetIds?: string[]
+): WorkoutSnapshot => {
+    const completedIds = completedSetIds ? new Set(completedSetIds) : null;
+    const exercises = split.exercises
+        .map((exercise) => ({
+            ...exercise,
+            targetMuscle: exercise.targetMuscle.trim() || fallbackMuscleForExercise(exercise.title),
+            sets: completedIds
+                ? exercise.sets.filter((set) => completedIds.has(set.id))
+                : exercise.sets.filter((set) => set.reps > 0),
+        }))
+        .filter((exercise) => exercise.sets.length > 0);
+    const muscleTotals = new Map<string, { sets: number; volume: number }>();
+    let totalSets = 0;
+    let totalReps = 0;
+    let totalVolume = 0;
+
+    exercises.forEach((exercise) => {
+        const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+        const reps = exercise.sets.reduce((sum, set) => sum + set.reps, 0);
+        const current = muscleTotals.get(exercise.targetMuscle) ?? { sets: 0, volume: 0 };
+
+        totalSets += exercise.sets.length;
+        totalReps += reps;
+        totalVolume += volume;
+        muscleTotals.set(exercise.targetMuscle, {
+            sets: current.sets + exercise.sets.length,
+            volume: current.volume + volume,
+        });
+    });
+
+    return {
+        splitId: split.id,
+        title: split.title,
+        category: split.description.trim() || "Workout Split",
+        exercises,
+        totalSets,
+        totalReps,
+        totalVolume,
+        muscleGroups: Array.from(muscleTotals, ([name, values]) => ({ name, ...values })),
+    };
+};
+
+const estimateCaloriesBurned = (durationMinutes: number, snapshot: WorkoutSnapshot) => {
+    if (durationMinutes === 0 && snapshot.totalVolume === 0) {
+        return 0;
+    }
+
+    return Math.round(
+        durationMinutes * 6 +
+        Math.min(snapshot.totalVolume / 120, 180) +
+        snapshot.totalSets * 2
+    );
 };
 
 const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSplitDetail[]> => {
@@ -267,7 +350,6 @@ workoutRouter.delete("/splits/:splitId", async (req: Request<SplitParams>, res: 
             await db.delete(workoutSets).where(and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, userId)));
         }
 
-        await db.delete(workoutSessions).where(and(eq(workoutSessions.splitId, splitId), eq(workoutSessions.userId, userId)));
         await db.delete(workoutExercises).where(and(eq(workoutExercises.splitId, splitId), eq(workoutExercises.userId, userId)));
         await db.delete(workoutSplits).where(and(eq(workoutSplits.id, splitId), eq(workoutSplits.userId, userId)));
 
@@ -511,6 +593,42 @@ workoutRouter.get("/sessions", async (req: Request, res: Response) => {
     }
 });
 
+workoutRouter.get("/sessions/history", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const sessions = await db
+            .select()
+            .from(workoutSessions)
+            .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.status, "completed")))
+            .orderBy(desc(workoutSessions.finishedAt), desc(workoutSessions.startedAt));
+        const splits = await getWorkoutSplitDetails(userId);
+        const splitById = new Map(splits.map((split) => [split.id, split]));
+
+        const history = sessions.map((session) => {
+            const currentSplit = session.splitId ? splitById.get(session.splitId) : undefined;
+            const snapshot = (session.snapshot as WorkoutSnapshot | null) ??
+                (currentSplit ? makeWorkoutSnapshot(currentSplit) : null);
+
+            return {
+                ...session,
+                snapshot,
+                caloriesBurned: session.caloriesBurned ||
+                    (snapshot ? estimateCaloriesBurned(session.durationMinutes, snapshot) : 0),
+                totalVolume: snapshot?.totalVolume ?? 0,
+            };
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched completed workout history",
+            sessions: history,
+        });
+    } catch (error) {
+        console.error("Failed to fetch completed workout history:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch completed workout history" });
+    }
+});
+
 workoutRouter.get("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
@@ -605,12 +723,23 @@ workoutRouter.post("/sessions/:sessionId/finish", async (req: Request<SessionPar
             return res.status(404).json({ success: false, message: "Workout session not found" });
         }
 
+        const splits = await getWorkoutSplitDetails(userId);
+        const split = splits.find((item) => item.id === existingSession.splitId);
+        if (!split) {
+            return res.status(409).json({ success: false, message: "Workout split is no longer available" });
+        }
+
+        const snapshot = makeWorkoutSnapshot(split, payload.completedSetIds);
+        const durationMinutes = payload.durationMinutes ?? 0;
+
         const [updatedSession] = await db
             .update(workoutSessions)
             .set({
                 status: "completed",
-                durationMinutes: payload.durationMinutes ?? 0,
+                durationMinutes,
                 notes: payload.notes ?? "",
+                caloriesBurned: estimateCaloriesBurned(durationMinutes, snapshot),
+                snapshot,
                 finishedAt: new Date(),
             })
             .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
