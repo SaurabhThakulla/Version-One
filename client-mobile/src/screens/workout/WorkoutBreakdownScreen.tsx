@@ -1,317 +1,800 @@
-import React, { useEffect, useRef } from 'react';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    View,
-    Text,
-    ScrollView,
-    TouchableOpacity,
     Animated,
-    Dimensions,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+    RefreshControl,
+    Share,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, {
-    Polygon,
     Circle,
-    Line,
-    G,
     Defs,
-    RadialGradient,
+    LinearGradient as SvgLinearGradient,
+    Path,
     Stop,
-} from 'react-native-svg';
-import styles from '../../styling/workout/ExerciseBreakdownScreen.styles';
+} from "react-native-svg";
 
-const { width } = Dimensions.get('window');
+import {
+    CompletedWorkoutSession,
+    getCompletedWorkoutHistory,
+    WorkoutExercise,
+} from "../../api/workout";
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { useAuthStore } from "../../store/authStore";
+import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 
-// ─── Radar Chart ────────────────────────────────────────────────────────────
-const RadarChart = () => {
-    const cx = 160;
-    const cy = 160;
-    const maxR = 110;
-    const levels = 5;
+type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
-    const axes = [
-        { label: 'STRENGTH', value: 87, score: 87 },
-        { label: 'POWER', value: 88, score: 88},
-        { label: 'MOBILITY', value: 85, score: 85},
-        { label: 'RECOVERY', value: 83, score: 83},
-        { label: 'VOLUME', value: 86, score: 86},
-        { label: 'CARDIO', value: 84, score: 84},
-    ];
-
-    const n = axes.length;
-
-    const getPoint = (index: number, radius: number) => {
-        const angle = (Math.PI * 2 * index) / n - Math.PI / 2;
-        return {
-            x: cx + radius * Math.cos(angle),
-            y: cy + radius * Math.sin(angle),
-        };
-    };
-
-    // Grid polygons
-    const gridPolygons = Array.from({ length: levels }, (_, i) => {
-        const r = (maxR * (i + 1)) / levels;
-        const pts = axes.map((_, idx) => {
-            const p = getPoint(idx, r);
-            return `${p.x},${p.y}`;
-        });
-        return pts.join(' ');
-    });
-
-    // Data polygon
-    const dataPoints = axes.map((axis, i) => {
-        const r = (axis.value / 100) * maxR;
-        const p = getPoint(i, r);
-        return `${p.x},${p.y}`;
-    });
-
-    // Label positions
-    const labelOffset = 30;
-    const labelPositions = axes.map((axis, i) => {
-        const p = getPoint(i, maxR + labelOffset);
-        return { ...p, ...axis };
-    });
-
-    return (
-        <View style={styles.radarContainer}>
-            <Svg width={320} height={320} viewBox="0 0 320 320">
-                <Defs>
-                    <RadialGradient id="glowGrad" cx="50%" cy="50%" r="50%">
-                        <Stop offset="0%" stopColor="#CCFF00" stopOpacity="0.35" />
-                        <Stop offset="100%" stopColor="#CCFF00" stopOpacity="0" />
-                    </RadialGradient>
-                </Defs>
-
-                {/* Glow background */}
-                <Circle cx={cx} cy={cy} r={maxR} fill="url(#glowGrad)" />
-
-                {/* Grid lines */}
-                {gridPolygons.map((pts, i) => (
-                    <Polygon
-                        key={`grid-${i}`}
-                        points={pts}
-                        fill="none"
-                        stroke="rgba(204,255,0,0.15)"
-                        strokeWidth={1}
-                    />
-                ))}
-
-                {/* Axis spokes */}
-                {axes.map((_, i) => {
-                    const outer = getPoint(i, maxR);
-                    return (
-                        <Line
-                            key={`spoke-${i}`}
-                            x1={cx} y1={cy}
-                            x2={outer.x} y2={outer.y}
-                            stroke="rgba(204,255,0,0.2)"
-                            strokeWidth={1}
-                        />
-                    );
-                })}
-
-                {/* Data area fill */}
-                <Polygon
-                    points={dataPoints.join(' ')}
-                    fill="rgba(204,255,0,0.18)"
-                    stroke="#CCFF00"
-                    strokeWidth={2.5}
-                    strokeLinejoin="round"
-                />
-
-                {/* Data dots */}
-                {axes.map((axis, i) => {
-                    const r = (axis.value / 100) * maxR;
-                    const p = getPoint(i, r);
-                    return (
-                        <G key={`dot-${i}`}>
-                            <Circle cx={p.x} cy={p.y} r={7} fill="rgba(204,255,0,0.3)" />
-                            <Circle cx={p.x} cy={p.y} r={4} fill="#CCFF00" />
-                        </G>
-                    );
-                })}
-            </Svg>
-
-            {/* Labels overlay */}
-            {labelPositions.map((pos, i) => (
-                <View
-                    key={`label-${i}`}
-                    style={[
-                        styles.radarLabel,
-                        {
-                            left: pos.x - 30,
-                            top: pos.y - 22,
-                        },
-                    ]}
-                >
-                    <Text style={styles.radarLabelText}>{pos.label}</Text>
-                    <Text style={styles.radarLabelScore}>{pos.score}</Text>
-                </View>
-            ))}
-        </View>
-    );
+type Bucket = {
+    label: string;
+    sessions: CompletedWorkoutSession[];
 };
 
-// ─── Intensity Bar ────────────────────────────────────────────────────────────
-const IntensityBar = () => {
-    const anim = useRef(new Animated.Value(0)).current;
+type PersonalRecord = {
+    name: string;
+    muscle: string;
+    maxWeight: number;
+    volume: number;
+};
+
+const TIMEFRAMES: Timeframe[] = ["Today", "Weekly", "Monthly", "Yearly"];
+const CACHE_PREFIX = "aura_completed_workouts";
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const formatCompact = (value: number) => {
+    if (value >= 1000) {
+        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k`;
+    }
+    return `${Math.round(value)}`;
+};
+
+const formatDuration = (minutes: number) => {
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+};
+
+const getCompletedAt = (session: CompletedWorkoutSession) =>
+    new Date(session.finishedAt ?? session.startedAt);
+
+const getStartOfDay = (date: Date) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
+    const now = new Date();
+
+    if (timeframe === "Today") {
+        const start = getStartOfDay(now);
+        return Array.from({ length: 4 }, (_, index) => {
+            const from = new Date(start.getTime() + index * 6 * 60 * 60 * 1000);
+            const to = new Date(from.getTime() + 6 * 60 * 60 * 1000);
+            return {
+                label: ["12a", "6a", "12p", "6p"][index] ?? "",
+                sessions: sessions.filter((session) => {
+                    const date = getCompletedAt(session);
+                    return date >= from && date < to;
+                }),
+            };
+        });
+    }
+
+    if (timeframe === "Weekly") {
+        const start = getStartOfDay(now);
+        start.setDate(start.getDate() - 6);
+        return Array.from({ length: 7 }, (_, index) => {
+            const from = new Date(start);
+            from.setDate(start.getDate() + index);
+            const to = new Date(from);
+            to.setDate(from.getDate() + 1);
+            return {
+                label: from.toLocaleDateString(undefined, { weekday: "narrow" }),
+                sessions: sessions.filter((session) => {
+                    const date = getCompletedAt(session);
+                    return date >= from && date < to;
+                }),
+            };
+        });
+    }
+
+    if (timeframe === "Monthly") {
+        const end = new Date(now);
+        const start = getStartOfDay(end);
+        start.setDate(start.getDate() - 27);
+        return Array.from({ length: 4 }, (_, index) => {
+            const from = new Date(start);
+            from.setDate(start.getDate() + index * 7);
+            const to = new Date(from);
+            to.setDate(from.getDate() + 7);
+            return {
+                label: `W${index + 1}`,
+                sessions: sessions.filter((session) => {
+                    const date = getCompletedAt(session);
+                    return date >= from && date < to;
+                }),
+            };
+        });
+    }
+
+    const firstMonth = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    return Array.from({ length: 12 }, (_, index) => {
+        const from = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + index, 1);
+        const to = new Date(from.getFullYear(), from.getMonth() + 1, 1);
+        return {
+            label: from.toLocaleDateString(undefined, { month: "narrow" }),
+            sessions: sessions.filter((session) => {
+                const date = getCompletedAt(session);
+                return date >= from && date < to;
+            }),
+        };
+    });
+};
+
+const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
+    const dayValues = Array.from(
+        new Set(sessions.map((session) => getCompletedAt(session).toISOString().slice(0, 10)))
+    ).sort().reverse();
+
+    if (dayValues.length === 0) return 0;
+
+    let streak = 1;
+    let previous = new Date(dayValues[0] as string);
+
+    for (let index = 1; index < dayValues.length; index += 1) {
+        const current = new Date(dayValues[index] as string);
+        const gap = Math.round((previous.getTime() - current.getTime()) / 86400000);
+        if (gap !== 1) break;
+        streak += 1;
+        previous = current;
+    }
+
+    return streak;
+};
+
+function ProgressRing({ progress, count }: { progress: number; count: number }) {
+    const reveal = useRef(new Animated.Value(0)).current;
+    const size = 118;
+    const stroke = 11;
+    const radius = (size - stroke) / 2;
+    const circumference = Math.PI * 2 * radius;
 
     useEffect(() => {
-        Animated.timing(anim, {
-            toValue: 0.75,
-            duration: 1200,
-            delay: 400,
+        reveal.setValue(0);
+        Animated.timing(reveal, {
+            toValue: progress,
+            duration: 650,
             useNativeDriver: false,
         }).start();
-    }, []);
+    }, [progress, reveal]);
 
-    const widthInterp = anim.interpolate({
+    const offset = reveal.interpolate({
         inputRange: [0, 1],
-        outputRange: ['0%', '75%'],
+        outputRange: [circumference, 0],
     });
 
     return (
-        <View style={styles.intensityTrack}>
-            <Animated.View style={[styles.intensityFill, { width: widthInterp }]} />
+        <View style={styles.ringWrap}>
+            <Svg width={size} height={size}>
+                <Circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    stroke="#243149"
+                    strokeWidth={stroke}
+                    fill="none"
+                />
+                <AnimatedCircle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    stroke="#C8FF4D"
+                    strokeWidth={stroke}
+                    fill="none"
+                    strokeDasharray={`${circumference} ${circumference}`}
+                    strokeDashoffset={offset}
+                    strokeLinecap="round"
+                    rotation="-90"
+                    origin={`${size / 2}, ${size / 2}`}
+                />
+            </Svg>
+            <View style={styles.ringCenter}>
+                <Text style={styles.ringValue}>{count}</Text>
+                <Text style={styles.ringLabel}>sessions</Text>
+            </View>
         </View>
     );
-};
+}
 
-// ─── Exercise Card ────────────────────────────────────────────────────────────
-type ExerciseCardProps = {
-    category: string;
-    name: string;
-    detail: string;
-    volumeLabel: string;
-    volume: string;
-};
-
-const ExerciseCard = ({ category, name, detail, volumeLabel, volume }: ExerciseCardProps) => (
-    <TouchableOpacity style={styles.exerciseCard} activeOpacity={0.75}>
-        <View style={styles.exerciseIconBox}>
-            <Text style={styles.exerciseIconText}>
-                {category === 'CHEST' ? '💪' : category === 'LEGS' ? '🦵' : '🔗'}
-            </Text>
-        </View>
-        <View style={styles.exerciseInfo}>
-            <View style={styles.categoryPill}>
-                <Text style={styles.categoryText}>{category}</Text>
-            </View>
-            <Text style={styles.exerciseName}>{name}</Text>
-            <Text style={styles.exerciseDetail}>{detail}</Text>
-        </View>
-        <View style={styles.exerciseVolume}>
-            <Text style={styles.volumeLabel}>{volumeLabel}</Text>
-            <Text style={styles.volumeValue}>{volume}</Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-    </TouchableOpacity>
-);
-
-// ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function ExerciseBreakdownScreen() {
-    const navigation = useNavigation<any>();
-    const fadeAnim = useRef(new Animated.Value(0)).current;
-    const slideAnim = useRef(new Animated.Value(30)).current;
+function AnimatedBarChart({
+    title,
+    subtitle,
+    buckets,
+    valueForBucket,
+    accent,
+}: {
+    title: string;
+    subtitle: string;
+    buckets: Bucket[];
+    valueForBucket: (bucket: Bucket) => number;
+    accent: string;
+}) {
+    const progress = useRef(new Animated.Value(0)).current;
+    const values = buckets.map(valueForBucket);
+    const max = Math.max(...values, 1);
+    const signature = values.join("-");
 
     useEffect(() => {
-        Animated.parallel([
-            Animated.timing(fadeAnim, { toValue: 1, duration: 700, useNativeDriver: true }),
-            Animated.timing(slideAnim, { toValue: 0, duration: 700, useNativeDriver: true }),
-        ]).start();
-    }, []);
-
-    const exercises = [
-        { category: 'CHEST', name: 'Incline Press', detail: '4 x 10 @ 65 lbs', volumeLabel: 'VOLUME', volume: '2,600 lbs' },
-        { category: 'LEGS', name: 'Bulgarian Split Squat', detail: '5 x 8 @ Bodyweight', volumeLabel: 'VOLUME', volume: '40 Reps' },
-        { category: 'BACK', name: 'Lat Pulldown', detail: '4 x 12 @ 120 lbs', volumeLabel: 'VOLUME', volume: '5,760 lbs' },
-    ];
+        progress.setValue(0);
+        Animated.timing(progress, {
+            toValue: 1,
+            duration: 560,
+            useNativeDriver: false,
+        }).start();
+    }, [progress, signature]);
 
     return (
-        <View style={styles.root}>
-            {/* Header */}
+        <View style={styles.chartCard}>
+            <View style={styles.chartHeader}>
+                <Text style={styles.chartTitle}>{title}</Text>
+                <Text style={styles.chartSubtitle}>{subtitle}</Text>
+            </View>
+            <View style={styles.barChart}>
+                {values.map((value, index) => (
+                    <View key={`${buckets[index]?.label}-${index}`} style={styles.barColumn}>
+                        <Text style={styles.barValue}>{value ? formatCompact(value) : ""}</Text>
+                        <View style={styles.barTrack}>
+                            <Animated.View
+                                style={[
+                                    styles.barFill,
+                                    {
+                                        backgroundColor: accent,
+                                        height: progress.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: [3, Math.max(5, (value / max) * 82)],
+                                        }),
+                                    },
+                                ]}
+                            />
+                        </View>
+                        <Text style={styles.barLabel}>{buckets[index]?.label}</Text>
+                    </View>
+                ))}
+            </View>
+        </View>
+    );
+}
+
+function VolumeChart({ buckets }: { buckets: Bucket[] }) {
+    const fade = useRef(new Animated.Value(0)).current;
+    const values = buckets.map((bucket) =>
+        bucket.sessions.reduce((sum, session) => sum + session.totalVolume, 0)
+    );
+    const max = Math.max(...values, 1);
+    const width = 300;
+    const height = 98;
+    const step = values.length > 1 ? width / (values.length - 1) : width;
+    const points = values.map((value, index) => ({
+        x: index * step,
+        y: height - (value / max) * 72 - 12,
+    }));
+    const path = points
+        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+        .join(" ");
+    const signature = values.join("-");
+
+    useEffect(() => {
+        fade.setValue(0);
+        Animated.timing(fade, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+        }).start();
+    }, [fade, signature]);
+
+    return (
+        <View style={styles.chartCard}>
+            <View style={styles.chartHeader}>
+                <Text style={styles.chartTitle}>Volume Progression</Text>
+                <Text style={styles.chartSubtitle}>kg lifted</Text>
+            </View>
+            <Animated.View style={{ opacity: fade }}>
+                <Svg width="100%" height={height + 22} viewBox={`0 0 ${width} ${height + 22}`}>
+                    <Defs>
+                        <SvgLinearGradient id="volumeStroke" x1="0" y1="0" x2="1" y2="0">
+                            <Stop offset="0" stopColor="#5FA8FF" />
+                            <Stop offset="1" stopColor="#C8FF4D" />
+                        </SvgLinearGradient>
+                    </Defs>
+                    <Path d={path || "M 0 86 L 300 86"} stroke="url(#volumeStroke)" strokeWidth={3} fill="none" />
+                    {points.map((point, index) => (
+                        <Circle key={index} cx={point.x} cy={point.y} r={4} fill="#C8FF4D" />
+                    ))}
+                </Svg>
+            </Animated.View>
+            <View style={styles.lineLabels}>
+                {buckets.map((bucket, index) => (
+                    <Text key={`${bucket.label}-${index}`} style={styles.barLabel}>{bucket.label}</Text>
+                ))}
+            </View>
+        </View>
+    );
+}
+
+function MuscleDistribution({
+    muscles,
+}: {
+    muscles: Array<{ name: string; sets: number; volume: number }>;
+}) {
+    const progress = useRef(new Animated.Value(0)).current;
+    const maxVolume = Math.max(...muscles.map((muscle) => muscle.volume), 1);
+    const signature = muscles.map((muscle) => `${muscle.name}-${muscle.volume}`).join("-");
+
+    useEffect(() => {
+        progress.setValue(0);
+        Animated.timing(progress, {
+            toValue: 1,
+            duration: 560,
+            useNativeDriver: false,
+        }).start();
+    }, [progress, signature]);
+
+    return (
+        <View style={styles.card}>
+            {muscles.length === 0 ? (
+                <Text style={styles.mutedText}>No muscle distribution recorded for this timeframe.</Text>
+            ) : (
+                muscles.map((muscle) => (
+                    <View key={muscle.name} style={styles.muscleRow}>
+                        <View style={styles.muscleHeader}>
+                            <Text style={styles.muscleName}>{muscle.name}</Text>
+                            <Text style={styles.muscleValue}>{muscle.sets} sets</Text>
+                        </View>
+                        <View style={styles.muscleTrack}>
+                            <Animated.View
+                                style={[
+                                    styles.muscleFill,
+                                    {
+                                        width: progress.interpolate({
+                                            inputRange: [0, 1],
+                                            outputRange: ["0%", `${(muscle.volume / maxVolume) * 100}%`],
+                                        }),
+                                    },
+                                ]}
+                            />
+                        </View>
+                    </View>
+                ))
+            )}
+        </View>
+    );
+}
+
+const ExerciseCard = memo(function ExerciseCard({ exercise }: { exercise: WorkoutExercise }) {
+    const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+    const reps = exercise.sets.reduce((sum, set) => sum + set.reps, 0);
+    const maxWeight = Math.max(...exercise.sets.map((set) => set.weight), 0);
+    const repScheme = exercise.sets.map((set) => set.reps).join(" / ");
+
+    return (
+        <View style={styles.exerciseCard}>
+            <View style={styles.exerciseIconBox}>
+                <Ionicons name="barbell-outline" color="#C8FF4D" size={22} />
+            </View>
+            <View style={styles.exerciseInfo}>
+                <Text style={styles.exerciseMuscle}>{exercise.targetMuscle || "Full Body"}</Text>
+                <Text style={styles.exerciseName}>{exercise.title}</Text>
+                <Text style={styles.exerciseDetail}>
+                    {exercise.sets.length} sets ({repScheme}) | {maxWeight} kg max | {reps} reps
+                </Text>
+            </View>
+            <View style={styles.exerciseVolume}>
+                <Text style={styles.volumeValue}>{formatCompact(volume)}</Text>
+                <Text style={styles.volumeUnit}>kg vol</Text>
+            </View>
+        </View>
+    );
+});
+
+function SkeletonState() {
+    const shimmer = useRef(new Animated.Value(0.45)).current;
+
+    useEffect(() => {
+        const animation = Animated.loop(
+            Animated.sequence([
+                Animated.timing(shimmer, { toValue: 1, duration: 650, useNativeDriver: true }),
+                Animated.timing(shimmer, { toValue: 0.45, duration: 650, useNativeDriver: true }),
+            ])
+        );
+        animation.start();
+        return () => animation.stop();
+    }, [shimmer]);
+
+    return (
+        <Animated.View style={{ opacity: shimmer }}>
+            <View style={[styles.skeleton, styles.skeletonHero]} />
+            <View style={styles.skeletonRow}>
+                <View style={[styles.skeleton, styles.skeletonSmall]} />
+                <View style={[styles.skeleton, styles.skeletonSmall]} />
+            </View>
+            <View style={[styles.skeleton, styles.skeletonChart]} />
+        </Animated.View>
+    );
+}
+
+export default function WorkoutBreakdownScreen() {
+    const navigation = useNavigation<any>();
+    const token = useAuthStore((state) => state.token);
+    const user = useAuthStore((state) => state.user);
+    const [timeframe, setTimeframe] = useState<Timeframe>("Today");
+    const [sessions, setSessions] = useState<CompletedWorkoutSession[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [usingCache, setUsingCache] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [savedMessage, setSavedMessage] = useState<string | null>(null);
+    const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
+
+    const refreshHistory = useCallback(async (isRefresh = false) => {
+        if (!token) {
+            setLoading(false);
+            return;
+        }
+
+        if (isRefresh) setRefreshing(true);
+
+        try {
+            const response = await getCompletedWorkoutHistory(token);
+            if (!response.success) throw new Error(response.message);
+            setSessions(response.sessions);
+            setUsingCache(false);
+            setError(null);
+            await AsyncStorage.setItem(cacheKey, JSON.stringify(response.sessions));
+        } catch (fetchError) {
+            setError(fetchError instanceof Error ? fetchError.message : "Could not refresh workout history");
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [cacheKey, token]);
+
+    useEffect(() => {
+        let active = true;
+
+        const load = async () => {
+            try {
+                const cached = await AsyncStorage.getItem(cacheKey);
+                if (cached && active) {
+                    setSessions(JSON.parse(cached) as CompletedWorkoutSession[]);
+                    setUsingCache(true);
+                    setLoading(false);
+                }
+            } catch (cacheError) {
+                console.warn("Unable to read workout cache:", cacheError);
+            }
+
+            if (active) {
+                await refreshHistory();
+            }
+        };
+
+        void load();
+        return () => {
+            active = false;
+        };
+    }, [cacheKey, refreshHistory]);
+
+    const analytics = useMemo(() => {
+        const buckets = buildBuckets(sessions, timeframe);
+        const visibleSessions = buckets
+            .flatMap((bucket) => bucket.sessions)
+            .sort((left, right) => getCompletedAt(right).getTime() - getCompletedAt(left).getTime());
+        const latest = visibleSessions[0] ?? null;
+        const totalCalories = visibleSessions.reduce((sum, session) => sum + session.caloriesBurned, 0);
+        const totalMinutes = visibleSessions.reduce((sum, session) => sum + session.durationMinutes, 0);
+        const totalVolume = visibleSessions.reduce((sum, session) => sum + session.totalVolume, 0);
+        const goals: Record<Timeframe, number> = { Today: 1, Weekly: 4, Monthly: 16, Yearly: 180 };
+        const muscleMap = new Map<string, { sets: number; volume: number }>();
+        const recordMap = new Map<string, PersonalRecord>();
+
+        visibleSessions.forEach((session) => {
+            session.snapshot?.exercises.forEach((exercise) => {
+                const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+                const maxWeight = Math.max(...exercise.sets.map((set) => set.weight), 0);
+                const muscle = exercise.targetMuscle || "Full Body";
+                const muscleCurrent = muscleMap.get(muscle) ?? { sets: 0, volume: 0 };
+                const currentRecord = recordMap.get(exercise.title);
+                muscleMap.set(muscle, {
+                    sets: muscleCurrent.sets + exercise.sets.length,
+                    volume: muscleCurrent.volume + volume,
+                });
+                recordMap.set(exercise.title, {
+                    name: exercise.title,
+                    muscle,
+                    maxWeight: Math.max(currentRecord?.maxWeight ?? 0, maxWeight),
+                    volume: Math.max(currentRecord?.volume ?? 0, volume),
+                });
+            });
+        });
+
+        const muscles = Array.from(muscleMap, ([name, values]) => ({ name, ...values }))
+            .sort((left, right) => right.volume - left.volume);
+        const records = Array.from(recordMap.values())
+            .sort((left, right) => right.maxWeight - left.maxWeight || right.volume - left.volume)
+            .slice(0, 3);
+        const lastDate = sessions[0] ? getCompletedAt(sessions[0]) : null;
+        const recoveryHours = lastDate ? (Date.now() - lastDate.getTime()) / 3600000 : 72;
+        const recoveryScore = Math.max(30, Math.min(100, Math.round(48 + recoveryHours * 1.2 - totalVolume / 2200)));
+
+        return {
+            buckets,
+            latest,
+            visibleSessions,
+            totalCalories,
+            totalMinutes,
+            totalVolume,
+            muscles,
+            records,
+            streak: calculateStreak(sessions),
+            recoveryScore,
+            consistency: Math.min(1, visibleSessions.length / goals[timeframe]),
+        };
+    }, [sessions, timeframe]);
+
+    const handleShare = useCallback(async () => {
+        const latest = analytics.latest;
+        const snapshot = latest?.snapshot;
+        if (!latest || !snapshot) return;
+
+        await Share.share({
+            message: [
+                `AURA workout: ${snapshot.title}`,
+                `${formatDuration(latest.durationMinutes)} | ${latest.caloriesBurned} kcal`,
+                `${formatCompact(latest.totalVolume)} kg total volume`,
+            ].join("\n"),
+        });
+    }, [analytics.latest]);
+
+    const handleSaveToHistory = useCallback(async () => {
+        await AsyncStorage.setItem(cacheKey, JSON.stringify(sessions));
+        setSavedMessage("History available offline");
+        setTimeout(() => setSavedMessage(null), 2200);
+    }, [cacheKey, sessions]);
+
+    return (
+        <SafeAreaView style={styles.root}>
+            <View style={styles.backgroundGlowTop} />
+            <View style={styles.backgroundGlowBottom} />
             <View style={styles.header}>
-                <TouchableOpacity style={styles.menuBtn} onPress={() => navigation.goBack()}>
-                    <Ionicons name="arrow-back-outline" size={20} color="#CCFF00" />
+                <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()}>
+                    <Ionicons name="arrow-back" size={20} color="#F4F7FF" />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>EXERCISE BREAKDOWN</Text>
+                <View>
+                    <Text style={styles.headerTitle}>Workout Breakdown</Text>
+                </View>
+                <TouchableOpacity style={styles.headerButton} onPress={() => void refreshHistory(true)}>
+                    <Ionicons name="refresh" size={20} color="#C8FF4D" />
+                </TouchableOpacity>
             </View>
 
-            <ScrollView
-                style={styles.scroll}
+            <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
-                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => void refreshHistory(true)}
+                        tintColor="#C8FF4D"
+                        colors={["#C8FF4D"]}
+                    />
+                }
             >
-                <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-
-                    {/* Radar Card */}
-                    <View style={styles.card}>
-                        <RadarChart />
-                    </View>
-
-                    {/* Score + Kcal Row */}
-                    <View style={styles.row}>
-                        {/* Overall Score */}
-                        <View style={[styles.card, styles.scoreCard]}>
-                            <Text style={styles.sectionLabel}>OVERALL SCORE</Text>
-                            <View style={styles.scoreRow}>
-                                <View>
-                                    <Text style={styles.scoreValue}>
-                                        86<Text style={styles.scoreMax}>/100</Text>
-                                    </Text>
-                                    <Text style={styles.scoreCaption}>
-                                        Great work! You're performing{'\n'}strong across the board.
-                                    </Text>
-                                </View>
-                                <View style={styles.trophyCircle} />
-                            </View>
-                        </View>
-
-                        {/* Kcal */}
-                        <View style={[styles.card, styles.kcalCard]}>
-                            <Text style={styles.sectionLabel}>TOTAL KCAL BURNED</Text>
-                                <View style={styles.kcalRow}>
-                                <View style={styles.fireCircle} />
-                                <Text style={styles.kcalValue}>482</Text>
-                            </View>
-                        </View>
-                    </View>
-
-                    {/* Intensity */}
-                    <View style={styles.card}>
-                        <View style={styles.intensityHeader}>
-                            <Text style={styles.sectionLabel}>INTENSITY</Text>
-                            <View style={styles.intensityBadge}>
-                                <Text style={styles.intensityBadgeText}>HIGH</Text>
-                            </View>
-                        </View>
-                        <IntensityBar />
-                        <View style={styles.intensityTicks}>
-                            {[0, 1, 2, 3, 4].map(i => (
-                                <View key={i} style={styles.tick} />
-                            ))}
-                        </View>
-                    </View>
-
-                    {/* Exercise Volume */}
-                    <Text style={styles.sectionTitle}>EXERCISE VOLUME BREAKDOWN</Text>
-                    {exercises.map((ex, i) => (
-                        <ExerciseCard key={i} {...ex} />
+                <View style={styles.timeframeTabs}>
+                    {TIMEFRAMES.map((option) => (
+                        <TouchableOpacity
+                            key={option}
+                            style={[styles.timeframeTab, option === timeframe && styles.timeframeTabActive]}
+                            onPress={() => setTimeframe(option)}
+                        >
+                            <Text style={[styles.timeframeText, option === timeframe && styles.timeframeTextActive]}>
+                                {option}
+                            </Text>
+                        </TouchableOpacity>
                     ))}
+                </View>
 
-                    {/* Footer Banner */}
-                    <View style={styles.footerBanner}>
-                        <View style={styles.starCircle}>
-                            <Text style={styles.starIcon}>⭐</Text>
-                        </View>
-                        <View>
-                            <Text style={styles.footerTitle}>CONSISTENCY IS YOUR SUPERPOWER.</Text>
-                            <Text style={styles.footerSub}>Keep showing up!</Text>
-                        </View>
+                {usingCache && (
+                    <View style={styles.statusPill}>
+                        <Ionicons name="cloud-offline-outline" size={14} color="#79A8FF" />
+                        <Text style={styles.statusText}>Showing offline workout history</Text>
                     </View>
+                )}
+                {error && sessions.length > 0 && (
+                    <Text style={styles.inlineError}>Refresh unavailable. Cached history is still visible.</Text>
+                )}
+                {savedMessage && <Text style={styles.savedMessage}>{savedMessage}</Text>}
 
-                </Animated.View>
-            </ScrollView>
-        </View>
+                {loading ? (
+                    <SkeletonState />
+                ) : sessions.length === 0 ? (
+                    <View style={styles.emptyCard}>
+                        <View style={styles.emptyIcon}>
+                            <Ionicons name="barbell-outline" size={32} color="#C8FF4D" />
+                        </View>
+                        <Text style={styles.emptyTitle}>No completed workouts yet</Text>
+                        <Text style={styles.emptyCopy}>
+                            Finish a workout session and your volume, calories, records, and recovery insights will appear here.
+                        </Text>
+                    </View>
+                ) : (
+                    <>
+                        <View style={styles.heroCard}>
+                            <View style={styles.heroTopRow}>
+                                <View style={styles.heroPill}>
+                                    <Text style={styles.heroPillText}>{analytics.latest?.snapshot?.category ?? "Workout"}</Text>
+                                </View>
+                                <Text style={styles.heroDate}>
+                                    {analytics.latest
+                                        ? getCompletedAt(analytics.latest).toLocaleString(undefined, {
+                                              month: "short",
+                                              day: "numeric",
+                                              hour: "numeric",
+                                              minute: "2-digit",
+                                          })
+                                        : "No workout in range"}
+                                </Text>
+                            </View>
+                            <Text style={styles.heroTitle}>
+                                {analytics.latest?.snapshot?.title ?? `No ${timeframe.toLowerCase()} sessions`}
+                            </Text>
+                            <Text style={styles.heroSubtitle}>Most recent completed workout in this view</Text>
+                            {analytics.latest && (
+                                <View style={styles.heroMetrics}>
+                                    <Text style={styles.heroMetric}>{formatDuration(analytics.latest.durationMinutes)}</Text>
+                                    <Text style={styles.heroDot}>|</Text>
+                                    <Text style={styles.heroMetric}>{analytics.latest.caloriesBurned} kcal</Text>
+                                    <Text style={styles.heroDot}>|</Text>
+                                    <Text style={styles.heroMetric}>{formatCompact(analytics.latest.totalVolume)} kg</Text>
+                                </View>
+                            )}
+                            <View style={styles.actionRow}>
+                                <TouchableOpacity style={styles.primaryAction} onPress={() => void handleShare()}>
+                                    <Ionicons name="share-social-outline" size={16} color="#08110A" />
+                                    <Text style={styles.primaryActionText}>Share Workout</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.secondaryAction} onPress={() => void handleSaveToHistory()}>
+                                    <Ionicons name="bookmark-outline" size={16} color="#F5F7FF" />
+                                    <Text style={styles.secondaryActionText}>Save History</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+
+                        <View style={styles.summaryCard}>
+                            <ProgressRing
+                                progress={analytics.consistency}
+                                count={analytics.visibleSessions.length}
+                            />
+                            <View style={styles.summaryMetrics}>
+                                <View style={styles.summaryMetric}>
+                                    <Text style={styles.summaryValue}>{formatCompact(analytics.totalVolume)}</Text>
+                                    <Text style={styles.summaryLabel}>KG VOLUME</Text>
+                                </View>
+                                <View style={styles.summaryMetric}>
+                                    <Text style={styles.summaryValue}>{analytics.totalCalories}</Text>
+                                    <Text style={styles.summaryLabel}>KCAL</Text>
+                                </View>
+                                <View style={styles.summaryMetric}>
+                                    <Text style={styles.summaryValue}>{formatDuration(analytics.totalMinutes)}</Text>
+                                    <Text style={styles.summaryLabel}>DURATION</Text>
+                                </View>
+                            </View>
+                        </View>
+
+                        <View style={styles.miniStatsRow}>
+                            <View style={styles.miniStatCard}>
+                                <Ionicons name="flame-outline" size={20} color="#FF8C5A" />
+                                <Text style={styles.miniStatValue}>{analytics.streak}</Text>
+                                <Text style={styles.miniStatLabel}>Workout Streak</Text>
+                            </View>
+                            <View style={styles.miniStatCard}>
+                                <Ionicons name="heart-outline" size={20} color="#64C6FF" />
+                                <Text style={styles.miniStatValue}>{analytics.recoveryScore}%</Text>
+                                <Text style={styles.miniStatLabel}>Recovery Score</Text>
+                            </View>
+                        </View>
+
+                        <AnimatedBarChart
+                            title="Workout Consistency"
+                            subtitle="sessions"
+                            buckets={analytics.buckets}
+                            valueForBucket={(bucket) => bucket.sessions.length}
+                            accent="#C8FF4D"
+                        />
+                        <AnimatedBarChart
+                            title="Calories Burned"
+                            subtitle="estimated kcal"
+                            buckets={analytics.buckets}
+                            valueForBucket={(bucket) =>
+                                bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
+                            }
+                            accent="#FF8C5A"
+                        />
+                        <VolumeChart buckets={analytics.buckets} />
+
+                        <Text style={styles.sectionTitle}>Muscle Groups Trained</Text>
+                        <MuscleDistribution muscles={analytics.muscles} />
+
+                        <Text style={styles.sectionTitle}>Exercise Breakdown</Text>
+                        {analytics.latest?.snapshot?.exercises.length ? (
+                            analytics.latest.snapshot.exercises.map((exercise) => (
+                                <ExerciseCard key={exercise.id} exercise={exercise} />
+                            ))
+                        ) : (
+                            <View style={styles.card}>
+                                <Text style={styles.mutedText}>No completed sets recorded in the selected timeframe.</Text>
+                            </View>
+                        )}
+
+                        <Text style={styles.sectionTitle}>Personal Records</Text>
+                        <View style={styles.card}>
+                            {analytics.records.length === 0 ? (
+                                <Text style={styles.mutedText}>Complete weighted sets to unlock personal records.</Text>
+                            ) : (
+                                analytics.records.map((record, index) => (
+                                    <View key={record.name} style={styles.recordRow}>
+                                        <Text style={styles.recordRank}>0{index + 1}</Text>
+                                        <View style={styles.recordInfo}>
+                                            <Text style={styles.recordName}>{record.name}</Text>
+                                            <Text style={styles.recordMuscle}>{record.muscle}</Text>
+                                        </View>
+                                        <Text style={styles.recordWeight}>{record.maxWeight} kg</Text>
+                                    </View>
+                                ))
+                            )}
+                        </View>
+
+                        <Text style={styles.sectionTitle}>Workout History Timeline</Text>
+                        <View style={styles.card}>
+                            {analytics.visibleSessions.slice(0, 20).map((session, index) => (
+                                <View key={session.id} style={styles.timelineRow}>
+                                    <View style={styles.timelineRail}>
+                                        <View style={styles.timelineDot} />
+                                        {index < Math.min(analytics.visibleSessions.length, 20) - 1 && (
+                                            <View style={styles.timelineLine} />
+                                        )}
+                                    </View>
+                                    <View style={styles.timelineBody}>
+                                        <Text style={styles.timelineTitle}>{session.snapshot?.title ?? "Completed Workout"}</Text>
+                                        <Text style={styles.timelineMeta}>
+                                            {getCompletedAt(session).toLocaleDateString()} | {formatDuration(session.durationMinutes)} | {formatCompact(session.totalVolume)} kg
+                                        </Text>
+                                    </View>
+                                </View>
+                            ))}
+                            {analytics.visibleSessions.length === 0 && (
+                                <Text style={styles.mutedText}>No workouts completed during this timeframe.</Text>
+                            )}
+                        </View>
+
+                        <View style={styles.insightsCard}>
+                            <Text style={styles.insightsKicker}>{timeframe} Progress Insight</Text>
+                            <Text style={styles.insightsTitle}>
+                                {analytics.visibleSessions.length > 0
+                                    ? `${analytics.visibleSessions.length} sessions and ${formatCompact(analytics.totalVolume)} kg moved.`
+                                    : "Your next session starts this trend."}
+                            </Text>
+                            <Text style={styles.insightsCopy}>
+                                {analytics.recoveryScore >= 70
+                                    ? "Recovery looks strong based on your recent training load and rest window."
+                                    : "Your recent load is high. Consider a recovery-focused session before pushing volume."}
+                            </Text>
+                        </View>
+                    </>
+                )}
+            </SmoothScrollView>
+        </SafeAreaView>
     );
 }

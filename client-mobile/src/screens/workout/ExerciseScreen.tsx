@@ -12,9 +12,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import axios from "axios";
 import TopToast from "../../components/TopToast";
-import { getWorkoutSplit, createWorkoutExercise, createWorkoutSet, deleteWorkoutExercise, deleteWorkoutSet, finishWorkoutSession, updateWorkoutSet, WorkoutSplit } from "../../api/workout";
+import { getWorkoutSessions, getWorkoutSplit, createWorkoutExercise, createWorkoutSet, deleteWorkoutExercise, deleteWorkoutSet, finishWorkoutSession, updateWorkoutSet, WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 
@@ -25,6 +24,7 @@ type RouteParams = {
 
 type SetDraft = {
     previousReps?: string;
+    previousWeight?: string;
     reps: string;
     weight: string;
 };
@@ -121,6 +121,7 @@ export default function WorkoutLogScreen() {
                     exercise.sets.forEach((set) => {
                         nextSetEdits[set.id] = {
                             previousReps: String(set.reps),
+                            previousWeight: String(set.weight),
                             reps: String(set.reps),
                             weight: String(set.weight),
                         };
@@ -306,6 +307,7 @@ export default function WorkoutLogScreen() {
                     ...prev,
                     [createdSet.id]: {
                         previousReps: String(createdSet.reps),
+                        previousWeight: String(createdSet.weight),
                         reps: "0",
                         weight: String(createdSet.weight),
                     },
@@ -381,7 +383,7 @@ export default function WorkoutLogScreen() {
         setSetEditDrafts((prev) => ({
             ...prev,
             [setId]: {
-                ...(prev[setId] ?? { previousReps: "0", reps: "0", weight: "0" }),
+                ...(prev[setId] ?? { previousReps: "0", previousWeight: "0", reps: "0", weight: "0" }),
                 [field]: value,
             },
         }));
@@ -392,7 +394,12 @@ export default function WorkoutLogScreen() {
             return;
         }
 
-        const draft = getSetEditDraft(set.id, { previousReps: String(set.reps), reps: String(set.reps), weight: String(set.weight) });
+        const draft = getSetEditDraft(set.id, {
+            previousReps: String(set.reps),
+            previousWeight: String(set.weight),
+            reps: String(set.reps),
+            weight: String(set.weight),
+        });
         const repsInput = draft.reps.trim();
         const weightInput = draft.weight.trim();
         const reps = Number(repsInput);
@@ -438,15 +445,6 @@ export default function WorkoutLogScreen() {
                 setError(response.message || "Failed to update set");
                 return;
             }
-
-            setSetEditDrafts((prev) => ({
-                ...prev,
-                [set.id]: {
-                    previousReps: String(reps),
-                    reps: String(reps),
-                    weight: String(weight),
-                },
-            }));
 
             const updatedSet = response.set;
 
@@ -533,52 +531,57 @@ export default function WorkoutLogScreen() {
     };
 
     const handleFinish = async () => {
-        if (!token || !activeWorkout.sessionId) {
+        const resolveSessionId = async () => {
+            if (activeWorkout.sessionId) {
+                return activeWorkout.sessionId;
+            }
+
+            if (!token) {
+                return null;
+            }
+
+            try {
+                const response = await getWorkoutSessions(token);
+                if (!response.success) {
+                    return null;
+                }
+
+                const activeSession = response.sessions.find(
+                    (session) => session.splitId === params.splitId && session.status !== "completed"
+                );
+
+                if (activeSession) {
+                    return activeSession.id;
+                }
+            } catch (lookupError) {
+                console.warn("Failed to recover workout session:", lookupError);
+            }
+
+            return null;
+        };
+
+        const sessionId = await resolveSessionId();
+
+        if (!token || !sessionId) {
             resetActiveWorkout();
             navigation.goBack();
             return;
         }
 
         try {
-            // Clear current reps in UI before finishing
-            if (split) {
-                patchSplit((current) => ({
-                    ...current,
-                    exercises: current.exercises.map((exercise) => ({
-                        ...exercise,
-                        sets: exercise.sets.map((s) => ({ ...s, reps: 0 })),
-                    })),
-                }));
-
-                setSetEditDrafts((prev) => {
-                    const next: Record<string, SetDraft> = {};
-                    Object.keys(prev).forEach((id) => {
-                        const existing = prev[id] ?? { previousReps: "0", reps: "0", weight: "0" };
-                        next[id] = { ...existing, previousReps: "0", reps: "0" };
-                    });
-                    return next;
-                });
-
-                // clear checked visuals
-                setCheckedSets({});
-            }
-
             setSaving(true);
             const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
-            try {
-                await finishWorkoutSession(token, activeWorkout.sessionId, durationMinutes);
-            } catch (finishError) {
-                const status = axios.isAxiosError(finishError) ? finishError.response?.status : undefined;
+            const completedSetIds = Object.entries(checkedSets)
+                .filter(([, isCompleted]) => isCompleted)
+                .map(([setId]) => setId);
 
-                if (status !== 503) {
-                    throw finishError;
-                }
-
-                console.warn("Workout finish endpoint returned 503; ending session locally.");
-            }
+            await finishWorkoutSession(token, sessionId, {
+                durationMinutes,
+                completedSetIds,
+            });
 
             resetActiveWorkout();
-            navigation.goBack();
+            navigation.replace("WorkoutBreakdownScreen");
         } catch (finishError) {
             console.error("Failed to finish workout:", finishError);
             setError("Failed to finish workout");
@@ -609,6 +612,7 @@ export default function WorkoutLogScreen() {
 
                 const draft = getSetEditDraft(set.id, {
                     previousReps: String(set.reps),
+                    previousWeight: String(set.weight),
                     reps: String(set.reps),
                     weight: String(set.weight),
                 });
@@ -703,6 +707,7 @@ export default function WorkoutLogScreen() {
                             {exercise.sets.map((set, index) => {
                                 const draft = getSetEditDraft(set.id, {
                                     previousReps: String(set.reps),
+                                    previousWeight: String(set.weight),
                                     reps: "0",
                                     weight: String(set.weight),
                                 });
@@ -718,7 +723,7 @@ export default function WorkoutLogScreen() {
                                             <Text style={styles.setCell}>{set.setNumber}</Text>
                                         </TouchableOpacity>
                                         <Text style={styles.setCell}>
-                                            {(draft.previousReps ?? String(set.reps))} x {draft.weight}
+                                            {(draft.previousReps ?? String(set.reps))} x {draft.previousWeight ?? String(set.weight)}
                                         </Text>
                                         <View style={styles.setCellInputWrap}>
                                             <TextInput

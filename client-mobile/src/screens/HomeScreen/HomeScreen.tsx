@@ -219,17 +219,8 @@ export default function HomeScreen() {
                     <View style={styles.progressGlow} />
 
                     <Text style={styles.cardTitle}>
-                        Overall Tasks Completion
+                        Today Tasks Completion
                     </Text>
-
-                    <View style={styles.rangeTabs}>
-                        <View style={styles.rangeTabActive}>
-                            <Text style={styles.rangeTabActiveText}>Weekly</Text>
-                        </View>
-
-                        <Text style={styles.rangeTabText}>Monthly</Text>
-                        <Text style={styles.rangeTabText}>Yearly</Text>
-                    </View>
 
                     <View style={styles.progressHeaderRow}>
                         <View style={styles.progressCopy}>

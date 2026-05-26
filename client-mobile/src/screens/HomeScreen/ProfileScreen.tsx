@@ -15,26 +15,33 @@ export default function ProfileScreen() {
     type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
     const navigation = useNavigation<NavigationProp>();
     const token = useAuthStore((state) => state.token);
+    const isHydrated = useAuthStore((state) => state.isHydrated);
     const clearToken = useAuthStore((state) => state.clearToken);
 
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        fetchProfile();
-    }, []);
+        if (!isHydrated) return;
 
-    const fetchProfile = async () => {
-        if (!token) return;
-        try {
-            const response = await getProfile(token);
-            if (response.success) setProfile(response.profile);
-        } catch (error) {
-            console.error("Failed to load profile:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
+        const fetchProfile = async () => {
+            if (!token) {
+                setLoading(false);
+                return;
+            }
+
+            try {
+                const response = await getProfile(token);
+                if (response.success) setProfile(response.profile);
+            } catch (error) {
+                console.error("Failed to load profile:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        void fetchProfile();
+    }, [isHydrated, token]);
 
     const handleLogout = async () => {
         await clearToken();
