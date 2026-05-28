@@ -11,6 +11,7 @@ import {
     Image,
     ImageSourcePropType,
 } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 
@@ -62,6 +63,8 @@ const breakfastFoods: FoodItem[] = [
 ];
 
 const DiaryScreen: React.FC = () => {
+    const navigation = useNavigation();
+
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar
@@ -71,11 +74,13 @@ const DiaryScreen: React.FC = () => {
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.scrollContent}
             >
                 {/* HEADER */}
                 <View style={styles.header}>
-                    <TouchableOpacity style={styles.backBtn}>
+                    <TouchableOpacity
+                        style={styles.backBtn}
+                        onPress={() => navigation.goBack()}
+                    >
                         <ArrowLeft color="#fff" size={24} />
                     </TouchableOpacity>
 
@@ -120,7 +125,7 @@ const DiaryScreen: React.FC = () => {
 
                 {/* PREMIUM CARD */}
                 <View style={styles.premiumCard}>
-                    <View style={styles.premiumLeft}>
+                    <View>
                         <Text style={styles.premiumSmall}>
                             Unlock your best self.
                         </Text>

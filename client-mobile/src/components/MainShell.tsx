@@ -9,6 +9,7 @@ import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar from "./NavBar";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
+import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 
@@ -48,6 +49,10 @@ const HomeNavigator = React.memo(() => (
         <Home.Screen
             name="StepCounterScreen"
             component={StepCounterScreen}
+        />
+        <Home.Screen
+            name="DiaryScreen"
+            component={DiaryScreen}
         />
     </Home.Navigator>
 ));

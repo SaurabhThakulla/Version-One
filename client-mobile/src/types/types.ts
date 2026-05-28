@@ -13,6 +13,7 @@ export type RootStackParamList = {
     Signup: undefined;
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: undefined;
+    DiaryScreen: undefined;
     WorkoutLogScreen: {
         splitId: string;
         splitTitle: string;

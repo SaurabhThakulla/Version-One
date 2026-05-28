@@ -195,6 +195,9 @@ export default function HomeScreen() {
     const handleWorkoutPress = () => {
         navigation.navigate("WorkoutScreen");
     };
+    const handleNutritionPress = () => {
+        navigation.navigate("DiaryScreen");
+    };
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowTop} />
@@ -338,7 +341,11 @@ export default function HomeScreen() {
                             <AvocadoIcon />
                         </View>
 
-                        <ActionButton title="View Details  ->" variant="outline" />
+                        <ActionButton
+                            title="View Details  ->"
+                            variant="outline"
+                            onPress={handleNutritionPress}
+                        />
                     </View>
                 </View>
 
