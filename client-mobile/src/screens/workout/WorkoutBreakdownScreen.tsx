@@ -66,6 +66,14 @@ const getCompletedAt = (session: CompletedWorkoutSession) =>
 const getStartOfDay = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
+const getStartOfWeek = (date: Date) => {
+    const d = getStartOfDay(date);
+    const day = d.getDay();
+    const diff = (day + 6) % 7; // make Monday the first day
+    d.setDate(d.getDate() - diff);
+    return d;
+};
+
 const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
     const now = new Date();
 
@@ -136,19 +144,24 @@ const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe)
 };
 
 const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
-    const dayValues = Array.from(
-        new Set(sessions.map((session) => getCompletedAt(session).toISOString().slice(0, 10)))
-    ).sort().reverse();
+    // Group sessions by week start (Monday) and deduplicate
+    const weekKeys = Array.from(
+        new Set(
+            sessions.map((session) => getStartOfWeek(getCompletedAt(session)).toISOString().slice(0, 10))
+        )
+    )
+        .sort()
+        .reverse();
 
-    if (dayValues.length === 0) return 0;
+    if (weekKeys.length === 0) return 0;
 
     let streak = 1;
-    let previous = new Date(dayValues[0] as string);
+    let previous = new Date(weekKeys[0] as string);
 
-    for (let index = 1; index < dayValues.length; index += 1) {
-        const current = new Date(dayValues[index] as string);
-        const gap = Math.round((previous.getTime() - current.getTime()) / 86400000);
-        if (gap !== 1) break;
+    for (let i = 1; i < weekKeys.length; i += 1) {
+        const current = new Date(weekKeys[i] as string);
+        const gapDays = Math.round((previous.getTime() - current.getTime()) / 86400000);
+        if (gapDays !== 7) break; // require consecutive weeks
         streak += 1;
         previous = current;
     }
@@ -706,36 +719,26 @@ export default function WorkoutBreakdownScreen() {
                             </View>
                         </View>
 
-                        <AnimatedBarChart
-                            title="Workout Consistency"
-                            subtitle="sessions"
-                            buckets={analytics.buckets}
-                            valueForBucket={(bucket) => bucket.sessions.length}
-                            accent="#C8FF4D"
-                        />
-                        <AnimatedBarChart
-                            title="Calories Burned"
-                            subtitle="estimated kcal"
-                            buckets={analytics.buckets}
-                            valueForBucket={(bucket) =>
-                                bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
-                            }
-                            accent="#FF8C5A"
-                        />
-                        <VolumeChart buckets={analytics.buckets} />
-
-                        <Text style={styles.sectionTitle}>Muscle Groups Trained</Text>
-                        <MuscleDistribution muscles={analytics.muscles} />
-
-                        <Text style={styles.sectionTitle}>Exercise Breakdown</Text>
-                        {analytics.latest?.snapshot?.exercises.length ? (
-                            analytics.latest.snapshot.exercises.map((exercise) => (
-                                <ExerciseCard key={exercise.id} exercise={exercise} />
-                            ))
-                        ) : (
-                            <View style={styles.card}>
-                                <Text style={styles.mutedText}>No completed sets recorded in the selected timeframe.</Text>
-                            </View>
+                        {timeframe !== "Today" && (
+                            <>
+                                <AnimatedBarChart
+                                    title="Workout Consistency"
+                                    subtitle="sessions"
+                                    buckets={analytics.buckets}
+                                    valueForBucket={(bucket) => bucket.sessions.length}
+                                    accent="#C8FF4D"
+                                />
+                                <AnimatedBarChart
+                                    title="Calories Burned"
+                                    subtitle="estimated kcal"
+                                    buckets={analytics.buckets}
+                                    valueForBucket={(bucket) =>
+                                        bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
+                                    }
+                                    accent="#FF8C5A"
+                                />
+                                <VolumeChart buckets={analytics.buckets} />
+                            </>
                         )}
 
                         <Text style={styles.sectionTitle}>Personal Records</Text>
