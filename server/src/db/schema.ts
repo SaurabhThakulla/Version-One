@@ -1,10 +1,13 @@
-import { pgTable, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+
+export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
 
 export const users = pgTable("users", {
     id: uuid("id").primaryKey().defaultRandom(),
     username: text("username").notNull(),
     email: text("email").notNull().unique(),
     password: text("password").notNull(),
+    role: userRole("role").notNull().default("freemium"),
     xp: integer("xp").notNull().default(0),
     level: integer("level").notNull().default(1),
     createdAt: timestamp("created_at").notNull().defaultNow(),
