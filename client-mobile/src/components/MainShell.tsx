@@ -10,6 +10,7 @@ import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar from "./NavBar";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
+import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 
@@ -31,6 +32,14 @@ const CategoryNavigator = React.memo(() => (
         <CategoryStack.Screen 
             name="Tasks" 
             component={TaskScreen}
+        />
+        <CategoryStack.Screen
+            name="WorkoutScreen"
+            component={WorkoutScreen}
+        />
+        <CategoryStack.Screen
+            name="DiaryScreen"
+            component={DiaryScreen}
         />
     </CategoryStack.Navigator>
 ));

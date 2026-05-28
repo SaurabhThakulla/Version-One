@@ -29,6 +29,7 @@ type UICategory = Category & {
     left: number;
     color: string;
     progress: string;
+    kind: "custom" | "workout" | "nutrition";
 };
 
 const toUICategory = (cat: Category, index: number): UICategory => ({
@@ -40,7 +41,46 @@ const toUICategory = (cat: Category, index: number): UICategory => ({
     left: 0,
     color: COLORS[index % COLORS.length],
     progress: "0%",
+    kind: "custom",
 });
+
+const BUILT_IN_CATEGORIES: UICategory[] = [
+    {
+        id: "builtin-workout",
+        userid: "",
+        createdAt: "",
+        title: "Workout",
+        short: "WO",
+        description: "Open your workout splits and training logs",
+        tasks: "Workout plans",
+        completed: 0,
+        left: 0,
+        color: "#C8FF4D",
+        progress: "0%",
+        kind: "workout",
+    },
+    {
+        id: "builtin-nutrition",
+        userid: "",
+        createdAt: "",
+        title: "Nutrition",
+        short: "NU",
+        description: "Open your nutrition diary and meal tracking",
+        tasks: "Nutrition diary",
+        completed: 0,
+        left: 0,
+        color: "#79A8FF",
+        progress: "0%",
+        kind: "nutrition",
+    },
+];
+
+function mergeBuiltInCategories(categories: UICategory[]) {
+    const hiddenDuplicateTitles = new Set(["workout", "nutrition", "nutrients"]);
+    const customCategories = categories.filter((category) => !hiddenDuplicateTitles.has(category.title.trim().toLowerCase()));
+
+    return [...BUILT_IN_CATEGORIES, ...customCategories];
+}
 
 export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
@@ -52,14 +92,14 @@ export default function CategoriesScreen() {
 
     const fetchCategories = useCallback(async () => {
         if (!token) {
-            setCategories([]);
+            setCategories(BUILT_IN_CATEGORIES);
             return;
         }
 
         try {
             const response = await getCategories(token);
             if (response.success) {
-                setCategories(response.categories.map((cat, index) => toUICategory(cat, index)));
+                setCategories(mergeBuiltInCategories(response.categories.map((cat, index) => toUICategory(cat, index + BUILT_IN_CATEGORIES.length))));
             }
         } catch (error) {
             console.error("Failed to fetch categories:", error);
@@ -71,8 +111,16 @@ export default function CategoriesScreen() {
     }, [fetchCategories]);
 
     const handleCreateCategory = async (title: string, _description: string) => {
-        if (!title.trim()) {
+        const normalizedTitle = title.trim();
+        const reservedCategoryTitles = new Set(["workout", "nutrition", "nutrients"]);
+
+        if (!normalizedTitle) {
             setToastMsg("Please enter a category title");
+            return;
+        }
+
+        if (reservedCategoryTitles.has(normalizedTitle.toLowerCase())) {
+            setToastMsg(`${normalizedTitle} is already available`);
             return;
         }
 
@@ -89,21 +137,26 @@ export default function CategoriesScreen() {
                 id: optimisticId,
                 userid: "",
                 createdAt: new Date().toISOString(),
-                title: title.trim(),
-                short: title.trim().substring(0, 2).toUpperCase(),
+                title: normalizedTitle,
+                short: normalizedTitle.substring(0, 2).toUpperCase(),
                 description: "Tap to manage tasks",
                 tasks: "0 tasks",
                 completed: 0,
                 left: 0,
                 color: COLORS[categories.length % COLORS.length],
                 progress: "0%",
+                kind: "custom",
             };
 
-            setCategories((prev) => [optimisticCategory, ...prev]);
+            setCategories((prev) => [
+                ...BUILT_IN_CATEGORIES,
+                optimisticCategory,
+                ...prev.filter((category) => category.kind === "custom"),
+            ]);
 
-            const response = await addCategory(token, { title: title.trim() });
+            const response = await addCategory(token, { title: normalizedTitle });
             if (response.success) {
-                setToastMsg(`Category "${title}" created!`);
+                setToastMsg(`Category "${normalizedTitle}" created!`);
                 void fetchCategories();
             } else {
                 setCategories((prev) => prev.filter((cat) => cat.id !== optimisticId));
@@ -155,6 +208,24 @@ export default function CategoriesScreen() {
         navigation.navigate("WorkoutScreen");
     };
 
+    const handleNutritionPress = () => {
+        navigation.navigate("DiaryScreen");
+    };
+
+    const handleCategoryCardPress = (item: UICategory) => {
+        if (item.kind === "workout") {
+            handleWorkoutPress();
+            return;
+        }
+
+        if (item.kind === "nutrition") {
+            handleNutritionPress();
+            return;
+        }
+
+        handleCategoryPress(item.id);
+    };
+
     return (
         <SafeAreaView style={styles.container}> 
             <View style={styles.backgroundGlowRight} />
@@ -204,7 +275,7 @@ export default function CategoriesScreen() {
                 <View key={item.id} style={{ position: "relative" }}>
                     <TouchableOpacity 
                         style={styles.categoryCard}
-                        onPress={() => item.title?.trim().toLowerCase() === "workout" ? handleWorkoutPress() : handleCategoryPress(item.id)}
+                        onPress={() => handleCategoryCardPress(item)}
                         activeOpacity={0.7}
                     >
                         {/* colored shine line */}
@@ -247,7 +318,7 @@ export default function CategoriesScreen() {
                         }}
                         onPress={() => handleDeleteCategory(item.id, item.title)}
                     >
-                        {item.title !== "Workout" && (
+                        {item.kind === "custom" && (
                             <Ionicons name="trash" size={18} color="#FF6B6B" />
                         )}
                     </TouchableOpacity>
