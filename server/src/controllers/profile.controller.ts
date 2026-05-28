@@ -79,6 +79,7 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
                 description: posts.description,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
+                updatedAt: posts.updatedAt,
             })
             .from(posts)
             .where(eq(posts.userId, userId))

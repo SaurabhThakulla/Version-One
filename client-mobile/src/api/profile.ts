@@ -13,7 +13,7 @@ export type Profile = {
     currentStreak: number;
     longestStreak: number;
     weeklyActivity: WeeklyDay[];
-    posts: { id: string; title: string; description: string; votes: number; createdAt: string }[];
+    posts: { id: string; title: string; description: string; votes: number; createdAt: string; updatedAt: string }[];
 };
 
 export type ProfileResponse = { success: boolean; profile: Profile };

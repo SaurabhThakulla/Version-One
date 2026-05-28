@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, ImageBackground, ActivityIndicator } from "react-native";
+import { View, Text, ImageBackground, ActivityIndicator, Modal, TextInput, TouchableOpacity } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopNavbar from "../../components/TopNavbar";
+import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { createLevelStyles, getLevelBanner, normalizeLevel } from "../../styling/users_pugs/banner";
 import { getProfile, Profile } from "../../api/profile";
+import { deletePost, editPost } from "../../api/posts";
 
 type ProfileMetric = {
     label: string;
@@ -123,28 +125,145 @@ export default function ProfileScreen() {
 
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
+    const [editTitle, setEditTitle] = useState("");
+    const [editDescription, setEditDescription] = useState("");
+    const [savingPost, setSavingPost] = useState(false);
+    const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+    const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
+
+    const fetchProfile = async () => {
+        if (!token) {
+            setLoading(false);
+            return;
+        }
+
+        try {
+            const response = await getProfile(token);
+            if (response.success) setProfile(response.profile);
+        } catch (error) {
+            console.error("Failed to load profile:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (!isHydrated) return;
 
-        const fetchProfile = async () => {
-            if (!token) {
-                setLoading(false);
+        void fetchProfile();
+    }, [isHydrated, token]);
+
+    const openEditPost = (post: Profile["posts"][number]) => {
+        setEditingPost(post);
+        setEditTitle(post.title);
+        setEditDescription(post.description);
+    };
+
+    const closeEditPost = () => {
+        if (savingPost) return;
+
+        setEditingPost(null);
+        setEditTitle("");
+        setEditDescription("");
+    };
+
+    const handleSavePost = async () => {
+        if (!token || !editingPost) return;
+
+        const nextTitle = editTitle.trim();
+        const nextDescription = editDescription.trim();
+
+        if (!nextTitle || !nextDescription) {
+            setToastMsg("Post title and description are required");
+            return;
+        }
+
+        try {
+            setSavingPost(true);
+            const response = await editPost(token, editingPost.id, {
+                title: nextTitle,
+                description: nextDescription,
+            });
+
+            if (!response.success) {
+                setToastMsg(response.message || "Failed to edit post");
                 return;
             }
 
-            try {
-                const response = await getProfile(token);
-                if (response.success) setProfile(response.profile);
-            } catch (error) {
-                console.error("Failed to load profile:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+            const updatedAt = new Date().toISOString();
+            setProfile((current) =>
+                current
+                    ? {
+                          ...current,
+                          posts: current.posts.map((post) =>
+                              post.id === editingPost.id
+                                  ? { ...post, title: nextTitle, description: nextDescription, updatedAt }
+                                  : post
+                          ),
+                      }
+                    : current
+            );
+            setToastMsg("Post updated");
+            setEditingPost(null);
+            setEditTitle("");
+            setEditDescription("");
+        } catch (error) {
+            console.error("Failed to edit post:", error);
+            setToastMsg(error instanceof Error ? error.message : "Failed to edit post");
+        } finally {
+            setSavingPost(false);
+        }
+    };
 
-        void fetchProfile();
-    }, [isHydrated, token]);
+    const openDeletePost = (post: Profile["posts"][number]) => {
+        setPostPendingDelete(post);
+    };
+
+    const closeDeletePost = () => {
+        if (deletingPostId) return;
+
+        setPostPendingDelete(null);
+    };
+
+    const handleDeletePost = async () => {
+        if (!postPendingDelete) return;
+
+        const postId = postPendingDelete.id;
+        if (!token || deletingPostId) return;
+
+        const previousProfile = profile;
+
+        try {
+            setDeletingPostId(postId);
+            setProfile((current) =>
+                current
+                    ? {
+                          ...current,
+                          posts: current.posts.filter((post) => post.id !== postId),
+                      }
+                    : current
+            );
+
+            const response = await deletePost(token, postId);
+
+            if (!response.success) {
+                setProfile(previousProfile);
+                setToastMsg(response.message || "Failed to delete post");
+                return;
+            }
+
+            setPostPendingDelete(null);
+            setToastMsg("Post deleted");
+        } catch (error) {
+            setProfile(previousProfile);
+            console.error("Failed to delete post:", error);
+            setToastMsg(error instanceof Error ? error.message : "Failed to delete post");
+        } finally {
+            setDeletingPostId(null);
+        }
+    };
 
     if (loading) {
         return (
@@ -186,6 +305,7 @@ export default function ProfileScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContainer}>
                 <TopNavbar />
 
@@ -307,16 +427,42 @@ export default function ProfileScreen() {
                     {profile?.posts.map(post => {
                         const hoursAgo = Math.floor((Date.now() - new Date(post.createdAt).getTime()) / 36e5);
                         const timeLabel = hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
+                        const isEdited = new Date(post.updatedAt).getTime() - new Date(post.createdAt).getTime() > 1000;
                         return (
                             <View key={post.id} style={styles.postItem}>
                                 <View style={styles.postTopRow}>
-                                    <View style={styles.postTag}>
-                                        <Text style={styles.postTagText}>Post</Text>
+                                    <View style={styles.postBadges}>
+                                        <View style={styles.postTag}>
+                                            <Text style={styles.postTagText}>Post</Text>
+                                        </View>
+                                        {isEdited && (
+                                            <View style={styles.editedTag}>
+                                                <Text style={styles.editedTagText}>Edited</Text>
+                                            </View>
+                                        )}
                                     </View>
                                     <Text style={styles.postTime}>{timeLabel}</Text>
                                 </View>
                                 <Text style={styles.postTitle}>{post.title}</Text>
+                                <Text style={styles.postDescription}>{post.description}</Text>
                                 <View style={styles.postMeta}>
+                                    <View style={styles.postActions}>
+                                        <TouchableOpacity
+                                            style={styles.postActionButton}
+                                            onPress={() => openEditPost(post)}
+                                        >
+                                            <Text style={styles.postActionText}>Edit</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.postActionButton, styles.deletePostButton]}
+                                            onPress={() => openDeletePost(post)}
+                                            disabled={deletingPostId === post.id}
+                                        >
+                                            <Text style={[styles.postActionText, styles.deletePostText]}>
+                                                {deletingPostId === post.id ? "Deleting" : "Delete"}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
                                     <Text style={styles.votes}>▲ {post.votes}</Text>
                                 </View>
                             </View>
@@ -324,6 +470,78 @@ export default function ProfileScreen() {
                     })}
                 </View>
             </SmoothScrollView>
+
+            <Modal
+                visible={!!editingPost}
+                transparent
+                animationType="fade"
+                onRequestClose={closeEditPost}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.editModalCard}>
+                        <Text style={styles.editModalTitle}>Edit Post</Text>
+                        <TextInput
+                            value={editTitle}
+                            onChangeText={setEditTitle}
+                            placeholder="Post title"
+                            placeholderTextColor="#7383A6"
+                            style={styles.editInput}
+                        />
+                        <TextInput
+                            value={editDescription}
+                            onChangeText={setEditDescription}
+                            placeholder="Post description"
+                            placeholderTextColor="#7383A6"
+                            style={[styles.editInput, styles.editTextArea]}
+                            multiline
+                            textAlignVertical="top"
+                        />
+                        <View style={styles.editActions}>
+                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditPost}>
+                                <Text style={styles.cancelEditText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.saveEditButton} onPress={handleSavePost} disabled={savingPost}>
+                                <Text style={styles.saveEditText}>{savingPost ? "Saving..." : "Save"}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={!!postPendingDelete}
+                transparent
+                animationType="fade"
+                onRequestClose={closeDeletePost}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.editModalCard}>
+                        <Text style={styles.editModalTitle}>Delete Post?</Text>
+                        <Text style={styles.deleteConfirmText}>
+                            Are you sure you want to delete this post? This action cannot be undone.
+                        </Text>
+                        {postPendingDelete && (
+                            <Text style={styles.deleteConfirmTitle} numberOfLines={2}>
+                                {postPendingDelete.title}
+                            </Text>
+                        )}
+                        <View style={styles.editActions}>
+                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeDeletePost}>
+                                <Text style={styles.cancelEditText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.confirmDeleteButton}
+                                onPress={handleDeletePost}
+                                disabled={!!deletingPostId}
+                            >
+                                <Text style={styles.confirmDeleteText}>
+                                    {deletingPostId ? "Deleting..." : "Delete"}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

@@ -96,7 +96,7 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
             });
         }
 
-        await db.update(posts).set({ title, description }).where(and(
+        await db.update(posts).set({ title, description, updatedAt: new Date() }).where(and(
             eq(posts.id, id),
             eq(posts.userId, userId)
         ));

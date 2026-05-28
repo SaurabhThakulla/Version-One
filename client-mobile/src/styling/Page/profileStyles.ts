@@ -379,7 +379,14 @@ export const styles = StyleSheet.create({
     postTopRow: {
         flexDirection: "row",
         justifyContent: "space-between",
+        alignItems: "center",
         marginBottom: 6,
+    },
+
+    postBadges: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
     },
 
     postTag: {
@@ -393,6 +400,22 @@ export const styles = StyleSheet.create({
 
     postTagText: {
         color: "#C8FF4D",
+        fontSize: 9,
+        fontWeight: "700",
+        textTransform: "uppercase",
+    },
+
+    editedTag: {
+        backgroundColor: "rgba(121,168,255,0.10)",
+        borderWidth: 1,
+        borderColor: "rgba(121,168,255,0.20)",
+        borderRadius: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+    },
+
+    editedTagText: {
+        color: "#79A8FF",
         fontSize: 9,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -420,9 +443,48 @@ export const styles = StyleSheet.create({
         marginBottom: 6,
     },
 
+    postDescription: {
+        color: "#A8B4CE",
+        fontSize: 11,
+        lineHeight: 17,
+        marginBottom: 8,
+    },
+
     postMeta: {
         flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
         gap: 12,
+    },
+
+    postActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    postActionButton: {
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: "rgba(200,255,77,0.18)",
+        backgroundColor: "rgba(200,255,77,0.08)",
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+    },
+
+    postActionText: {
+        color: "#C8FF4D",
+        fontSize: 10,
+        fontWeight: "800",
+    },
+
+    deletePostButton: {
+        borderColor: "rgba(255,107,107,0.22)",
+        backgroundColor: "rgba(255,107,107,0.08)",
+    },
+
+    deletePostText: {
+        color: "#FF8A8A",
     },
 
     votes: {
@@ -433,6 +495,106 @@ export const styles = StyleSheet.create({
     metaText: {
         color: "#ade0a0",
         fontSize: 10,
+    },
+
+    modalBackdrop: {
+        flex: 1,
+        backgroundColor: "rgba(5,10,20,0.74)",
+        justifyContent: "center",
+        padding: 20,
+    },
+
+    editModalCard: {
+        backgroundColor: "#0A0F1B",
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.10)",
+        padding: 18,
+    },
+
+    editModalTitle: {
+        color: "#F5F7FF",
+        fontSize: 18,
+        fontWeight: "800",
+        marginBottom: 14,
+    },
+
+    editInput: {
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.10)",
+        backgroundColor: "rgba(255,255,255,0.04)",
+        color: "#F5F7FF",
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        fontSize: 13,
+        marginBottom: 10,
+    },
+
+    editTextArea: {
+        minHeight: 110,
+        lineHeight: 18,
+    },
+
+    editActions: {
+        flexDirection: "row",
+        justifyContent: "flex-end",
+        gap: 10,
+        marginTop: 4,
+    },
+
+    cancelEditButton: {
+        borderRadius: 12,
+        backgroundColor: "#152033",
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+    },
+
+    cancelEditText: {
+        color: "#F5F7FF",
+        fontWeight: "700",
+    },
+
+    saveEditButton: {
+        borderRadius: 12,
+        backgroundColor: "#C8FF4D",
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+    },
+
+    saveEditText: {
+        color: "#08110A",
+        fontWeight: "800",
+    },
+
+    deleteConfirmText: {
+        color: "#A8B4CE",
+        fontSize: 13,
+        lineHeight: 20,
+        marginBottom: 12,
+    },
+
+    deleteConfirmTitle: {
+        color: "#F5F7FF",
+        fontSize: 14,
+        fontWeight: "800",
+        backgroundColor: "rgba(255,255,255,0.04)",
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        marginBottom: 14,
+    },
+
+    confirmDeleteButton: {
+        borderRadius: 12,
+        backgroundColor: "#FF6B6B",
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+    },
+
+    confirmDeleteText: {
+        color: "#260707",
+        fontWeight: "800",
     },
 
 });
