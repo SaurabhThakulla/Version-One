@@ -50,24 +50,6 @@ export const styles = StyleSheet.create({
         marginBottom: 16,
     },
 
-    logoutBtn: {
-        position: "absolute",
-        top: 16,
-        right: 16,
-        backgroundColor: "rgba(255,80,80,0.08)",
-        borderWidth: 1,
-        borderColor: "rgba(255,80,80,0.2)",
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-    },
-
-    logoutText: {
-        color: "#FF6B6B",
-        fontSize: 11,
-        fontWeight: "600",
-    },
-
     profileRow: {
         flexDirection: "row",
         alignItems: "center",
@@ -208,6 +190,85 @@ export const styles = StyleSheet.create({
     subText: {
         color: "#ade0a0",
         fontSize: 10,
+    },
+
+    detailCard: {
+        backgroundColor: "rgba(255,255,255,0.03)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        borderRadius: 22,
+        padding: 16,
+        marginBottom: 12,
+        overflow: "hidden",
+    },
+
+    detailHeader: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "flex-start",
+        gap: 12,
+        marginBottom: 8,
+    },
+
+    detailTitle: {
+        color: "#F0F4FF",
+        fontSize: 16,
+        fontWeight: "800",
+    },
+
+    detailSubtitle: {
+        color: "#8C97B2",
+        fontSize: 11,
+        marginTop: 3,
+    },
+
+    detailBadge: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        backgroundColor: "rgba(255,255,255,0.03)",
+    },
+
+    detailBadgeText: {
+        fontSize: 10,
+        fontWeight: "800",
+        textTransform: "uppercase",
+    },
+
+    detailChartWrap: {
+        alignItems: "center",
+        marginTop: 2,
+        marginBottom: 4,
+    },
+
+    metricGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+
+    metricPill: {
+        width: "48%",
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        backgroundColor: "rgba(5,10,20,0.38)",
+        paddingHorizontal: 10,
+        paddingVertical: 9,
+    },
+
+    metricLabel: {
+        color: "#8C97B2",
+        fontSize: 10,
+        fontWeight: "700",
+        textTransform: "uppercase",
+    },
+
+    metricValue: {
+        marginTop: 4,
+        fontSize: 16,
+        fontWeight: "900",
     },
 
     chartCard: {

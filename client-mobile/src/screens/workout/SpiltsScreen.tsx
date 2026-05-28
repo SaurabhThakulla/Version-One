@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Modal } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -23,7 +23,7 @@ export default function WorkoutScreen() {
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const [splitsRefreshKey, setSplitsRefreshKey] = useState(0);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
-    const activeSplitLabel = activeWorkout.splitTitle ?? "No active workout";
+    const activeSplitLabel = activeWorkout.splitTitle ?? "No workout running";
     const hasActiveWorkout = Boolean(activeWorkout.splitId);
 
     const loadSplits = useCallback(async () => {
@@ -205,14 +205,51 @@ export default function WorkoutScreen() {
             <View style={styles.backgroundGlowLeft} />
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <TopNavbar />
-                <View style={styles.sectionHeader}>
-                    <View style={styles.topBar}>
+                <View style={styles.heroCard}>
+                    <View style={styles.heroTopRow}>
                         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-                            <Ionicons name="arrow-back-outline" size={22} color="#F5F7FF" />
+                            <Ionicons name="arrow-back-outline" size={21} color="#F5F7FF" />
                         </TouchableOpacity>
-                        <Text style={styles.sectionTitle}>Your Splits</Text>
+                        <View style={styles.heroBadge}>
+                            <Ionicons name="barbell-outline" size={14} color="#C8FF4D" />
+                            <Text style={styles.heroBadgeText}>Workout Studio</Text>
+                        </View>
                     </View>
-                    <Text style={styles.sectionSubtitle}>{splits.length} total</Text>
+
+                    <Text style={styles.heroTitle}>Build your training flow</Text>
+                    <Text style={styles.heroCopy}>
+                        Pick a split, start a session, or review your breakdown without hunting through cramped controls.
+                    </Text>
+
+                    <View style={styles.heroStatsRow}>
+                        <View style={styles.heroStatChip}>
+                            <Text style={styles.heroStatLabel}>Splits</Text>
+                            <Text style={styles.heroStatValue}>{splits.length}</Text>
+                        </View>
+                        <View style={styles.heroStatChip}>
+                            <Text style={styles.heroStatLabel}>Exercises</Text>
+                            <Text style={styles.heroStatValue}>{totalExercises}</Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.activeBanner}>
+                        <View style={styles.activeBannerIcon}>
+                            <Ionicons name={hasActiveWorkout ? "pulse-outline" : "time-outline"} size={18} color="#C8FF4D" />
+                        </View>
+                        <View style={styles.activeBannerCopy}>
+                            <Text style={styles.activeLabel}>{hasActiveWorkout ? "Active Workout" : "Ready When You Are"}</Text>
+                            <Text style={styles.activeValue}>{activeSplitLabel}</Text>
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.breakdownButton}
+                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                    >
+                        <Ionicons name="analytics-outline" size={18} color="#08110A" />
+                        <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <CreateActionCard
@@ -225,14 +262,6 @@ export default function WorkoutScreen() {
                     submitText="Create"
                     onCreate={handleCreateSplit}
                 />
-                <TouchableOpacity
-                    activeOpacity={0.86}
-                    style={styles.breakdownButton}
-                    onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                >
-                    <Ionicons name="analytics-outline" size={18} color="#08110A" />
-                    <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
-                </TouchableOpacity>
                 
                 {loading ? (
                     <ActivityIndicator color="#C8FF4D" style={{ marginTop: 24 }} />
@@ -250,11 +279,23 @@ export default function WorkoutScreen() {
                     </View>
                 ) : (
                     <View style={styles.routineList}>
+                        <View style={styles.listHeader}>
+                            <View>
+                                <Text style={styles.sectionTitle}>Your Splits</Text>
+                                <Text style={styles.sectionSubtitle}>Choose a routine to begin</Text>
+                            </View>
+                            <Text style={styles.listCount}>{splits.length}</Text>
+                        </View>
+
                         {splits.map((split) => (
                             <View key={split.id} style={styles.routineCard}>
                                 <View style={styles.cardAccent} />
                                 <View style={styles.routineTopRow}>
-                                    <View style={{ flex: 1 }}>
+                                    <View style={styles.routineIcon}>
+                                        <Ionicons name="flash-outline" size={18} color="#08110A" />
+                                    </View>
+
+                                    <View style={styles.routineCopy}>
                                         <View style={styles.cardEyebrowRow}>
                                             <Text style={styles.cardEyebrow}>Split</Text>
                                             <View style={styles.countPill}>
@@ -263,27 +304,33 @@ export default function WorkoutScreen() {
                                             </View>
                                         </View>
                                         <Text style={styles.routineTitle}>{split.title}</Text>
-                                        <Text style={styles.routineDescription}>{split.description}</Text>
+                                        <Text style={styles.routineDescription}>
+                                            {split.description?.trim() || "Add exercises to shape this routine."}
+                                        </Text>
                                     </View>
 
-                                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                                        <TouchableOpacity
-                                            onPress={() => setPendingDeleteSplit(split)}
-                                            style={styles.moreButton}
-                                            disabled={mutatingSplitId === split.id}
-                                        >
-                                            <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
-                                        </TouchableOpacity>
-                                    </View>
+                                    <TouchableOpacity
+                                        onPress={() => setPendingDeleteSplit(split)}
+                                        style={styles.moreButton}
+                                        disabled={mutatingSplitId === split.id}
+                                    >
+                                        <Ionicons name="trash-outline" size={18} color="#FF8A8A" />
+                                    </TouchableOpacity>
                                 </View>
 
-                                <View style={styles.exerciseSummaryRow}>
-                                    <Ionicons name="fitness-outline" size={16} color="#79A8FF" />
-                                    <Text style={styles.exerciseSummary}>
-                                        {split.exercises.length > 0
-                                            ? `${split.exercises.length} exercises ready`
-                                            : "No exercises yet"}
-                                    </Text>
+                                <View style={styles.routineMetaRow}>
+                                    <View style={styles.routineMetaItem}>
+                                        <Ionicons name="fitness-outline" size={15} color="#79A8FF" />
+                                        <Text style={styles.exerciseSummary}>
+                                            {split.exercises.length > 0 ? `${split.exercises.length} exercises ready` : "No exercises yet"}
+                                        </Text>
+                                    </View>
+                                    <View style={styles.routineMetaItem}>
+                                        <Ionicons name="layers-outline" size={15} color="#C8FF4D" />
+                                        <Text style={styles.exerciseSummary}>
+                                            {split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0)} sets
+                                        </Text>
+                                    </View>
                                 </View>
 
                                 {split.exercises.length > 0 && (
@@ -296,22 +343,25 @@ export default function WorkoutScreen() {
                                     </View>
                                 )}
 
-                                <TouchableOpacity
-                                    activeOpacity={0.86}
-                                    style={styles.routineButton}
-                                    disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
-                                    onPress={async () => {
-                                        const started = await handleStartRoutine(split);
-                                        if (started) {
-                                            navigation.navigate("WorkoutLogScreen", {
-                                                splitId: split.id,
-                                                splitTitle: split.title,
-                                            });
-                                        }
-                                    }}
-                                >
-                                    <Text style={styles.routineButtonText}>Start Split</Text>
-                                </TouchableOpacity>
+                                <View style={styles.routineFooter}>
+                                    <TouchableOpacity
+                                        activeOpacity={0.86}
+                                        style={styles.routineButton}
+                                        disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
+                                        onPress={async () => {
+                                            const started = await handleStartRoutine(split);
+                                            if (started) {
+                                                navigation.navigate("WorkoutLogScreen", {
+                                                    splitId: split.id,
+                                                    splitTitle: split.title,
+                                                });
+                                            }
+                                        }}
+                                    >
+                                        <Text style={styles.routineButtonText}>Start Split</Text>
+                                        <Ionicons name="arrow-forward-outline" size={17} color="#FFFFFF" />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         ))}
                     </View>

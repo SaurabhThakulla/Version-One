@@ -93,7 +93,9 @@ const getThemeLevelKey = (level = DEFAULT_LEVEL) => {
 };
 
 export const getLevelBanner = (level = DEFAULT_LEVEL) => {
-    return LEVEL_THEMES[getThemeLevelKey(level)].banner;
+    const theme = LEVEL_THEMES[getThemeLevelKey(level)];
+
+    return "banner" in theme ? theme.banner : VintageBg;
 };
 
 export const createLevelStyles = function (level = DEFAULT_LEVEL) {
