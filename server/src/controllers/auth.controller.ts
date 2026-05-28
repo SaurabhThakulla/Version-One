@@ -17,7 +17,7 @@ export const signup = async (req: Request, res: Response) => {
         if (foundUser) {
             return res.status(409).json({
                 success: false,
-                message: 'failed to create the user'
+                message: 'Email already in use'
             })
         }
 
@@ -42,14 +42,15 @@ export const signup = async (req: Request, res: Response) => {
             return res.status(500).json({ success: false, message: 'failed to create the user' })
         }
         
-        const token = jwt.sign({ email: user.email, id: user.id }, process.env.JWT_SECRET as string)
+        const token = jwt.sign({ email: user.email, id: user.id, role: user.role }, process.env.JWT_SECRET as string, { expiresIn: "60m" })
            return  res.status(201).json({
                success: true,
                token,
                user: {
                    id: user.id,
                    username: user.username,
-                   email: user.email
+                   email: user.email,
+                   role: user.role
                },
                message: `${username} has been created`
            })
@@ -82,14 +83,15 @@ export const login = async (req: Request, res: Response) => {
                 message: "Email or password is wrong"
             })
         }
-        const token = jwt.sign({email, id: founduser.id},process.env.JWT_SECRET as string)
+        const token = jwt.sign({ email: founduser.email, id: founduser.id, role: founduser.role }, process.env.JWT_SECRET as string, { expiresIn: "60m" })
         return res.status(200).json({
             success: true,
             token,
             user: {
                 id: founduser.id,
                 username: founduser.username,
-                email: founduser.email
+                email: founduser.email,
+                role: founduser.role
             },
             message: "Login successful"
         })

@@ -1,0 +1,160 @@
+import type { Request, Response } from "express";
+import { and, desc, eq, sql } from "drizzle-orm";
+
+import { db } from "../db/index.js";
+import { category, posts, postVotes, users } from "../db/schema.js";
+import { workoutSessions } from "../db/workout.schema.js";
+
+type DashboardRole = "admin" | "premium" | "freemium";
+
+type CountRow = {
+    count: number | string | null;
+};
+
+type TotalRow = {
+    total: number | string | null;
+};
+
+type WorkoutSessionDateRow = {
+    startedAt: Date;
+    finishedAt: Date | null;
+};
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function readCount(rows: CountRow[]) {
+    return Number(rows[0]?.count ?? 0);
+}
+
+function readTotal(rows: TotalRow[]) {
+    return Number(rows[0]?.total ?? 0);
+}
+
+function toUtcDayNumber(date: Date) {
+    return Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / MS_PER_DAY);
+}
+
+function computeWorkoutStreak(sessions: WorkoutSessionDateRow[]) {
+    const workoutDays = Array.from(
+        new Set(
+            sessions
+                .map((session) => session.finishedAt ?? session.startedAt)
+                .map((date) => toUtcDayNumber(date))
+        )
+    ).sort((a, b) => b - a);
+
+    const latestWorkoutDay = workoutDays[0];
+
+    if (latestWorkoutDay === undefined) {
+        return 0;
+    }
+
+    const today = toUtcDayNumber(new Date());
+
+    if (latestWorkoutDay < today - 1) {
+        return 0;
+    }
+
+    let streak = 1;
+    let expectedPreviousDay = latestWorkoutDay - 1;
+
+    for (const day of workoutDays.slice(1)) {
+        if (day === expectedPreviousDay) {
+            streak += 1;
+            expectedPreviousDay -= 1;
+        } else if (day < expectedPreviousDay) {
+            break;
+        }
+    }
+
+    return streak;
+}
+
+async function getAdminStats() {
+    const [userRows, postRows, categoryRows, voteRows] = await Promise.all([
+        db.select({ count: sql<number>`count(*)::int` }).from(users),
+        db.select({ count: sql<number>`count(*)::int` }).from(posts),
+        db.select({ count: sql<number>`count(*)::int` }).from(category),
+        db.select({ total: sql<number>`coalesce(sum(${posts.votes}), 0)::int` }).from(posts),
+    ]);
+
+    return {
+        totalUsers: readCount(userRows),
+        totalPosts: readCount(postRows),
+        totalCategories: readCount(categoryRows),
+        totalVotes: readTotal(voteRows),
+    };
+}
+
+async function getUserStats(userId: string) {
+    const [postRows, categoryRows, votesReceivedRows, votesSubmittedRows, sessionRows] = await Promise.all([
+        db.select({ count: sql<number>`count(*)::int` }).from(posts).where(eq(posts.userId, userId)),
+        db.select({ count: sql<number>`count(*)::int` }).from(category).where(eq(category.userid, userId)),
+        db
+            .select({ total: sql<number>`coalesce(sum(${posts.votes}), 0)::int` })
+            .from(posts)
+            .where(eq(posts.userId, userId)),
+        db.select({ count: sql<number>`count(*)::int` }).from(postVotes).where(eq(postVotes.userId, userId)),
+        db
+            .select({
+                startedAt: workoutSessions.startedAt,
+                finishedAt: workoutSessions.finishedAt,
+            })
+            .from(workoutSessions)
+            .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.status, "completed")))
+            .orderBy(desc(workoutSessions.finishedAt), desc(workoutSessions.startedAt)),
+    ]);
+
+    return {
+        totalPosts: readCount(postRows),
+        totalCategories: readCount(categoryRows),
+        totalVotes: readTotal(votesReceivedRows) + readCount(votesSubmittedRows),
+        workoutStreak: computeWorkoutStreak(sessionRows),
+    };
+}
+
+export async function getDashboardStats(req: Request, res: Response) {
+    try {
+        const userId = req.userId?.id;
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required",
+            });
+        }
+
+        const userRows = await db
+            .select({
+                id: users.id,
+                role: users.role,
+            })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+
+        const user = userRows[0];
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found",
+            });
+        }
+
+        const role = user.role as DashboardRole;
+        const stats = role === "admin" ? await getAdminStats() : await getUserStats(user.id);
+
+        return res.status(200).json({
+            success: true,
+            role,
+            stats,
+        });
+    } catch (error) {
+        console.error("Failed to fetch dashboard stats:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch dashboard stats",
+        });
+    }
+}

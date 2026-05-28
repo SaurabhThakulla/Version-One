@@ -11,6 +11,8 @@ import type { ReactNode } from "react";
 
 import api, { setAuthToken } from "@/api/axios";
 
+type AuthRole = "admin" | "premium" | "freemium";
+
 // ─── Constants ───────────────────────────────────────────────────────────────
 const TOKEN_KEY = import.meta.env.VITE_API_TOKEN_KEY?.trim() || "auth_token";
 const USER_KEY = "auth_user"; // unified — no more hardcoded string scattered around
@@ -25,6 +27,7 @@ type AuthUser = {
     id: string;
     username: string;
     email: string;
+    role?: AuthRole;
 };
 
 type AuthContextType = {

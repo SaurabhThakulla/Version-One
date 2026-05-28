@@ -3,6 +3,7 @@ import "dotenv/config";
 import cors from "cors";
 import { login, signup } from "./controllers/auth.controller.js";
 import { getAdminDashboard } from "./controllers/web/admin.controller.js";
+import { getDashboardStats } from "./controllers/dashboard.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
@@ -33,6 +34,7 @@ app.use("/profile", authmiddleware, ProfileRouter);
 // app.use("/foods", authmiddleware, );
 
 // Web
+app.get("/dashboard/stats", authmiddleware, getDashboardStats)
 app.get("/admin/dashboard", getAdminDashboard)
 
 app.get("/", (req, res) => {

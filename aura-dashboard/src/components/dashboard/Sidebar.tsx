@@ -4,7 +4,6 @@ import { NavLink, useLocation } from "react-router-dom";
 import {
   Lock,
   LogOut,
-  Settings,
   Users,
   Tag,
   CheckSquare,
@@ -90,7 +89,6 @@ function SidebarItem({
 
 export const Sidebar = memo(function Sidebar({
   canManageUsers,
-  canSeeSystem,
   // showUpgrade,
 }: SidebarProps) {
   const { logout } = useAuth();
@@ -143,22 +141,21 @@ export const Sidebar = memo(function Sidebar({
                       <SidebarItem key={item.label} {...item} to={mapLabelToPath(item.label)} />
                     ))}
                   </div>
+                  
                 </div>
               );
             })
           )}
-
-          {canSeeSystem && (
-            <div>
-              <p className="mb-4 text-[10px] uppercase tracking-[0.28em] text-slate-500">
-                System
-              </p>
-              <div className="space-y-2">
-                <SidebarItem icon={Settings} label="Settings" to="/settings" />
-              </div>
-            </div>
-          )}
         </div>
+        <Button
+          type="button"
+          onClick={handleLogout}
+          variant="outline"
+          className="h-11 w-full justify-start gap-2 rounded-xl border-white/15 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white"
+        >
+          <LogOut size={16} />
+          Logout
+        </Button>
       </div>
 
       <div className="space-y-3">
@@ -176,16 +173,6 @@ export const Sidebar = memo(function Sidebar({
             </CardContent>
           </Card>
         )} */}
-
-        <Button
-          type="button"
-          onClick={handleLogout}
-          variant="outline"
-          className="h-11 w-full justify-start gap-2 rounded-xl border-white/15 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white"
-        >
-          <LogOut size={16} />
-          Logout
-        </Button>
       </div>
     </aside>
   );

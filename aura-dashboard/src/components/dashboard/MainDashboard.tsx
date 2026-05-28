@@ -1,5 +1,4 @@
 import { useCan } from "./DashboardContext";
-import { RoleSwitcher } from "./RoleSwitcher";
 import { Sidebar } from "./Sidebar";
 import { Routes, Route, Navigate } from "react-router-dom";
 import CategoriesPage from "./pages/CategoriesPage";
@@ -19,8 +18,6 @@ export function MainDashboard() {
 
   return (
     <div className="flex min-h-screen overflow-hidden bg-transparent text-slate-100 selection:bg-cyan-400/30 selection:text-white">
-      <RoleSwitcher />
-
       <Sidebar canManageUsers={canManageUsers} canSeeSystem={canSeeSystem} showUpgrade={showUpgrade} />
 
       <main className="flex-1 overflow-y-auto bg-transparent p-4 lg:p-6">
