@@ -58,6 +58,480 @@ export const styles = StyleSheet.create({
         lineHeight: 22,
     },
 
+    heroCard: {
+        marginTop: 16,
+        padding: 18,
+        borderRadius: 28,
+        borderWidth: 1,
+        borderColor: "rgba(103, 129, 179, 0.28)",
+        overflow: "hidden",
+        shadowColor: "#02070F",
+        shadowOpacity: 0.42,
+        shadowRadius: 28,
+        shadowOffset: {
+            width: 0,
+            height: 14,
+        },
+        elevation: 10,
+    },
+
+    heroTop: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 16,
+    },
+
+    heroCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+
+    heroEyebrow: {
+        color: "#B8F84F",
+        fontSize: 12,
+        fontWeight: "800",
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+        marginBottom: 8,
+    },
+
+    heroTitle: {
+        color: "#F7FAFF",
+        fontSize: 26,
+        lineHeight: 31,
+        fontWeight: "900",
+    },
+
+    heroSubtitle: {
+        color: "#A8B6D1",
+        fontSize: 12,
+        lineHeight: 18,
+        marginTop: 8,
+        maxWidth: 220,
+    },
+
+    heroPercentText: {
+        color: "#F5F7FF",
+        fontSize: 18,
+        fontWeight: "900",
+    },
+
+    heroPercentLabel: {
+        color: "#94A5C8",
+        fontSize: 10,
+        marginTop: 1,
+        fontWeight: "700",
+    },
+
+    heroMetricRow: {
+        marginTop: 18,
+        flexDirection: "row",
+        gap: 10,
+    },
+
+    infoChip: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 52,
+        paddingHorizontal: 14,
+        borderRadius: 17,
+        backgroundColor: "rgba(255,255,255,0.055)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.07)",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+    },
+
+    infoChipValue: {
+        color: "#F5F7FF",
+        fontSize: 10,
+        fontWeight: "800",
+        lineHeight: 16,
+    },
+
+    infoChipLabel: {
+        color: "#8999B8",
+        fontSize: 10,
+        marginTop: 1,
+    },
+
+    heroProgressTrack: {
+        marginTop: 16,
+        height: 9,
+        borderRadius: 999,
+        backgroundColor: "rgba(255,255,255,0.10)",
+        overflow: "hidden",
+    },
+
+    heroProgressFill: {
+        height: "100%",
+        borderRadius: 999,
+        backgroundColor: "#B8F84F",
+    },
+
+    quickActionRow: {
+        marginTop: 14,
+        flexDirection: "row",
+        gap: 10,
+    },
+
+    quickAction: {
+        flex: 1,
+        minHeight: 82,
+        padding: 11,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: "rgba(97, 123, 170, 0.20)",
+        backgroundColor: "#0D1527",
+        justifyContent: "space-between",
+    },
+
+    quickActionIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    quickActionCopy: {
+        marginTop: 8,
+    },
+
+    quickActionTitle: {
+        color: "#F5F7FF",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+
+    quickActionSubtitle: {
+        color: "#8F9DB9",
+        fontSize: 9,
+        marginTop: 2,
+        lineHeight: 12,
+    },
+
+    sectionHeaderRow: {
+        marginTop: 20,
+        marginBottom: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
+    sectionHeading: {
+        color: "#F7FAFF",
+        fontSize: 18,
+        fontWeight: "900",
+    },
+
+    sectionHint: {
+        color: "#B8F84F",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+
+    featureGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 12,
+    },
+
+    featureCard: {
+        width: "48%",
+        minHeight: 218,
+        borderRadius: 26,
+        padding: 16,
+        justifyContent: "space-between",
+        overflow: "hidden",
+    },
+
+    featureCardFull: {
+        width: "100%",
+    },
+
+    workoutFeatureCard: {
+        shadowColor: "rgba(184, 248, 79, 0.35)",
+        shadowOpacity: 0.28,
+        shadowRadius: 24,
+        shadowOffset: {
+            width: 0,
+            height: 16,
+        },
+        elevation: 9,
+    },
+
+    nutritionFeatureCard: {
+        backgroundColor: "#0D1527",
+        borderWidth: 1,
+        borderColor: "rgba(97, 123, 170, 0.22)",
+    },
+
+    featureBadge: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 9,
+        paddingVertical: 6,
+        borderRadius: 999,
+        backgroundColor: "rgba(255,255,255,0.06)",
+    },
+
+    featureBadgeText: {
+        color: "#B9C8E8",
+        fontSize: 11,
+        fontWeight: "800",
+    },
+
+    featureBadgeDark: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 9,
+        paddingVertical: 6,
+        borderRadius: 999,
+        backgroundColor: "rgba(11, 20, 8, 0.14)",
+    },
+
+    featureBadgeDarkText: {
+        color: "#15210C",
+        fontSize: 11,
+        fontWeight: "900",
+    },
+
+    workoutFeatureBody: {
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        marginVertical: 6,
+    },
+
+    workoutFeatureTitle: {
+        color: "#111A09",
+        fontSize: 21,
+        fontWeight: "900",
+        textAlign: "center",
+    },
+
+    workoutFeatureSubtitle: {
+        color: "rgba(16, 23, 10, 0.78)",
+        fontSize: 12,
+        textAlign: "center",
+        lineHeight: 16,
+    },
+
+    featureButton: {
+        alignSelf: "stretch",
+    },
+
+    nutritionFeatureTop: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+    },
+
+    nutritionFeatureCopy: {
+        alignItems: "center",
+    },
+
+    nutritionFeatureValue: {
+        color: "#F7FAFF",
+        fontSize: 18,
+        lineHeight: 34,
+        fontWeight: "500",
+    },
+
+    nutritionFeatureLabel: {
+        color: "#B482FF",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+
+    macroStrip: {
+        flexDirection: "row",
+        height: 7,
+        borderRadius: 999,
+        overflow: "hidden",
+        backgroundColor: "#27344E",
+        marginBottom: 14,
+        marginTop: 14,
+    },
+
+    macroStripPart: {
+        height: "100%",
+    },
+
+    macroProtein: {
+        width: "34%",
+        backgroundColor: "#42E8FF",
+    },
+
+    macroCarbs: {
+        width: "36%",
+        backgroundColor: "#FFD45A",
+    },
+
+    macroFats: {
+        width: "30%",
+        backgroundColor: "#B482FF",
+    },
+
+    activityGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+
+    activityCard: {
+        width: "48%",
+        minHeight: 188,
+        padding: 15,
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: "rgba(97, 123, 170, 0.22)",
+        backgroundColor: "#0D1527",
+        justifyContent: "space-between",
+    },
+
+    activityCardFull: {
+        width: "100%",
+    },
+
+    activityHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+    },
+
+    activityIconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    activityTitle: {
+        color: "#F5F7FF",
+        fontSize: 14,
+        fontWeight: "900",
+    },
+
+    stepsMiniWrap: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        marginVertical: 8,
+    },
+
+    waterVisualRow: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+        marginVertical: 8,
+    },
+
+    activityBottleWrap: {
+        width: 54,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    activityBottleNeck: {
+        width: 16,
+        height: 10,
+        borderTopLeftRadius: 6,
+        borderTopRightRadius: 6,
+        borderWidth: 2,
+        borderBottomWidth: 0,
+        borderColor: "#4AB8FF",
+    },
+
+    activityBottleShell: {
+        width: 42,
+        height: 76,
+        padding: 4,
+        borderRadius: 14,
+        borderWidth: 2,
+        borderColor: "#4AB8FF",
+        backgroundColor: "rgba(74, 184, 255, 0.08)",
+        justifyContent: "flex-end",
+        overflow: "hidden",
+    },
+
+    activityBottleFill: {
+        height: "48%",
+        borderRadius: 10,
+        backgroundColor: "#4AB8FF",
+    },
+
+    activityBottleShine: {
+        position: "absolute",
+        left: 12,
+        top: 12,
+        width: 9,
+        height: 48,
+        borderRadius: 999,
+        backgroundColor: "rgba(255,255,255,0.18)",
+    },
+
+    waterCopy: {
+        flex: 1,
+        alignItems: "flex-start",
+    },
+
+    waterValue: {
+        color: "#F7FAFF",
+        fontSize: 19,
+        fontWeight: "900",
+    },
+
+    waterGoalText: {
+        color: "#8F9DB9",
+        fontSize: 11,
+        marginTop: 2,
+    },
+
+    waterProgressTrack: {
+        width: "100%",
+        height: 7,
+        borderRadius: 999,
+        backgroundColor: "#27344E",
+        overflow: "hidden",
+        marginTop: 10,
+    },
+
+    waterProgressFill: {
+        width: "48%",
+        height: "100%",
+        borderRadius: 999,
+        backgroundColor: "#4AB8FF",
+    },
+
+    activityFooter: {
+        minHeight: 24,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: "rgba(97, 123, 170, 0.12)",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
+    activityMeta: {
+        color: "#8F9DB9",
+        fontSize: 11,
+        fontWeight: "700",
+    },
+
     progressCard: {
         marginTop: 16,
         paddingHorizontal: 18,
@@ -189,12 +663,14 @@ export const styles = StyleSheet.create({
     cardsRow: {
         marginTop: 16,
         flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "space-between",
         gap: 12,
     },
 
     workoutCard: {
-        flex: 1,
-        minHeight: 182,
+        width: "48%",
+        minHeight: 192,
         borderRadius: 26,
         overflow: "hidden",
         shadowColor: "rgba(184, 248, 79, 0.35)",
@@ -232,8 +708,8 @@ export const styles = StyleSheet.create({
     },
 
     darkCard: {
-        flex: 1,
-        minHeight: 182,
+        width: "48%",
+        minHeight: 192,
         padding: 16,
         borderRadius: 26,
         borderWidth: 1,
@@ -242,9 +718,14 @@ export const styles = StyleSheet.create({
         justifyContent: "space-between",
     },
 
+    fullWidthCard: {
+        width: "100%",
+    },
+
     cardLabelRow: {
         flexDirection: "row",
         alignItems: "center",
+        alignSelf: "flex-start",
         gap: 6,
     },
 
@@ -255,6 +736,8 @@ export const styles = StyleSheet.create({
 
     stepsContent: {
         flex: 1,
+        width: "100%",
+        alignItems: "center",
         justifyContent: "space-between",
     },
 
@@ -352,7 +835,8 @@ export const styles = StyleSheet.create({
 
     nutritionHeader: {
         flexDirection: "row",
-        alignItems:"flex-start",
+        width: "100%",
+        alignItems: "center",
         justifyContent: "space-between",
         gap: 12,
         marginBottom: 14,
@@ -360,13 +844,14 @@ export const styles = StyleSheet.create({
 
     nutritionCopy: {
         flex: 1,
+        minWidth: 0,
     },
 
     nutritionTitle: {
         color: "#F5F7FF",
         fontSize: 18,
         fontWeight: "700",
-        marginBottom: 40,
+        marginBottom: 4,
     },
 
     nutritionSubtitle: {
@@ -378,7 +863,6 @@ export const styles = StyleSheet.create({
     avocadoWrap: {
         width: 54,
         height: 64,
-        marginTop: 50,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -430,6 +914,7 @@ export const styles = StyleSheet.create({
         backgroundColor: "#111D34",
         flexDirection: "row",
         alignItems: "center",
+        flexWrap: "wrap",
         gap: 12,
     },
 
@@ -444,6 +929,7 @@ export const styles = StyleSheet.create({
 
     qrCopy: {
         flex: 1,
+        minWidth: 150,
     },
 
     qrTitle: {
@@ -465,6 +951,14 @@ export const styles = StyleSheet.create({
         borderRadius: 12,
         alignItems: "center",
         justifyContent: "center",
+        alignSelf: "flex-start",
+    },
+
+    centeredActionButton: {
+        alignSelf: "center",
+    },
+
+    nutritionButton: {
         alignSelf: "flex-start",
     },
 
@@ -512,6 +1006,7 @@ export const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
+        flexWrap: "wrap",
         gap: 12,
     },
 
@@ -553,6 +1048,8 @@ export const styles = StyleSheet.create({
 
     chartWrap: {
         marginTop: 12,
+        width: "100%",
+        alignSelf: "stretch",
     },
 
     daysRow: {
