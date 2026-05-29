@@ -2,7 +2,6 @@ declare module "*.css";
 
 export type MainTabKey =
     | "Home"
-    | "Scan"
     | "Category"
     | "Posts"
     | "Profile";
@@ -13,6 +12,7 @@ export type RootStackParamList = {
     Signup: undefined;
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: undefined;
+    StepCounterScreen: undefined;
     DiaryScreen: undefined;
     WorkoutLogScreen: {
         splitId: string;

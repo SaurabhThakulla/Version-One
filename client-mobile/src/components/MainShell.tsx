@@ -1,13 +1,14 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { View, StyleSheet } from "react-native";
-import { RouteProp, useRoute } from "@react-navigation/native";
+import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
-import ScanScreen from "../screens/HomeScreen/ScanScreen";
 import PostsScreen from "../screens/HomeScreen/PostsScreen";
 import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar from "./NavBar";
+import QuickActionModal from "./QuickActionModal";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
@@ -97,7 +98,6 @@ type TabScreenConfig = {
 
 const REGULAR_SCREENS: TabScreenConfig[] = [
     { key: "Posts", component: PostsScreen },
-    { key: "Scan", component: ScanScreen },
     { key: "Profile", component: ProfileScreen },
 ];
 
@@ -121,14 +121,46 @@ const styles = StyleSheet.create({
 
 export default function MainShell() {
     const route = useRoute<MainRouteProp>();
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [activeTab, setActiveTab] = useState<MainTabKey>(
         route.params?.initialTab ?? "Home"
     );
+    const [quickActionsVisible, setQuickActionsVisible] = useState(false);
+
+    useEffect(() => {
+        if (route.params?.initialTab) {
+            setActiveTab(route.params.initialTab);
+        }
+    }, [route.params?.initialTab]);
 
     // Use useCallback to prevent BottomNavbar re-rendering
     const handleTabPress = useCallback((tab: MainTabKey) => {
         setActiveTab(tab);
     }, []);
+
+    const handleOpenHome = useCallback(() => {
+        setActiveTab("Home");
+    }, []);
+
+    const handleOpenTasks = useCallback(() => {
+        setActiveTab("Category");
+    }, []);
+
+    const handleOpenPosts = useCallback(() => {
+        setActiveTab("Posts");
+    }, []);
+
+    const handleOpenDiary = useCallback(() => {
+        navigation.navigate("DiaryScreen");
+    }, [navigation]);
+
+    const handleOpenWorkout = useCallback(() => {
+        navigation.navigate("WorkoutScreen");
+    }, [navigation]);
+
+    const handleOpenSteps = useCallback(() => {
+        navigation.navigate("StepCounterScreen");
+    }, [navigation]);
 
     return (
         <View style={styles.container}>
@@ -149,19 +181,35 @@ export default function MainShell() {
                    - Form inputs/state retained
                    - Smooth re-entry on tab switch
                 */}
-                {REGULAR_SCREENS.map((screen) => (
-                    <ScreenContainer
-                        key={screen.key}
-                        isActive={activeTab === screen.key}
-                    >
-                        <screen.component />
-                    </ScreenContainer>
-                ))}
+                {REGULAR_SCREENS.map((screen) => {
+                    const ScreenComponent = screen.component;
+
+                    return (
+                        <ScreenContainer
+                            key={screen.key}
+                            isActive={activeTab === screen.key}
+                        >
+                            <ScreenComponent onTabPress={handleTabPress} />
+                        </ScreenContainer>
+                    );
+                })}
             </View>
 
             <BottomNavbar
                 activeTab={activeTab}
                 onTabPress={handleTabPress}
+                onCenterPress={() => setQuickActionsVisible(true)}
+            />
+
+            <QuickActionModal
+                visible={quickActionsVisible}
+                onClose={() => setQuickActionsVisible(false)}
+                onOpenDiary={handleOpenDiary}
+                onOpenTasks={handleOpenTasks}
+                onOpenWorkout={handleOpenWorkout}
+                onOpenPosts={handleOpenPosts}
+                onOpenHome={handleOpenHome}
+                onOpenSteps={handleOpenSteps}
             />
         </View>
     );

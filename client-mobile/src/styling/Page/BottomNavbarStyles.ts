@@ -3,12 +3,14 @@ import { StyleSheet } from "react-native";
 export const styles = StyleSheet.create({
     wrapper: {
         position: "absolute",
-        left: 16,
-        right: 16,
+        left: 0,
+        right: 0,
         bottom: 0,
-        paddingHorizontal: 14,
-        paddingTop: 12,
-        backgroundColor: "rgba(5, 10, 20, 0.78)",
+        paddingHorizontal: 0,
+        paddingTop: 2,
+        borderTopWidth: 1,
+        borderTopColor: "rgba(35, 52, 87, 0.95)",
+        backgroundColor: "rgba(7, 18, 37, 0.98)",
     },
 
     row: {
@@ -16,21 +18,11 @@ export const styles = StyleSheet.create({
         alignItems: "flex-end",
         justifyContent: "space-between",
         gap: 6,
-        paddingHorizontal: 8,
-        paddingTop: 12,
+        minHeight: 62,
+        paddingHorizontal: 18,
+        paddingTop: 10,
         paddingBottom: 8,
-        borderRadius: 30,
-        borderWidth: 1,
-        borderColor: "rgba(35, 52, 87, 0.95)",
-        backgroundColor: "rgba(7, 18, 37, 0.96)",
-        shadowColor: "#000",
-        shadowOpacity: 0.42,
-        shadowRadius: 28,
-        shadowOffset: {
-            width: 0,
-            height: 14,
-        },
-        elevation: 16,
+        backgroundColor: "transparent",
     },
 
     navItem: {
@@ -84,18 +76,18 @@ export const styles = StyleSheet.create({
 
     centerGlow: {
         position: "absolute",
-        top: -2,
-        width: 86,
-        height: 86,
-        borderRadius: 43,
+        top: 6,
+        width: 64,
+        height: 64,
+        borderRadius: 32,
         backgroundColor: "rgba(184,248,79,0.18)",
     },
 
     centerButton: {
-        width: 76,
-        height: 76,
+        width: 58,
+        height: 58,
         borderRadius: 999,
-        marginTop: -46,
+        marginTop: -30,
         backgroundColor: "#C8FF63",
         alignItems: "center",
         justifyContent: "center",

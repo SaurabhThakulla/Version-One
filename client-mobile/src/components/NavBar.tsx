@@ -17,17 +17,27 @@ import { MainTabKey } from "../types/types";
 type BottomNavbarProps = {
     activeTab: MainTabKey;
     onTabPress: (tab: MainTabKey) => void;
+    onCenterPress: () => void;
 };
 
-type NavItem = {
+type TabNavItem = {
+    type: "tab";
     key: MainTabKey;
     label: string;
     renderIcon: (active: boolean) => React.ReactNode;
-    center?: boolean;
 };
+
+type CenterNavItem = {
+    type: "center";
+    label: string;
+    renderIcon: () => React.ReactNode;
+};
+
+type NavItem = TabNavItem | CenterNavItem;
 
 const navItems: NavItem[] = [
     {
+        type: "tab",
         key: "Home",
         label: "Home",
         renderIcon: (active) => (
@@ -39,6 +49,7 @@ const navItems: NavItem[] = [
         ),
     },
     {
+        type: "tab",
         key: "Posts",
         label: "Posts",
         renderIcon: (active) => (
@@ -50,18 +61,18 @@ const navItems: NavItem[] = [
         ),
     },
     {
-        key: "Scan",
-        label: "Scan",
-        center: true,
+        type: "center",
+        label: "Add",
         renderIcon: () => (
-            <MaterialCommunityIcons
-                name="qrcode-scan"
-                size={28}
+            <Ionicons
+                name="add"
+                size={30}
                 color="#0A1206"
             />
         ),
     },
     {
+        type: "tab",
         key: "Category",
         label: "Category",
         renderIcon: (active) => (
@@ -73,6 +84,7 @@ const navItems: NavItem[] = [
         ),
     },
     {
+        type: "tab",
         key: "Profile",
         label: "Profile",
         renderIcon: (active) => (
@@ -88,6 +100,7 @@ const navItems: NavItem[] = [
 export default function BottomNavbar({
     activeTab,
     onTabPress,
+    onCenterPress,
 }: BottomNavbarProps) {
     const insets = useSafeAreaInsets();
 
@@ -101,22 +114,22 @@ export default function BottomNavbar({
         >
             <View style={styles.row}>
                 {navItems.map((item) => {
-                    const isActive = activeTab === item.key;
-
-                    if (item.center) {
+                    if (item.type === "center") {
                         return (
                             <Pressable
-                                key={item.key}
+                                key={item.label}
                                 style={styles.centerSlot}
-                                onPress={() => onTabPress(item.key)}
+                                onPress={onCenterPress}
                             >
                                 <View style={styles.centerGlow} />
                                 <View style={styles.centerButton}>
-                                    {item.renderIcon(true)}
+                                    {item.renderIcon()}
                                 </View>
                             </Pressable>
                         );
                     }
+
+                    const isActive = activeTab === item.key;
 
                     return (
                         <Pressable
