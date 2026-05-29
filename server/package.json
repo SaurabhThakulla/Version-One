@@ -8,8 +8,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/src/server.js",
-    "drizzle": "drizzle-kit generate:pg --out ./drizzle",
-    "migrate": "drizzle-kit migrate:pg"
+    "drizzle": "drizzle-kit generate --config drizzle.config.ts",
+    "migrate": "drizzle-kit migrate --config drizzle.config.ts"
   },
   "keywords": [],
   "author": "",

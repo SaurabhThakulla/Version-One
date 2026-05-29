@@ -88,3 +88,4 @@ export const streaks = pgTable("streaks", {
 });
 
 export * from "./workout.schema.js";
+export * from "./hydration.schema.js";

@@ -1,0 +1,209 @@
+import express from "express";
+import type { Request, Response } from "express";
+import { ZodError } from "zod";
+import { and, eq, sql } from "drizzle-orm";
+
+import { db } from "../../db/index.js";
+import { waterHydration } from "../../db/hydration.schema.js";
+import { hydrationGoalSchema, hydrationUpdateSchema } from "../../utils/hydration.zod.js";
+
+export const hydrationRouter = express.Router();
+
+const WATER_STEP_ML = 200;
+const INCREMENT_ACTIONS = new Set(["increment", "increase", "add"]);
+
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+
+const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect) => {
+    const progressPercent = hydration.goalMl > 0
+        ? Math.round((hydration.intakeMl / hydration.goalMl) * 100)
+        : 0;
+
+    return {
+        id: hydration.id,
+        entryDate: hydration.entryDate,
+        intakeMl: hydration.intakeMl,
+        goalMl: hydration.goalMl,
+        progressPercent: Math.min(progressPercent, 100),
+        createdAt: hydration.createdAt,
+        updatedAt: hydration.updatedAt,
+    };
+};
+
+const getTodayHydration = async (userId: string) => {
+    const entryDate = getTodayKey();
+    const existingHydration = await db
+        .select()
+        .from(waterHydration)
+        .where(and(eq(waterHydration.userId, userId), eq(waterHydration.entryDate, entryDate)));
+
+    if (existingHydration[0]) {
+        return existingHydration[0];
+    }
+
+    const [createdHydration] = await db
+        .insert(waterHydration)
+        .values({
+            userId,
+            entryDate,
+            intakeMl: 0,
+            goalMl: 0,
+        })
+        .onConflictDoNothing()
+        .returning();
+
+    if (createdHydration) {
+        return createdHydration;
+    }
+
+    const hydration = await db
+        .select()
+        .from(waterHydration)
+        .where(and(eq(waterHydration.userId, userId), eq(waterHydration.entryDate, entryDate)));
+
+    return hydration[0]!;
+};
+
+const updateWaterIntake = async (userId: string, action: string) => {
+    const hydration = await getTodayHydration(userId);
+    const isIncrement = INCREMENT_ACTIONS.has(action);
+
+    const [updatedHydration] = await db
+        .update(waterHydration)
+        .set({
+            intakeMl: isIncrement
+                ? sql`${waterHydration.intakeMl} + ${WATER_STEP_ML}`
+                : sql`GREATEST(${waterHydration.intakeMl} - ${WATER_STEP_ML}, 0)`,
+            updatedAt: new Date(),
+        })
+        .where(and(eq(waterHydration.id, hydration.id), eq(waterHydration.userId, userId)))
+        .returning();
+
+    return updatedHydration!;
+};
+
+const setWaterGoal = async (userId: string, goalMl: number) => {
+    const hydration = await getTodayHydration(userId);
+
+    const [updatedHydration] = await db
+        .update(waterHydration)
+        .set({
+            goalMl,
+            updatedAt: new Date(),
+        })
+        .where(and(eq(waterHydration.id, hydration.id), eq(waterHydration.userId, userId)))
+        .returning();
+
+    return updatedHydration!;
+};
+
+hydrationRouter.get("/", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const hydration = await getTodayHydration(userId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched hydration",
+            hydration: toHydrationPayload(hydration),
+        });
+    } catch (error) {
+        console.error("Failed to fetch hydration:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch hydration",
+        });
+    }
+});
+
+hydrationRouter.put("/update", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const payload = hydrationUpdateSchema.parse(req.body);
+        const hydration = await updateWaterIntake(userId, payload.action);
+
+        return res.status(200).json({
+            success: true,
+            message: "Hydration updated",
+            hydration: toHydrationPayload(hydration),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid input",
+            });
+        }
+
+        console.error("Failed to update hydration:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update hydration",
+        });
+    }
+});
+
+hydrationRouter.put("/goal", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const payload = hydrationGoalSchema.parse(req.body);
+        const hydration = await setWaterGoal(userId, payload.goalMl);
+
+        return res.status(200).json({
+            success: true,
+            message: "Hydration goal updated",
+            hydration: toHydrationPayload(hydration),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid input",
+            });
+        }
+
+        console.error("Failed to update hydration goal:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update hydration goal",
+        });
+    }
+});
+
+hydrationRouter.put("/add", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const hydration = await updateWaterIntake(userId, "increment");
+
+        return res.status(200).json({
+            success: true,
+            message: "Added 200ml water intake",
+            hydration: toHydrationPayload(hydration),
+        });
+    } catch (error) {
+        console.error("Failed to add water intake:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to add water intake",
+        });
+    }
+});
+
+hydrationRouter.put("/remove", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const hydration = await updateWaterIntake(userId, "decrement");
+
+        return res.status(200).json({
+            success: true,
+            message: "Removed 200ml water intake",
+            hydration: toHydrationPayload(hydration),
+        });
+    } catch (error) {
+        console.error("Failed to remove water intake:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to remove water intake",
+        });
+    }
+});
