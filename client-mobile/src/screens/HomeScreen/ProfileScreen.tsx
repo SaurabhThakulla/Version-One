@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { View, Text, ImageBackground, ActivityIndicator, Modal, TextInput, TouchableOpacity } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
@@ -8,8 +8,13 @@ import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { createLevelStyles, getLevelBanner, normalizeLevel } from "../../styling/users_pugs/banner";
-import { getProfile, Profile } from "../../api/profile";
-import { deletePost, editPost } from "../../api/posts";
+import { Profile } from "../../api/profile";
+import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import {
+    useDeleteProfilePostMutation,
+    useEditProfilePostMutation,
+} from "../../hooks/mutations/useProfileMutation";
 
 type ProfileMetric = {
     label: string;
@@ -122,38 +127,21 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
 export default function ProfileScreen() {
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
+    const profileQuery = useProfileQuery();
+    const editPostMutation = useEditProfilePostMutation();
+    const deletePostMutation = useDeleteProfilePostMutation();
+    const profile = profileQuery.data?.profile ?? null;
+    const loading = profileQuery.isLoading;
+    const savingPost = editPostMutation.isPending;
 
-    const [profile, setProfile] = useState<Profile | null>(null);
-    const [loading, setLoading] = useState(true);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
     const [editTitle, setEditTitle] = useState("");
     const [editDescription, setEditDescription] = useState("");
-    const [savingPost, setSavingPost] = useState(false);
     const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
     const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
 
-    const fetchProfile = async () => {
-        if (!token) {
-            setLoading(false);
-            return;
-        }
-
-        try {
-            const response = await getProfile(token);
-            if (response.success) setProfile(response.profile);
-        } catch (error) {
-            console.error("Failed to load profile:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if (!isHydrated) return;
-
-        void fetchProfile();
-    }, [isHydrated, token]);
+    useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
 
     const openEditPost = (post: Profile["posts"][number]) => {
         setEditingPost(post);
@@ -181,10 +169,12 @@ export default function ProfileScreen() {
         }
 
         try {
-            setSavingPost(true);
-            const response = await editPost(token, editingPost.id, {
-                title: nextTitle,
-                description: nextDescription,
+            const response = await editPostMutation.mutateAsync({
+                postId: editingPost.id,
+                data: {
+                    title: nextTitle,
+                    description: nextDescription,
+                },
             });
 
             if (!response.success) {
@@ -192,19 +182,6 @@ export default function ProfileScreen() {
                 return;
             }
 
-            const updatedAt = new Date().toISOString();
-            setProfile((current) =>
-                current
-                    ? {
-                          ...current,
-                          posts: current.posts.map((post) =>
-                              post.id === editingPost.id
-                                  ? { ...post, title: nextTitle, description: nextDescription, updatedAt }
-                                  : post
-                          ),
-                      }
-                    : current
-            );
             setToastMsg("Post updated");
             setEditingPost(null);
             setEditTitle("");
@@ -212,8 +189,6 @@ export default function ProfileScreen() {
         } catch (error) {
             console.error("Failed to edit post:", error);
             setToastMsg(error instanceof Error ? error.message : "Failed to edit post");
-        } finally {
-            setSavingPost(false);
         }
     };
 
@@ -233,23 +208,11 @@ export default function ProfileScreen() {
         const postId = postPendingDelete.id;
         if (!token || deletingPostId) return;
 
-        const previousProfile = profile;
-
         try {
             setDeletingPostId(postId);
-            setProfile((current) =>
-                current
-                    ? {
-                          ...current,
-                          posts: current.posts.filter((post) => post.id !== postId),
-                      }
-                    : current
-            );
-
-            const response = await deletePost(token, postId);
+            const response = await deletePostMutation.mutateAsync(postId);
 
             if (!response.success) {
-                setProfile(previousProfile);
                 setToastMsg(response.message || "Failed to delete post");
                 return;
             }
@@ -257,7 +220,6 @@ export default function ProfileScreen() {
             setPostPendingDelete(null);
             setToastMsg("Post deleted");
         } catch (error) {
-            setProfile(previousProfile);
             console.error("Failed to delete post:", error);
             setToastMsg(error instanceof Error ? error.message : "Failed to delete post");
         } finally {
@@ -269,6 +231,16 @@ export default function ProfileScreen() {
         return (
             <SafeAreaView style={[styles.container, { alignItems: "center", justifyContent: "center" }]}>
                 <ActivityIndicator color="#C8FF4D" />
+            </SafeAreaView>
+        );
+    }
+
+    if (profileQuery.isError && !profile) {
+        return (
+            <SafeAreaView style={[styles.container, { alignItems: "center", justifyContent: "center", padding: 20 }]}>
+                <Text style={{ color: "#FF8A8A", textAlign: "center" }}>
+                    Could not load profile right now.
+                </Text>
             </SafeAreaView>
         );
     }

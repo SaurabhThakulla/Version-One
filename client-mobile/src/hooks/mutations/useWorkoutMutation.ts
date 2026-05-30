@@ -1,0 +1,222 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import {
+    createWorkoutExercise,
+    createWorkoutSet,
+    createWorkoutSplit,
+    deleteWorkoutExercise,
+    deleteWorkoutSet,
+    deleteWorkoutSplit,
+    finishWorkoutSession,
+    startWorkoutSession,
+    updateWorkoutSet,
+} from "../../api/workout";
+import { useAuthStore } from "../../store/authStore";
+import { queryKeys } from "../queries/queryKeys";
+
+function requireToken(token: string | null) {
+    if (!token) {
+        throw new Error("Missing auth token");
+    }
+
+    return token;
+}
+
+function invalidateWorkoutData(
+    queryClient: ReturnType<typeof useQueryClient>,
+    splitId?: string
+) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });
+
+    if (splitId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.split(splitId) });
+    }
+}
+
+export function useCreateWorkoutSplitMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { title: string; description?: string }) {
+            return createWorkoutSplit(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateWorkoutData(queryClient);
+        },
+    });
+}
+
+export function useDeleteWorkoutSplitMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (splitId: string) {
+            return deleteWorkoutSplit(requireToken(token), splitId);
+        },
+        onSuccess: function () {
+            invalidateWorkoutData(queryClient);
+        },
+    });
+}
+
+export function useStartWorkoutSessionMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { splitId: string; notes?: string }) {
+            return startWorkoutSession(requireToken(token), payload.splitId, payload.notes ?? "");
+        },
+        onSuccess: function () {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
+        },
+    });
+}
+
+export function useCreateWorkoutExerciseMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: {
+            splitId: string;
+            title: string;
+            targetMuscle?: string;
+            orderIndex?: number;
+        }) {
+            return createWorkoutExercise(requireToken(token), payload.splitId, {
+                title: payload.title,
+                targetMuscle: payload.targetMuscle,
+                orderIndex: payload.orderIndex,
+            });
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useCreateWorkoutSetMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: {
+            splitId: string;
+            exerciseId: string;
+            setNumber: number;
+            reps: number;
+            weight?: number;
+            completed?: boolean;
+        }) {
+            return createWorkoutSet(requireToken(token), payload.exerciseId, {
+                setNumber: payload.setNumber,
+                reps: payload.reps,
+                weight: payload.weight,
+                completed: payload.completed,
+            });
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useUpdateWorkoutSetMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: {
+            splitId: string;
+            setId: string;
+            setNumber?: number;
+            reps?: number;
+            weight?: number;
+            completed?: boolean;
+        }) {
+            return updateWorkoutSet(requireToken(token), payload.setId, {
+                setNumber: payload.setNumber,
+                reps: payload.reps,
+                weight: payload.weight,
+                completed: payload.completed,
+            });
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useDeleteWorkoutExerciseMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { splitId: string; exerciseId: string }) {
+            return deleteWorkoutExercise(requireToken(token), payload.exerciseId);
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useDeleteWorkoutSetMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { splitId: string; setId: string }) {
+            return deleteWorkoutSet(requireToken(token), payload.setId);
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useFinishWorkoutSessionMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: {
+            sessionId: string;
+            durationMinutes?: number;
+            notes?: string;
+            completedSetIds?: string[];
+        }) {
+            return finishWorkoutSession(requireToken(token), payload.sessionId, {
+                durationMinutes: payload.durationMinutes,
+                notes: payload.notes,
+                completedSetIds: payload.completedSetIds,
+            });
+        },
+        onSuccess: function () {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.history });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+        },
+    });
+}

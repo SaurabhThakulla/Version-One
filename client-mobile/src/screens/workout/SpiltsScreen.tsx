@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,18 +10,29 @@ import CreateActionCard from "../../components/ui/CreateActionCard";
 import { useAuthStore } from "../../store/authStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
-import { getWorkoutSplits, startWorkoutSession, WorkoutSplit, createWorkoutSplit, deleteWorkoutSplit } from "../../api/workout";
+import { WorkoutSplit } from "../../api/workout";
+import { useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import {
+    useCreateWorkoutSplitMutation,
+    useDeleteWorkoutSplitMutation,
+    useStartWorkoutSessionMutation,
+} from "../../hooks/mutations/useWorkoutMutation";
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
     const token = useAuthStore((state) => state.token);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
-    const [splits, setSplits] = useState<WorkoutSplit[]>([]);
-    const [loading, setLoading] = useState(false);
+    const splitsQuery = useWorkoutSplitsQuery();
+    const createSplitMutation = useCreateWorkoutSplitMutation();
+    const deleteSplitMutation = useDeleteWorkoutSplitMutation();
+    const startSessionMutation = useStartWorkoutSessionMutation();
+    const splits = splitsQuery.data?.splits ?? [];
+    const loading = splitsQuery.isLoading || createSplitMutation.isPending;
+    const queryError = splitsQuery.isError ? "Failed to load workouts" : null;
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
-    const [splitsRefreshKey, setSplitsRefreshKey] = useState(0);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const totalSets = splits.reduce(
         (count, split) => count + split.exercises.reduce((setCount, exercise) => setCount + exercise.sets.length, 0),
@@ -30,35 +41,7 @@ export default function WorkoutScreen() {
     const hasActiveWorkout = Boolean(activeWorkout.splitId);
     const splitColors = ["#C8FF4D", "#79A8FF", "#FF9B6A", "#FFD45A"];
 
-    const loadSplits = useCallback(async () => {
-        if (!token) {
-            setSplits([]);
-            return;
-        }
-
-        setLoading(true);
-        setError(null);
-
-        try {
-            const response = await getWorkoutSplits(token);
-            if (response.success) {
-                setSplits(response.splits);
-            } else {
-                setSplits([]);
-                setError(response.message || "Failed to load workouts");
-            }
-        } catch (loadError) {
-            console.error("Failed to load workout splits:", loadError);
-            setError("Failed to load workouts");
-            setSplits([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [token]);
-
-    useEffect(() => {
-        void loadSplits();
-    }, [loadSplits, splitsRefreshKey]);
+    useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
         if (!token || splits.length === 0) {
@@ -71,7 +54,7 @@ export default function WorkoutScreen() {
         }
 
         try {
-            const response = await startWorkoutSession(token, split.id);
+            const response = await startSessionMutation.mutateAsync({ splitId: split.id });
             if (response.success) {
                 setActiveWorkout({
                     splitId: split.id,
@@ -91,7 +74,7 @@ export default function WorkoutScreen() {
         }
 
         try {
-            const response = await startWorkoutSession(token, split.id);
+            const response = await startSessionMutation.mutateAsync({ splitId: split.id });
             if (response.success) {
                 setActiveWorkout({
                     splitId: split.id,
@@ -118,57 +101,18 @@ export default function WorkoutScreen() {
             return;
         }
 
-        let optimisticId: string | null = null;
-
         try {
-            setLoading(true);
-
-            const optimisticSplit: WorkoutSplit = {
-                id: `temp-${Date.now()}`,
-                title: splitTitle,
-                description: description.trim(),
-                exercises: [],
-            };
-            optimisticId = optimisticSplit.id;
-            setSplits((prev) => [optimisticSplit, ...prev]);
-
-            const response = await createWorkoutSplit(token, {
+            const response = await createSplitMutation.mutateAsync({
                 title: splitTitle,
                 description: description.trim(),
             });
 
             if (!response.success || (!response.split && !response.splitId)) {
-                setSplits((prev) => prev.filter((split) => split.id !== optimisticSplit.id));
                 setError(response.message || "Failed to create split");
-                return;
-            }
-
-            const createdSplit = response.split;
-
-            if (createdSplit?.id) {
-                setSplits((prev) =>
-                    prev.map((split) =>
-                        split.id === optimisticSplit.id
-                            ? {
-                                  id: createdSplit.id,
-                                  title: createdSplit.title,
-                                  description: createdSplit.description,
-                                  exercises: createdSplit.exercises ?? [],
-                              }
-                            : split
-                    )
-                );
-            } else {
-                setSplitsRefreshKey((current) => current + 1);
             }
         } catch (createError) {
-            if (optimisticId) {
-                setSplits((prev) => prev.filter((split) => split.id !== optimisticId));
-            }
             console.error("Failed to create split:", createError);
             setError("Failed to create split");
-        } finally {
-            setLoading(false);
         }
     };
 
@@ -178,24 +122,20 @@ export default function WorkoutScreen() {
         }
 
         const splitToDelete = pendingDeleteSplit;
-        const previousSplits = splits;
 
         try {
             setMutatingSplitId(splitToDelete.id);
-            setSplits((prev) => prev.filter((split) => split.id !== splitToDelete.id));
 
-            const response = await deleteWorkoutSplit(token, splitToDelete.id);
+            const response = await deleteSplitMutation.mutateAsync(splitToDelete.id);
             if (response.success) {
                 if (activeWorkout.splitId === splitToDelete.id) {
                     resetActiveWorkout();
                 }
                 setPendingDeleteSplit(null);
             } else {
-                setSplits(previousSplits);
                 setError(response.message || "Failed to delete split");
             }
         } catch (deleteError) {
-            setSplits(previousSplits);
             console.error("Failed to delete split:", deleteError);
             setError("Failed to delete split");
         } finally {
@@ -268,8 +208,8 @@ export default function WorkoutScreen() {
 
                 {loading ? (
                     <ActivityIndicator color="#C8FF4D" style={{ marginTop: 24 }} />
-                ) : error ? (
-                    <Text style={styles.errorText}>{error}</Text>
+                ) : error || queryError ? (
+                    <Text style={styles.errorText}>{error || queryError}</Text>
                 ) : splits.length === 0 ? (
                     <View style={styles.emptyStateCard}>
                         <View style={styles.emptyStateIconWrap}>

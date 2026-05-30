@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React from "react";
 import {
     StyleProp,
     StyleSheet,
@@ -9,7 +9,7 @@ import {
     ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,9 +26,9 @@ import { styles } from "../../styling/Page/homeStyles";
 import TopNavbar from "../../components/TopNavbar";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useAuthStore } from "../../store/authStore";
-import { getCategories } from "../../api/categories";
-import { getTasks } from "../../api/tasks";
-import { getHydration, type Hydration } from "../../api/hydration";
+import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
+import { useOverallTaskCompletionQuery } from "../../hooks/queries/useTasksQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 
 const STEPS_PERCENT = 42;
 
@@ -207,11 +207,14 @@ export default function HomeScreen() {
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.token);
-    const [taskTotal, setTaskTotal] = useState(0);
-    const [taskCompleted, setTaskCompleted] = useState(0);
-    const [taskLoading, setTaskLoading] = useState(false);
-    const [hydration, setHydration] = useState<Hydration | null>(null);
-    const [hydrationLoading, setHydrationLoading] = useState(false);
+    const hydrationQuery = useHydrationQuery();
+    const taskSummaryQuery = useOverallTaskCompletionQuery();
+    const taskSummary = taskSummaryQuery.data;
+    const hydration = hydrationQuery.data?.hydration ?? null;
+    const taskTotal = taskSummary?.total ?? 0;
+    const taskCompleted = taskSummary?.completed ?? 0;
+    const taskLoading = taskSummaryQuery.isLoading;
+    const hydrationLoading = hydrationQuery.isLoading;
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const isCompactLayout = width < 380;
@@ -230,75 +233,8 @@ export default function HomeScreen() {
             ? `${hydrationProgress}% hydrated`
             : "Set your goal";
 
-    const loadOverallTaskCompletion = useCallback(async () => {
-        if (!token) {
-            setTaskTotal(0);
-            setTaskCompleted(0);
-            return;
-        }
-
-        setTaskLoading(true);
-
-        try {
-            const categoriesResponse = await getCategories(token);
-
-            if (!categoriesResponse.success) {
-                setTaskTotal(0);
-                setTaskCompleted(0);
-                return;
-            }
-
-            const taskLists = await Promise.all(
-                categoriesResponse.categories.map(async (category) => {
-                    try {
-                        const response = await getTasks(token, category.id);
-                        return response.success ? response.tasks : [];
-                    } catch (error) {
-                        console.error(`Failed to fetch tasks for category ${category.id}:`, error);
-                        return [];
-                    }
-                })
-            );
-
-            const allTasks = taskLists.flat();
-            const completedCount = allTasks.filter((task) => task.status).length;
-
-            setTaskTotal(allTasks.length);
-            setTaskCompleted(completedCount);
-        } catch (error) {
-            console.error("Failed to fetch overall task completion:", error);
-            setTaskTotal(0);
-            setTaskCompleted(0);
-        } finally {
-            setTaskLoading(false);
-        }
-    }, [token]);
-
-    const loadHydration = useCallback(async () => {
-        if (!token) {
-            setHydration(null);
-            return;
-        }
-
-        setHydrationLoading(true);
-
-        try {
-            const response = await getHydration(token);
-            setHydration(response.hydration);
-        } catch (error) {
-            console.error("Failed to fetch hydration for home:", error);
-            setHydration(null);
-        } finally {
-            setHydrationLoading(false);
-        }
-    }, [token]);
-
-    useFocusEffect(
-        useCallback(() => {
-            loadOverallTaskCompletion();
-            loadHydration();
-        }, [loadOverallTaskCompletion, loadHydration])
-    );
+    useRefreshOnFocus(taskSummaryQuery.refetch, Boolean(token));
+    useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
 
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");

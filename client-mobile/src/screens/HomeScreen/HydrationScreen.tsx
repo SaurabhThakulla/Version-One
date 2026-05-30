@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Text,
@@ -15,12 +15,12 @@ import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from "re
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useAuthStore } from "../../store/authStore";
+import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
-    getHydration,
-    Hydration,
-    setHydrationGoal,
-    updateHydration,
-} from "../../api/hydration";
+    useSetHydrationGoalMutation,
+    useUpdateHydrationMutation,
+} from "../../hooks/mutations/useHydrationMutation";
 import { styles } from "../../styling/Page/hydrationStyles.css";
 
 type NavigationProp = NativeStackNavigationProp<any>;
@@ -55,11 +55,14 @@ function StatCard({ icon, color, value, label }: StatCardProps) {
 export default function HydrationScreen() {
     const navigation = useNavigation<NavigationProp>();
     const token = useAuthStore((state) => state.token);
-    const [hydration, setHydration] = useState<Hydration | null>(null);
+    const hydrationQuery = useHydrationQuery();
+    const updateHydrationMutation = useUpdateHydrationMutation();
+    const setHydrationGoalMutation = useSetHydrationGoalMutation();
+    const hydration = hydrationQuery.data?.hydration ?? null;
     const [goalInput, setGoalInput] = useState("");
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
     const [feedback, setFeedback] = useState("");
+    const loading = hydrationQuery.isLoading;
+    const saving = updateHydrationMutation.isPending || setHydrationGoalMutation.isPending;
 
     const progressPercent = hydration?.progressPercent ?? 0;
     const intakeMl = hydration?.intakeMl ?? 0;
@@ -75,45 +78,28 @@ export default function HydrationScreen() {
         return `${progressPercent}%`;
     }, [goalMl, progressPercent]);
 
-    const loadHydration = useCallback(async () => {
-        if (!token) {
-            setLoading(false);
-            return;
-        }
-
-        setLoading(true);
-        setFeedback("");
-
-        try {
-            const response = await getHydration(token);
-            setHydration(response.hydration);
-            setGoalInput(response.hydration.goalMl > 0 ? String(response.hydration.goalMl) : "");
-        } catch (error) {
-            console.error("Failed to load hydration:", error);
-            setFeedback("Could not load hydration right now.");
-        } finally {
-            setLoading(false);
-        }
-    }, [token]);
+    useEffect(() => {
+        setGoalInput(hydration?.goalMl ? String(hydration.goalMl) : "");
+    }, [hydration?.goalMl]);
 
     useEffect(() => {
-        loadHydration();
-    }, [loadHydration]);
+        if (hydrationQuery.isError) {
+            setFeedback("Could not load hydration right now.");
+        }
+    }, [hydrationQuery.isError]);
+
+    useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
 
     const handleAdjustWater = async (action: "increment" | "decrement") => {
         if (!token || saving) return;
 
-        setSaving(true);
         setFeedback("");
 
         try {
-            const response = await updateHydration(token, action);
-            setHydration(response.hydration);
+            await updateHydrationMutation.mutateAsync(action);
         } catch (error) {
             console.error("Failed to update hydration:", error);
             setFeedback("Water intake could not be updated.");
-        } finally {
-            setSaving(false);
         }
     };
 
@@ -126,17 +112,13 @@ export default function HydrationScreen() {
             return;
         }
 
-        setSaving(true);
         setFeedback("");
 
         try {
-            const response = await setHydrationGoal(token, parsedGoal);
-            setHydration(response.hydration);
+            await setHydrationGoalMutation.mutateAsync(parsedGoal);
         } catch (error) {
             console.error("Failed to save hydration goal:", error);
             setFeedback("Goal could not be saved.");
-        } finally {
-            setSaving(false);
         }
     };
 

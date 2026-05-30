@@ -1,13 +1,15 @@
 import { NavigationContainer }
   from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { View } from "react-native";
+import { QueryClientProvider } from "@tanstack/react-query";
 import TopToast from "./src/components/TopToast";
 import * as SecureStore from "expo-secure-store";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
+import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
 
 export default function App() {
   const [isReady, setIsReady] = useState(false);
@@ -18,6 +20,7 @@ export default function App() {
   const hydrateToken = useAuthStore((state) => state.hydrateToken);
 
   useEffect(() => {
+    setupQueryFocusListener();
     hydrateToken();
   }, []);
 
@@ -74,9 +77,11 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer>
-      <AppNavigator token={token} />
-      <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
-    </NavigationContainer>
+    <QueryClientProvider client={queryClient}>
+      <NavigationContainer>
+        <AppNavigator token={token} />
+        <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
+      </NavigationContainer>
+    </QueryClientProvider>
   );
 }

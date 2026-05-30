@@ -13,9 +13,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
-import { getWorkoutSessions, getWorkoutSplit, createWorkoutExercise, createWorkoutSet, deleteWorkoutExercise, deleteWorkoutSet, finishWorkoutSession, updateWorkoutSet, WorkoutSplit } from "../../api/workout";
+import { WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import { useWorkoutStore } from "../../store/workoutStore";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import {
+    useWorkoutSessionsQuery,
+    useWorkoutSplitQuery,
+} from "../../hooks/queries/useWorkoutQuery";
+import {
+    useCreateWorkoutExerciseMutation,
+    useCreateWorkoutSetMutation,
+    useDeleteWorkoutExerciseMutation,
+    useDeleteWorkoutSetMutation,
+    useFinishWorkoutSessionMutation,
+    useUpdateWorkoutSetMutation,
+} from "../../hooks/mutations/useWorkoutMutation";
 
 type RouteParams = {
     splitId: string;
@@ -72,8 +85,15 @@ export default function WorkoutLogScreen() {
         "Plank",
     ];
 
+    const splitQuery = useWorkoutSplitQuery(params.splitId);
+    const sessionsQuery = useWorkoutSessionsQuery(false);
+    const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const createSetMutation = useCreateWorkoutSetMutation();
+    const updateSetMutation = useUpdateWorkoutSetMutation();
+    const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
+    const deleteSetMutation = useDeleteWorkoutSetMutation();
+    const finishSessionMutation = useFinishWorkoutSessionMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
-    const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [secondsElapsed, setSecondsElapsed] = useState(0);
@@ -86,9 +106,33 @@ export default function WorkoutLogScreen() {
     const [selectedExercise, setSelectedExercise] = useState<string | null>(exerciseOptions[0] ?? null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
+    const loading = splitQuery.isLoading;
 
     const patchSplit = useCallback((updater: (current: WorkoutSplit) => WorkoutSplit) => {
         setSplit((current) => (current ? updater(current) : current));
+    }, []);
+
+    const applySplit = useCallback(function (nextSplit: WorkoutSplit | null) {
+        if (!nextSplit) {
+            setSplit(null);
+            setSetEditDrafts({});
+            return;
+        }
+
+        setSplit(nextSplit);
+
+        const nextSetEdits: Record<string, SetDraft> = {};
+        nextSplit.exercises.forEach(function (exercise) {
+            exercise.sets.forEach(function (set) {
+                nextSetEdits[set.id] = {
+                    previousReps: String(set.reps),
+                    previousWeight: String(set.weight),
+                    reps: String(set.reps),
+                    weight: String(set.weight),
+                };
+            });
+        });
+        setSetEditDrafts(nextSetEdits);
     }, []);
 
     const promptStopWorkout = useCallback(() => {
@@ -104,48 +148,44 @@ export default function WorkoutLogScreen() {
         return setEditDrafts[setId] ?? fallback;
     }, [setEditDrafts]);
 
-    const loadSplit = useCallback(async () => {
-        if (!token) {
-            setLoading(false);
+    const refetchSplit = useCallback(async function () {
+        const result = await splitQuery.refetch();
+        const response = result.data;
+
+        if (response?.success && response.split) {
+            applySplit(response.split);
+            setError(null);
+        } else if (response) {
+            applySplit(null);
+            setError(response.message || "Failed to load workout");
+        }
+
+        return result;
+    }, [applySplit, splitQuery.refetch]);
+
+    useEffect(function () {
+        const response = splitQuery.data;
+
+        if (response?.success && response.split) {
+            applySplit(response.split);
+            setError(null);
             return;
         }
 
-        try {
-            setLoading(true);
-            setError(null);
-            const response = await getWorkoutSplit(token, params.splitId);
-            if (response.success && response.split) {
-                setSplit(response.split);
-                const nextSetEdits: Record<string, SetDraft> = {};
-                response.split.exercises.forEach((exercise) => {
-                    exercise.sets.forEach((set) => {
-                        nextSetEdits[set.id] = {
-                            previousReps: String(set.reps),
-                            previousWeight: String(set.weight),
-                            reps: String(set.reps),
-                            weight: String(set.weight),
-                        };
-                    });
-                });
-                setSetEditDrafts(nextSetEdits);
-            } else {
-                setSplit(null);
-                setError(response.message || "Failed to load workout");
-                setSetEditDrafts({});
-            }
-        } catch (loadError) {
-            console.error("Failed to load workout split:", loadError);
-            setSplit(null);
-            setError("Failed to load workout");
-            setSetEditDrafts({});
-        } finally {
-            setLoading(false);
+        if (response && !splitQuery.isLoading) {
+            applySplit(null);
+            setError(response.message || "Failed to load workout");
         }
-    }, [params.splitId, token]);
+    }, [applySplit, splitQuery.data, splitQuery.isLoading]);
 
-    useEffect(() => {
-        loadSplit();
-    }, [loadSplit]);
+    useEffect(function () {
+        if (splitQuery.isError) {
+            applySplit(null);
+            setError("Failed to load workout");
+        }
+    }, [applySplit, splitQuery.isError]);
+
+    useRefreshOnFocus(refetchSplit, Boolean(token && params.splitId));
 
     useEffect(() => {
         const unsubscribe = navigation.addListener("beforeRemove", (event: any) => {
@@ -184,7 +224,8 @@ export default function WorkoutLogScreen() {
 
         try {
             setSaving(true);
-            const response = await createWorkoutExercise(token, split.id, {
+            const response = await createExerciseMutation.mutateAsync({
+                splitId: split.id,
                 title: selectedExercise,
                 orderIndex: split.exercises.length,
             });
@@ -211,7 +252,7 @@ export default function WorkoutLogScreen() {
                     ],
                 }));
             } else {
-                await loadSplit();
+                await refetchSplit();
             }
         } catch (createError) {
             console.error("Failed to add exercise:", createError);
@@ -272,7 +313,9 @@ export default function WorkoutLogScreen() {
 
         try {
             setSaving(true);
-            const response = await createWorkoutSet(token, exercise.id, {
+            const response = await createSetMutation.mutateAsync({
+                splitId: params.splitId,
+                exerciseId: exercise.id,
                 setNumber: exercise.sets.length + 1,
                 reps,
                 weight,
@@ -313,7 +356,7 @@ export default function WorkoutLogScreen() {
                     },
                 }));
             } else {
-                await loadSplit();
+                await refetchSplit();
             }
         } catch (createError) {
             console.error("Failed to add set:", createError);
@@ -361,7 +404,10 @@ export default function WorkoutLogScreen() {
 
         try {
             setSaving(true);
-            const response = await deleteWorkoutSet(token, setId);
+            const response = await deleteSetMutation.mutateAsync({
+                splitId: params.splitId,
+                setId,
+            });
 
             if (!response.success) {
                 setSplit(previousSplit);
@@ -438,7 +484,12 @@ export default function WorkoutLogScreen() {
                 })),
             }));
 
-            const response = await updateWorkoutSet(token, set.id, { reps, weight });
+            const response = await updateSetMutation.mutateAsync({
+                splitId: params.splitId,
+                setId: set.id,
+                reps,
+                weight,
+            });
 
             if (!response.success) {
                 setSplit(previousSplit);
@@ -497,14 +548,17 @@ export default function WorkoutLogScreen() {
             setToastMsg(`Deleting ${exercise.title}...`);
             await new Promise((resolve) => setTimeout(resolve, 350));
 
-            const response = await deleteWorkoutExercise(token, exercise.id);
+            const response = await deleteExerciseMutation.mutateAsync({
+                splitId: params.splitId,
+                exerciseId: exercise.id,
+            });
             if (!response.success) {
                 setToastMsg(response.message || "Failed to delete exercise");
                 return;
             }
 
             setToastMsg("Exercise deleted!");
-            await loadSplit();
+            await refetchSplit();
         } catch (deleteError) {
             console.error("Failed to delete workout exercise:", deleteError);
             setToastMsg("Failed to delete exercise");
@@ -541,8 +595,9 @@ export default function WorkoutLogScreen() {
             }
 
             try {
-                const response = await getWorkoutSessions(token);
-                if (!response.success) {
+                const result = await sessionsQuery.refetch();
+                const response = result.data;
+                if (!response?.success) {
                     return null;
                 }
 
@@ -575,7 +630,8 @@ export default function WorkoutLogScreen() {
                 .filter(([, isCompleted]) => isCompleted)
                 .map(([setId]) => setId);
 
-            await finishWorkoutSession(token, sessionId, {
+            await finishSessionMutation.mutateAsync({
+                sessionId,
                 durationMinutes,
                 completedSetIds,
             });

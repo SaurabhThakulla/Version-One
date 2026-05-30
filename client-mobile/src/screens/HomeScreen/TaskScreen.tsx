@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
     View,
     Text,
@@ -16,8 +16,14 @@ import { styles } from "../../styling/Page/taskStyles";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
-import { getCategories, Category } from "../../api/categories";
-import { getTasks, addTask, updateTask, deleteTask, Task } from "../../api/tasks";
+import { Category } from "../../api/categories";
+import { useCategoriesQuery, useTasksQuery } from "../../hooks/queries/useTasksQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import {
+    useAddTaskMutation,
+    useDeleteTaskMutation,
+    useUpdateTaskMutation,
+} from "../../hooks/mutations/useTaskMutation";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -29,100 +35,56 @@ export default function TaskScreen() {
     const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.token);
 
-    const [categories, setCategories] = useState<(Category & { color: string; short: string })[]>([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
-    const [tasks, setTasks] = useState<Task[]>([]);
-    const [loadingCategories, setLoadingCategories] = useState(true);
-    const [loadingTasks, setLoadingTasks] = useState(false);
     const [showModal, setShowModal] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
     const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
+    const categoriesQuery = useCategoriesQuery();
+    const tasksQuery = useTasksQuery(selectedCategoryId);
+    const addTaskMutation = useAddTaskMutation();
+    const updateTaskMutation = useUpdateTaskMutation();
+    const deleteTaskMutation = useDeleteTaskMutation();
+    const categories = useMemo(function () {
+        return (categoriesQuery.data?.categories ?? []).map(function (cat: Category, index: number) {
+            return {
+                ...cat,
+                color: COLORS[index % COLORS.length],
+                short: cat.title.substring(0, 2).toUpperCase(),
+            };
+        });
+    }, [categoriesQuery.data?.categories]);
+    const tasks = tasksQuery.data?.tasks ?? [];
+    const loadingCategories = categoriesQuery.isLoading;
+    const loadingTasks = tasksQuery.isLoading;
 
-    const fetchCategories = useCallback(async () => {
-        if (!token) return;
-        try {
-            setLoadingCategories(true);
-            const response = await getCategories(token);
-            if (response.success) {
-                const enriched = response.categories.map((cat: Category, index: number) => ({
-                    ...cat,
-                    color: COLORS[index % COLORS.length],
-                    short: cat.title.substring(0, 2).toUpperCase(),
-                }));
-                setCategories(enriched);
-
-                // Auto-select: route param first, else first category
-                if (!selectedCategoryId && enriched.length > 0) {
-                    setSelectedCategoryId(enriched[0].id);
-                }
-            }
-        } catch (error) {
-            console.error("Failed to fetch categories:", error);
-        } finally {
-            setLoadingCategories(false);
-        }
-    }, [token, selectedCategoryId]);
-
-    const fetchTasks = useCallback(async (categoryId: string) => {
-        if (!token) return;
-        try {
-            setLoadingTasks(true);
-            const response = await getTasks(token, categoryId);
-            if (response.success) {
-                setTasks(response.tasks);
-            }
-        } catch (error) {
-            console.error("Failed to fetch tasks:", error);
-        } finally {
-            setLoadingTasks(false);
-        }
-    }, [token]);
+    useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
+    useRefreshOnFocus(tasksQuery.refetch, Boolean(token && selectedCategoryId));
 
     useEffect(() => {
-        void fetchCategories();
-    }, [fetchCategories]);
-
-    useEffect(() => {
-        if (!selectedCategoryId) {
-            setTasks([]);
-            return;
+        if (!selectedCategoryId && categories.length > 0) {
+            setSelectedCategoryId(categories[0].id);
         }
-        void fetchTasks(selectedCategoryId);
-    }, [fetchTasks, selectedCategoryId]);
+    }, [categories, selectedCategoryId]);
 
     const handleCreateTask = async (title: string, description: string) => {
         if (!title.trim() || !selectedCategoryId || !token) return;
 
-        const optimisticTask: Task = {
-            id: `temp-${Date.now()}`,
-            title: title.trim(),
-            description: description.trim(),
-            status: false,
-            categoryId: selectedCategoryId,
-            userId: "",
-        };
-
-        setTasks((prev) => [optimisticTask, ...prev]);
+        const pendingId = `create-${Date.now()}`;
 
         try {
-            setMutatingTaskId(optimisticTask.id);
-            const response = await addTask(token, {
+            setMutatingTaskId(pendingId);
+            const response = await addTaskMutation.mutateAsync({
                 title: title.trim(),
                 description: description.trim(),
                 categoryId: selectedCategoryId,
             });
             if (response.success) {
                 setToastMsg(`Task "${title}" created!`);
-                // Backend add endpoint does not return created task payload.
-                // Reconcile in background so temp ids are replaced with server ids.
-                void fetchTasks(selectedCategoryId);
             } else {
-                setTasks((prev) => prev.filter((task) => task.id !== optimisticTask.id));
                 setToastMsg(response.message || "Failed to create task");
             }
         } catch (error) {
-            setTasks((prev) => prev.filter((task) => task.id !== optimisticTask.id));
             setToastMsg("Failed to create task");
         } finally {
             setMutatingTaskId(null);
@@ -138,28 +100,15 @@ export default function TaskScreen() {
         }
 
         setMutatingTaskId(taskId);
-        setTasks((prev) =>
-            prev.map((task) =>
-                task.id === taskId ? { ...task, status: !currentStatus } : task
-            )
-        );
-
         try {
-            const response = await updateTask(token, taskId, !currentStatus);
+            const response = await updateTaskMutation.mutateAsync({
+                taskId,
+                status: !currentStatus,
+            });
             if (!response.success) {
-                setTasks((prev) =>
-                    prev.map((task) =>
-                        task.id === taskId ? { ...task, status: currentStatus } : task
-                    )
-                );
                 setToastMsg(response.message || "Failed to update task");
             }
         } catch (error) {
-            setTasks((prev) =>
-                prev.map((task) =>
-                    task.id === taskId ? { ...task, status: currentStatus } : task
-                )
-            );
             setToastMsg("Failed to update task");
         } finally {
             setMutatingTaskId(null);
@@ -174,16 +123,13 @@ export default function TaskScreen() {
         if (!token || !pendingDelete) return;
 
         const taskToDelete = pendingDelete;
-        const previousTasks = tasks;
 
         setMutatingTaskId(taskToDelete.id);
-        setTasks((prev) => prev.filter((task) => task.id !== taskToDelete.id));
 
         try {
             if (!taskToDelete.id.startsWith("temp-")) {
-                const response = await deleteTask(token, taskToDelete.id);
+                const response = await deleteTaskMutation.mutateAsync(taskToDelete.id);
                 if (!response.success) {
-                    setTasks(previousTasks);
                     setToastMsg(response.message || "Failed to delete task");
                     return;
                 }
@@ -191,7 +137,6 @@ export default function TaskScreen() {
 
             setToastMsg(`Task "${taskToDelete.title}" deleted.`);
         } catch (error) {
-            setTasks(previousTasks);
             setToastMsg("Failed to delete task");
         } finally {
             setPendingDelete(null);
@@ -270,13 +215,22 @@ export default function TaskScreen() {
                 {selectedCategory?.title} Tasks
             </Text>
 
-            {loadingTasks ? (
+            {tasksQuery.isError ? (
+                <Text style={{ color: "#FF8A8A", marginHorizontal: 16, marginTop: 20 }}>
+                    Could not load tasks. Pull back here or reopen the screen to retry.
+                </Text>
+            ) : loadingTasks ? (
                 <ActivityIndicator color="#C8FF4D" style={{ marginTop: 20 }} />
             ) : (
                 <FlatList
                     data={tasks}
                     keyExtractor={item => item.id}
                     contentContainerStyle={styles.taskList}
+                    ListEmptyComponent={
+                        <Text style={{ color: "#7383A6", textAlign: "center", paddingVertical: 28 }}>
+                            No tasks yet
+                        </Text>
+                    }
                     renderItem={({ item }) => (
                         <View style={[styles.taskCard, item.status && styles.taskDone]}>
                             <View style={styles.taskLeft}>

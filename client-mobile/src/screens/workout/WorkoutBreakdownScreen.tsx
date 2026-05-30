@@ -21,11 +21,12 @@ import Svg, {
 
 import {
     CompletedWorkoutSession,
-    getCompletedWorkoutHistory,
     WorkoutExercise,
 } from "../../api/workout";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useAuthStore } from "../../store/authStore";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
@@ -443,37 +444,32 @@ export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
     const token = useAuthStore((state) => state.token);
     const user = useAuthStore((state) => state.user);
+    const historyQuery = useWorkoutHistoryQuery();
     const [timeframe, setTimeframe] = useState<Timeframe>("Today");
     const [sessions, setSessions] = useState<CompletedWorkoutSession[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
     const [usingCache, setUsingCache] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
+    const loading = historyQuery.isLoading && sessions.length === 0;
+    const refreshing = historyQuery.isRefetching;
 
-    const refreshHistory = useCallback(async (isRefresh = false) => {
-        if (!token) {
-            setLoading(false);
-            return;
-        }
+    const refreshHistory = useCallback(async () => {
+        const result = await historyQuery.refetch();
+        const response = result.data;
 
-        if (isRefresh) setRefreshing(true);
-
-        try {
-            const response = await getCompletedWorkoutHistory(token);
-            if (!response.success) throw new Error(response.message);
+        if (response?.success) {
             setSessions(response.sessions);
             setUsingCache(false);
             setError(null);
             await AsyncStorage.setItem(cacheKey, JSON.stringify(response.sessions));
-        } catch (fetchError) {
-            setError(fetchError instanceof Error ? fetchError.message : "Could not refresh workout history");
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
+            return;
         }
-    }, [cacheKey, token]);
+
+        if (result.error) {
+            setError(result.error instanceof Error ? result.error.message : "Could not refresh workout history");
+        }
+    }, [cacheKey, historyQuery.refetch]);
 
     useEffect(() => {
         let active = true;
@@ -484,14 +480,9 @@ export default function WorkoutBreakdownScreen() {
                 if (cached && active) {
                     setSessions(JSON.parse(cached) as CompletedWorkoutSession[]);
                     setUsingCache(true);
-                    setLoading(false);
                 }
             } catch (cacheError) {
                 console.warn("Unable to read workout cache:", cacheError);
-            }
-
-            if (active) {
-                await refreshHistory();
             }
         };
 
@@ -499,7 +490,28 @@ export default function WorkoutBreakdownScreen() {
         return () => {
             active = false;
         };
-    }, [cacheKey, refreshHistory]);
+    }, [cacheKey]);
+
+    useEffect(function () {
+        const response = historyQuery.data;
+
+        if (!response?.success) {
+            return;
+        }
+
+        setSessions(response.sessions);
+        setUsingCache(false);
+        setError(null);
+        void AsyncStorage.setItem(cacheKey, JSON.stringify(response.sessions));
+    }, [cacheKey, historyQuery.data]);
+
+    useEffect(function () {
+        if (historyQuery.isError) {
+            setError(historyQuery.error instanceof Error ? historyQuery.error.message : "Could not refresh workout history");
+        }
+    }, [historyQuery.error, historyQuery.isError]);
+
+    useRefreshOnFocus(refreshHistory, Boolean(token));
 
     const analytics = useMemo(() => {
         const buckets = buildBuckets(sessions, timeframe);
@@ -589,7 +601,7 @@ export default function WorkoutBreakdownScreen() {
                 <View>
                     <Text style={styles.headerTitle}>Workout Breakdown</Text>
                 </View>
-                <TouchableOpacity style={styles.headerButton} onPress={() => void refreshHistory(true)}>
+                <TouchableOpacity style={styles.headerButton} onPress={() => void refreshHistory()}>
                     <Ionicons name="refresh" size={20} color="#C8FF4D" />
                 </TouchableOpacity>
             </View>
@@ -599,7 +611,7 @@ export default function WorkoutBreakdownScreen() {
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
-                        onRefresh={() => void refreshHistory(true)}
+                        onRefresh={() => void refreshHistory()}
                         tintColor="#C8FF4D"
                         colors={["#C8FF4D"]}
                     />

@@ -1,0 +1,71 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import {
+    addTask,
+    deleteTask,
+    TaskPayload,
+    updateTask,
+} from "../../api/tasks";
+import { useAuthStore } from "../../store/authStore";
+import { queryKeys } from "../queries/queryKeys";
+
+function requireToken(token: string | null) {
+    if (!token) {
+        throw new Error("Missing auth token");
+    }
+
+    return token;
+}
+
+function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+}
+
+export function useAddTaskMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: TaskPayload) {
+            return addTask(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateTaskData(queryClient);
+        },
+    });
+}
+
+export function useUpdateTaskMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { taskId: string; status: boolean }) {
+            return updateTask(requireToken(token), payload.taskId, payload.status);
+        },
+        onSuccess: function () {
+            invalidateTaskData(queryClient);
+        },
+    });
+}
+
+export function useDeleteTaskMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (taskId: string) {
+            return deleteTask(requireToken(token), taskId);
+        },
+        onSuccess: function () {
+            invalidateTaskData(queryClient);
+        },
+    });
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useMemo, useState } from "react";
 import {
     View,
     Text,
@@ -14,8 +14,14 @@ import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { getCategories, addCategory, deleteCategory, Category } from "../../api/categories";
+import { Category } from "../../api/categories";
 import { useAuthStore } from "../../store/authStore";
+import { useCategoriesQuery } from "../../hooks/queries/useTasksQuery";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import {
+    useAddCategoryMutation,
+    useDeleteCategoryMutation,
+} from "../../hooks/mutations/useCategoryMutation";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -84,31 +90,29 @@ function mergeBuiltInCategories(categories: UICategory[]) {
 
 export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const [categories, setCategories] = useState<UICategory[]>([]);
-    const [loading, setLoading] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
     const token = useAuthStore((state) => state.token);
-
-    const fetchCategories = useCallback(async () => {
+    const categoriesQuery = useCategoriesQuery();
+    const addCategoryMutation = useAddCategoryMutation();
+    const deleteCategoryMutation = useDeleteCategoryMutation();
+    const categories = useMemo(function () {
         if (!token) {
-            setCategories(BUILT_IN_CATEGORIES);
-            return;
+            return BUILT_IN_CATEGORIES;
         }
 
-        try {
-            const response = await getCategories(token);
-            if (response.success) {
-                setCategories(mergeBuiltInCategories(response.categories.map((cat, index) => toUICategory(cat, index + BUILT_IN_CATEGORIES.length))));
-            }
-        } catch (error) {
-            console.error("Failed to fetch categories:", error);
+        if (!categoriesQuery.data?.success) {
+            return BUILT_IN_CATEGORIES;
         }
-    }, [token]);
 
-    useEffect(() => {
-        void fetchCategories();
-    }, [fetchCategories]);
+        return mergeBuiltInCategories(
+            categoriesQuery.data.categories.map(function (cat, index) {
+                return toUICategory(cat, index + BUILT_IN_CATEGORIES.length);
+            })
+        );
+    }, [categoriesQuery.data, token]);
+
+    useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
 
     const handleCreateCategory = async (title: string, _description: string) => {
         const normalizedTitle = title.trim();
@@ -130,43 +134,14 @@ export default function CategoriesScreen() {
         }
 
         try {
-            setLoading(true);
-
-            const optimisticId = `temp-${Date.now()}`;
-            const optimisticCategory: UICategory = {
-                id: optimisticId,
-                userid: "",
-                createdAt: new Date().toISOString(),
-                title: normalizedTitle,
-                short: normalizedTitle.substring(0, 2).toUpperCase(),
-                description: "Tap to manage tasks",
-                tasks: "0 tasks",
-                completed: 0,
-                left: 0,
-                color: COLORS[categories.length % COLORS.length],
-                progress: "0%",
-                kind: "custom",
-            };
-
-            setCategories((prev) => [
-                ...BUILT_IN_CATEGORIES,
-                optimisticCategory,
-                ...prev.filter((category) => category.kind === "custom"),
-            ]);
-
-            const response = await addCategory(token, { title: normalizedTitle });
+            const response = await addCategoryMutation.mutateAsync({ title: normalizedTitle });
             if (response.success) {
                 setToastMsg(`Category "${normalizedTitle}" created!`);
-                void fetchCategories();
             } else {
-                setCategories((prev) => prev.filter((cat) => cat.id !== optimisticId));
                 setToastMsg(response.message || "Failed to create category");
             }
         } catch (error) {
-            setCategories((prev) => prev.filter((cat) => !cat.id.startsWith("temp-")));
             setToastMsg(error instanceof Error ? error.message : "Failed to create category");
-        } finally {
-            setLoading(false);
         }
     };
 
@@ -178,25 +153,18 @@ export default function CategoriesScreen() {
         if (!token || !pendingDelete) return;
 
         const categoryToDelete = pendingDelete;
-        const previousCategories = categories;
 
         try {
-            setLoading(true);
-            setCategories((prev) => prev.filter((cat) => cat.id !== categoryToDelete.id));
-
-            const response = await deleteCategory(token, categoryToDelete.id);
+            const response = await deleteCategoryMutation.mutateAsync(categoryToDelete.id);
             if (response.success) {
                 setToastMsg("Category deleted!");
             } else {
-                setCategories(previousCategories);
                 setToastMsg(response.message || "Failed to delete");
             }
         } catch (error) {
-            setCategories(previousCategories);
             setToastMsg(error instanceof Error ? error.message : "Failed to delete");
         } finally {
             setPendingDelete(null);
-            setLoading(false);
         }
     };
 

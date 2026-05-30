@@ -1,0 +1,57 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import {
+    addFoodDiaryMeal,
+    deleteFoodDiaryMeal,
+    FoodDiaryPayload,
+} from "../../api/foodDiary";
+import { useAuthStore } from "../../store/authStore";
+import { queryKeys } from "../queries/queryKeys";
+
+function requireToken(token: string | null) {
+    if (!token) {
+        throw new Error("Missing auth token");
+    }
+
+    return token;
+}
+
+function invalidateFoodDiaryData(
+    queryClient: ReturnType<typeof useQueryClient>,
+    date?: string
+) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.byDate(date) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummary(date) });
+}
+
+export function useAddFoodDiaryMealMutation(date?: string) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: FoodDiaryPayload) {
+            return addFoodDiaryMeal(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateFoodDiaryData(queryClient, date);
+        },
+    });
+}
+
+export function useDeleteFoodDiaryMealMutation(date?: string) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (mealId: string) {
+            return deleteFoodDiaryMeal(requireToken(token), mealId);
+        },
+        onSuccess: function () {
+            invalidateFoodDiaryData(queryClient, date);
+        },
+    });
+}
