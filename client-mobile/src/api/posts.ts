@@ -29,6 +29,7 @@ export type PostsResponse = {
 export type PostResponse = {
     success: boolean;
     message: string;
+    userVoted?: boolean;
 };
 
 // GET /posts/get-posts

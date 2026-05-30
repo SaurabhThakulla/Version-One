@@ -164,6 +164,10 @@ export default function FeedScreen() {
             return;
         }
 
+        if (votingPostId === postId) {
+            return;
+        }
+
         const previousPosts = fetchedPosts;
 
         setFetchedPosts((prevPosts) =>
@@ -187,6 +191,31 @@ export default function FeedScreen() {
             if (!response.success) {
                 setFetchedPosts(previousPosts);
                 setToastMsg(response.message || "Failed to vote");
+                return;
+            }
+
+            if (typeof response.userVoted === "boolean") {
+                const serverUserVoted = response.userVoted;
+
+                setFetchedPosts((prevPosts) =>
+                    prevPosts.map((post) => {
+                        if (post.id !== postId) {
+                            return post;
+                        }
+
+                        const voteChange = serverUserVoted === post.userVoted
+                            ? 0
+                            : serverUserVoted
+                                ? 1
+                                : -1;
+
+                        return {
+                            ...post,
+                            userVoted: serverUserVoted,
+                            votes: Math.max(post.votes + voteChange, 0),
+                        };
+                    })
+                );
             }
         } catch (error) {
             setFetchedPosts(previousPosts);
