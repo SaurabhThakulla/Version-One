@@ -27,6 +27,7 @@ type QuickActionModalProps = {
     onOpenPosts: () => void;
     onOpenHome: () => void;
     onOpenSteps: () => void;
+    onOpenHydration: () => void;
 };
 
 type PrimaryAction = {
@@ -58,6 +59,7 @@ export default function QuickActionModal({
     onOpenPosts,
     onOpenHome,
     onOpenSteps,
+    onOpenHydration,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const [isClosing, setIsClosing] = useState(false);
@@ -162,7 +164,7 @@ export default function QuickActionModal({
             color: "#4AA7FF",
             dots: 8,
             activeDots: 4,
-            action: onOpenHome,
+            action: onOpenHydration,
         },
         {
             title: "Steps",

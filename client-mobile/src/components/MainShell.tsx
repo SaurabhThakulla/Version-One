@@ -10,6 +10,7 @@ import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar from "./NavBar";
 import QuickActionModal from "./QuickActionModal";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
+import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
@@ -59,6 +60,10 @@ const HomeNavigator = React.memo(() => (
         <Home.Screen
             name="StepCounterScreen"
             component={StepCounterScreen}
+        />
+        <Home.Screen
+            name="HydrationScreen"
+            component={HydrationScreen}
         />
         <Home.Screen
             name="DiaryScreen"
@@ -162,6 +167,10 @@ export default function MainShell() {
         navigation.navigate("StepCounterScreen");
     }, [navigation]);
 
+    const handleOpenHydration = useCallback(() => {
+        navigation.navigate("HydrationScreen");
+    }, [navigation]);
+
     return (
         <View style={styles.container}>
             <View style={styles.screenStack}>
@@ -210,6 +219,7 @@ export default function MainShell() {
                 onOpenPosts={handleOpenPosts}
                 onOpenHome={handleOpenHome}
                 onOpenSteps={handleOpenSteps}
+                onOpenHydration={handleOpenHydration}
             />
         </View>
     );

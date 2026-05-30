@@ -1,7 +1,7 @@
 import express from "express";
 import type { Request, Response } from "express";
 import { ZodError } from "zod";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { waterHydration } from "../../db/hydration.schema.js";
@@ -13,6 +13,17 @@ const WATER_STEP_ML = 200;
 const INCREMENT_ACTIONS = new Set(["increment", "increase", "add"]);
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
+
+const getLatestHydrationGoal = async (userId: string, beforeDate: string) => {
+    const [latestHydration] = await db
+        .select({ goalMl: waterHydration.goalMl })
+        .from(waterHydration)
+        .where(and(eq(waterHydration.userId, userId), lt(waterHydration.entryDate, beforeDate)))
+        .orderBy(desc(waterHydration.entryDate))
+        .limit(1);
+
+    return latestHydration?.goalMl ?? 0;
+};
 
 const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect) => {
     const progressPercent = hydration.goalMl > 0
@@ -41,13 +52,15 @@ const getTodayHydration = async (userId: string) => {
         return existingHydration[0];
     }
 
+    const goalMl = await getLatestHydrationGoal(userId, entryDate);
+
     const [createdHydration] = await db
         .insert(waterHydration)
         .values({
             userId,
             entryDate,
             intakeMl: 0,
-            goalMl: 0,
+            goalMl,
         })
         .onConflictDoNothing()
         .returning();

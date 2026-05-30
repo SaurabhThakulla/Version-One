@@ -28,10 +28,16 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useAuthStore } from "../../store/authStore";
 import { getCategories } from "../../api/categories";
 import { getTasks } from "../../api/tasks";
+import { getHydration, type Hydration } from "../../api/hydration";
 
 const STEPS_PERCENT = 42;
 
 type NavigationProp = NativeStackNavigationProp<any>;
+
+const formatLiters = (ml: number) => {
+    const liters = ml / 1000;
+    return Number.isInteger(liters) ? liters.toFixed(0) : liters.toFixed(1);
+};
 
 type ActionButtonProps = {
     title: string;
@@ -204,11 +210,25 @@ export default function HomeScreen() {
     const [taskTotal, setTaskTotal] = useState(0);
     const [taskCompleted, setTaskCompleted] = useState(0);
     const [taskLoading, setTaskLoading] = useState(false);
+    const [hydration, setHydration] = useState<Hydration | null>(null);
+    const [hydrationLoading, setHydrationLoading] = useState(false);
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const isCompactLayout = width < 380;
     const responsiveCardStyle = isCompactLayout ? styles.featureCardFull : undefined;
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
+    const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
+    const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
+    const hydrationGoalText = hydrationLoading
+        ? "syncing"
+        : hydration?.goalMl
+            ? `of ${formatLiters(hydration.goalMl)} L`
+            : "set goal";
+    const hydrationMetaText = hydrationLoading
+        ? "Syncing water"
+        : hydration?.goalMl
+            ? `${hydrationProgress}% hydrated`
+            : "Set your goal";
 
     const loadOverallTaskCompletion = useCallback(async () => {
         if (!token) {
@@ -254,14 +274,37 @@ export default function HomeScreen() {
         }
     }, [token]);
 
+    const loadHydration = useCallback(async () => {
+        if (!token) {
+            setHydration(null);
+            return;
+        }
+
+        setHydrationLoading(true);
+
+        try {
+            const response = await getHydration(token);
+            setHydration(response.hydration);
+        } catch (error) {
+            console.error("Failed to fetch hydration for home:", error);
+            setHydration(null);
+        } finally {
+            setHydrationLoading(false);
+        }
+    }, [token]);
+
     useFocusEffect(
         useCallback(() => {
             loadOverallTaskCompletion();
-        }, [loadOverallTaskCompletion])
+            loadHydration();
+        }, [loadOverallTaskCompletion, loadHydration])
     );
 
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
+    };
+    const handleHydrationPress = () => {
+        navigation.navigate("HydrationScreen");
     };
     const handleWorkoutPress = () => {
         navigation.navigate("WorkoutScreen");
@@ -332,7 +375,7 @@ export default function HomeScreen() {
                         <InfoChip
                             icon="water"
                             label="water"
-                            value="1.2 L"
+                            value={hydrationIntakeText}
                             color="#4AB8FF"
                         />
                     </View>
@@ -440,7 +483,9 @@ export default function HomeScreen() {
                         </View>
                     </TouchableOpacity>
 
-                    <View
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        onPress={handleHydrationPress}
                         style={[
                             styles.activityCard,
                             isCompactLayout && styles.activityCardFull,
@@ -457,25 +502,25 @@ export default function HomeScreen() {
                             <View style={styles.activityBottleWrap}>
                                 <View style={styles.activityBottleNeck} />
                                 <View style={styles.activityBottleShell}>
-                                    <View style={styles.activityBottleFill} />
+                                    <View style={[styles.activityBottleFill, { height: `${hydrationProgress}%` }]} />
                                     <View style={styles.activityBottleShine} />
                                 </View>
                             </View>
 
                             <View style={styles.waterCopy}>
-                                <Text style={styles.waterValue}>1.2 L</Text>
-                                <Text style={styles.waterGoalText}>of 2.5 L</Text>
+                                <Text style={styles.waterValue}>{hydrationIntakeText}</Text>
+                                <Text style={styles.waterGoalText}>{hydrationGoalText}</Text>
                                 <View style={styles.waterProgressTrack}>
-                                    <View style={styles.waterProgressFill} />
+                                    <View style={[styles.waterProgressFill, { width: `${hydrationProgress}%` }]} />
                                 </View>
                             </View>
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta}>48% hydrated</Text>
+                            <Text style={styles.activityMeta}>{hydrationMetaText}</Text>
                             <Ionicons name="add-circle-outline" size={16} color="#4AB8FF" />
                         </View>
-                    </View>
+                    </TouchableOpacity>
                 </View>
 
                 <View style={styles.qrCard}>

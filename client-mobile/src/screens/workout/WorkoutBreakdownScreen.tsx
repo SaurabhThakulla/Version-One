@@ -710,7 +710,7 @@ export default function WorkoutBreakdownScreen() {
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="flame-outline" size={20} color="#FF8C5A" />
                                 <Text style={styles.miniStatValue}>{analytics.streak}</Text>
-                                <Text style={styles.miniStatLabel}>Workout Streak</Text>
+                                <Text style={styles.miniStatLabel}>Weekly Workout Streak</Text>
                             </View>
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="heart-outline" size={20} color="#64C6FF" />

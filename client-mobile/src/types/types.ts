@@ -13,6 +13,7 @@ export type RootStackParamList = {
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: undefined;
     StepCounterScreen: undefined;
+    HydrationScreen: undefined;
     DiaryScreen: undefined;
     WorkoutLogScreen: {
         splitId: string;

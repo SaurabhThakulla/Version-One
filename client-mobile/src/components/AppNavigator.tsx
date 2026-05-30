@@ -10,6 +10,7 @@ import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
+import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import { RootStackParamList } from "../types/types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -45,6 +46,10 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="StepCounterScreen"
                 component={StepCounterScreen}
+            />
+            <Stack.Screen
+                name="HydrationScreen"
+                component={HydrationScreen}
             />
             {token ? (
                 <Stack.Screen
