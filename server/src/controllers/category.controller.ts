@@ -5,6 +5,7 @@ import type { Request, Response } from "express"
 import { and, eq } from "drizzle-orm";
 import { Category } from "../utils/zod.js";
 import { ZodError } from "zod";
+import { parseUuidParam } from "../utils/params.zod.js";
 
 export const categoriesRouter = express.Router()
 
@@ -57,7 +58,11 @@ categoriesRouter.put("/update-categories/:id", async (req: Request<CategoryParam
     try {
         const parse = Category.parse(req.body)
         const { title } = parse;
-        const { id } = req.params
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         const existing = await db.select().from(category).where(
@@ -120,7 +125,11 @@ categoriesRouter.put("/update-categories/:id", async (req: Request<CategoryParam
 
 categoriesRouter.delete("/delete-categories/:id", async (req: Request<CategoryParams>, res: Response) => {
     try {
-        const { id } = req.params
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id
         const existing = await db.select().from(category).where(and(
             eq(category.id, id),

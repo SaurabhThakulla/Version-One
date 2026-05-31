@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
 import { posts, users, postVotes } from "../db/schema.js";
 import { and, eq, sql } from "drizzle-orm";
+import { parseUuidParam } from "../utils/params.zod.js";
 
 
 export const PostsRouter = express.Router();
@@ -69,7 +70,11 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
     try {
         const parse = Posts.parse(req.body);
         const { title, description } = parse;
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         const existingPost = await db.select().from(posts).where(and(
@@ -199,7 +204,11 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
 
 PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Response) => {
     try {
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         const existingPost = await db.select().from(posts).where(and(
@@ -236,7 +245,11 @@ PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Res
 
 PostsRouter.put("/vote/:id", async (req: Request<PostParams>, res: Response) => {
     try {
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         const existing = await db.select().from(posts).where(eq(posts.id, id));

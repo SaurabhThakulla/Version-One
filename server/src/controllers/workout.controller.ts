@@ -21,6 +21,7 @@ import {
     workoutSplitUpdateSchema,
 } from "../utils/workout.zod.js";
 import { ZodError } from "zod";
+import { parseUuidParam } from "../utils/params.zod.js";
 
 export const workoutRouter = express.Router();
 
@@ -247,7 +248,12 @@ workoutRouter.get("/splits", async (req: Request, res: Response) => {
 workoutRouter.get("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const split = await getOwnedSplit(userId, req.params.splitId);
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const split = await getOwnedSplit(userId, splitId);
 
         if (!split) {
             return res.status(404).json({ success: false, message: "Workout split not found" });
@@ -304,8 +310,13 @@ workoutRouter.post("/splits", async (req: Request, res: Response) => {
 workoutRouter.put("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutSplitUpdateSchema.parse(req.body);
-        const split = await getOwnedSplit(userId, req.params.splitId);
+        const split = await getOwnedSplit(userId, splitId);
 
         if (!split) {
             return res.status(404).json({ success: false, message: "Workout split not found" });
@@ -339,7 +350,10 @@ workoutRouter.put("/splits/:splitId", async (req: Request<SplitParams>, res: Res
 workoutRouter.delete("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const { splitId } = req.params;
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
 
         const exercises = await db
             .select({ id: workoutExercises.id })
@@ -366,7 +380,11 @@ workoutRouter.delete("/splits/:splitId", async (req: Request<SplitParams>, res: 
 workoutRouter.post("/splits/:splitId/exercises", async (req: Request<SplitParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const { splitId } = req.params;
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutExerciseSchema.parse(req.body);
 
         const split = await getOwnedSplit(userId, splitId);
@@ -403,7 +421,12 @@ workoutRouter.post("/splits/:splitId/exercises", async (req: Request<SplitParams
 workoutRouter.get("/exercises/:exerciseId", async (req: Request<ExerciseParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const exercise = await getOwnedExercise(userId, req.params.exerciseId);
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const exercise = await getOwnedExercise(userId, exerciseId);
 
         if (!exercise) {
             return res.status(404).json({ success: false, message: "Workout exercise not found" });
@@ -419,8 +442,13 @@ workoutRouter.get("/exercises/:exerciseId", async (req: Request<ExerciseParams>,
 workoutRouter.put("/exercises/:exerciseId", async (req: Request<ExerciseParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutExerciseUpdateSchema.parse(req.body);
-        const exercise = await getOwnedExercise(userId, req.params.exerciseId);
+        const exercise = await getOwnedExercise(userId, exerciseId);
 
         if (!exercise) {
             return res.status(404).json({ success: false, message: "Workout exercise not found" });
@@ -450,7 +478,12 @@ workoutRouter.put("/exercises/:exerciseId", async (req: Request<ExerciseParams>,
 workoutRouter.delete("/exercises/:exerciseId", async (req: Request<ExerciseParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const exercise = await getOwnedExercise(userId, req.params.exerciseId);
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const exercise = await getOwnedExercise(userId, exerciseId);
 
         if (!exercise) {
             return res.status(404).json({ success: false, message: "Workout exercise not found" });
@@ -470,7 +503,11 @@ workoutRouter.delete("/exercises/:exerciseId", async (req: Request<ExerciseParam
 workoutRouter.post("/exercises/:exerciseId/sets", async (req: Request<ExerciseParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const { exerciseId } = req.params;
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutSetSchema.parse(req.body);
 
         const exercise = await getOwnedExercise(userId, exerciseId);
@@ -508,7 +545,12 @@ workoutRouter.post("/exercises/:exerciseId/sets", async (req: Request<ExercisePa
 workoutRouter.get("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const set = await getOwnedSet(userId, req.params.setId);
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const set = await getOwnedSet(userId, setId);
 
         if (!set) {
             return res.status(404).json({ success: false, message: "Workout set not found" });
@@ -524,8 +566,13 @@ workoutRouter.get("/sets/:setId", async (req: Request<SetParams>, res: Response)
 workoutRouter.put("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutSetUpdateSchema.parse(req.body);
-        const set = await getOwnedSet(userId, req.params.setId);
+        const set = await getOwnedSet(userId, setId);
 
         if (!set) {
             return res.status(404).json({ success: false, message: "Workout set not found" });
@@ -556,7 +603,12 @@ workoutRouter.put("/sets/:setId", async (req: Request<SetParams>, res: Response)
 workoutRouter.delete("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const set = await getOwnedSet(userId, req.params.setId);
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const set = await getOwnedSet(userId, setId);
 
         if (!set) {
             return res.status(404).json({ success: false, message: "Workout set not found" });
@@ -632,7 +684,12 @@ workoutRouter.get("/sessions/history", async (req: Request, res: Response) => {
 workoutRouter.get("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const session = await getOwnedSession(userId, req.params.sessionId);
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const session = await getOwnedSession(userId, sessionId);
 
         if (!session) {
             return res.status(404).json({ success: false, message: "Workout session not found" });
@@ -683,8 +740,13 @@ workoutRouter.post("/sessions/start", async (req: Request, res: Response) => {
 workoutRouter.put("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutSessionUpdateSchema.parse(req.body);
-        const session = await getOwnedSession(userId, req.params.sessionId);
+        const session = await getOwnedSession(userId, sessionId);
 
         if (!session) {
             return res.status(404).json({ success: false, message: "Workout session not found" });
@@ -715,7 +777,11 @@ workoutRouter.put("/sessions/:sessionId", async (req: Request<SessionParams>, re
 workoutRouter.post("/sessions/:sessionId/finish", async (req: Request<SessionParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const { sessionId } = req.params;
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const payload = workoutSessionFinishSchema.parse(req.body);
 
         const existingSession = await getOwnedSession(userId, sessionId);
@@ -763,7 +829,12 @@ workoutRouter.post("/sessions/:sessionId/finish", async (req: Request<SessionPar
 workoutRouter.delete("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const session = await getOwnedSession(userId, req.params.sessionId);
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const session = await getOwnedSession(userId, sessionId);
 
         if (!session) {
             return res.status(404).json({ success: false, message: "Workout session not found" });

@@ -5,6 +5,7 @@ import type { Request, Response } from "express"
 import { and, eq, sql } from "drizzle-orm";
 import { EditTask, Task, UpdateTask } from "../utils/zod.js";
 import { ZodError } from "zod";
+import { parseUuidParam } from "../utils/params.zod.js";
 
 export const TaskRouter = express.Router();
 
@@ -68,7 +69,11 @@ TaskRouter.put("/edit-task/:id", async (req: Request<TaskParams>, res: Response)
     try {
         const parse = EditTask.parse(req.body)
         const { title, description } = parse
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
         await db.update(tasks).set({ title, description }).where(
             and(
@@ -101,7 +106,11 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
     try {
         const parse = UpdateTask.parse(req.body);
         const { status } = parse;
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         // ✅ Fetch current status BEFORE updating
@@ -191,7 +200,11 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
 });
 TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Response) => {
     try {
-        const { id } = req.params;
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         await db.delete(tasks).where(
@@ -217,7 +230,11 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
 
 TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>, res: Response) => {
     try {
-        const { categoryId } = req.params;
+        const categoryId = parseUuidParam(req.params.categoryId);
+        if (!categoryId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
         const userId = req.userId!.id;
 
         const taskList = await db
