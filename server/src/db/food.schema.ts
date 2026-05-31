@@ -1,0 +1,76 @@
+import { pgTable, uuid, text, timestamp, jsonb, pgEnum, numeric, date } from "drizzle-orm/pg-core";
+import { users } from "./schema.js";
+import { index } from "drizzle-orm/pg-core";
+
+export const source = pgEnum("source", ["admin", "user"]);
+export const status = pgEnum("food_status", ["verified", "rejected", "pending"]);
+export const visibility = pgEnum("food_visibility", ["private", "public"]);
+export const servingUnit = pgEnum("serving_unit", ["g", "kg", "oz", "lb", "ml", "l", "fl_oz", "cup", "tbsp", "tsp", "piece", "slice", "serving", "scoop", "packet"]);
+export const foodCategory = pgEnum("food_category", ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]);
+export const mealType = pgEnum("meal_type", ["breakfast","lunch","dinner","snack",]);
+type Nutrients = {
+    macro: {
+        calories: number;
+        protein: number;
+        carbs: number;
+        fat: number;
+        fiber?: number;
+        sugar?: number;
+    };
+
+    micro: {
+        sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
+    };
+};
+
+export const FoodStorage = pgTable("food_storage",{
+    id: uuid("food_id").primaryKey().defaultRandom(),
+    name: text("food_name").notNull(),
+    brandname: text("brand_name"),
+    img: text("img_url"),
+    barcode: text("barcode").unique(),
+    foodCategory: foodCategory("food_category").default("other"),
+    source: source("source").default("admin").notNull(),
+    verification: status("verification").default("pending").notNull(),
+    createdBy: uuid("created_by").references(() => users.id,{onDelete:"cascade"}).notNull(),
+    visibility: visibility("visibility").default("private").notNull(),
+    nutrients: jsonb("nutrients").$type<Nutrients>().notNull(),
+    servingUnit: servingUnit("serving_unit").default("g").notNull(),
+    servingSize: numeric("serving_size").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),  
+}, (t) => [
+    index("foodstorage_name_category_idx").on(t.name, t.foodCategory),
+    index("foodstorage_barcode_idx").on(t.barcode),
+    index("foodstorage_createdby_idx").on(t.createdBy),
+    index("foodstorage_visibility_verification_idx").on(t.visibility, t.verification),
+]);
+
+export const foodDiary = pgTable("food_diary", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    foodId: uuid("food_id").references(() => FoodStorage.id, { onDelete: "set null" }),
+    mealType: mealType("meal_type").notNull(),
+    diaryDate: date("diary_date").notNull(),
+    quantity: numeric("quantity").notNull(),
+    unit: servingUnit("unit").notNull(), 
+    calories: numeric("calories").notNull(),
+    protein: numeric("protein").notNull(),
+    carbs: numeric("carbs").notNull(),
+    fat: numeric("fat").notNull(),
+    nutrientsSnapshot: jsonb("nutrients_snapshot").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+    index("fooddiary_userid_diarydate_idx").on(t.userId, t.diaryDate),
+    index("fooddiary_userid_mealtype_idx").on(t.userId, t.mealType),
+    index("fooddiary_foodid_idx").on(t.foodId),
+    index("fooddiary_userid_diarydate_mealtype_idx").on(t.userId, t.diaryDate, t.mealType),
+]);
