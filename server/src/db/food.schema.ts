@@ -1,6 +1,7 @@
 import { pgTable, uuid, text, timestamp, jsonb, pgEnum, numeric, date } from "drizzle-orm/pg-core";
 import { users } from "./schema.js";
 import { index } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 
 export const source = pgEnum("source", ["admin", "user"]);
 export const status = pgEnum("food_status", ["verified", "rejected", "pending"]);
@@ -73,4 +74,57 @@ export const foodDiary = pgTable("food_diary", {
     index("fooddiary_userid_mealtype_idx").on(t.userId, t.mealType),
     index("fooddiary_foodid_idx").on(t.foodId),
     index("fooddiary_userid_diarydate_mealtype_idx").on(t.userId, t.diaryDate, t.mealType),
+]);
+
+export const customMeals = pgTable("custom_meals", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+    index("custommeal_userid_idx").on(t.userId),
+]);
+
+export const customMealItems = pgTable("custom_meal_items", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mealId: uuid("meal_id").references(() => customMeals.id, { onDelete: "cascade" }).notNull(),
+    foodId: uuid("food_id").references(() => FoodStorage.id, { onDelete: "cascade" }).notNull(),
+    quantity: numeric("quantity").notNull(),
+    unit: servingUnit("unit").notNull(),
+}, (t) => [
+    index("custommealitems_mealid_idx").on(t.mealId),
+]);
+
+export const customMealsRelations = relations(customMeals, ({ many }) => ({
+    items: many(customMealItems),
+}));
+
+export const customMealItemsRelations = relations(customMealItems, ({ one }) => ({
+    meal: one(customMeals, {
+        fields: [customMealItems.mealId],
+        references: [customMeals.id],
+    }),
+    food: one(FoodStorage, {
+        fields: [customMealItems.foodId],
+        references: [FoodStorage.id],
+    }),
+}));
+
+export const userNutritionGoals = pgTable("user_nutrition_goals", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    calories: numeric("calories").notNull(),
+    protein: numeric("protein").notNull(),
+    carbs: numeric("carbs").notNull(),
+    fat: numeric("fat").notNull(),
+    fiber: numeric("fiber"),
+    sugar: numeric("sugar"),
+    effectiveDate: date("effective_date").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+    index("nutritiongoals_userid_idx").on(t.userId),
+    index("nutritiongoals_userid_effectivedate_idx").on(t.userId, t.effectiveDate),
 ]);
