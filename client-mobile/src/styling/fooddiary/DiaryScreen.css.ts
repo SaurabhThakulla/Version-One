@@ -10,7 +10,7 @@ export default StyleSheet.create({
     },
 
     scrollContent: {
-        paddingBottom: 16,
+        paddingBottom: 112,
     },
 
     header: {
