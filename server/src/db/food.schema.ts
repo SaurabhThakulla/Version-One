@@ -15,19 +15,19 @@ type Nutrients = {
         protein: number;
         carbs: number;
         fat: number;
-        fiber?: number;
-        sugar?: number;
+        fiber?: number | undefined;
+        sugar?: number | undefined;
     };
 
     micro: {
-        sodium?: number;
-        potassium?: number;
-        calcium?: number;
-        iron?: number;
-        vitaminA?: number;
-        vitaminC?: number;
-        vitaminD?: number;
-        vitaminB12?: number;
+        sodium?: number | undefined;
+        potassium?: number | undefined;
+        calcium?: number | undefined;
+        iron?: number | undefined;
+        vitaminA?: number | undefined;
+        vitaminC?: number | undefined;
+        vitaminD?: number | undefined;
+        vitaminB12?: number | undefined;
     };
 };
 
