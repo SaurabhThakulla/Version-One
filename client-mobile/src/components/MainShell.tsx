@@ -15,6 +15,7 @@ import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
+import ShopScreen from "../screens/HomeScreen/ShopScreen";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
 
@@ -104,6 +105,7 @@ type TabScreenConfig = {
 const REGULAR_SCREENS: TabScreenConfig[] = [
     { key: "Posts", component: PostsScreen },
     { key: "Profile", component: ProfileScreen },
+    { key: "Shop", component: ShopScreen },
 ];
 
 const styles = StyleSheet.create({

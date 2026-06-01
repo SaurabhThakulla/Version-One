@@ -95,6 +95,18 @@ const navItems: NavItem[] = [
             />
         ),
     },
+    {
+        type: "tab",
+        key: "Shop",
+        label: "Shop",
+        renderIcon: (active) => (
+            <Ionicons
+                name={active ? "bag-handle" : "bag-handle-outline"}
+                size={21}
+                color={active ? "#C8FF63" : "#8C97B2"}
+            />
+        ),
+    },
 ];
 
 export default function BottomNavbar({

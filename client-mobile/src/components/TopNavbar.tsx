@@ -1,11 +1,15 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useNavigation } from "@react-navigation/native";
 import { useAuthStore } from "../store/authStore";
+import { RootStackParamList } from "../types/types";
 
 const logo = require("../../assets/logo.png");
 
 export default function TopNavbar() {
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const user = useAuthStore((state) => state.user);
 
     const fullName = user?.username || "User";
@@ -22,7 +26,11 @@ export default function TopNavbar() {
                     <Text style={styles.headerHeading}>Welcome {firstName}</Text>
                 </View>
 
-                <TouchableOpacity activeOpacity={0.85} style={styles.notificationButton}>
+                <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.notificationButton}
+                    onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
+                >
                     <Ionicons name="cart-outline" size={18} color="#C8FF4D" />
                     <Text style={styles.shopText}>Shop</Text>
                 </TouchableOpacity>

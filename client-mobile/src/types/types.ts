@@ -4,7 +4,8 @@ export type MainTabKey =
     | "Home"
     | "Category"
     | "Posts"
-    | "Profile";
+    | "Profile"
+    | "Shop";
 
 export type RootStackParamList = {
     PreSignup: undefined;
