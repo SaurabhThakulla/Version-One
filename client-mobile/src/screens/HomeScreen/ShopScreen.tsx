@@ -41,11 +41,12 @@ const membershipPlans: MembershipPlan[] = [
             "Premium workout plans",
             "Advanced body analytics",
             "Priority support",
+            "Full Web analytics"
         ],
     },
     {
         title: "Monthly Membership",
-        price: "₹140",
+        price: "₹139",
         duration: "30 days",
         popular: true,
         benefits: [
@@ -54,6 +55,21 @@ const membershipPlans: MembershipPlan[] = [
             "Exclusive challenges",
             "Premium banners",
             "Early access to new features",
+            "Full Web analytics",
+        ],
+    },
+    {
+        title: "Yearly Membership",
+        price: "₹999",
+        duration: "12 months",
+        popular: true,
+        benefits: [
+            "All weekly benefits",
+            "AI personalized insights",
+            "Exclusive challenges",
+            "Premium banners",
+            "Early access to new features",
+            "Full Web analytics",
         ],
     },
 ];
@@ -61,14 +77,14 @@ const membershipPlans: MembershipPlan[] = [
 const bannerItems: BannerItem[] = [
     {
         id: "elite",
-        title: "Elite Banner",
+        title: "Cherry Blossom",
         subtitle: "Show your elite mindset",
         price: 500,
         color: "#C8FF63",
     },
     {
         id: "streak",
-        title: "Streak Banner",
+        title: "Vintage Town",
         subtitle: "Show your consistency",
         price: 400,
         color: "#FFB86B",
@@ -79,6 +95,13 @@ const bannerItems: BannerItem[] = [
         subtitle: "Stay focused, stay strong",
         price: 450,
         color: "#8FD7FF",
+    },
+    {
+        id: "weekly-pass",
+        title: "Weekly Pass",
+        subtitle: "Stay focused, stay strong",
+        price: 900,
+        color: "#8FDF",
     },
 ];
 
