@@ -1,0 +1,696 @@
+import express from "express";
+import type { Request, Response } from "express";
+import { and, asc, desc, eq, lte, or } from "drizzle-orm";
+import { z, ZodError } from "zod";
+
+import { db } from "../../db/index.js";
+import {
+    customMealItems,
+    customMeals,
+    FoodStorage,
+    foodDiary,
+    userNutritionGoals,
+} from "../../db/food.schema.js";
+import {
+    insertCustomMealItemSchema,
+    insertCustomMealSchema,
+    insertFoodDiarySchema,
+    insertNutritionGoalSchema,
+    updateCustomMealItemSchema,
+    updateCustomMealSchema,
+    updateFoodDiarySchema,
+} from "../../utils/food.validation.js";
+import { parseUuidParam } from "../../utils/params.zod.js";
+
+export const diaryRouter = express.Router();
+
+type DiaryParams = {
+    diaryId: string;
+};
+
+type MealParams = {
+    mealId: string;
+};
+
+type MealItemParams = MealParams & {
+    itemId: string;
+};
+
+type NutrientSnapshot = {
+    name?: string;
+    macro?: {
+        calories?: number;
+        protein?: number;
+        carbs?: number;
+        fat?: number;
+    };
+    micro?: Record<string, number>;
+};
+
+const dateQuerySchema = z.object({
+    date: z.string().date().optional(),
+});
+
+const legacyDiarySchema = z.object({
+    name: z.string().trim().min(1).max(100),
+    calories: z.number().min(0),
+    proteinGrams: z.number().min(0).default(0),
+    carbsGrams: z.number().min(0).default(0),
+    fatGrams: z.number().min(0).default(0),
+    date: z.string().date().optional(),
+    mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]).default("snack"),
+});
+
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+const toNumber = (value: string | number | null | undefined) => Number(value ?? 0);
+
+const getDiaryDate = (value?: string) => value ?? getTodayKey();
+
+const getAccessibleFood = async (userId: string, foodId: string) => {
+    const [food] = await db
+        .select()
+        .from(FoodStorage)
+        .where(and(
+            eq(FoodStorage.id, foodId),
+            or(
+                eq(FoodStorage.createdBy, userId),
+                and(
+                    eq(FoodStorage.visibility, "public"),
+                    eq(FoodStorage.verification, "verified")
+                )
+            )
+        ))
+        .limit(1);
+
+    return food ?? null;
+};
+
+const getDiaryMeals = async (userId: string, diaryDate: string) => {
+    const entries = await db
+        .select({
+            id: foodDiary.id,
+            foodId: foodDiary.foodId,
+            foodName: FoodStorage.name,
+            mealType: foodDiary.mealType,
+            diaryDate: foodDiary.diaryDate,
+            quantity: foodDiary.quantity,
+            unit: foodDiary.unit,
+            calories: foodDiary.calories,
+            protein: foodDiary.protein,
+            carbs: foodDiary.carbs,
+            fat: foodDiary.fat,
+            nutrientsSnapshot: foodDiary.nutrientsSnapshot,
+            createdAt: foodDiary.createdAt,
+            updatedAt: foodDiary.updatedAt,
+        })
+        .from(foodDiary)
+        .leftJoin(FoodStorage, eq(foodDiary.foodId, FoodStorage.id))
+        .where(and(eq(foodDiary.userId, userId), eq(foodDiary.diaryDate, diaryDate)))
+        .orderBy(asc(foodDiary.createdAt));
+
+    return entries.map((entry) => {
+        const snapshot = entry.nutrientsSnapshot as NutrientSnapshot;
+
+        return {
+            id: entry.id,
+            foodId: entry.foodId,
+            name: entry.foodName ?? snapshot.name ?? "Custom food",
+            mealType: entry.mealType,
+            diaryDate: entry.diaryDate,
+            quantity: toNumber(entry.quantity),
+            unit: entry.unit,
+            calories: toNumber(entry.calories),
+            proteinGrams: toNumber(entry.protein),
+            carbsGrams: toNumber(entry.carbs),
+            fatGrams: toNumber(entry.fat),
+            nutrientsSnapshot: entry.nutrientsSnapshot,
+            createdAt: entry.createdAt,
+            updatedAt: entry.updatedAt,
+        };
+    });
+};
+
+const getDiaryPayload = async (userId: string, diaryDate: string, message: string) => ({
+    success: true,
+    message,
+    date: diaryDate,
+    meals: await getDiaryMeals(userId, diaryDate),
+});
+
+const getLatestNutritionGoal = async (userId: string, date: string) => {
+    const [goal] = await db
+        .select()
+        .from(userNutritionGoals)
+        .where(and(
+            eq(userNutritionGoals.userId, userId),
+            lte(userNutritionGoals.effectiveDate, date)
+        ))
+        .orderBy(desc(userNutritionGoals.effectiveDate))
+        .limit(1);
+
+    return goal ?? null;
+};
+
+const parseDiaryPayload = (body: unknown) => {
+    const canonical = insertFoodDiarySchema.safeParse(body);
+    if (canonical.success) {
+        return canonical.data;
+    }
+
+    const legacy = legacyDiarySchema.parse(body);
+    return {
+        foodId: undefined,
+        mealType: legacy.mealType,
+        diaryDate: getDiaryDate(legacy.date),
+        quantity: 1,
+        unit: "serving" as const,
+        calories: legacy.calories,
+        protein: legacy.proteinGrams,
+        carbs: legacy.carbsGrams,
+        fat: legacy.fatGrams,
+        nutrientsSnapshot: {
+            name: legacy.name,
+            macro: {
+                calories: legacy.calories,
+                protein: legacy.proteinGrams,
+                carbs: legacy.carbsGrams,
+                fat: legacy.fatGrams,
+            },
+            micro: {},
+        },
+    };
+};
+
+const getOwnedCustomMeal = async (userId: string, mealId: string) => {
+    const [meal] = await db
+        .select()
+        .from(customMeals)
+        .where(and(eq(customMeals.id, mealId), eq(customMeals.userId, userId)))
+        .limit(1);
+
+    return meal ?? null;
+};
+
+const getCustomMealPayload = async (meal: typeof customMeals.$inferSelect) => {
+    const items = await db
+        .select({
+            id: customMealItems.id,
+            foodId: customMealItems.foodId,
+            quantity: customMealItems.quantity,
+            unit: customMealItems.unit,
+            foodName: FoodStorage.name,
+            nutrients: FoodStorage.nutrients,
+        })
+        .from(customMealItems)
+        .innerJoin(FoodStorage, eq(customMealItems.foodId, FoodStorage.id))
+        .where(eq(customMealItems.mealId, meal.id));
+
+    return {
+        ...meal,
+        items: items.map((item) => ({
+            ...item,
+            quantity: toNumber(item.quantity),
+        })),
+    };
+};
+
+diaryRouter.get("/diary", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const query = dateQuerySchema.parse(req.query);
+        const diaryDate = getDiaryDate(query.date);
+
+        return res.status(200).json(await getDiaryPayload(userId, diaryDate, "Fetched food diary"));
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid date" });
+        }
+
+        console.error("Failed to fetch food diary:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch food diary" });
+    }
+});
+
+diaryRouter.post("/diary", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = parseDiaryPayload(req.body);
+
+        if (parsed.foodId && !await getAccessibleFood(userId, parsed.foodId)) {
+            return res.status(404).json({ success: false, message: "Food not found" });
+        }
+
+        await db.insert(foodDiary).values({
+            userId,
+            foodId: parsed.foodId ?? null,
+            mealType: parsed.mealType,
+            diaryDate: parsed.diaryDate,
+            quantity: parsed.quantity.toString(),
+            unit: parsed.unit,
+            calories: parsed.calories.toString(),
+            protein: parsed.protein.toString(),
+            carbs: parsed.carbs.toString(),
+            fat: parsed.fat.toString(),
+            nutrientsSnapshot: parsed.nutrientsSnapshot,
+        });
+
+        return res
+            .status(201)
+            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary"));
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to add food diary entry:", error);
+        return res.status(500).json({ success: false, message: "Failed to add food diary entry" });
+    }
+});
+
+diaryRouter.put("/diary/:diaryId", async (req: Request<DiaryParams>, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const diaryId = parseUuidParam(req.params.diaryId);
+        if (!diaryId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const parsed = updateFoodDiarySchema.parse(req.body);
+        const [entry] = await db
+            .select()
+            .from(foodDiary)
+            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)))
+            .limit(1);
+
+        if (!entry) {
+            return res.status(404).json({ success: false, message: "Diary entry not found" });
+        }
+
+        if (parsed.foodId && !await getAccessibleFood(userId, parsed.foodId)) {
+            return res.status(404).json({ success: false, message: "Food not found" });
+        }
+
+        const updates: Partial<typeof foodDiary.$inferInsert> = {
+            updatedAt: new Date(),
+        };
+        if (parsed.foodId !== undefined) updates.foodId = parsed.foodId;
+        if (parsed.mealType !== undefined) updates.mealType = parsed.mealType;
+        if (parsed.diaryDate !== undefined) updates.diaryDate = parsed.diaryDate;
+        if (parsed.quantity !== undefined) updates.quantity = parsed.quantity.toString();
+        if (parsed.unit !== undefined) updates.unit = parsed.unit;
+        if (parsed.calories !== undefined) updates.calories = parsed.calories.toString();
+        if (parsed.protein !== undefined) updates.protein = parsed.protein.toString();
+        if (parsed.carbs !== undefined) updates.carbs = parsed.carbs.toString();
+        if (parsed.fat !== undefined) updates.fat = parsed.fat.toString();
+        if (parsed.nutrientsSnapshot !== undefined) {
+            updates.nutrientsSnapshot = parsed.nutrientsSnapshot;
+        }
+
+        await db
+            .update(foodDiary)
+            .set(updates)
+            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+
+        const diaryDate = parsed.diaryDate ?? entry.diaryDate;
+        return res
+            .status(200)
+            .json(await getDiaryPayload(userId, diaryDate, "Food diary entry updated"));
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update food diary entry:", error);
+        return res.status(500).json({ success: false, message: "Failed to update food diary entry" });
+    }
+});
+
+diaryRouter.delete("/diary/:diaryId", async (req: Request<DiaryParams>, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const diaryId = parseUuidParam(req.params.diaryId);
+        if (!diaryId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const [entry] = await db
+            .select({ diaryDate: foodDiary.diaryDate })
+            .from(foodDiary)
+            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)))
+            .limit(1);
+
+        if (!entry) {
+            return res.status(404).json({ success: false, message: "Diary entry not found" });
+        }
+
+        await db
+            .delete(foodDiary)
+            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+
+        return res
+            .status(200)
+            .json(await getDiaryPayload(userId, entry.diaryDate, "Food removed from diary"));
+    } catch (error) {
+        console.error("Failed to delete food diary entry:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete food diary entry" });
+    }
+});
+
+diaryRouter.get("/nutrition-summary", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const query = dateQuerySchema.parse(req.query);
+        const date = getDiaryDate(query.date);
+        const meals = await getDiaryMeals(userId, date);
+        const goal = await getLatestNutritionGoal(userId, date);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched nutrition summary",
+            date,
+            caloriesConsumed: meals.reduce((sum, meal) => sum + meal.calories, 0),
+            calorieGoal: toNumber(goal?.calories),
+            proteinGrams: meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
+            carbsGrams: meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
+            fatGrams: meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid date" });
+        }
+
+        console.error("Failed to fetch nutrition summary:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch nutrition summary" });
+    }
+});
+
+diaryRouter.get("/nutrition-goal", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const query = dateQuerySchema.parse(req.query);
+        const date = getDiaryDate(query.date);
+        const goal = await getLatestNutritionGoal(userId, date);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched nutrition goal",
+            date,
+            goal,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid date" });
+        }
+
+        console.error("Failed to fetch nutrition goal:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch nutrition goal" });
+    }
+});
+
+diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = insertNutritionGoalSchema.parse(req.body);
+        const [existingGoal] = await db
+            .select({ id: userNutritionGoals.id })
+            .from(userNutritionGoals)
+            .where(and(
+                eq(userNutritionGoals.userId, userId),
+                eq(userNutritionGoals.effectiveDate, parsed.effectiveDate)
+            ))
+            .limit(1);
+
+        const values = {
+            calories: parsed.calories.toString(),
+            protein: parsed.protein.toString(),
+            carbs: parsed.carbs.toString(),
+            fat: parsed.fat.toString(),
+            fiber: parsed.fiber?.toString() ?? null,
+            sugar: parsed.sugar?.toString() ?? null,
+            effectiveDate: parsed.effectiveDate,
+            updatedAt: new Date(),
+        };
+
+        const [goal] = existingGoal
+            ? await db
+                .update(userNutritionGoals)
+                .set(values)
+                .where(eq(userNutritionGoals.id, existingGoal.id))
+                .returning()
+            : await db
+                .insert(userNutritionGoals)
+                .values({ userId, ...values })
+                .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Nutrition goal saved",
+            goal,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to save nutrition goal:", error);
+        return res.status(500).json({ success: false, message: "Failed to save nutrition goal" });
+    }
+});
+
+diaryRouter.get("/custom-meals", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const meals = await db
+            .select()
+            .from(customMeals)
+            .where(eq(customMeals.userId, userId))
+            .orderBy(desc(customMeals.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched custom meals",
+            meals: await Promise.all(meals.map(getCustomMealPayload)),
+        });
+    } catch (error) {
+        console.error("Failed to fetch custom meals:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch custom meals" });
+    }
+});
+
+diaryRouter.post("/custom-meals", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = insertCustomMealSchema.parse(req.body);
+        const [meal] = await db
+            .insert(customMeals)
+            .values({ userId, name: parsed.name, description: parsed.description })
+            .returning();
+
+        return res.status(201).json({
+            success: true,
+            message: "Custom meal created",
+            meal: await getCustomMealPayload(meal!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to create custom meal:", error);
+        return res.status(500).json({ success: false, message: "Failed to create custom meal" });
+    }
+});
+
+diaryRouter.put("/custom-meals/:mealId", async (req: Request<MealParams>, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const mealId = parseUuidParam(req.params.mealId);
+        if (!mealId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const parsed = updateCustomMealSchema.parse(req.body);
+        const meal = await getOwnedCustomMeal(userId, mealId);
+        if (!meal) {
+            return res.status(404).json({ success: false, message: "Custom meal not found" });
+        }
+
+        const [updatedMeal] = await db
+            .update(customMeals)
+            .set({
+                name: parsed.name ?? meal.name,
+                description: parsed.description ?? meal.description,
+                updatedAt: new Date(),
+            })
+            .where(and(eq(customMeals.id, mealId), eq(customMeals.userId, userId)))
+            .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Custom meal updated",
+            meal: await getCustomMealPayload(updatedMeal!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update custom meal:", error);
+        return res.status(500).json({ success: false, message: "Failed to update custom meal" });
+    }
+});
+
+diaryRouter.delete("/custom-meals/:mealId", async (req: Request<MealParams>, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const mealId = parseUuidParam(req.params.mealId);
+        if (!mealId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const meal = await getOwnedCustomMeal(userId, mealId);
+        if (!meal) {
+            return res.status(404).json({ success: false, message: "Custom meal not found" });
+        }
+
+        await db
+            .delete(customMeals)
+            .where(and(eq(customMeals.id, mealId), eq(customMeals.userId, userId)));
+
+        return res.status(200).json({ success: true, message: "Custom meal deleted" });
+    } catch (error) {
+        console.error("Failed to delete custom meal:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete custom meal" });
+    }
+});
+
+diaryRouter.post("/custom-meals/:mealId/items", async (req: Request<MealParams>, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const mealId = parseUuidParam(req.params.mealId);
+        if (!mealId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const parsed = insertCustomMealItemSchema.parse(req.body);
+        const meal = await getOwnedCustomMeal(userId, mealId);
+        if (!meal) {
+            return res.status(404).json({ success: false, message: "Custom meal not found" });
+        }
+
+        if (!await getAccessibleFood(userId, parsed.foodId)) {
+            return res.status(404).json({ success: false, message: "Food not found" });
+        }
+
+        await db.insert(customMealItems).values({
+            mealId,
+            foodId: parsed.foodId,
+            quantity: parsed.quantity.toString(),
+            unit: parsed.unit,
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Food added to custom meal",
+            meal: await getCustomMealPayload(meal),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to add custom meal item:", error);
+        return res.status(500).json({ success: false, message: "Failed to add custom meal item" });
+    }
+});
+
+diaryRouter.put(
+    "/custom-meals/:mealId/items/:itemId",
+    async (req: Request<MealItemParams>, res: Response) => {
+        try {
+            const userId = req.userId!.id;
+            const mealId = parseUuidParam(req.params.mealId);
+            const itemId = parseUuidParam(req.params.itemId);
+            if (!mealId || !itemId) {
+                return res.status(400).json({ success: false, message: "Invalid id" });
+            }
+
+            const parsed = updateCustomMealItemSchema.parse(req.body);
+            const meal = await getOwnedCustomMeal(userId, mealId);
+            if (!meal) {
+                return res.status(404).json({ success: false, message: "Custom meal not found" });
+            }
+
+            const [item] = await db
+                .select()
+                .from(customMealItems)
+                .where(and(eq(customMealItems.id, itemId), eq(customMealItems.mealId, mealId)))
+                .limit(1);
+            if (!item) {
+                return res.status(404).json({ success: false, message: "Custom meal item not found" });
+            }
+
+            if (parsed.foodId && !await getAccessibleFood(userId, parsed.foodId)) {
+                return res.status(404).json({ success: false, message: "Food not found" });
+            }
+
+            await db
+                .update(customMealItems)
+                .set({
+                    foodId: parsed.foodId ?? item.foodId,
+                    quantity: parsed.quantity?.toString() ?? item.quantity,
+                    unit: parsed.unit ?? item.unit,
+                })
+                .where(and(eq(customMealItems.id, itemId), eq(customMealItems.mealId, mealId)));
+
+            return res.status(200).json({
+                success: true,
+                message: "Custom meal item updated",
+                meal: await getCustomMealPayload(meal),
+            });
+        } catch (error) {
+            if (error instanceof ZodError) {
+                return res.status(400).json({ success: false, message: "Invalid input" });
+            }
+
+            console.error("Failed to update custom meal item:", error);
+            return res.status(500).json({ success: false, message: "Failed to update custom meal item" });
+        }
+    }
+);
+
+diaryRouter.delete(
+    "/custom-meals/:mealId/items/:itemId",
+    async (req: Request<MealItemParams>, res: Response) => {
+        try {
+            const userId = req.userId!.id;
+            const mealId = parseUuidParam(req.params.mealId);
+            const itemId = parseUuidParam(req.params.itemId);
+            if (!mealId || !itemId) {
+                return res.status(400).json({ success: false, message: "Invalid id" });
+            }
+
+            const meal = await getOwnedCustomMeal(userId, mealId);
+            if (!meal) {
+                return res.status(404).json({ success: false, message: "Custom meal not found" });
+            }
+
+            const deletedItems = await db
+                .delete(customMealItems)
+                .where(and(eq(customMealItems.id, itemId), eq(customMealItems.mealId, mealId)))
+                .returning({ id: customMealItems.id });
+            if (deletedItems.length === 0) {
+                return res.status(404).json({ success: false, message: "Custom meal item not found" });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Custom meal item deleted",
+                meal: await getCustomMealPayload(meal),
+            });
+        } catch (error) {
+            console.error("Failed to delete custom meal item:", error);
+            return res.status(500).json({ success: false, message: "Failed to delete custom meal item" });
+        }
+    }
+);

@@ -11,6 +11,10 @@ import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { workoutRouter } from "./controllers/workout.controller.js";
 import { hydrationRouter } from "./controllers/hydration/hydration.controller.js";
+import { foodRouter } from "./controllers/food/food.controller.js";
+import { diaryRouter } from "./controllers/food/diary.controller.js";
+import { adminFoodRouter } from "./controllers/food/admin.controller.js";
+import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 
 const app = express();
 
@@ -33,7 +37,10 @@ app.use("/workouts", authmiddleware, workoutRouter)
 app.use("/hydration", authmiddleware, hydrationRouter)
 app.use("/posts", authmiddleware, PostsRouter)
 app.use("/profile", authmiddleware, ProfileRouter);
-// app.use("/foods", authmiddleware, );
+app.use("/food", authmiddleware, searchAddFoodRouter);
+app.use("/foods", authmiddleware, diaryRouter);
+app.use("/foods/admin", authmiddleware, adminFoodRouter);
+app.use("/foods", authmiddleware, foodRouter);
 
 // Web
 app.get("/dashboard/stats", authmiddleware, getDashboardStats)
