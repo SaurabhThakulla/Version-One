@@ -14,21 +14,29 @@ export default StyleSheet.create({
     },
 
     header: {
-        marginTop: 6,
+        paddingVertical: 8,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
     },
 
     backBtn: {
-        width: 29,
-        height: 29,
+        height: 36,
         borderRadius: 9,
+        paddingHorizontal: 9,
+        flexDirection: "row",
+        gap: 4,
         backgroundColor: "#0f172a",
         borderWidth: 1,
         borderColor: "rgba(255,255,255,0.08)",
         justifyContent: "center",
         alignItems: "center",
+    },
+
+    backBtnText: {
+        color: "#fff",
+        fontSize: 11,
+        fontWeight: "700",
     },
 
     title: {

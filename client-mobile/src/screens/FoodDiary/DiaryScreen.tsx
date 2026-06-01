@@ -5,7 +5,6 @@ import {
     KeyboardAvoidingView,
     Modal,
     Platform,
-    SafeAreaView,
     ScrollView,
     StatusBar,
     Text,
@@ -15,6 +14,7 @@ import {
 } from "react-native";
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
     ArrowLeft,
     CalendarDays,
@@ -279,27 +279,31 @@ const DiaryScreen: React.FC = () => {
             <StatusBar barStyle="light-content" backgroundColor="#020617" />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
-            <SmoothScrollView contentContainerStyle={styles.scrollContent}>
-                <View style={styles.header}>
-                    <TouchableOpacity
-                        style={styles.backBtn}
-                        onPress={() => navigation.goBack()}
-                    >
-                        <ArrowLeft color="#fff" size={24} />
-                    </TouchableOpacity>
+            <View style={styles.header}>
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Go back"
+                    hitSlop={8}
+                    style={styles.backBtn}
+                    onPress={() => navigation.goBack()}
+                >
+                    <ArrowLeft color="#fff" size={19} />
+                    <Text style={styles.backBtnText}>Back</Text>
+                </TouchableOpacity>
 
-                    <Text style={styles.title}>Diary</Text>
+                <Text style={styles.title}>Diary</Text>
 
-                    <View style={styles.headerRight}>
-                        <View style={styles.streakBox}>
-                            <Zap color="#ffbe3b" size={13} fill="#ffbe3b" />
-                            <Text style={styles.streakText}>11</Text>
-                        </View>
-                        <PieChart color="#bfc7d5" size={24} strokeWidth={2} />
-                        <MoreVertical color="#bfc7d5" size={24} />
+                <View style={styles.headerRight}>
+                    <View style={styles.streakBox}>
+                        <Zap color="#ffbe3b" size={13} fill="#ffbe3b" />
+                        <Text style={styles.streakText}>11</Text>
                     </View>
+                    <PieChart color="#bfc7d5" size={24} strokeWidth={2} />
+                    <MoreVertical color="#bfc7d5" size={24} />
                 </View>
+            </View>
 
+            <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.dateSelector}>
                     <TouchableOpacity
                         style={styles.dateArrow}
