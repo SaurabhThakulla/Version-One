@@ -9,6 +9,10 @@ export default StyleSheet.create({
         paddingHorizontal: 9,
     },
 
+    scrollContent: {
+        paddingBottom: 16,
+    },
+
     header: {
         marginTop: 6,
         flexDirection: "row",
@@ -275,6 +279,7 @@ export default StyleSheet.create({
         flexDirection: "row",
         height: 4,
         borderRadius: 10,
+        backgroundColor: "rgba(255,255,255,0.08)",
         overflow: "hidden",
     },
 
@@ -347,9 +352,15 @@ export default StyleSheet.create({
     },
 
     foodLeft: {
+        flex: 1,
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
+    },
+
+    foodCopy: {
+        flex: 1,
+        paddingRight: 8,
     },
 
     foodImage: {
@@ -404,59 +415,304 @@ export default StyleSheet.create({
         fontWeight: "600",
     },
 
-    bottomNav: {
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: 50,
-        backgroundColor: "#091120",
-        borderTopLeftRadius: 17,
-        borderTopRightRadius: 17,
-        borderTopWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
-        flexDirection: "row",
-        justifyContent: "space-around",
-        alignItems: "center",
-        paddingBottom: 5,
+    emptyMealText: {
+        marginTop: 12,
+        color: "#8f9ab2",
+        fontSize: 10,
     },
 
-    navItem: {
+    loadingCard: {
+        marginTop: 11,
+        minHeight: 90,
+        borderRadius: 14,
+        backgroundColor: "#091120",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.06)",
         alignItems: "center",
         justifyContent: "center",
-        gap: 3,
+        gap: 9,
     },
 
-    activeIcon: {
-        fontSize: 9,
+    loadingText: {
+        color: "#d1d5db",
+        fontSize: 11,
     },
 
-    activeNavText: {
-        color: "#3b82f6",
-        fontSize: 8,
+    errorText: {
+        color: "#ff9b9b",
+        fontSize: 11,
+    },
+
+    retryBtn: {
+        borderRadius: 8,
+        backgroundColor: "#4f46e5",
+        paddingHorizontal: 13,
+        paddingVertical: 7,
+    },
+
+    retryText: {
+        color: "#fff",
+        fontSize: 10,
+        fontWeight: "700",
+    },
+
+    modalBackdrop: {
+        flex: 1,
+        justifyContent: "center",
+        padding: 18,
+        backgroundColor: "rgba(2,6,23,0.78)",
+    },
+
+    modalCard: {
+        maxHeight: "90%",
+        borderRadius: 16,
+        padding: 16,
+        backgroundColor: "#091120",
+        borderWidth: 1,
+        borderColor: "rgba(111,133,255,0.35)",
+    },
+
+    modalHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
+    modalEyebrow: {
+        color: "#89f0c7",
+        fontSize: 10,
+        fontWeight: "700",
+        letterSpacing: 0.8,
+        textTransform: "uppercase",
+    },
+
+    modalTitle: {
+        marginTop: 4,
+        color: "#fff",
+        fontSize: 20,
+        fontWeight: "700",
+    },
+
+    modalCloseBtn: {
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#121c31",
+    },
+
+    modalDescription: {
+        marginTop: 10,
+        color: "#9ca3af",
+        fontSize: 12,
+    },
+
+    inputLabel: {
+        marginTop: 15,
+        marginBottom: 6,
+        color: "#d1d5db",
+        fontSize: 11,
         fontWeight: "600",
     },
 
-    navText: {
-        color: "#8f9ab2",
-        fontSize: 8,
-    },
-
-    activeLine: {
-        width: 15,
-        height: 2,
+    modalInput: {
+        minHeight: 43,
         borderRadius: 10,
-        backgroundColor: "#3b82f6",
-        marginTop: 2,
+        paddingHorizontal: 12,
+        color: "#fff",
+        fontSize: 13,
+        backgroundColor: "#0f172a",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.09)",
     },
 
-    plusBtn: {
-        width: 43,
-        height: 43,
-        borderRadius: 22,
-        justifyContent: "center",
+    searchInputWrap: {
+        flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "#4f46e5",
-        marginTop: -20,
     },
+
+    searchInput: {
+        flex: 1,
+        paddingRight: 42,
+    },
+
+    searchIconWrap: {
+        position: "absolute",
+        right: 0,
+        width: 42,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    searchResultsFrame: {
+        minHeight: 72,
+        maxHeight: 244,
+        borderRadius: 10,
+        padding: 8,
+        justifyContent: "center",
+        backgroundColor: "#0f172a",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.09)",
+    },
+
+    searchResultsList: {
+        flexGrow: 0,
+    },
+
+    searchHintText: {
+        color: "#8f9ab2",
+        fontSize: 11,
+        textAlign: "center",
+    },
+
+    searchResultCard: {
+        marginBottom: 7,
+        borderRadius: 9,
+        padding: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        backgroundColor: "#121c31",
+        borderWidth: 1,
+        borderColor: "transparent",
+    },
+
+    searchResultCardSelected: {
+        borderColor: "#89f0c7",
+        backgroundColor: "#14283a",
+    },
+
+    searchResultCopy: {
+        flex: 1,
+    },
+
+    searchResultName: {
+        color: "#fff",
+        fontSize: 11,
+        fontWeight: "700",
+    },
+
+    searchResultBrand: {
+        marginTop: 3,
+        color: "#9ca3af",
+        fontSize: 9,
+    },
+
+    searchResultNutrition: {
+        marginTop: 4,
+        color: "#89f0c7",
+        fontSize: 9,
+        fontWeight: "600",
+    },
+
+    selectFoodText: {
+        color: "#79a8ff",
+        fontSize: 10,
+        fontWeight: "700",
+    },
+
+    selectFoodTextSelected: {
+        color: "#89f0c7",
+    },
+
+    servingRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    servingOptionRow: {
+        gap: 7,
+    },
+
+    servingOptionBtn: {
+        borderRadius: 9,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        backgroundColor: "#121c31",
+        borderWidth: 1,
+        borderColor: "transparent",
+    },
+
+    servingOptionBtnSelected: {
+        borderColor: "#89f0c7",
+        backgroundColor: "#14283a",
+    },
+
+    servingOptionText: {
+        color: "#bfc7d5",
+        fontSize: 11,
+        fontWeight: "700",
+    },
+
+    servingOptionTextSelected: {
+        color: "#89f0c7",
+    },
+
+    servingInput: {
+        flex: 1,
+    },
+
+    unitPill: {
+        minHeight: 43,
+        borderRadius: 10,
+        paddingHorizontal: 14,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#121c31",
+    },
+
+    unitText: {
+        color: "#bfc7d5",
+        fontSize: 12,
+        fontWeight: "600",
+    },
+
+    modalErrorText: {
+        marginTop: 11,
+        color: "#ff9b9b",
+        fontSize: 11,
+    },
+
+    modalActions: {
+        marginTop: 18,
+        flexDirection: "row",
+        justifyContent: "flex-end",
+        gap: 9,
+    },
+
+    cancelBtn: {
+        borderRadius: 10,
+        paddingHorizontal: 15,
+        paddingVertical: 11,
+        backgroundColor: "#121c31",
+    },
+
+    cancelBtnText: {
+        color: "#d1d5db",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+
+    saveFoodBtn: {
+        minWidth: 92,
+        borderRadius: 10,
+        paddingHorizontal: 15,
+        paddingVertical: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#4f46e5",
+    },
+
+    saveFoodBtnDisabled: {
+        opacity: 0.65,
+    },
+
+    saveFoodBtnText: {
+        color: "#fff",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+
 });

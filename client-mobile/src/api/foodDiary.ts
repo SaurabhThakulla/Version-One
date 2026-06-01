@@ -1,12 +1,38 @@
 import api from "./axios";
 
+export type FoodDiaryServingUnit =
+    | "g"
+    | "kg"
+    | "oz"
+    | "lb"
+    | "ml"
+    | "l"
+    | "fl_oz"
+    | "cup"
+    | "tbsp"
+    | "tsp"
+    | "piece"
+    | "slice"
+    | "serving"
+    | "scoop"
+    | "packet";
+
 export type FoodDiaryMeal = {
     id: string;
+    foodId: string | null;
     name: string;
+    image: string | null;
+    mealType: "breakfast" | "lunch" | "dinner" | "snack";
+    diaryDate: string;
+    quantity: number;
+    unit: FoodDiaryServingUnit;
     calories: number;
     proteinGrams: number;
     carbsGrams: number;
     fatGrams: number;
+    nutrientsSnapshot: unknown;
+    createdAt: string;
+    updatedAt: string;
 };
 
 export type FoodDiaryResponse = {
@@ -36,6 +62,58 @@ export type FoodDiaryPayload = {
     date?: string;
 };
 
+export type SearchAddFoodDiaryPayload = {
+    query: string;
+    servingSize: number;
+    servingUnit: "g";
+    mealType: FoodDiaryMeal["mealType"];
+    diaryDate: string;
+};
+
+export type FoodDiaryServingOption = {
+    id: string;
+    label: string;
+    servingSize: number;
+    servingUnit: FoodDiaryServingUnit;
+    calories: number;
+};
+
+export type FoodDiarySearchResult = {
+    id: string;
+    source: "usda" | "food_storage";
+    name: string;
+    brandname: string | null;
+    foodCategory: string;
+    servingSize: number;
+    servingUnit: FoodDiaryServingUnit;
+    servingLabel: string;
+    servingOptions: FoodDiaryServingOption[];
+    calories: number;
+    proteinGrams: number;
+    carbsGrams: number;
+    fatGrams: number;
+};
+
+export type SearchFoodDiaryResponse = {
+    success: boolean;
+    message: string;
+    foods: FoodDiarySearchResult[];
+};
+
+export type AddSelectedFoodDiaryPayload = {
+    food: Pick<FoodDiarySearchResult, "id" | "source">;
+    servingSize: number;
+    servingUnit: FoodDiaryServingUnit;
+    servingOptionId?: string;
+    mealType: FoodDiaryMeal["mealType"];
+    diaryDate: string;
+};
+
+export type SearchAddFoodDiaryResponse = {
+    success: boolean;
+    message: string;
+};
+
 export async function getFoodDiary(token: string, date?: string): Promise<FoodDiaryResponse> {
     const response = await api.get("/foods/diary", {
         params: { date },
@@ -62,6 +140,40 @@ export async function addFoodDiaryMeal(
     payload: FoodDiaryPayload
 ): Promise<FoodDiaryResponse> {
     const response = await api.post("/foods/diary", payload, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function searchAndAddFoodDiaryMeal(
+    token: string,
+    payload: SearchAddFoodDiaryPayload
+): Promise<SearchAddFoodDiaryResponse> {
+    const response = await api.post("/food/diary/search-add", payload, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function searchFoodDiaryFoods(
+    token: string,
+    query: string
+): Promise<SearchFoodDiaryResponse> {
+    const response = await api.get("/food/diary/search", {
+        params: { query },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function addSelectedFoodDiaryMeal(
+    token: string,
+    payload: AddSelectedFoodDiaryPayload
+): Promise<SearchAddFoodDiaryResponse> {
+    const response = await api.post("/food/diary/add-selected", payload, {
         headers: { Authorization: `Bearer ${token}` },
     });
 

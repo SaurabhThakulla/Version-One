@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { getFoodDiary, getNutritionSummary } from "../../api/foodDiary";
+import {
+    getFoodDiary,
+    getNutritionSummary,
+    searchFoodDiaryFoods,
+} from "../../api/foodDiary";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "./queryKeys";
 
@@ -36,6 +40,26 @@ export function useNutritionSummaryQuery(date?: string) {
             }
 
             return getNutritionSummary(token, date);
+        },
+    });
+}
+
+export function useFoodDiaryFoodSearchQuery(query?: string) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const normalizedQuery = query?.trim() ?? "";
+
+    return useQuery({
+        queryKey: queryKeys.foodDiary.search(normalizedQuery),
+        enabled: Boolean(token && normalizedQuery.length >= 2),
+        staleTime: 60_000,
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return searchFoodDiaryFoods(token, normalizedQuery);
         },
     });
 }

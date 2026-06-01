@@ -1,9 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
+    addSelectedFoodDiaryMeal,
+    AddSelectedFoodDiaryPayload,
     addFoodDiaryMeal,
     deleteFoodDiaryMeal,
     FoodDiaryPayload,
+    searchAndAddFoodDiaryMeal,
+    SearchAddFoodDiaryPayload,
 } from "../../api/foodDiary";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
@@ -33,6 +37,38 @@ export function useAddFoodDiaryMealMutation(date?: string) {
     return useMutation({
         mutationFn: function (payload: FoodDiaryPayload) {
             return addFoodDiaryMeal(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateFoodDiaryData(queryClient, date);
+        },
+    });
+}
+
+export function useSearchAddFoodDiaryMealMutation(date?: string) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: SearchAddFoodDiaryPayload) {
+            return searchAndAddFoodDiaryMeal(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateFoodDiaryData(queryClient, date);
+        },
+    });
+}
+
+export function useAddSelectedFoodDiaryMealMutation(date?: string) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: AddSelectedFoodDiaryPayload) {
+            return addSelectedFoodDiaryMeal(requireToken(token), payload);
         },
         onSuccess: function () {
             invalidateFoodDiaryData(queryClient, date);

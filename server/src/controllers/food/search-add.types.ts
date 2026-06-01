@@ -54,14 +54,40 @@ export type Nutrients = {
 export type UsdaFoodNutrient = {
     nutrientId?: number;
     value?: number;
+    nutrient?: {
+        id?: number;
+    };
+    amount?: number;
+};
+
+export type UsdaFoodMeasure = {
+    id?: number;
+    disseminationText?: string;
+    gramWeight?: number;
+};
+
+export type UsdaFoodPortion = {
+    id?: number;
+    amount?: number;
+    gramWeight?: number;
+    modifier?: string;
+    portionDescription?: string;
 };
 
 export type UsdaFood = {
     fdcId?: number;
     description?: string;
     brandOwner?: string;
-    foodCategory?: string;
+    brandName?: string;
+    foodCategory?: string | {
+        description?: string;
+    };
+    brandedFoodCategory?: string;
     foodNutrients?: UsdaFoodNutrient[];
+    foodMeasures?: UsdaFoodMeasure[];
+    foodPortions?: UsdaFoodPortion[];
+    householdServingFullText?: string;
+    servingSize?: number;
 };
 
 export type UsdaSearchResponse = {
@@ -69,6 +95,7 @@ export type UsdaSearchResponse = {
 };
 
 export type MappedUsdaFood = {
+    fdcId: number;
     name: string;
     brandname: string | null;
     barcode: string;
@@ -76,6 +103,35 @@ export type MappedUsdaFood = {
     nutrients: Nutrients;
     servingSize: number;
     servingUnit: "g";
+    servingOptions: UsdaServingOption[];
+};
+
+export type FoodServingOption = {
+    id: string;
+    label: string;
+    servingSize: number;
+    servingUnit: ServingUnit;
+    calories: number;
+};
+
+export type UsdaServingOption = FoodServingOption & {
+    gramsPerUnit: number;
+};
+
+export type FoodSearchResult = {
+    id: string;
+    source: "usda" | "food_storage";
+    name: string;
+    brandname: string | null;
+    foodCategory: FoodCategory;
+    servingSize: number;
+    servingUnit: ServingUnit;
+    servingLabel: string;
+    servingOptions: FoodServingOption[];
+    calories: number;
+    proteinGrams: number;
+    carbsGrams: number;
+    fatGrams: number;
 };
 
 export type SearchAddInput = {
@@ -84,4 +140,12 @@ export type SearchAddInput = {
     servingUnit: ServingUnit;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
+};
+
+export type AddSelectedFoodInput = Omit<SearchAddInput, "query"> & {
+    food: {
+        source: "usda" | "food_storage";
+        id: string;
+    };
+    servingOptionId?: string | undefined;
 };

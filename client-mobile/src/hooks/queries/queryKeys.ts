@@ -27,5 +27,8 @@ export const queryKeys = {
         nutritionSummary: function (date?: string | null) {
             return ["nutrition-summary", date ?? "today"] as const;
         },
+        search: function (query?: string | null) {
+            return ["food-diary-search", query ?? ""] as const;
+        },
     },
 };
