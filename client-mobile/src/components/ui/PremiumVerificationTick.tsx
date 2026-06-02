@@ -12,17 +12,17 @@ export default function PremiumVerificationTick({
     role,
     size = 16,
 }: PremiumVerificationTickProps) {
-    if (role !== "premium") {
+    if (role !== "premium" && role !== "admin") {
         return null;
     }
 
     return (
         <View
-            accessibilityLabel="Premium verified account"
+            accessibilityLabel="Verified account"
             accessibilityRole="image"
             style={styles.container}
         >
-            <Ionicons name="checkmark-circle" size={size} color="#4EA1FF" />
+            <Ionicons name="checkmark-circle" size={size} color="#008000" />
         </View>
     );
 }
