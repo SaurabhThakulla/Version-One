@@ -1,5 +1,5 @@
 import { z } from "zod";
-const servingUnitEnum = z.enum(["g", "kg", "oz", "lb", "ml", "l", "fl_oz", "cup", "tbsp", "tsp", "piece", "slice", "serving", "scoop", "packet"]);
+const gramsUnitSchema = z.literal("g");
 // ----------------------
 // Nutrients (reusable)
 // ----------------------
@@ -39,7 +39,7 @@ export const insertFoodSchema = z.object({
     foodCategory: z.enum(["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),
     nutrients: nutrientsSchema,
-    servingUnit: servingUnitEnum.default("g"),
+    servingUnit: gramsUnitSchema.default("g"),
     servingSize: z.number().positive(),
 });
 
@@ -56,7 +56,7 @@ export const insertFoodDiarySchema = z.object({
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date(),
     quantity: z.number().positive(),
-    unit: servingUnitEnum.default("g"),
+    unit: gramsUnitSchema.default("g"),
     calories: z.number().min(0),
     protein: z.number().min(0),
     carbs: z.number().min(0),
@@ -88,7 +88,7 @@ export const updateCustomMealSchema = insertCustomMealSchema.partial().refine(
 export const insertCustomMealItemSchema = z.object({
     foodId: z.string().uuid(),
     quantity: z.number().positive(),
-    unit: servingUnitEnum.default("g"),
+    unit: gramsUnitSchema.default("g"),
 });
 
 export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().refine(
@@ -106,6 +106,11 @@ export const insertNutritionGoalSchema = z.object({
     fat: z.number().min(0),
     fiber: z.number().min(0).optional(),
     sugar: z.number().min(0).optional(),
+    effectiveDate: z.string().date(),
+});
+
+export const setCalorieGoalSchema = z.object({
+    calories: z.number().positive(),
     effectiveDate: z.string().date(),
 });
 

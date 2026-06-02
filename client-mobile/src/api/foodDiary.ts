@@ -53,6 +53,17 @@ export type NutritionSummaryResponse = {
     fatGrams: number;
 };
 
+export type SetCalorieGoalPayload = {
+    calories: number;
+    effectiveDate: string;
+};
+
+export type SetCalorieGoalResponse = {
+    success: boolean;
+    message: string;
+    calorieGoal: number;
+};
+
 export type FoodDiaryPayload = {
     name: string;
     calories: number;
@@ -74,7 +85,7 @@ export type FoodDiaryServingOption = {
     id: string;
     label: string;
     servingSize: number;
-    servingUnit: FoodDiaryServingUnit;
+    servingUnit: "g";
     calories: number;
 };
 
@@ -85,7 +96,7 @@ export type FoodDiarySearchResult = {
     brandname: string | null;
     foodCategory: string;
     servingSize: number;
-    servingUnit: FoodDiaryServingUnit;
+    servingUnit: "g";
     servingLabel: string;
     servingOptions: FoodDiaryServingOption[];
     calories: number;
@@ -103,8 +114,7 @@ export type SearchFoodDiaryResponse = {
 export type AddSelectedFoodDiaryPayload = {
     food: Pick<FoodDiarySearchResult, "id" | "source">;
     servingSize: number;
-    servingUnit: FoodDiaryServingUnit;
-    servingOptionId?: string;
+    servingUnit: "g";
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
 };
@@ -129,6 +139,17 @@ export async function getNutritionSummary(
 ): Promise<NutritionSummaryResponse> {
     const response = await api.get("/foods/nutrition-summary", {
         params: { date },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function setCalorieGoal(
+    token: string,
+    payload: SetCalorieGoalPayload
+): Promise<SetCalorieGoalResponse> {
+    const response = await api.put("/foods/nutrition-goal/calories", payload, {
         headers: { Authorization: `Bearer ${token}` },
     });
 

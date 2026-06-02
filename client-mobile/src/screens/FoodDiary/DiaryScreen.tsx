@@ -15,6 +15,7 @@ import {
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Circle } from "react-native-svg";
 import {
     ArrowLeft,
     CalendarDays,
@@ -42,9 +43,11 @@ import TopToast from "../../components/TopToast";
 import {
     FoodDiaryMeal,
     FoodDiarySearchResult,
-    FoodDiaryServingOption,
 } from "../../api/foodDiary";
-import { useAddSelectedFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import {
+    useAddSelectedFoodDiaryMealMutation,
+    useSetCalorieGoalMutation,
+} from "../../hooks/mutations/useFoodDiaryMutation";
 import {
     useFoodDiaryFoodSearchQuery,
     useFoodDiaryQuery,
@@ -64,6 +67,10 @@ type MealSection = {
 
 const FOOD_IMAGE_PLACEHOLDER =
     "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=300";
+const CALORIE_RING_SIZE = 65;
+const CALORIE_RING_STROKE = 6;
+const CALORIE_RING_RADIUS = (CALORIE_RING_SIZE - CALORIE_RING_STROKE) / 2;
+const CALORIE_RING_CIRCUMFERENCE = 2 * Math.PI * CALORIE_RING_RADIUS;
 
 const MEAL_SECTIONS: MealSection[] = [
     { type: "breakfast", title: "Breakfast", icon: Sunrise },
@@ -116,6 +123,14 @@ const getAddFoodErrorMessage = (error: unknown) => {
     return "Could not add this food.";
 };
 
+const getCalorieGoalErrorMessage = (error: unknown) => {
+    if (axios.isAxiosError<{ message?: string }>(error)) {
+        return error.response?.data?.message ?? "Could not save your calorie goal.";
+    }
+
+    return "Could not save your calorie goal.";
+};
+
 const DiaryScreen: React.FC = () => {
     const navigation = useNavigation();
     const token = useAuthStore((state) => state.token);
@@ -124,15 +139,17 @@ const DiaryScreen: React.FC = () => {
     const [foodSearchQuery, setFoodSearchQuery] = useState("");
     const [debouncedFoodSearchQuery, setDebouncedFoodSearchQuery] = useState("");
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
-    const [selectedServingOption, setSelectedServingOption] =
-        useState<FoodDiaryServingOption | null>(null);
     const [servingSizeInput, setServingSizeInput] = useState("");
     const [addFoodFeedback, setAddFoodFeedback] = useState("");
+    const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
+    const [calorieGoalInput, setCalorieGoalInput] = useState("");
+    const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
     const foodSearchQueryResult = useFoodDiaryFoodSearchQuery(debouncedFoodSearchQuery);
     const addSelectedFoodMutation = useAddSelectedFoodDiaryMealMutation(selectedDate);
+    const setCalorieGoalMutation = useSetCalorieGoalMutation();
     const meals = diaryQuery.data?.meals ?? [];
     const nutrition = nutritionQuery.data;
 
@@ -181,6 +198,8 @@ const DiaryScreen: React.FC = () => {
     const calorieProgress = calorieGoal > 0
         ? Math.min(Math.round((caloriesConsumed / calorieGoal) * 100), 100)
         : 0;
+    const calorieRingDashOffset = CALORIE_RING_CIRCUMFERENCE
+        - (CALORIE_RING_CIRCUMFERENCE * calorieProgress) / 100;
     const proteinGrams = nutrition?.proteinGrams ?? mealNutrition.protein;
     const carbsGrams = nutrition?.carbsGrams ?? mealNutrition.carbs;
     const fatGrams = nutrition?.fatGrams ?? mealNutrition.fat;
@@ -203,9 +222,47 @@ const DiaryScreen: React.FC = () => {
         setFoodSearchQuery("");
         setDebouncedFoodSearchQuery("");
         setSelectedFood(null);
-        setSelectedServingOption(null);
         setServingSizeInput("");
         setAddFoodFeedback("");
+    };
+
+    const handleOpenCalorieGoal = () => {
+        setCalorieGoalInput(calorieGoal > 0 ? String(Math.round(calorieGoal)) : "");
+        setCalorieGoalFeedback("");
+        setIsCalorieGoalModalVisible(true);
+    };
+
+    const handleCloseCalorieGoal = () => {
+        if (!setCalorieGoalMutation.isPending) {
+            setIsCalorieGoalModalVisible(false);
+        }
+    };
+
+    const handleSaveCalorieGoal = async () => {
+        const calories = Number(calorieGoalInput);
+
+        if (!token || setCalorieGoalMutation.isPending) {
+            return;
+        }
+
+        if (!Number.isInteger(calories) || calories <= 0) {
+            setCalorieGoalFeedback("Enter a valid calorie goal.");
+            return;
+        }
+
+        setCalorieGoalFeedback("");
+
+        try {
+            const response = await setCalorieGoalMutation.mutateAsync({
+                calories,
+                effectiveDate: selectedDate,
+            });
+
+            setIsCalorieGoalModalVisible(false);
+            setToastMsg(response.message);
+        } catch (error) {
+            setCalorieGoalFeedback(getCalorieGoalErrorMessage(error));
+        }
     };
 
     const handleCloseAddFood = () => {
@@ -215,17 +272,8 @@ const DiaryScreen: React.FC = () => {
     };
 
     const handleSelectFood = (food: FoodDiarySearchResult) => {
-        const servingOption = food.servingOptions[0] ?? null;
-
         setSelectedFood(food);
-        setSelectedServingOption(servingOption);
-        setServingSizeInput(servingOption ? formatQuantity(servingOption.servingSize) : "");
-        setAddFoodFeedback("");
-    };
-
-    const handleSelectServingOption = (servingOption: FoodDiaryServingOption) => {
-        setSelectedServingOption(servingOption);
-        setServingSizeInput(formatQuantity(servingOption.servingSize));
+        setServingSizeInput(formatQuantity(food.servingSize));
         setAddFoodFeedback("");
     };
 
@@ -236,13 +284,13 @@ const DiaryScreen: React.FC = () => {
             return;
         }
 
-        if (!selectedFood || !selectedServingOption) {
+        if (!selectedFood) {
             setAddFoodFeedback("Pick a food from the search results.");
             return;
         }
 
         if (!Number.isFinite(servingSize) || servingSize <= 0) {
-            setAddFoodFeedback("Enter a valid serving size.");
+            setAddFoodFeedback("Enter a valid amount in grams.");
             return;
         }
 
@@ -255,8 +303,7 @@ const DiaryScreen: React.FC = () => {
                     source: selectedFood.source,
                 },
                 servingSize,
-                servingUnit: selectedServingOption.servingUnit,
-                servingOptionId: selectedServingOption.id,
+                servingUnit: "g",
                 mealType: addFoodMealType,
                 diaryDate: selectedDate,
             });
@@ -325,25 +372,21 @@ const DiaryScreen: React.FC = () => {
                     </TouchableOpacity>
                 </View>
 
-                <View style={styles.premiumCard}>
-                    <View>
-                        <Text style={styles.premiumSmall}>Unlock your best self.</Text>
-                        <Text style={styles.premiumTitle}>Go Premium</Text>
-                        <Text style={styles.premiumDesc}>
-                            No ads. More insights. Faster results.
-                        </Text>
-                    </View>
-
-                    <View style={styles.crownSection}>
-                        <Crown color="#ffbe3b" size={24} />
-                        <TouchableOpacity style={styles.premiumBtn}>
-                            <Text style={styles.premiumBtnText}>Go Premium</Text>
+                <View style={styles.calorieCard}>
+                    <View style={styles.calorieHeaderRow}>
+                        <Text style={styles.calorieHeading}>CALORIES REMAINING</Text>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Edit calorie goal"
+                            activeOpacity={0.86}
+                            style={styles.calorieGoalBtn}
+                            onPress={handleOpenCalorieGoal}
+                        >
+                            <Text style={styles.calorieGoalBtnText}>
+                                {calorieGoal > 0 ? "Edit goal" : "Set goal"}
+                            </Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-
-                <View style={styles.calorieCard}>
-                    <Text style={styles.calorieHeading}>CALORIES REMAINING</Text>
 
                     <View style={styles.calorieTop}>
                         <View>
@@ -358,7 +401,30 @@ const DiaryScreen: React.FC = () => {
                         </View>
 
                         <View style={styles.circleWrap}>
-                            <View style={styles.circle}>
+                            <Svg width={CALORIE_RING_SIZE} height={CALORIE_RING_SIZE}>
+                                <Circle
+                                    cx={CALORIE_RING_SIZE / 2}
+                                    cy={CALORIE_RING_SIZE / 2}
+                                    r={CALORIE_RING_RADIUS}
+                                    stroke="rgba(255,255,255,0.16)"
+                                    strokeWidth={CALORIE_RING_STROKE}
+                                    fill="none"
+                                />
+                                <Circle
+                                    cx={CALORIE_RING_SIZE / 2}
+                                    cy={CALORIE_RING_SIZE / 2}
+                                    r={CALORIE_RING_RADIUS}
+                                    stroke="#89f0c7"
+                                    strokeWidth={CALORIE_RING_STROKE}
+                                    fill="none"
+                                    strokeLinecap="round"
+                                    strokeDasharray={`${CALORIE_RING_CIRCUMFERENCE} ${CALORIE_RING_CIRCUMFERENCE}`}
+                                    strokeDashoffset={calorieRingDashOffset}
+                                    rotation="-90"
+                                    origin={`${CALORIE_RING_SIZE / 2}, ${CALORIE_RING_SIZE / 2}`}
+                                />
+                            </Svg>
+                            <View style={styles.circleCenter}>
                                 <Text style={styles.circleText}>{calorieProgress}%</Text>
                             </View>
                         </View>
@@ -509,6 +575,89 @@ const DiaryScreen: React.FC = () => {
             </SmoothScrollView>
 
             <Modal
+                visible={isCalorieGoalModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={handleCloseCalorieGoal}
+            >
+                <KeyboardAvoidingView
+                    style={styles.modalBackdrop}
+                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                >
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <View>
+                                <Text style={styles.modalEyebrow}>
+                                    {formatDateLabel(selectedDate)}
+                                </Text>
+                                <Text style={styles.modalTitle}>Calorie Goal</Text>
+                            </View>
+
+                            <TouchableOpacity
+                                style={styles.modalCloseBtn}
+                                disabled={setCalorieGoalMutation.isPending}
+                                onPress={handleCloseCalorieGoal}
+                            >
+                                <X color="#d1d5db" size={19} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.modalDescription}>
+                            Set your daily target. It applies from this date onward.
+                        </Text>
+
+                        <Text style={styles.inputLabel}>Daily calorie goal</Text>
+                        <View style={styles.servingRow}>
+                            <TextInput
+                                autoFocus
+                                value={calorieGoalInput}
+                                onChangeText={(value) => {
+                                    setCalorieGoalInput(value.replace(/\D/g, ""));
+                                    setCalorieGoalFeedback("");
+                                }}
+                                keyboardType="number-pad"
+                                placeholder="2000"
+                                placeholderTextColor="#64748b"
+                                style={[styles.modalInput, styles.servingInput]}
+                            />
+                            <View style={styles.unitPill}>
+                                <Text style={styles.unitText}>kcal</Text>
+                            </View>
+                        </View>
+
+                        {calorieGoalFeedback ? (
+                            <Text style={styles.modalErrorText}>{calorieGoalFeedback}</Text>
+                        ) : null}
+
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                style={styles.cancelBtn}
+                                disabled={setCalorieGoalMutation.isPending}
+                                onPress={handleCloseCalorieGoal}
+                            >
+                                <Text style={styles.cancelBtnText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.saveFoodBtn,
+                                    setCalorieGoalMutation.isPending &&
+                                        styles.saveFoodBtnDisabled,
+                                ]}
+                                disabled={setCalorieGoalMutation.isPending}
+                                onPress={handleSaveCalorieGoal}
+                            >
+                                {setCalorieGoalMutation.isPending ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Text style={styles.saveFoodBtnText}>Save Goal</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            <Modal
                 visible={addFoodMealType !== null}
                 transparent
                 animationType="fade"
@@ -550,7 +699,6 @@ const DiaryScreen: React.FC = () => {
                                 onChangeText={(value) => {
                                     setFoodSearchQuery(value);
                                     setSelectedFood(null);
-                                    setSelectedServingOption(null);
                                     setServingSizeInput("");
                                     setAddFoodFeedback("");
                                 }}
@@ -619,8 +767,7 @@ const DiaryScreen: React.FC = () => {
                                                     </Text>
                                                     <Text style={styles.searchResultNutrition}>
                                                         {formatRoundedNumber(food.calories)} kcal per{" "}
-                                                        {formatQuantity(food.servingSize)}{" "}
-                                                        {food.servingLabel}
+                                                        {formatQuantity(food.servingSize)} g
                                                     </Text>
                                                 </View>
                                                 <Text
@@ -640,48 +787,7 @@ const DiaryScreen: React.FC = () => {
 
                         {selectedFood ? (
                             <>
-                                {selectedFood.servingOptions.length > 1 ? (
-                                    <>
-                                        <Text style={styles.inputLabel}>Log food as</Text>
-                                        <ScrollView
-                                            horizontal
-                                            showsHorizontalScrollIndicator={false}
-                                            keyboardShouldPersistTaps="handled"
-                                            contentContainerStyle={styles.servingOptionRow}
-                                        >
-                                            {selectedFood.servingOptions.map((servingOption) => {
-                                                const isSelected =
-                                                    selectedServingOption?.id === servingOption.id;
-
-                                                return (
-                                                    <TouchableOpacity
-                                                        key={servingOption.id}
-                                                        style={[
-                                                            styles.servingOptionBtn,
-                                                            isSelected &&
-                                                                styles.servingOptionBtnSelected,
-                                                        ]}
-                                                        onPress={() =>
-                                                            handleSelectServingOption(servingOption)
-                                                        }
-                                                    >
-                                                        <Text
-                                                            style={[
-                                                                styles.servingOptionText,
-                                                                isSelected &&
-                                                                    styles.servingOptionTextSelected,
-                                                            ]}
-                                                        >
-                                                            {servingOption.label}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                );
-                                            })}
-                                        </ScrollView>
-                                    </>
-                                ) : null}
-
-                                <Text style={styles.inputLabel}>Amount to log</Text>
+                                <Text style={styles.inputLabel}>Amount to log in grams</Text>
                                 <View style={styles.servingRow}>
                                     <TextInput
                                         value={servingSizeInput}
@@ -689,18 +795,12 @@ const DiaryScreen: React.FC = () => {
                                             setServingSizeInput(value.replace(/[^0-9.]/g, ""));
                                         }}
                                         keyboardType="decimal-pad"
-                                        placeholder={
-                                            selectedServingOption
-                                                ? formatQuantity(selectedServingOption.servingSize)
-                                                : ""
-                                        }
+                                        placeholder={formatQuantity(selectedFood.servingSize)}
                                         placeholderTextColor="#64748b"
                                         style={[styles.modalInput, styles.servingInput]}
                                     />
                                     <View style={styles.unitPill}>
-                                        <Text style={styles.unitText}>
-                                            {selectedServingOption?.label ?? selectedFood.servingLabel}
-                                        </Text>
+                                        <Text style={styles.unitText}>g</Text>
                                     </View>
                                 </View>
                             </>
@@ -722,13 +822,11 @@ const DiaryScreen: React.FC = () => {
                                 style={[
                                     styles.saveFoodBtn,
                                     (!selectedFood ||
-                                        !selectedServingOption ||
                                         addSelectedFoodMutation.isPending) &&
                                         styles.saveFoodBtnDisabled,
                                 ]}
                                 disabled={
                                     !selectedFood ||
-                                    !selectedServingOption ||
                                     addSelectedFoodMutation.isPending
                                 }
                                 onPress={handleAddFood}

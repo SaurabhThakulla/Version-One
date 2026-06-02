@@ -16,6 +16,7 @@ import {
     insertCustomMealSchema,
     insertFoodDiarySchema,
     insertNutritionGoalSchema,
+    setCalorieGoalSchema,
     updateCustomMealItemSchema,
     updateCustomMealSchema,
     updateFoodDiarySchema,
@@ -165,8 +166,8 @@ const parseDiaryPayload = (body: unknown) => {
         foodId: undefined,
         mealType: legacy.mealType,
         diaryDate: getDiaryDate(legacy.date),
-        quantity: 1,
-        unit: "serving" as const,
+        quantity: 100,
+        unit: "g" as const,
         calories: legacy.calories,
         protein: legacy.proteinGrams,
         carbs: legacy.carbsGrams,
@@ -457,6 +458,61 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
 
         console.error("Failed to save nutrition goal:", error);
         return res.status(500).json({ success: false, message: "Failed to save nutrition goal" });
+    }
+});
+
+diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = setCalorieGoalSchema.parse(req.body);
+        const [existingGoal] = await db
+            .select()
+            .from(userNutritionGoals)
+            .where(and(
+                eq(userNutritionGoals.userId, userId),
+                eq(userNutritionGoals.effectiveDate, parsed.effectiveDate)
+            ))
+            .limit(1);
+        const inheritedGoal = existingGoal ?? await getLatestNutritionGoal(
+            userId,
+            parsed.effectiveDate
+        );
+        const calories = parsed.calories.toString();
+        const [goal] = existingGoal
+            ? await db
+                .update(userNutritionGoals)
+                .set({
+                    calories,
+                    updatedAt: new Date(),
+                })
+                .where(eq(userNutritionGoals.id, existingGoal.id))
+                .returning()
+            : await db
+                .insert(userNutritionGoals)
+                .values({
+                    userId,
+                    calories,
+                    protein: inheritedGoal?.protein ?? "0",
+                    carbs: inheritedGoal?.carbs ?? "0",
+                    fat: inheritedGoal?.fat ?? "0",
+                    fiber: inheritedGoal?.fiber ?? null,
+                    sugar: inheritedGoal?.sugar ?? null,
+                    effectiveDate: parsed.effectiveDate,
+                })
+                .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Calorie goal saved",
+            calorieGoal: toNumber(goal?.calories),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to save calorie goal:", error);
+        return res.status(500).json({ success: false, message: "Failed to save calorie goal" });
     }
 });
 
