@@ -182,7 +182,6 @@ export default StyleSheet.create({
     },
 
     calorieGoalBtnText: {
-        color: "#fff",
         fontSize: 9,
         fontWeight: "700",
     },
@@ -301,26 +300,33 @@ export default StyleSheet.create({
 
     macroBar: {
         marginTop: 11,
-        flexDirection: "row",
         height: 4,
         borderRadius: 10,
         backgroundColor: "rgba(255,255,255,0.08)",
         overflow: "hidden",
     },
 
+    macroBarFill: {
+        height: "100%",
+        flexDirection: "row",
+        borderRadius: 10,
+        overflow: "hidden",
+    },
+
     bluePart: {
-        width: "33%",
         backgroundColor: "#51d4ff",
     },
 
     yellowPart: {
-        width: "34%",
         backgroundColor: "#ffd94d",
     },
 
     purplePart: {
-        width: "33%",
         backgroundColor: "#c86bff",
+    },
+
+    untrackedCaloriesPart: {
+        backgroundColor: "rgba(255,255,255,0.24)",
     },
 
     mealCard: {

@@ -195,20 +195,38 @@ const DiaryScreen: React.FC = () => {
     const caloriesConsumed = nutrition?.caloriesConsumed ?? mealNutrition.calories;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
     const caloriesRemaining = Math.max(calorieGoal - caloriesConsumed, 0);
-    const calorieProgress = calorieGoal > 0
-        ? Math.min(Math.round((caloriesConsumed / calorieGoal) * 100), 100)
+    const calorieProgressPercent = calorieGoal > 0
+        ? Math.min((caloriesConsumed / calorieGoal) * 100, 100)
         : 0;
+    const calorieProgress = Math.round(calorieProgressPercent);
     const calorieRingDashOffset = CALORIE_RING_CIRCUMFERENCE
-        - (CALORIE_RING_CIRCUMFERENCE * calorieProgress) / 100;
+        - (CALORIE_RING_CIRCUMFERENCE * calorieProgressPercent) / 100;
     const proteinGrams = nutrition?.proteinGrams ?? mealNutrition.protein;
     const carbsGrams = nutrition?.carbsGrams ?? mealNutrition.carbs;
     const fatGrams = nutrition?.fatGrams ?? mealNutrition.fat;
-    const macroCalories = proteinGrams * 4 + carbsGrams * 4 + fatGrams * 9;
-    const getMacroPercent = (calories: number) =>
-        macroCalories > 0 ? Math.round((calories / macroCalories) * 100) : 0;
-    const proteinPercent = getMacroPercent(proteinGrams * 4);
-    const carbsPercent = getMacroPercent(carbsGrams * 4);
-    const fatPercent = getMacroPercent(fatGrams * 9);
+    const proteinCalories = proteinGrams * 4;
+    const carbsCalories = carbsGrams * 4;
+    const fatCalories = fatGrams * 9;
+    const macroCalories = proteinCalories + carbsCalories + fatCalories;
+    const macroBarCalories = Math.max(caloriesConsumed, macroCalories);
+    const getMacroBarPercent = (calories: number) =>
+        macroBarCalories > 0 ? (calories / macroBarCalories) * 100 : 0;
+    const proteinBarPercent = getMacroBarPercent(proteinCalories);
+    const carbsBarPercent = getMacroBarPercent(carbsCalories);
+    const fatBarPercent = getMacroBarPercent(fatCalories);
+    const proteinPercent = Math.round(proteinBarPercent);
+    const carbsPercent = Math.round(carbsBarPercent);
+    const fatPercent = Math.round(fatBarPercent);
+    const macroTrackedBarPercent = proteinBarPercent + carbsBarPercent + fatBarPercent;
+    const untrackedCaloriesPercent = Math.max(100 - macroTrackedBarPercent, 0);
+    const macroBarProgress = calorieGoal > 0
+        ? calorieProgressPercent
+        : caloriesConsumed > 0
+            ? 100
+            : 0;
+    const macroBarAccessibilityLabel = calorieGoal > 0
+        ? `${calorieProgress}% of calorie goal consumed`
+        : `${formatRoundedNumber(caloriesConsumed)} calories consumed; no calorie goal set`;
     const isLoading = diaryQuery.isLoading || nutritionQuery.isLoading;
     const hasError = diaryQuery.isError || nutritionQuery.isError;
 
@@ -441,7 +459,7 @@ const DiaryScreen: React.FC = () => {
                     </View>
 
                     <View style={styles.progressBg}>
-                        <View style={[styles.progressFill, { width: `${calorieProgress}%` }]} />
+                        <View style={[styles.progressFill, { width: `${calorieProgressPercent}%` }]} />
                     </View>
                 </View>
 
@@ -492,10 +510,21 @@ const DiaryScreen: React.FC = () => {
                         </View>
                     </View>
 
-                    <View style={styles.macroBar}>
-                        <View style={[styles.bluePart, { width: `${proteinPercent}%` }]} />
-                        <View style={[styles.yellowPart, { width: `${carbsPercent}%` }]} />
-                        <View style={[styles.purplePart, { width: `${fatPercent}%` }]} />
+                    <View
+                        accessibilityLabel={macroBarAccessibilityLabel}
+                        style={styles.macroBar}
+                    >
+                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}>
+                            <View style={[styles.bluePart, { width: `${proteinBarPercent}%` }]} />
+                            <View style={[styles.yellowPart, { width: `${carbsBarPercent}%` }]} />
+                            <View style={[styles.purplePart, { width: `${fatBarPercent}%` }]} />
+                            <View
+                                style={[
+                                    styles.untrackedCaloriesPart,
+                                    { width: `${untrackedCaloriesPercent}%` },
+                                ]}
+                            />
+                        </View>
                     </View>
                 </View>
 
