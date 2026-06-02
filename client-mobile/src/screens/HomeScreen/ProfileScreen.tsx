@@ -1,8 +1,21 @@
-import React, { useState } from "react";
-import { View, Text, ImageBackground, ActivityIndicator, Modal, TextInput, TouchableOpacity } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import {
+    ActivityIndicator,
+    Animated,
+    Easing,
+    ImageBackground,
+    Modal,
+    Pressable,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
+import { Ionicons } from "@expo/vector-icons";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
@@ -16,6 +29,7 @@ import {
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
 } from "../../hooks/mutations/useProfileMutation";
+import { queryClient } from "../../lib/queryClient";
 
 type ProfileMetric = {
     label: string;
@@ -126,8 +140,10 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
 }
 
 export default function ProfileScreen() {
+    const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
+    const clearToken = useAuthStore((state) => state.clearToken);
     const profileQuery = useProfileQuery();
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
@@ -141,8 +157,76 @@ export default function ProfileScreen() {
     const [editDescription, setEditDescription] = useState("");
     const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
     const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
+    const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+    const [isSettingsClosing, setIsSettingsClosing] = useState(false);
+    const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
+    const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
+    const settingsTranslateY = useRef(new Animated.Value(260)).current;
 
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
+
+    useEffect(() => {
+        if (!isSettingsVisible) {
+            setIsSettingsClosing(false);
+            return;
+        }
+
+        setIsSettingsClosing(false);
+        settingsBackdropOpacity.setValue(0);
+        settingsTranslateY.setValue(260);
+
+        Animated.parallel([
+            Animated.timing(settingsBackdropOpacity, {
+                toValue: 1,
+                duration: 190,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(settingsTranslateY, {
+                toValue: 0,
+                duration: 260,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, [isSettingsVisible, settingsBackdropOpacity, settingsTranslateY]);
+
+    const closeSettings = (afterClose?: () => void) => {
+        if (isSettingsClosing) return;
+
+        setIsSettingsClosing(true);
+
+        Animated.parallel([
+            Animated.timing(settingsBackdropOpacity, {
+                toValue: 0,
+                duration: 170,
+                easing: Easing.in(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(settingsTranslateY, {
+                toValue: 260,
+                duration: 220,
+                easing: Easing.in(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start(() => {
+            setIsSettingsVisible(false);
+            afterClose?.();
+        });
+    };
+
+    const handleEditProfile = () => {
+        closeSettings(() => setToastMsg("Edit profile is coming soon."));
+    };
+
+    const handleRequestLogout = () => {
+        closeSettings(() => setIsLogoutConfirmationVisible(true));
+    };
+
+    const handleConfirmLogout = async () => {
+        queryClient.clear();
+        await clearToken();
+    };
 
     const openEditPost = (post: Profile["posts"][number]) => {
         setEditingPost(post);
@@ -278,7 +362,31 @@ export default function ProfileScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+            <TopToast
+                message={isLogoutConfirmationVisible
+                    ? "Are you sure you want to logout?"
+                    : toastMsg}
+                onHide={() => {
+                    setIsLogoutConfirmationVisible(false);
+                    setToastMsg(null);
+                }}
+                actions={isLogoutConfirmationVisible
+                    ? [
+                        {
+                            label: "Cancel",
+                            variant: "secondary",
+                            onPress: () => undefined,
+                        },
+                        {
+                            label: "Confirm",
+                            variant: "danger",
+                            onPress: () => {
+                                void handleConfirmLogout();
+                            },
+                        },
+                    ]
+                    : undefined}
+            />
             <SmoothScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContainer}>
                 <TopNavbar />
 
@@ -291,7 +399,18 @@ export default function ProfileScreen() {
                     <View style={{ flex: 1 }}>
                         <View style={[styles.heroShine, levelStyles.levelHeroShine]} />
                         <View style={[styles.heroGlow, levelStyles.levelHeroGlow]} />
-                        <Text style={styles.eyebrow}>Member Profile</Text>
+                        <View style={styles.heroHeaderRow}>
+                            <Text style={styles.eyebrow}>Member Profile</Text>
+                            <TouchableOpacity
+                                accessibilityLabel="Open profile settings"
+                                accessibilityRole="button"
+                                activeOpacity={0.84}
+                                style={styles.settingsButton}
+                                onPress={() => setIsSettingsVisible(true)}
+                            >
+                                <Ionicons name="settings-outline" size={18} color="#C8FF4D" />
+                            </TouchableOpacity>
+                        </View>
                         <View style={styles.profileRow}>
                             <View style={[styles.avatar, levelStyles.levelAvatarBorder]}>
                                 <Text style={styles.avatarText}>{avatarInitials}</Text>
@@ -517,6 +636,78 @@ export default function ProfileScreen() {
                         </View>
                     </View>
                 </View>
+            </Modal>
+
+            <Modal
+                visible={isSettingsVisible}
+                transparent
+                animationType="none"
+                onRequestClose={() => closeSettings()}
+            >
+                <Animated.View
+                    style={[
+                        styles.settingsModalRoot,
+                        { opacity: settingsBackdropOpacity },
+                    ]}
+                >
+                    <Pressable
+                        style={styles.settingsBackdropPressable}
+                        onPress={() => closeSettings()}
+                    />
+                    <Animated.View
+                        style={[
+                            styles.settingsSheet,
+                            {
+                                paddingBottom: Math.max(insets.bottom, 14),
+                                transform: [{ translateY: settingsTranslateY }],
+                            },
+                        ]}
+                    >
+                        <View style={styles.settingsHandle} />
+                        <View style={styles.settingsSheetHeader}>
+                            <Text style={styles.settingsSheetTitle}>Settings</Text>
+                            <Text style={styles.settingsSheetSubtitle}>
+                                Manage your profile and account
+                            </Text>
+                        </View>
+
+                        <TouchableOpacity
+                            activeOpacity={0.84}
+                            style={styles.settingsAction}
+                            onPress={handleEditProfile}
+                        >
+                            <View style={styles.settingsActionIcon}>
+                                <Ionicons name="person-outline" size={18} color="#79A8FF" />
+                            </View>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={styles.settingsActionTitle}>Edit profile</Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    Update your personal details
+                                </Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color="#7383A6" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.84}
+                            style={[styles.settingsAction, styles.logoutAction]}
+                            onPress={handleRequestLogout}
+                        >
+                            <View style={[styles.settingsActionIcon, styles.logoutActionIcon]}>
+                                <Ionicons name="log-out-outline" size={18} color="#FF8A8A" />
+                            </View>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={[styles.settingsActionTitle, styles.logoutActionTitle]}>
+                                    Logout
+                                </Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    Sign out from this device
+                                </Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color="#7383A6" />
+                        </TouchableOpacity>
+                    </Animated.View>
+                </Animated.View>
             </Modal>
         </SafeAreaView>
     );
