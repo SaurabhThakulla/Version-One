@@ -262,6 +262,12 @@ export const styles = StyleSheet.create({
         fontWeight: "600",
     },
 
+    authorNameRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+
     postTime: {
         color: "#ade0a0",
         fontSize: 11,

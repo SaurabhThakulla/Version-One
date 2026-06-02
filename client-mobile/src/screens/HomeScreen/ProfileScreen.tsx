@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
+import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import { useAuthStore } from "../../store/authStore";
 import { createLevelStyles, getLevelBanner, normalizeLevel } from "../../styling/users_pugs/banner";
 import { Profile } from "../../api/profile";
@@ -296,7 +297,10 @@ export default function ProfileScreen() {
                                 <Text style={styles.avatarText}>{avatarInitials}</Text>
                             </View>
                             <View style={styles.profileInfo}>
-                                <Text style={styles.profileName}>{profileName}</Text>
+                                <View style={styles.profileNameRow}>
+                                    <Text style={styles.profileName}>{profileName}</Text>
+                                    <PremiumVerificationTick role={profile?.role} size={19} />
+                                </View>
                                 <View style={styles.badges}>
                                     <View style={[styles.badge, levelStyles.levelBadge]}>
                                         <Text style={[styles.badgeText, levelStyles.levelBadgeText]}>

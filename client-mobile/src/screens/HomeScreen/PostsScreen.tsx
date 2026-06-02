@@ -17,6 +17,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
+import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import { addPost, getPosts, Post, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 
@@ -110,6 +111,7 @@ export default function FeedScreen() {
             description: description.trim(),
             userId: user?.id ?? "",
             username: user?.username ?? "You",
+            authorRole: user?.role ?? null,
             votes: 0,
             score: Number.MAX_SAFE_INTEGER,
             userVoted: false,
@@ -298,7 +300,10 @@ export default function FeedScreen() {
                                                 <Text style={styles.avatarText}>{initials}</Text>
                                             </View>
                                             <View>
-                                                <Text style={styles.authorName}>{post.username}</Text>
+                                                <View style={styles.authorNameRow}>
+                                                    <Text style={styles.authorName}>{post.username}</Text>
+                                                    <PremiumVerificationTick role={post.authorRole} size={14} />
+                                                </View>
                                                 <Text style={styles.postTime}>
                                                     {new Date(post.createdAt).toLocaleDateString()}
                                                 </Text>

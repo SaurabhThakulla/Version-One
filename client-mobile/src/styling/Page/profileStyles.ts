@@ -79,6 +79,12 @@ export const styles = StyleSheet.create({
         color: "#F0F4FF",
         fontSize: 22,
         fontWeight: "700",
+    },
+
+    profileNameRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
         marginBottom: 8,
     },
 

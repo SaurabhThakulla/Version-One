@@ -1,11 +1,14 @@
 import api from "./axios";
 
+import type { UserRole } from "../types/user";
+
 export type WeeklyDay = { day: string; count: number };
 
 export type Profile = {
     id: string;
     username: string;
     email: string;
+    role: UserRole;
     xp: number;
     level: number;
     xpForNextLevel: number;

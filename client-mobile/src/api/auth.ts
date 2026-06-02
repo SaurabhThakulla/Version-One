@@ -1,10 +1,13 @@
 import api from "./axios";
 
+import type { UserRole } from "../types/user";
+
 export type User = {
 	id: string;
 	username: string;
 	email: string;
 	level?: number;
+	role?: UserRole;
 };
 
 export type SignupPayload = {

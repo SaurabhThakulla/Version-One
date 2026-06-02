@@ -1,6 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
+import type { UserRole } from "../types/user";
+
 const TOKEN_KEY = process.env.EXPO_PUBLIC_TOKEN_KEY?.trim() || "auth_token";
 const USER_KEY = process.env.EXPO_PUBLIC_USER_KEY?.trim() || "auth_user";
 
@@ -9,6 +11,7 @@ export type User = {
 	username: string;
 	email: string;
 	level?: number;
+	role?: UserRole;
 };
 
 type AuthState = {

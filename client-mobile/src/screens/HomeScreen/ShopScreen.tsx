@@ -41,7 +41,9 @@ const membershipPlans: MembershipPlan[] = [
             "Premium workout plans",
             "Advanced body analytics",
             "Priority support",
-            "Full Web analytics"
+            "Full Web analytics",
+            "Verification tag",
+            "Weekly and monthly and yearly tracking on all activities"
         ],
     },
     {
@@ -56,6 +58,8 @@ const membershipPlans: MembershipPlan[] = [
             "Premium banners",
             "Early access to new features",
             "Full Web analytics",
+            "Verification tag",
+            "Weekly and monthly and yearly tracking on all activities"
         ],
     },
     {
@@ -70,6 +74,8 @@ const membershipPlans: MembershipPlan[] = [
             "Premium banners",
             "Early access to new features",
             "Full Web analytics",
+            "Verification tag",
+            "Weekly and monthly and yearly tracking on all activities "
         ],
     },
 ];

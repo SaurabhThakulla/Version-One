@@ -1,11 +1,14 @@
 import api from "./axios";
 
+import type { UserRole } from "../types/user";
+
 export type Post = {
     id: string;
     title: string;
     description: string;
     userId: string;
     username: string;
+    authorRole: UserRole | null;
     votes: number;
     score: number;
     userVoted: boolean;

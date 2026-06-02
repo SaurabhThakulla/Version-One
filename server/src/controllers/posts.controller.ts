@@ -147,6 +147,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 description: posts.description,
                 userId: posts.userId,
                 username: users.username,
+                authorRole: users.role,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
