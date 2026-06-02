@@ -110,7 +110,7 @@ export type FoodServingOption = {
     id: string;
     label: string;
     servingSize: number;
-    servingUnit: ServingUnit;
+    servingUnit: "g";
     calories: number;
 };
 
@@ -137,7 +137,7 @@ export type FoodSearchResult = {
 export type SearchAddInput = {
     query: string;
     servingSize: number;
-    servingUnit: ServingUnit;
+    servingUnit: "g";
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
 };
@@ -147,5 +147,4 @@ export type AddSelectedFoodInput = Omit<SearchAddInput, "query"> & {
         source: "usda" | "food_storage";
         id: string;
     };
-    servingOptionId?: string | undefined;
 };

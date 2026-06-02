@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { FoodStorage, foodDiary } from "../../db/food.schema.js";
 import { mapUsdaFood } from "./search-add.mapper.js";
@@ -17,6 +17,9 @@ const USDA_FOOD_URL = "https://api.nal.usda.gov/fdc/v1/food";
 const USDA_TIMEOUT_MS = 5000;
 const USDA_SEARCH_RESULT_LIMIT = 12;
 const STORED_SEARCH_RESULT_LIMIT = 8;
+const GRAM_SERVING_SIZE = 100;
+const GRAM_SERVING_UNIT = "g" as const;
+const GRAM_COMPATIBLE_SERVING_UNITS: ServingUnit[] = ["g", "kg", "oz", "lb"];
 
 const massUnitFactors: Partial<Record<ServingUnit, number>> = {
     g: 1,
@@ -25,21 +28,10 @@ const massUnitFactors: Partial<Record<ServingUnit, number>> = {
     lb: 453.59237,
 };
 
-const volumeUnitFactors: Partial<Record<ServingUnit, number>> = {
-    ml: 1,
-    l: 1000,
-    fl_oz: 29.5735295625,
-    cup: 240,
-    tbsp: 15,
-    tsp: 5,
-};
-
 export class FoodNotFoundError extends Error {}
 export class UnsupportedServingConversionError extends Error {}
 
-type DiaryServingInput = Omit<SearchAddInput, "query"> & {
-    gramEquivalent?: number;
-};
+type DiaryServingInput = Omit<SearchAddInput, "query">;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
@@ -62,12 +54,6 @@ const getServingRatio = (
     const requestedMassFactor = massUnitFactors[requestedServingUnit];
     if (storedMassFactor !== undefined && requestedMassFactor !== undefined) {
         return (requestedServingSize * requestedMassFactor) / (baseServingSize * storedMassFactor);
-    }
-
-    const storedVolumeFactor = volumeUnitFactors[storedServingUnit];
-    const requestedVolumeFactor = volumeUnitFactors[requestedServingUnit];
-    if (storedVolumeFactor !== undefined && requestedVolumeFactor !== undefined) {
-        return (requestedServingSize * requestedVolumeFactor) / (baseServingSize * storedVolumeFactor);
     }
 
     throw new UnsupportedServingConversionError(
@@ -102,21 +88,12 @@ const createDiaryValues = (
     input: DiaryServingInput
 ) => {
     const nutrients = food.nutrients as Nutrients;
-    const storedMassFactor = massUnitFactors[food.servingUnit];
-    const ratio = input.gramEquivalent === undefined
-        ? getServingRatio(
-            food.servingSize,
-            food.servingUnit,
-            input.servingSize,
-            input.servingUnit
-        )
-        : storedMassFactor === undefined
-            ? (() => {
-                throw new UnsupportedServingConversionError(
-                    `Cannot convert grams to ${food.servingUnit}`
-                );
-            })()
-            : input.gramEquivalent / (Number(food.servingSize) * storedMassFactor);
+    const ratio = getServingRatio(
+        food.servingSize,
+        food.servingUnit,
+        input.servingSize,
+        input.servingUnit
+    );
     const scaledNutrients = scaleNutrients(nutrients, ratio);
 
     return {
@@ -191,6 +168,7 @@ const findGlobalFood = async (query: string) => {
         .from(FoodStorage)
         .where(and(
             ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
+            inArray(FoodStorage.servingUnit, GRAM_COMPATIBLE_SERVING_UNITS),
             eq(FoodStorage.visibility, "public"),
             eq(FoodStorage.verification, "verified")
         ))
@@ -224,6 +202,7 @@ const searchAccessibleFoods = async (userId: string, query: string) => db
     .from(FoodStorage)
     .where(and(
         ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
+        inArray(FoodStorage.servingUnit, GRAM_COMPATIBLE_SERVING_UNITS),
         or(
             eq(FoodStorage.createdBy, userId),
             and(
@@ -239,13 +218,19 @@ const mapStoredFoodSearchResult = (
     food: typeof FoodStorage.$inferSelect
 ): FoodSearchResult => {
     const nutrients = food.nutrients as Nutrients;
-    const servingSize = Number(food.servingSize);
+    const ratio = getServingRatio(
+        food.servingSize,
+        food.servingUnit,
+        GRAM_SERVING_SIZE,
+        GRAM_SERVING_UNIT
+    );
+    const scaledNutrients = scaleNutrients(nutrients, ratio);
     const servingOption = {
-        id: food.servingUnit,
-        label: food.servingUnit,
-        servingSize,
-        servingUnit: food.servingUnit,
-        calories: nutrients.macro.calories,
+        id: GRAM_SERVING_UNIT,
+        label: GRAM_SERVING_UNIT,
+        servingSize: GRAM_SERVING_SIZE,
+        servingUnit: GRAM_SERVING_UNIT,
+        calories: scaledNutrients.macro.calories,
     };
 
     return {
@@ -254,14 +239,14 @@ const mapStoredFoodSearchResult = (
         name: food.name,
         brandname: food.brandname,
         foodCategory: food.foodCategory ?? "other",
-        servingSize,
-        servingUnit: food.servingUnit,
+        servingSize: GRAM_SERVING_SIZE,
+        servingUnit: GRAM_SERVING_UNIT,
         servingLabel: servingOption.label,
         servingOptions: [servingOption],
-        calories: nutrients.macro.calories,
-        proteinGrams: nutrients.macro.protein,
-        carbsGrams: nutrients.macro.carbs,
-        fatGrams: nutrients.macro.fat,
+        calories: scaledNutrients.macro.calories,
+        proteinGrams: scaledNutrients.macro.protein,
+        carbsGrams: scaledNutrients.macro.carbs,
+        fatGrams: scaledNutrients.macro.fat,
     };
 };
 
@@ -411,23 +396,7 @@ export const addSelectedFoodToDiary = async (
         throw new FoodNotFoundError("Selected USDA food was not found");
     }
 
-    const servingOption = input.servingOptionId
-        ? food.servingOptions.find((option) =>
-            option.id === input.servingOptionId && option.servingUnit === input.servingUnit
-        )
-        : undefined;
-    if (input.servingUnit !== "g" && !servingOption) {
-        throw new UnsupportedServingConversionError(
-            `Selected ${input.servingUnit} serving is unavailable`
-        );
-    }
-
-    return addUsdaFoodToDiary(userId, food, {
-        ...input,
-        ...(servingOption
-            ? { gramEquivalent: input.servingSize * servingOption.gramsPerUnit }
-            : {}),
-    });
+    return addUsdaFoodToDiary(userId, food, input);
 };
 
 export const searchAndAddFoodToDiary = async (

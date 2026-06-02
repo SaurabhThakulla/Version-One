@@ -2,7 +2,6 @@ import type {
     FoodCategory,
     MappedUsdaFood,
     Nutrients,
-    ServingUnit,
     UsdaServingOption,
     UsdaFood,
     UsdaFoodNutrient,
@@ -64,125 +63,10 @@ export const mapFoodCategory = (category?: string | { description?: string }): F
     return "other";
 };
 
-const getServingUnit = (text: string, foodName: string): ServingUnit | null => {
-    const normalized = text.toLowerCase();
-    const normalizedName = foodName.toLowerCase();
-
-    if (normalized.includes("slice")) return "slice";
-    if (normalized.includes("cup")) return "cup";
-    if (normalized.includes("tbsp") || normalized.includes("tablespoon")) return "tbsp";
-    if (normalized.includes("tsp") || normalized.includes("teaspoon")) return "tsp";
-    if (normalized.includes("packet") || normalized.includes("package")) return "packet";
-    if (normalized.includes("serving")) return "serving";
-    if (
-        ["egg", "clam", "scallop", "shrimp", "prawn", "nut"].some((term) =>
-            normalized.includes(term)
-        ) ||
-        (normalizedName.includes("egg") && ["small", "medium", "large"].some((term) =>
-            normalized.includes(term)
-        ))
-    ) {
-        return "piece";
-    }
-
-    return null;
-};
-
-const getServingLabel = (text: string, unit: ServingUnit) => {
-    const normalized = text.toLowerCase();
-
-    if (unit !== "piece") return unit;
-    if (normalized.includes("egg")) return "egg";
-    if (normalized.includes("clam")) return "clam";
-    if (normalized.includes("scallop")) return "scallop";
-    if (normalized.includes("shrimp")) return "shrimp";
-    if (normalized.includes("prawn")) return "prawn";
-    if (normalized.includes("nut")) return "nut";
-
-    return "piece";
-};
-
-const getServingCount = (text: string, fallback = 1) => {
-    const value = Number(text.trim().match(/^(\d+(?:\.\d+)?)/)?.[1]);
-    return Number.isFinite(value) && value > 0 ? value : fallback;
-};
-
-const getPortionOption = (
-    id: string,
-    text: string | undefined,
-    gramWeight: number | undefined,
-    foodName: string,
-    caloriesPerHundredGrams: number,
-    fallbackCount = 1
-): UsdaServingOption | null => {
-    if (!text || typeof gramWeight !== "number" || !Number.isFinite(gramWeight) || gramWeight <= 0) {
-        return null;
-    }
-
-    const servingUnit = getServingUnit(text, foodName);
-    if (!servingUnit) {
-        return null;
-    }
-
-    const servingSize = getServingCount(text, fallbackCount);
-    const gramsPerUnit = gramWeight / servingSize;
-
-    return {
-        id,
-        label: getServingLabel(text, servingUnit),
-        servingSize,
-        servingUnit,
-        gramsPerUnit,
-        calories: caloriesPerHundredGrams * gramWeight / 100,
-    };
-};
-
-const getUsdaServingOptions = (
-    food: UsdaFood,
-    foodName: string,
-    caloriesPerHundredGrams: number
-) => {
-    const portionOptions = [
-        ...(food.foodMeasures ?? []).map((measure) => getPortionOption(
-            `portion:${measure.id ?? measure.disseminationText ?? ""}`,
-            measure.disseminationText,
-            measure.gramWeight,
-            foodName,
-            caloriesPerHundredGrams
-        )),
-        ...(food.foodPortions ?? []).map((portion) => getPortionOption(
-            `portion:${portion.id ?? portion.portionDescription ?? portion.modifier ?? ""}`,
-            portion.portionDescription ?? portion.modifier,
-            portion.gramWeight,
-            foodName,
-            caloriesPerHundredGrams,
-            portion.amount
-        )),
-        getPortionOption(
-            "household",
-            food.householdServingFullText,
-            food.servingSize,
-            foodName,
-            caloriesPerHundredGrams
-        ),
-    ].filter((option): option is UsdaServingOption => option !== null);
-    const uniqueOptions = new Map<string, UsdaServingOption>();
-
-    portionOptions.forEach((option) => {
-        const key = `${option.servingUnit}:${option.label}:${option.gramsPerUnit}`;
-        if (!uniqueOptions.has(key)) {
-            uniqueOptions.set(key, option);
-        }
-    });
-
-    return [
-        ...uniqueOptions.values(),
-        {
-            ...normalizedGramServing,
-            calories: caloriesPerHundredGrams,
-        },
-    ];
-};
+const getUsdaServingOptions = (caloriesPerHundredGrams: number) => [{
+    ...normalizedGramServing,
+    calories: caloriesPerHundredGrams,
+}];
 
 export const mapUsdaFood = (food: UsdaFood): MappedUsdaFood | null => {
     const name = food.description?.trim();
@@ -234,6 +118,6 @@ export const mapUsdaFood = (food: UsdaFood): MappedUsdaFood | null => {
         // FoodData Central search nutrient values are normalized per 100 g.
         servingSize: 100,
         servingUnit: "g",
-        servingOptions: getUsdaServingOptions(food, name, calories),
+        servingOptions: getUsdaServingOptions(calories),
     };
 };

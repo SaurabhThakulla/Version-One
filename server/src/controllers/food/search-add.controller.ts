@@ -9,15 +9,13 @@ import {
     searchAndAddFoodToDiary,
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
-import { servingUnits } from "./search-add.types.js";
 
 export const searchAddFoodRouter = express.Router();
 
 const searchAddSchema = z.object({
     query: z.string().trim().min(1).max(100),
     servingSize: z.number().positive(),
-    servingUnit: z.enum(servingUnits),
-    servingOptionId: z.string().trim().min(1).max(100).optional(),
+    servingUnit: z.literal("g"),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date().optional(),
 });
@@ -38,8 +36,7 @@ const addSelectedSchema = z.object({
         }),
     ]),
     servingSize: z.number().positive(),
-    servingUnit: z.enum(servingUnits),
-    servingOptionId: z.string().trim().min(1).max(100).optional(),
+    servingUnit: z.literal("g"),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date(),
 });
