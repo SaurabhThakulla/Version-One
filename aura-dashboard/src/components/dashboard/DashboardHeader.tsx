@@ -1,6 +1,7 @@
 import { memo } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "@/contexts/AuthContext";
 
 export const DashboardHeader = memo(function DashboardHeader({
   isAdmin,
@@ -9,16 +10,16 @@ export const DashboardHeader = memo(function DashboardHeader({
   isAdmin: boolean;
   isPremium: boolean;
 }) {
+  const { user } = useAuth();
+  const username = user?.username?.trim() || "there";
+  const overviewType = isAdmin ? "analytics" : isPremium ? "content" : "activity";
+
   return (
     <div className="mb-5 flex items-center justify-between">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white">Dashboard</h1>
         <p className="mt-1 text-sm text-slate-300">
-          {isAdmin
-            ? "Welcome back. Here's your analytics overview."
-            : isPremium
-              ? "Welcome back. Here's your content overview."
-              : "Welcome back. Here's your activity overview."}
+          {`Welcome back, ${username}. Here's your ${overviewType} overview.`}
         </p>
       </div>
 
