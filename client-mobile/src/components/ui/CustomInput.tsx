@@ -7,6 +7,7 @@ import {
     TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { colors, fonts, inputStyle, spacing, type } from "../../styling/theme";
 
 type Props = {
     label: string;
@@ -44,7 +45,7 @@ export default function CustomInput({
                     secureTextEntry={secureTextEntry && !showPassword}
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
-                    placeholderTextColor="#E8EDF3"
+                    placeholderTextColor={colors.textTertiary}
                     style={[
                         styles.input,
                         emailFocused && styles.inputFocused
@@ -61,7 +62,7 @@ export default function CustomInput({
                         <Ionicons
                             name={showPassword ? "eye" : "eye-off"}
                             size={18}
-                            color="#4EA1FF"
+                            color={colors.accent}
                         />
                     </TouchableOpacity>
                 )}
@@ -72,7 +73,7 @@ export default function CustomInput({
 
 const styles = StyleSheet.create({
     wrapper: {
-        marginBottom: 15,
+        marginBottom: spacing.lg,
     },
 
     inputContainer: {
@@ -82,26 +83,22 @@ const styles = StyleSheet.create({
     },
 
     label: {
-        color: "#FFFFFF",
-        marginBottom: 5,
-        fontSize: 14,
-        fontWeight: "600",
+        ...type.label,
+        color: colors.textTertiary,
+        marginBottom: spacing.sm,
     },
 
     input: {
-        backgroundColor: "#1C2433",
+        ...inputStyle,
         flex: 1,
-        borderWidth: 1.5,
-        borderColor: "#243040",
-        borderRadius: 14,
-        height: 40,
-        paddingHorizontal: 16,
+        height: 48,
+        paddingHorizontal: spacing.lg,
         paddingRight: 44,
-        color: "#E8EDF3",
-        fontSize: 14,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
     inputFocused: {
-        borderColor: "#4EA1FF",
+        borderColor: colors.accent,
     },
 
     eyeIcon: {

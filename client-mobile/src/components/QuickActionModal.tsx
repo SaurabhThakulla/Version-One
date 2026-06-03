@@ -14,6 +14,7 @@ import {
     MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors, fonts, radii, spacing, type } from "../styling/theme";
 
 type MaterialIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -125,32 +126,32 @@ export default function QuickActionModal({
             title: "Log Food",
             subtitle: "Open your diary and add meals",
             icon: "silverware-fork-knife",
-            color: "#C8FF63",
-            glow: "rgba(200,255,99,0.13)",
+            color: colors.accent,
+            glow: colors.accentSoft,
             action: onOpenDiary,
         },
         {
             title: "Barcode Scan",
             subtitle: "Scan Your Groceries",
             icon: "qrcode-scan",
-            color: "#FF4F9A",
-            glow: "rgba(255,79,154,0.13)",
+            color: colors.accent,
+            glow: colors.accentSoft,
             action: onOpenTasks,
         },
         {
             title: "Voice Log",
             subtitle: "Share a quick progress note",
             icon: "microphone-outline",
-            color: "#B36BFF",
-            glow: "rgba(179,107,255,0.14)",
+            color: colors.accent,
+            glow: colors.accentSoft,
             action: onOpenPosts,
         },
         {
             title: "Meal Scan",
             subtitle: "Open nutrition tracking",
             icon: "camera-outline",
-            color: "#2DE8E0",
-            glow: "rgba(45,232,224,0.13)",
+            color: colors.accent,
+            glow: colors.accentSoft,
             action: onOpenDiary,
         },
     ];
@@ -161,7 +162,7 @@ export default function QuickActionModal({
             subtitle: "Hydration",
             value: "1.2 / 2.5 L",
             icon: "water",
-            color: "#4AA7FF",
+            color: colors.accent,
             dots: 8,
             activeDots: 4,
             action: onOpenHydration,
@@ -171,7 +172,7 @@ export default function QuickActionModal({
             subtitle: "Track movement",
             value: "840 / 2,000",
             icon: "footsteps",
-            color: "#25D5A5",
+            color: colors.accent,
             action: onOpenSteps,
         },
         {
@@ -179,7 +180,7 @@ export default function QuickActionModal({
             subtitle: "Start your workout",
             value: "Burn Some Calories",
             icon: "flame",
-            color: "#FF7A32",
+            color: colors.accent,
             action: onOpenWorkout,
         },
     ];
@@ -267,7 +268,7 @@ export default function QuickActionModal({
                                         </Text>
                                     )}
 
-                                    <Ionicons name="chevron-forward" size={18} color="#8A96AD" />
+                                    <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
                                 </View>
                             </TouchableOpacity>
                         ))}
@@ -283,40 +284,40 @@ const styles = StyleSheet.create({
     modalRoot: {
         flex: 1,
         justifyContent: "flex-end",
-        paddingHorizontal: 10,
+        paddingHorizontal: spacing.md,
         paddingBottom: 100,
-        backgroundColor: "rgba(2, 6, 14, 0.58)",
+        backgroundColor: colors.overlay,
     },
 
     sheet: {
         width: "100%",
-        padding: 10,
-        borderRadius: 20,
+        padding: spacing.md,
+        borderRadius: radii.large,
         borderWidth: 1,
-        borderColor: "rgba(96, 117, 152, 0.22)",
-        backgroundColor: "#000000",
-        gap: 8,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        gap: spacing.sm,
     },
 
     actionGrid: {
         flexDirection: "row",
         flexWrap: "wrap",
-        gap: 8,
+        gap: spacing.sm,
     },
 
     primaryCard: {
         width: "48.3%",
         minHeight: 100,
-        borderRadius: 14,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: "rgba(96, 117, 152, 0.24)",
-        backgroundColor: "#0D1524",
-        paddingHorizontal: 12,
-        paddingVertical: 12,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.md,
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 10,
+        gap: spacing.sm,
     },
 
     primaryIcon: {
@@ -337,38 +338,39 @@ const styles = StyleSheet.create({
     },
 
     primaryTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 14,
         lineHeight: 18,
-        fontWeight: "800",
         textAlign: "center",
     },
 
     primarySubtitle: {
         marginTop: 2,
-        color: "#8F9DB5",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
         lineHeight: 14,
         textAlign: "center",
     },
 
     trackerCard: {
-        borderRadius: 14,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: "rgba(96, 117, 152, 0.24)",
-        backgroundColor: "#0D1524",
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
         overflow: "hidden",
     },
 
     trackerRow: {
-        minHeight: 56,
-        paddingHorizontal: 14,
+        minHeight: 64,
+        paddingHorizontal: spacing.lg,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 12,
         borderBottomWidth: 1,
-        borderBottomColor: "rgba(96, 117, 152, 0.14)",
+        borderBottomColor: colors.border,
     },
 
     lastTrackerRow: {
@@ -383,14 +385,16 @@ const styles = StyleSheet.create({
     },
 
     trackerTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
         fontSize: 14,
         fontWeight: "800",
     },
 
     trackerSubtitle: {
         marginTop: 1,
-        color: "#8F9DB5",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
     },
 
@@ -402,7 +406,7 @@ const styles = StyleSheet.create({
 
     trackerValue: {
         fontSize: 12,
-        fontWeight: "800",
+        fontFamily: fonts.bodyStrong,
     },
 
     dotRow: {

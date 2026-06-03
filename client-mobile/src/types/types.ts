@@ -16,6 +16,9 @@ export type RootStackParamList = {
     StepCounterScreen: undefined;
     HydrationScreen: undefined;
     DiaryScreen: undefined;
+    Tasks: {
+        categoryId: string;
+    };
     WorkoutLogScreen: {
         splitId: string;
         splitTitle: string;

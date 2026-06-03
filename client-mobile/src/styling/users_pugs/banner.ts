@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { colors } from "../theme";
 
 const BjpBg = require("../../../assets/bannners/Bjp.png");
 const SunsetBg = require("../../../assets/bannners/sunset.png");
@@ -6,10 +7,10 @@ const VintageBg = require("../../../assets/bannners/vintage_city.png");
 
 export const LEVEL_THEMES = {
     1: {
-        border: "rgba(255,255,255,0.08)",
-        glow: "rgba(255,255,255,0.12)",
-        accent: "#E5E7EB",
-        shine: "rgba(255,255,255,0.05)",
+        border: colors.border,
+        glow: colors.accentSoft,
+        accent: colors.accent,
+        shine: colors.accentSoft,
         gradientColors: [
             "rgba(255,255,255,0.06)",
             "rgba(200,210,230,0.03)",
@@ -21,10 +22,10 @@ export const LEVEL_THEMES = {
     },
     2: {
         banner: BjpBg,
-        border: "rgba(255,255,255,0.08)",
-        glow: "rgba(255,255,255,0.12)",
-        accent: "#E5E7EB",
-        shine: "rgba(255,255,255,0.05)",
+        border: colors.border,
+        glow: colors.accentSoft,
+        accent: colors.accent,
+        shine: colors.accentSoft,
         gradientColors: [
             "rgba(255,255,255,0.06)",
             "rgba(200,210,230,0.03)",
@@ -37,10 +38,10 @@ export const LEVEL_THEMES = {
 
     3: {
         banner: SunsetBg,
-        border: "#FF6B35",
-        glow: "rgba(255,107,53,0.45)",
-        accent: "#FF6B35",
-        shine: "rgba(255,107,53,0.16)",
+        border: colors.accentBorder,
+        glow: colors.accentSoft,
+        accent: colors.accent,
+        shine: colors.accentSoft,
         gradientColors: [
             "rgba(180,20,0,0.45)",
             "rgba(255,80,0,0.28)",
@@ -53,10 +54,10 @@ export const LEVEL_THEMES = {
 
     4: {
         banner: VintageBg,
-        border: "#79A8FF",
-        glow: "rgba(121,168,255,0.45)",
-        accent: "#79A8FF",
-        shine: "rgba(121,168,255,0.14)",
+        border: colors.accentBorder,
+        glow: colors.accentSoft,
+        accent: colors.accent,
+        shine: colors.accentSoft,
 
         gradientColors: [
             "rgba(30,60,140,0.35)",
@@ -99,62 +100,40 @@ export const getLevelBanner = (level = DEFAULT_LEVEL) => {
 };
 
 export const createLevelStyles = function (level = DEFAULT_LEVEL) {
-    const theme = LEVEL_THEMES[getThemeLevelKey(level)];
+    normalizeLevel(level);
 
     return StyleSheet.create({
 
         levelHeroCard: {
-            borderWidth: 1.5,
-            borderColor: theme.border,
-
-            shadowColor: theme.glow,
-
-            shadowOffset: {
-                width: 0,
-                height: 10,
-            },
-
-            shadowOpacity: 0.45,
-            shadowRadius: 24,
-            elevation: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
         },
 
         levelHeroShine: {
-            backgroundColor: theme.shine,
+            backgroundColor: colors.accentSoft,
         },
 
         levelHeroGlow: {
-            backgroundColor: theme.glow,
+            backgroundColor: "transparent",
         },
 
         levelAvatarBorder: {
-            borderWidth: 2.5,
-            borderColor: theme.border,
-
-            shadowColor: theme.glow,
-
-            shadowOffset: {
-                width: 0,
-                height: 6,
-            },
-
-            shadowOpacity: 0.35,
-            shadowRadius: 16,
-            elevation: 8,
+            borderWidth: 1,
+            borderColor: colors.accent,
         },
 
         levelBadge: {
             borderWidth: 1,
-            borderColor: theme.border,
-            backgroundColor: theme.shine,
+            borderColor: colors.accentBorder,
+            backgroundColor: colors.accentSoft,
         },
 
         levelBadgeText: {
-            color: theme.accent,
+            color: colors.accent,
         },
 
         levelBadgeDot: {
-            backgroundColor: theme.accent,
+            backgroundColor: colors.accent,
         },
     });
 };

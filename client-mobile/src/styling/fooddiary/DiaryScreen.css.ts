@@ -1,12 +1,13 @@
 /* DiaryScreen.css */
 
 import { StyleSheet } from "react-native";
+import { colors, fonts, inputStyle, radii, spacing, type } from "../theme";
 
 export default StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#020617",
-        paddingHorizontal: 9,
+        backgroundColor: colors.background,
+        paddingHorizontal: spacing.lg,
     },
 
     scrollContent: {
@@ -22,19 +23,20 @@ export default StyleSheet.create({
 
     backBtn: {
         height: 36,
-        borderRadius: 9,
+        borderRadius: radii.small,
         paddingHorizontal: 9,
         flexDirection: "row",
         gap: 4,
-        backgroundColor: "#0f172a",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: colors.border,
         justifyContent: "center",
         alignItems: "center",
     },
 
     backBtnText: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
         fontSize: 11,
         fontWeight: "700",
     },
@@ -42,9 +44,9 @@ export default StyleSheet.create({
     title: {
         flex: 1,
         marginLeft: 9,
-        color: "#fff",
-        fontSize: 18,
-        fontWeight: "700",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
     },
 
     headerRight: {
@@ -64,7 +66,7 @@ export default StyleSheet.create({
     },
 
     streakText: {
-        color: "#ffbe3b",
+        color: colors.accent,
         fontSize: 12,
         fontWeight: "700",
     },
@@ -74,8 +76,10 @@ export default StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        backgroundColor: "#0b1325",
-        borderRadius: 11,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
         padding: 4,
     },
 
@@ -85,7 +89,7 @@ export default StyleSheet.create({
         borderRadius: 8,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
     },
 
     todayBox: {
@@ -95,7 +99,8 @@ export default StyleSheet.create({
     },
 
     todayText: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
         fontSize: 13,
         fontWeight: "600",
     },
@@ -143,7 +148,7 @@ export default StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderRadius: 10,
-        backgroundColor: "#4f46e5",
+        backgroundColor: colors.accent,
     },
 
     premiumBtnText: {
@@ -154,15 +159,17 @@ export default StyleSheet.create({
 
     calorieCard: {
         marginTop: 12,
-        backgroundColor: "#5b4cf0",
-        borderRadius: 17,
-        padding: 14,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.lg,
     },
 
     calorieHeading: {
-        color: "#d8d5ff",
-        fontSize: 9,
-        letterSpacing: 1,
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 11,
     },
 
     calorieHeaderRow: {
@@ -176,14 +183,15 @@ export default StyleSheet.create({
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 6,
-        backgroundColor: "rgba(255,255,255,0.14)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.18)",
+        borderColor: colors.accentBorder,
     },
 
     calorieGoalBtnText: {
         fontSize: 9,
-        fontWeight: "700",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
     },
 
     calorieTop: {
@@ -194,14 +202,16 @@ export default StyleSheet.create({
     },
 
     calorieBig: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.display,
         fontSize: 36,
         fontWeight: "700",
     },
 
     goalText: {
         marginTop: 4,
-        color: "#e0ddff",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 10,
     },
 
@@ -219,7 +229,8 @@ export default StyleSheet.create({
     },
 
     circleText: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 16,
         fontWeight: "700",
     },
@@ -231,7 +242,8 @@ export default StyleSheet.create({
     },
 
     progressText: {
-        color: "#e4e4ff",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 8,
     },
 
@@ -239,24 +251,24 @@ export default StyleSheet.create({
         marginTop: 6,
         height: 5,
         borderRadius: 10,
-        backgroundColor: "rgba(255,255,255,0.15)",
+        backgroundColor: colors.border,
         overflow: "hidden",
     },
 
     progressFill: {
         width: "24%",
         height: "100%",
-        backgroundColor: "#89f0c7",
+        backgroundColor: colors.accent,
         borderRadius: 10,
     },
 
     macrosCard: {
         marginTop: 11,
-        backgroundColor: "#091120",
-        borderRadius: 14,
-        padding: 12,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        padding: spacing.md,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
+        borderColor: colors.border,
     },
 
     macroRow: {
@@ -272,37 +284,41 @@ export default StyleSheet.create({
     },
 
     macroValue: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 11,
         fontWeight: "700",
     },
 
     macroLabel: {
-        color: "#d5d9e5",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 7,
     },
 
     macroSub: {
-        color: "#d5d9e5",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 7,
     },
 
     macroPercent: {
-        color: "#9ba6b8",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 7,
     },
 
     verticalLine: {
         width: 1,
         height: 35,
-        backgroundColor: "rgba(255,255,255,0.08)",
+        backgroundColor: colors.border,
     },
 
     macroBar: {
         marginTop: 11,
-        height: 4,
+        height: 3,
         borderRadius: 10,
-        backgroundColor: "rgba(255,255,255,0.08)",
+        backgroundColor: colors.border,
         overflow: "hidden",
     },
 
@@ -314,28 +330,30 @@ export default StyleSheet.create({
     },
 
     bluePart: {
-        backgroundColor: "#51d4ff",
+        backgroundColor: colors.accent,
     },
 
     yellowPart: {
-        backgroundColor: "#ffd94d",
+        backgroundColor: colors.accent,
+        opacity: 0.72,
     },
 
     purplePart: {
-        backgroundColor: "#c86bff",
+        backgroundColor: colors.accent,
+        opacity: 0.44,
     },
 
     untrackedCaloriesPart: {
-        backgroundColor: "rgba(255,255,255,0.24)",
+        backgroundColor: colors.border,
     },
 
     mealCard: {
         marginTop: 11,
-        backgroundColor: "#091120",
-        borderRadius: 14,
-        padding: 11,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        padding: spacing.md,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
+        borderColor: colors.border,
     },
 
     mealHeader: {
@@ -355,19 +373,21 @@ export default StyleSheet.create({
     },
 
     mealTitle: {
-        color: "#fff",
+        ...type.label,
+        color: colors.textTertiary,
         fontSize: 12,
-        fontWeight: "700",
     },
 
     mealKcal: {
-        color: "#4d7dff",
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
         fontSize: 11,
         fontWeight: "700",
     },
 
     kcalSmall: {
-        color: "#d1d5db",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 8,
         fontWeight: "500",
     },
@@ -376,7 +396,7 @@ export default StyleSheet.create({
         marginTop: 11,
         paddingTop: 9,
         borderTopWidth: 1,
-        borderTopColor: "rgba(255,255,255,0.05)",
+        borderTopColor: colors.border,
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
@@ -401,14 +421,16 @@ export default StyleSheet.create({
     },
 
     foodName: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 10,
         fontWeight: "600",
     },
 
     foodSubtitle: {
         marginTop: 2,
-        color: "#9ca3af",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 8,
     },
 
@@ -417,13 +439,15 @@ export default StyleSheet.create({
     },
 
     foodKcal: {
-        color: "#4d7dff",
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
         fontSize: 12,
         fontWeight: "700",
     },
 
     foodKcalText: {
-        color: "#d1d5db",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 8,
     },
 
@@ -431,8 +455,8 @@ export default StyleSheet.create({
         marginTop: 12,
         borderWidth: 1,
         borderStyle: "dashed",
-        borderColor: "rgba(255,255,255,0.12)",
-        borderRadius: 9,
+        borderColor: colors.borderStrong,
+        borderRadius: radii.small,
         paddingVertical: 9,
         justifyContent: "center",
         alignItems: "center",
@@ -441,31 +465,34 @@ export default StyleSheet.create({
     },
 
     addFoodText: {
-        color: "#3b82f6",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 11,
         fontWeight: "600",
     },
 
     emptyMealText: {
         marginTop: 12,
-        color: "#8f9ab2",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 10,
     },
 
     loadingCard: {
         marginTop: 11,
         minHeight: 90,
-        borderRadius: 14,
-        backgroundColor: "#091120",
+        borderRadius: radii.card,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
         gap: 9,
     },
 
     loadingText: {
-        color: "#d1d5db",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
     },
 
@@ -476,13 +503,14 @@ export default StyleSheet.create({
 
     retryBtn: {
         borderRadius: 8,
-        backgroundColor: "#4f46e5",
+        backgroundColor: colors.accent,
         paddingHorizontal: 13,
         paddingVertical: 7,
     },
 
     retryText: {
-        color: "#fff",
+        color: colors.background,
+        fontFamily: fonts.button,
         fontSize: 10,
         fontWeight: "700",
     },
@@ -491,16 +519,16 @@ export default StyleSheet.create({
         flex: 1,
         justifyContent: "center",
         padding: 18,
-        backgroundColor: "rgba(2,6,23,0.78)",
+        backgroundColor: colors.overlay,
     },
 
     modalCard: {
         maxHeight: "90%",
-        borderRadius: 16,
-        padding: 16,
-        backgroundColor: "#091120",
+        borderRadius: radii.large,
+        padding: spacing.lg,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(111,133,255,0.35)",
+        borderColor: colors.border,
     },
 
     modalHeader: {
@@ -510,18 +538,15 @@ export default StyleSheet.create({
     },
 
     modalEyebrow: {
-        color: "#89f0c7",
+        ...type.label,
+        color: colors.accent,
         fontSize: 10,
-        fontWeight: "700",
-        letterSpacing: 0.8,
-        textTransform: "uppercase",
     },
 
     modalTitle: {
         marginTop: 4,
-        color: "#fff",
-        fontSize: 20,
-        fontWeight: "700",
+        ...type.heading,
+        color: colors.text,
     },
 
     modalCloseBtn: {
@@ -530,32 +555,32 @@ export default StyleSheet.create({
         borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
     },
 
     modalDescription: {
         marginTop: 10,
-        color: "#9ca3af",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
     },
 
     inputLabel: {
         marginTop: 15,
         marginBottom: 6,
-        color: "#d1d5db",
+        ...type.label,
+        color: colors.textTertiary,
         fontSize: 11,
-        fontWeight: "600",
     },
 
     modalInput: {
-        minHeight: 43,
-        borderRadius: 10,
+        ...inputStyle,
+        minHeight: 48,
+        borderRadius: radii.input,
         paddingHorizontal: 12,
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.body,
         fontSize: 13,
-        backgroundColor: "#0f172a",
-        borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.09)",
     },
 
     searchInputWrap: {
@@ -579,12 +604,12 @@ export default StyleSheet.create({
     searchResultsFrame: {
         minHeight: 72,
         maxHeight: 244,
-        borderRadius: 10,
+        borderRadius: radii.input,
         padding: 8,
         justifyContent: "center",
-        backgroundColor: "#0f172a",
+        backgroundColor: colors.surface,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.09)",
+        borderColor: colors.border,
     },
 
     searchResultsList: {
@@ -592,7 +617,8 @@ export default StyleSheet.create({
     },
 
     searchHintText: {
-        color: "#8f9ab2",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
         textAlign: "center",
     },
@@ -604,14 +630,14 @@ export default StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
         borderWidth: 1,
         borderColor: "transparent",
     },
 
     searchResultCardSelected: {
-        borderColor: "#89f0c7",
-        backgroundColor: "#14283a",
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
     },
 
     searchResultCopy: {
@@ -619,32 +645,36 @@ export default StyleSheet.create({
     },
 
     searchResultName: {
-        color: "#fff",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 11,
         fontWeight: "700",
     },
 
     searchResultBrand: {
         marginTop: 3,
-        color: "#9ca3af",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 9,
     },
 
     searchResultNutrition: {
         marginTop: 4,
-        color: "#89f0c7",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 9,
         fontWeight: "600",
     },
 
     selectFoodText: {
-        color: "#79a8ff",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
     },
 
     selectFoodTextSelected: {
-        color: "#89f0c7",
+        color: colors.accent,
     },
 
     servingRow: {
@@ -661,7 +691,7 @@ export default StyleSheet.create({
         borderRadius: 9,
         paddingHorizontal: 12,
         paddingVertical: 8,
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
         borderWidth: 1,
         borderColor: "transparent",
     },
@@ -672,7 +702,8 @@ export default StyleSheet.create({
     },
 
     servingOptionText: {
-        color: "#bfc7d5",
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
         fontSize: 11,
         fontWeight: "700",
     },
@@ -691,11 +722,12 @@ export default StyleSheet.create({
         paddingHorizontal: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
     },
 
     unitText: {
-        color: "#bfc7d5",
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
         fontSize: 12,
         fontWeight: "600",
     },
@@ -717,11 +749,12 @@ export default StyleSheet.create({
         borderRadius: 10,
         paddingHorizontal: 15,
         paddingVertical: 11,
-        backgroundColor: "#121c31",
+        backgroundColor: colors.elevated,
     },
 
     cancelBtnText: {
-        color: "#d1d5db",
+        color: colors.text,
+        fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
     },
@@ -733,7 +766,7 @@ export default StyleSheet.create({
         paddingVertical: 11,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#4f46e5",
+        backgroundColor: colors.accent,
     },
 
     saveFoodBtnDisabled: {
@@ -741,7 +774,8 @@ export default StyleSheet.create({
     },
 
     saveFoodBtnText: {
-        color: "#fff",
+        color: colors.background,
+        fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
     },

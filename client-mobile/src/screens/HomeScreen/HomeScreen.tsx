@@ -11,24 +11,21 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Svg, {
     Circle,
-    Defs,
-    LinearGradient as SvgLinearGradient,
     Line,
     Path,
-    Stop,
 } from "react-native-svg";
 
 import { styles } from "../../styling/Page/homeStyles";
-import TopNavbar from "../../components/TopNavbar";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
 import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
 import { useOverallTaskCompletionQuery } from "../../hooks/queries/useTasksQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { colors } from "../../styling/theme";
 
 const STEPS_PERCENT = 42;
 
@@ -92,35 +89,15 @@ function CircularProgress({
     trackColor,
     children,
 }: CircularProgressProps) {
-    const radius = (size - strokeWidth) / 2;
-    const circumference = 2 * Math.PI * radius;
-    const dashOffset = circumference - (circumference * progress) / 100;
-
     return (
         <View style={{ width: size, height: size }}>
-            <Svg width={size} height={size}>
-                <Circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={radius}
-                    stroke={trackColor}
-                    strokeWidth={strokeWidth}
-                    fill="none"
-                />
-                <Circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={radius}
-                    stroke={progressColor}
-                    strokeWidth={strokeWidth}
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeDasharray={`${circumference} ${circumference}`}
-                    strokeDashoffset={dashOffset}
-                    rotation="-90"
-                    origin={`${size / 2}, ${size / 2}`}
-                />
-            </Svg>
+            <AnimatedProgressRing
+                progress={progress}
+                size={size}
+                strokeWidth={strokeWidth}
+                progressColor={progressColor}
+                trackColor={trackColor}
+            />
 
             <View style={StyleSheet.absoluteFillObject}>
                 <View style={styles.progressRingCenter}>
@@ -249,11 +226,10 @@ export default function HomeScreen() {
         navigation.navigate("DiaryScreen");
     };
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
             >
-                <TopNavbar />
                 <View style={styles.greetingBlock}>
                     <Text style={styles.greetingEyebrow}>
                         Hey {fullName}
@@ -264,12 +240,7 @@ export default function HomeScreen() {
                     </Text>
                 </View>
 
-                <LinearGradient
-                    colors={["#17263F", "#0E172B", "#09111F"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.heroCard}
-                >
+                <View style={styles.heroCard}>
                     <View style={styles.heroTop}>
                         <View style={styles.heroCopy}>
                             <Text style={styles.heroEyebrow}>Today's Focus</Text>
@@ -284,9 +255,9 @@ export default function HomeScreen() {
                         <CircularProgress
                             progress={taskPercent}
                             size={96}
-                            strokeWidth={10}
-                            progressColor="#B8F84F"
-                            trackColor="#2A3551"
+                            strokeWidth={3}
+                            progressColor={colors.accent}
+                            trackColor={colors.border}
                         >
                             <Text style={styles.heroPercentText}>
                                 {taskLoading ? "--" : `${taskPercent}%`}
@@ -300,26 +271,26 @@ export default function HomeScreen() {
                             icon="checkmark-done-circle"
                             label="tasks"
                             value={taskLoading ? "-- / --" : `${taskCompleted} / ${taskTotal}`}
-                            color="#B8F84F"
+                            color={colors.accent}
                         />
                         <InfoChip
                             icon="flame"
                             label="remaining"
                             value="1,160 kcal"
-                            color="#FF9B4A"
+                            color={colors.warning}
                         />
                         <InfoChip
                             icon="water"
                             label="water"
                             value={hydrationIntakeText}
-                            color="#4AB8FF"
+                            color={colors.accent}
                         />
                     </View>
 
                     <View style={styles.heroProgressTrack}>
                         <View style={[styles.heroProgressFill, { width: `${taskPercent}%` }]} />
                     </View>
-                </LinearGradient>
+                </View>
 
                 <View style={styles.sectionHeaderRow}>
                     <Text style={styles.sectionHeading}>Plan</Text>
@@ -327,10 +298,7 @@ export default function HomeScreen() {
                 </View>
 
                 <View style={styles.featureGrid}>
-                    <LinearGradient
-                        colors={["#CBFF67", "#A7EB43", "#82C936"]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
+                    <View
                         style={[styles.featureCard, styles.workoutFeatureCard, responsiveCardStyle]}
                     >
                         <View style={styles.featureBadgeDark}>
@@ -349,11 +317,11 @@ export default function HomeScreen() {
                             onPress={handleWorkoutPress}
                             style={styles.featureButton}
                         />
-                    </LinearGradient>
+                    </View>
 
                     <View style={[styles.featureCard, styles.nutritionFeatureCard, responsiveCardStyle]}>
                         <View style={styles.featureBadge}>
-                            <Ionicons name="leaf-outline" size={14} color="#B482FF" />
+                            <Ionicons name="leaf-outline" size={14} color={colors.accent} />
                             <Text style={styles.featureBadgeText}>Nutrition</Text>
                         </View>
 
@@ -394,8 +362,8 @@ export default function HomeScreen() {
                         onPress={handleStepsPress}
                     >
                         <View style={styles.activityHeader}>
-                            <View style={[styles.activityIconBox, { backgroundColor: "rgba(163,123,255,0.16)" }]}>
-                                <Ionicons name="footsteps-outline" size={20} color="#A37BFF" />
+                            <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
+                                <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
                             </View>
                             <Text style={styles.activityTitle}>Steps</Text>
                         </View>
@@ -404,9 +372,9 @@ export default function HomeScreen() {
                             <CircularProgress
                                 progress={STEPS_PERCENT}
                                 size={88}
-                                strokeWidth={10}
-                                progressColor="#A37BFF"
-                                trackColor="#252F47"
+                                strokeWidth={3}
+                                progressColor={colors.accent}
+                                trackColor={colors.border}
                             >
                                 <Text style={styles.stepsValue}>840</Text>
                                 <Text style={styles.stepsGoal}>/ 2000</Text>
@@ -428,8 +396,8 @@ export default function HomeScreen() {
                         ]}
                     >
                         <View style={styles.activityHeader}>
-                            <View style={[styles.activityIconBox, { backgroundColor: "rgba(74,184,255,0.16)" }]}>
-                                <Ionicons name="water-outline" size={20} color="#4AB8FF" />
+                            <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
+                                <Ionicons name="water-outline" size={20} color={colors.accent} />
                             </View>
                             <Text style={styles.activityTitle}>Hydration</Text>
                         </View>
@@ -454,14 +422,14 @@ export default function HomeScreen() {
 
                         <View style={styles.activityFooter}>
                             <Text style={styles.activityMeta}>{hydrationMetaText}</Text>
-                            <Ionicons name="add-circle-outline" size={16} color="#4AB8FF" />
+                            <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
                         </View>
                     </TouchableOpacity>
                 </View>
 
                 <View style={styles.qrCard}>
                     <View style={styles.qrIconBox}>
-                        <Ionicons name="scan-outline" size={24} color="#86B9FF" />
+                        <Ionicons name="scan-outline" size={24} color={colors.accent} />
                     </View>
 
                     <View style={styles.qrCopy}>
@@ -497,42 +465,29 @@ export default function HomeScreen() {
                             viewBox="0 0 330 130"
                             preserveAspectRatio="none"
                         >
-                            <Defs>
-                                <SvgLinearGradient id="strokeGrad" x1="0" y1="0" x2="1" y2="0">
-                                    <Stop offset="0%" stopColor="#A8EF44" />
-                                    <Stop offset="100%" stopColor="#CDFC66" />
-                                </SvgLinearGradient>
-
-                                <SvgLinearGradient id="fillGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <Stop offset="0%" stopColor="rgba(184,248,79,0.38)" />
-                                    <Stop offset="100%" stopColor="rgba(184,248,79,0.01)" />
-                                </SvgLinearGradient>
-                            </Defs>
-
                             <Line
                                 x1="0"
                                 y1="115"
                                 x2="330"
                                 y2="115"
-                                stroke="#2D3956"
+                                stroke={colors.border}
                                 strokeWidth="1"
                             />
 
                             <Path
                                 d="M10 100 C 38 84, 54 62, 80 68 C 106 74, 124 82, 148 62 C 172 42, 198 58, 222 64 C 246 70, 264 42, 292 54 C 308 61, 318 66, 326 68 L 326 115 L 10 115 Z"
-                                fill="url(#fillGrad)"
+                                fill={colors.accentSoft}
                             />
 
                             <Path
                                 d="M10 100 C 38 84, 54 62, 80 68 C 106 74, 124 82, 148 62 C 172 42, 198 58, 222 64 C 246 70, 264 42, 292 54 C 308 61, 318 66, 326 68"
                                 fill="none"
-                                stroke="url(#strokeGrad)"
-                                strokeWidth="4"
+                                stroke={colors.accent}
+                                strokeWidth="3"
                                 strokeLinecap="round"
                             />
 
-                            <Circle cx="264" cy="52" r="7" fill="#B8F84F" />
-                            <Circle cx="264" cy="52" r="14" fill="rgba(184,248,79,0.2)" />
+                            <Circle cx="264" cy="52" r="5" fill={colors.accent} />
                         </Svg>
                     </View>
 

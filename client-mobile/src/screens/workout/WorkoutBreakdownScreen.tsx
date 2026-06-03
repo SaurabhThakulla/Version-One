@@ -13,10 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, {
     Circle,
-    Defs,
-    LinearGradient as SvgLinearGradient,
     Path,
-    Stop,
 } from "react-native-svg";
 
 import {
@@ -28,6 +25,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
+import { colors } from "../../styling/theme";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -173,7 +171,7 @@ const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
 function ProgressRing({ progress, count }: { progress: number; count: number }) {
     const reveal = useRef(new Animated.Value(0)).current;
     const size = 118;
-    const stroke = 11;
+    const stroke = 3;
     const radius = (size - stroke) / 2;
     const circumference = Math.PI * 2 * radius;
 
@@ -198,7 +196,7 @@ function ProgressRing({ progress, count }: { progress: number; count: number }) 
                     cx={size / 2}
                     cy={size / 2}
                     r={radius}
-                    stroke="#243149"
+                    stroke={colors.border}
                     strokeWidth={stroke}
                     fill="none"
                 />
@@ -206,7 +204,7 @@ function ProgressRing({ progress, count }: { progress: number; count: number }) 
                     cx={size / 2}
                     cy={size / 2}
                     r={radius}
-                    stroke="#C8FF4D"
+                    stroke={colors.accent}
                     strokeWidth={stroke}
                     fill="none"
                     strokeDasharray={`${circumference} ${circumference}`}
@@ -318,15 +316,9 @@ function VolumeChart({ buckets }: { buckets: Bucket[] }) {
             </View>
             <Animated.View style={{ opacity: fade }}>
                 <Svg width="100%" height={height + 22} viewBox={`0 0 ${width} ${height + 22}`}>
-                    <Defs>
-                        <SvgLinearGradient id="volumeStroke" x1="0" y1="0" x2="1" y2="0">
-                            <Stop offset="0" stopColor="#5FA8FF" />
-                            <Stop offset="1" stopColor="#C8FF4D" />
-                        </SvgLinearGradient>
-                    </Defs>
-                    <Path d={path || "M 0 86 L 300 86"} stroke="url(#volumeStroke)" strokeWidth={3} fill="none" />
+                    <Path d={path || "M 0 86 L 300 86"} stroke={colors.accent} strokeWidth={3} fill="none" />
                     {points.map((point, index) => (
-                        <Circle key={index} cx={point.x} cy={point.y} r={4} fill="#C8FF4D" />
+                        <Circle key={index} cx={point.x} cy={point.y} r={4} fill={colors.accent} />
                     ))}
                 </Svg>
             </Animated.View>
@@ -397,7 +389,7 @@ const ExerciseCard = memo(function ExerciseCard({ exercise }: { exercise: Workou
     return (
         <View style={styles.exerciseCard}>
             <View style={styles.exerciseIconBox}>
-                <Ionicons name="barbell-outline" color="#C8FF4D" size={22} />
+                <Ionicons name="barbell-outline" color={colors.accent} size={22} />
             </View>
             <View style={styles.exerciseInfo}>
                 <Text style={styles.exerciseMuscle}>{exercise.targetMuscle || "Full Body"}</Text>
@@ -602,7 +594,7 @@ export default function WorkoutBreakdownScreen() {
                     <Text style={styles.headerTitle}>Workout Breakdown</Text>
                 </View>
                 <TouchableOpacity style={styles.headerButton} onPress={() => void refreshHistory()}>
-                    <Ionicons name="refresh" size={20} color="#C8FF4D" />
+                    <Ionicons name="refresh" size={20} color={colors.accent} />
                 </TouchableOpacity>
             </View>
 
@@ -612,8 +604,8 @@ export default function WorkoutBreakdownScreen() {
                     <RefreshControl
                         refreshing={refreshing}
                         onRefresh={() => void refreshHistory()}
-                        tintColor="#C8FF4D"
-                        colors={["#C8FF4D"]}
+                        tintColor={colors.accent}
+                        colors={[colors.accent]}
                     />
                 }
             >
@@ -633,7 +625,7 @@ export default function WorkoutBreakdownScreen() {
 
                 {usingCache && (
                     <View style={styles.statusPill}>
-                        <Ionicons name="cloud-offline-outline" size={14} color="#79A8FF" />
+                        <Ionicons name="cloud-offline-outline" size={14} color={colors.accent} />
                         <Text style={styles.statusText}>Showing offline workout history</Text>
                     </View>
                 )}
@@ -647,7 +639,7 @@ export default function WorkoutBreakdownScreen() {
                 ) : sessions.length === 0 ? (
                     <View style={styles.emptyCard}>
                         <View style={styles.emptyIcon}>
-                            <Ionicons name="barbell-outline" size={32} color="#C8FF4D" />
+                            <Ionicons name="barbell-outline" size={32} color={colors.accent} />
                         </View>
                         <Text style={styles.emptyTitle}>No completed workouts yet</Text>
                         <Text style={styles.emptyCopy}>
@@ -738,7 +730,7 @@ export default function WorkoutBreakdownScreen() {
                                     subtitle="sessions"
                                     buckets={analytics.buckets}
                                     valueForBucket={(bucket) => bucket.sessions.length}
-                                    accent="#C8FF4D"
+                                    accent={colors.accent}
                                 />
                                 <AnimatedBarChart
                                     title="Calories Burned"

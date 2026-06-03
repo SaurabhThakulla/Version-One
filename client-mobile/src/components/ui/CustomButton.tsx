@@ -3,6 +3,12 @@ import {
     TouchableOpacity,
     StyleSheet,
 } from "react-native";
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withSpring,
+} from "react-native-reanimated";
+import { colors, fonts, radii } from "../../styling/theme";
 
 type Props = {
     title: string;
@@ -13,48 +19,46 @@ export default function CustomButton({
     title,
     onPress,
 }: Props) {
+    const scale = useSharedValue(1);
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: scale.value }],
+    }));
+
     return (
-        <TouchableOpacity
-            onPress={onPress}
-            style={styles.button}
-            activeOpacity={0.7}
-        >
-            <Text style={styles.text}>
-                {title}
-            </Text>
-        </TouchableOpacity>
+        <Animated.View style={animatedStyle}>
+            <TouchableOpacity
+                onPress={onPress}
+                onPressIn={() => {
+                    scale.value = withSpring(0.97, { damping: 20, stiffness: 400 });
+                }}
+                onPressOut={() => {
+                    scale.value = withSpring(1, { damping: 20, stiffness: 400 });
+                }}
+                style={styles.button}
+                activeOpacity={0.88}
+            >
+                <Text style={styles.text}>
+                    {title}
+                </Text>
+            </TouchableOpacity>
+        </Animated.View>
     );
 }
 
 const styles = StyleSheet.create({
     button: {
-        height: 48,
+        height: 52,
         minWidth: 120,
-
-        backgroundColor: "#2DD4BF",
-
-        borderRadius: 16,
+        backgroundColor: colors.accent,
+        borderRadius: radii.button,
 
         alignItems: "center",
         justifyContent: "center",
-
-        shadowColor: "#2DD4BF",
-        shadowOpacity: 0.35,
-        shadowRadius: 14,
-
-        shadowOffset: {
-            width: 0,
-            height: 4,
-        },
-
-        elevation: 8,
     },
 
     text: {
-        color: "#0D1117",
-
-        fontSize: 16,
-
-        fontWeight: "700",
+        color: colors.background,
+        fontFamily: fonts.button,
+        fontSize: 15,
     },
 });

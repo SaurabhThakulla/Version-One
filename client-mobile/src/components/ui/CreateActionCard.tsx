@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopToast from "../TopToast";
+import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/theme";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ export default function CreateActionCard({
     descriptionMaxLength = 120,
     submitText = "Create",
 
-    accentColor = "#C8FF4D",
+    accentColor = colors.accent,
     buttonText = "Create",
 
     onCreate,
@@ -165,7 +166,7 @@ export default function CreateActionCard({
             <Modal
                 visible={showModal}
                 transparent
-                animationType="fade"
+                animationType="slide"
                 onRequestClose={closeModal}
                 statusBarTranslucent
             ><View style={styles.backgroundGlowGreen} />
@@ -223,7 +224,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={modalStyles.input}
                                             placeholder={titlePlaceholder}
-                                            placeholderTextColor="#9beca1"
+                                        placeholderTextColor={colors.textTertiary}
                                             value={titleValue}
                                             onChangeText={setTitleValue}
                                             editable={!loading}
@@ -244,7 +245,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={[modalStyles.input, modalStyles.descriptionInput]}
                                             placeholder={descriptionPlaceholder}
-                                            placeholderTextColor="#9beca1"
+                                        placeholderTextColor={colors.textTertiary}
                                             value={descriptionValue}
                                             onChangeText={setDescriptionValue}
                                             editable={!loading}
@@ -292,12 +293,12 @@ export default function CreateActionCard({
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: "#081324",
-        borderRadius: 18,
-        padding: 14,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        padding: spacing.lg,
         borderWidth: 1,
-        borderColor: "#1A2C49",
-        marginBottom: 14,
+        borderColor: colors.border,
+        marginBottom: spacing.lg,
     },
     backgroundGlowGreen: {
         position: "absolute",
@@ -306,8 +307,8 @@ const styles = StyleSheet.create({
         width: 180,
         height: 180,
         borderRadius: 999,
-        backgroundColor: "rgba(184,248,79,0.10)",
-        opacity: 0.8,
+        backgroundColor: colors.accentSoft,
+        opacity: 0,
         transform: [{ scale: 1.2 }],
     },
 
@@ -318,21 +319,21 @@ const styles = StyleSheet.create({
         width: 160,
         height: 160,
         borderRadius: 999,
-        backgroundColor: "rgba(80,140,255,0.10)",
-        opacity: 0.8,
+        backgroundColor: colors.accentSoft,
+        opacity: 0,
         transform: [{ scale: 1.2 }],
     },
     topRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        marginBottom: 14,
+        gap: spacing.md,
+        marginBottom: spacing.lg,
     },
 
     graphicWrap: {
         width: 50,
         height: 50,
-        borderRadius: 16,
+        borderRadius: radii.input,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -347,41 +348,40 @@ const styles = StyleSheet.create({
     },
 
     eyebrow: {
-        color: "#8EA0BF",
-        fontSize: 8,
-        fontWeight: "700",
-        textTransform: "uppercase",
-        letterSpacing: 0.6,
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 11,
         marginBottom: 4,
     },
 
     title: {
-        color: "#FFFFFF",
-        fontSize: 17,
-        fontWeight: "900",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
         marginBottom: 4,
     },
 
     description: {
-        fontSize: 10,
-        color: "#A4AFC5",
-        lineHeight: 15,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        color: colors.textTertiary,
+        lineHeight: 16,
     },
 
     footer: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
-        gap: 10,
+        gap: spacing.sm,
     },
 
     helperChip: {
         flex: 1,
         minHeight: 32,
-        borderRadius: 10,
-        backgroundColor: "#101C31",
+        borderRadius: radii.small,
+        backgroundColor: colors.elevated,
         borderWidth: 1,
-        borderColor: "#1A2C49",
+        borderColor: colors.border,
         paddingHorizontal: 10,
         flexDirection: "row",
         alignItems: "center",
@@ -389,29 +389,25 @@ const styles = StyleSheet.create({
 
     helperText: {
         marginLeft: 5,
-        fontSize: 8,
-        fontWeight: "700",
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
     },
 
     button: {
-        height: 36,
+        height: 40,
         minWidth: 76,
         paddingHorizontal: 12,
-        borderRadius: 10,
+        borderRadius: radii.button,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        shadowColor: "#000",
-        shadowOpacity: 0.2,
-        shadowRadius: 7,
-        elevation: 3,
     },
 
     buttonText: {
         marginLeft: 5,
-        fontSize: 10,
-        color: "#061008",
-        fontWeight: "800",
+        fontFamily: fonts.button,
+        fontSize: 12,
+        color: colors.background,
     },
 });
 
@@ -424,18 +420,18 @@ const modalStyles = StyleSheet.create({
     overlay: {
         flex: 1,
         marginTop:30,
-        backgroundColor: "rgba(0,0,0,0.75)",
-        justifyContent: "center",
+        backgroundColor: colors.overlay,
+        justifyContent: "flex-end",
     },
     container: {
-        backgroundColor: "#081324",
-        borderTopLeftRadius: 28,
-        borderTopRightRadius: 28,
+        backgroundColor: colors.card,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
         borderWidth: 1,
-        borderColor: "#1A2C49",
-        paddingHorizontal: 24,
-        paddingTop: 20,
-        paddingBottom: 40,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.xxl,
+        paddingTop: spacing.xl,
+        paddingBottom: spacing.huge,
         maxHeight: "90%",
     },
     header: {
@@ -453,21 +449,20 @@ const modalStyles = StyleSheet.create({
     },
     headerTitle: {
         flex: 1,
-        fontSize: 20,
-        fontWeight: "800",
-        color: "#fff",
+        ...type.heading,
+        color: colors.text,
     },
     closeBtn: {
         width: 36,
         height: 36,
-        borderRadius: 10,
-        backgroundColor: "#101C31",
+        borderRadius: radii.button,
+        backgroundColor: colors.elevated,
         alignItems: "center",
         justifyContent: "center",
     },
     divider: {
         height: 1,
-        backgroundColor: "#1A2C49",
+        backgroundColor: colors.border,
         marginBottom: 24,
     },
     form: {
@@ -483,24 +478,18 @@ const modalStyles = StyleSheet.create({
         alignItems: "center",
     },
     label: {
-        fontSize: 13,
-        fontWeight: "600",
-        color: "#8EA0BF",
-        textTransform: "uppercase",
-        letterSpacing: 0.6,
+        ...type.label,
+        color: colors.textTertiary,
     },
     charCount: {
         fontSize: 12,
-        color: "#4A5568",
+        color: colors.textTertiary,
     },
     input: {
-        backgroundColor: "#0D1B2E",
-        borderWidth: 1.5,
-        borderColor: "#1A2C49",
-        borderRadius: 14,
+        ...inputStyle,
         height: 50,
         paddingHorizontal: 16,
-        color: "#E8EDF3",
+        fontFamily: fonts.body,
         fontSize: 15,
     },
     descriptionInput: {
@@ -516,28 +505,28 @@ const modalStyles = StyleSheet.create({
     cancelBtn: {
         flex: 1,
         height: 50,
-        borderRadius: 14,
+        borderRadius: radii.button,
         justifyContent: "center",
         alignItems: "center",
-        borderWidth: 1.5,
-        borderColor: "#1A2C49",
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
         backgroundColor: "transparent",
     },
     submitBtn: {
         flex: 1,
         height: 50,
-        borderRadius: 14,
+        borderRadius: radii.button,
         justifyContent: "center",
         alignItems: "center",
     },
     cancelText: {
+        fontFamily: fonts.button,
         fontSize: 15,
-        fontWeight: "600",
-        color: "#8EA0BF",
+        color: colors.text,
     },
     submitText: {
+        fontFamily: fonts.button,
         fontSize: 15,
-        fontWeight: "700",
-        color: "#051008",
+        color: colors.background,
     },
 });

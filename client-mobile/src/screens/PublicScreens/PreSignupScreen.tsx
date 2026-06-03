@@ -14,20 +14,21 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 
 import { RootStackParamList } from "../../types/types";
+import { colors, fonts, radii, type } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type StepKey = "fitness" | "habits" | "diet" | "community" | "lifestyle";
 
 const { width } = Dimensions.get("window");
 
-const ACCENT = "#22C55E";
-const BG = "#0E0E10";      
-const CARD_BG = "#161C26";
-const INK = "#F4F7FB";
-const MUTED = "#8A93A3";
-const BORDER = "#243040";
-const SELECTED_BG = "#22C55E";
-const SELECTED_TEXT = "#0E0E10";
+const ACCENT = colors.accent;
+const BG = colors.background;
+const CARD_BG = colors.card;
+const INK = colors.text;
+const MUTED = colors.textTertiary;
+const BORDER = colors.border;
+const SELECTED_BG = colors.accent;
+const SELECTED_TEXT = colors.background;
 
 const steps: Array<{
     key: StepKey;
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
     backBtn: {
         width: 36,
         height: 36,
-        borderRadius: 18,
+        borderRadius: radii.button,
         backgroundColor: CARD_BG,
         borderWidth: 1,
         borderColor: BORDER,
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     stepCounter: {
         width: 36,
         textAlign: "right",
-        fontFamily: "Courier New",
+        fontFamily: fonts.label,
         fontSize: 11,
         color: MUTED,
         letterSpacing: 0.5,
@@ -310,15 +311,16 @@ const styles = StyleSheet.create({
         paddingBottom: 28,
     },
     stepLabel: {
-        fontFamily: "Courier New",
+        fontFamily: fonts.label,
         fontSize: 10,
         letterSpacing: 2.5,
         color: MUTED,
         marginBottom: 12,
     },
     title: {
-        fontSize: 38,
-        fontWeight: "700",
+        ...type.display,
+        fontSize: 36,
+        fontFamily: fonts.display,
         color: INK,
         lineHeight: 44,
         letterSpacing: -1,
@@ -326,6 +328,7 @@ const styles = StyleSheet.create({
         // If you have a serif font loaded, set fontFamily here e.g. "Playfair Display"
     },
     subtitle: {
+        fontFamily: fonts.body,
         fontSize: 15,
         color: MUTED,
         lineHeight: 22,
@@ -338,8 +341,8 @@ const styles = StyleSheet.create({
     },
     choiceCard: {
         backgroundColor: CARD_BG,
-        borderRadius: 14,
-        borderWidth: 1.5,
+        borderRadius: radii.card,
+        borderWidth: 1,
         borderColor: BORDER,
         overflow: "hidden",
     },
@@ -355,7 +358,7 @@ const styles = StyleSheet.create({
         gap: 14,
     },
     choiceNumber: {
-        fontFamily: "Courier New",
+        fontFamily: fonts.label,
         fontSize: 11,
         color: "#8A93A3",
         letterSpacing: 0.5,
@@ -367,7 +370,7 @@ const styles = StyleSheet.create({
     choiceText: {
         flex: 1,
         fontSize: 16,
-        fontWeight: "600",
+        fontFamily: fonts.heading,
         color: INK,
         letterSpacing: -0.2,
     },
@@ -426,7 +429,7 @@ const styles = StyleSheet.create({
     ctaButton: {
         width: "100%",
         height: 54,
-        borderRadius: 14,
+        borderRadius: radii.button,
         backgroundColor: ACCENT,
         flexDirection: "row",
         alignItems: "center",
@@ -435,8 +438,9 @@ const styles = StyleSheet.create({
     },
     ctaText: {
   
+        color: colors.background,
+        fontFamily: fonts.button,
         fontSize: 15,
-        fontWeight: "700",
         letterSpacing: -0.3,
     },
     ctaArrow: {

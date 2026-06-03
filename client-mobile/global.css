@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
   --bg-0: #050812;
@@ -34,7 +34,7 @@ body,
 }
 
 body {
-  font-family: "Outfit", sans-serif;
+  font-family: 'Manrope', sans-serif;
   background:
     radial-gradient(circle at 10% -10%, #19345f 0%, rgba(25, 52, 95, 0) 40%),
     radial-gradient(circle at 100% 18%, #0f2d4d 0%, rgba(15, 45, 77, 0) 34%),

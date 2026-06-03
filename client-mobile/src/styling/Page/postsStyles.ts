@@ -1,9 +1,10 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii, type } from "../theme";
 
 export const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#09090D",
+        backgroundColor: colors.background,
     },
 
     backgroundGlowGreen: {
@@ -14,7 +15,7 @@ export const styles = StyleSheet.create({
         width: 180,
         height: 180,
         borderRadius: 999,
-        backgroundColor: "rgba(184,248,79,0.10)",
+        backgroundColor: "transparent",
     },
 
     backgroundGlowBlue: {
@@ -25,7 +26,7 @@ export const styles = StyleSheet.create({
         width: 160,
         height: 160,
         borderRadius: 999,
-        backgroundColor: "rgba(80,140,255,0.10)",
+        backgroundColor: "transparent",
     },
 
     scrollContainer: {
@@ -87,11 +88,11 @@ export const styles = StyleSheet.create({
 
     searchBox: {
         height: 48,
-        borderRadius: 18,
+        borderRadius: radii.input,
         zIndex: -1,
-        backgroundColor: "rgba(255,255,255,0.05)",
+        backgroundColor: colors.surface,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.05)",
+        borderColor: colors.border,
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 16,
@@ -100,8 +101,9 @@ export const styles = StyleSheet.create({
 
     searchInput: {
         flex: 1,
-        color: "white",
-        fontSize: 12,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
 
     createActionWrap: {
@@ -118,9 +120,8 @@ export const styles = StyleSheet.create({
     },
 
     sectionTitle: {
-        color: "white",
-        fontSize: 24,
-        fontWeight: "700",
+        ...type.label,
+        color: colors.textTertiary,
     },
 
     trendingBadge: {
@@ -129,14 +130,15 @@ export const styles = StyleSheet.create({
 
         borderRadius: 999,
 
-        backgroundColor: "rgba(200,245,59,0.1)",
+        backgroundColor: colors.accentSoft,
 
         borderWidth: 1,
-        borderColor: "rgba(200,245,59,0.2)",
+        borderColor: colors.accentBorder,
     },
 
     trendingText: {
-        color: "#C8F53B",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 8,
         fontWeight: "600",
     },
@@ -146,10 +148,10 @@ export const styles = StyleSheet.create({
     },
 
     postCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 20,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 16,
         overflow: "hidden",
     },
@@ -160,7 +162,7 @@ export const styles = StyleSheet.create({
         left: 0,
         right: 0,
         height: 1,
-        backgroundColor: "rgba(200,245,59,0.12)",
+        backgroundColor: colors.accentSoft,
     },
 
     postTop: {
@@ -194,8 +196,8 @@ export const styles = StyleSheet.create({
     },
 
     voteCount: {
-        color: "white",
-        fontWeight: "700",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 12,
         paddingHorizontal: 10,
         height: 30,
@@ -251,15 +253,15 @@ export const styles = StyleSheet.create({
     },
 
     avatarText: {
-        color: "#09090D",
-        fontWeight: "700",
+        color: colors.background,
+        fontFamily: fonts.bodyStrong,
         fontSize: 13,
     },
 
     authorName: {
-        color: "#F0F4FF",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 13,
-        fontWeight: "600",
     },
 
     authorNameRow: {
@@ -269,21 +271,23 @@ export const styles = StyleSheet.create({
     },
 
     postTime: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
         marginTop: 1,
     },
 
     postTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 15,
-        fontWeight: "700",
         lineHeight: 21,
         marginBottom: 7,
     },
 
     postDescription: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
         lineHeight: 18,
     },

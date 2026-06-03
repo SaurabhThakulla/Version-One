@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii, spacing } from "../theme";
 
 export const styles = StyleSheet.create({
     wrapper: {
@@ -7,21 +8,21 @@ export const styles = StyleSheet.create({
         right: 0,
         bottom: 0,
         paddingHorizontal: 0,
-        paddingTop: 2,
+        paddingTop: spacing.xs,
         borderTopWidth: 1,
-        borderTopColor: "rgba(35, 52, 87, 0.95)",
-        backgroundColor: "rgba(7, 18, 37, 0.98)",
+        borderTopColor: colors.border,
+        backgroundColor: colors.card,
     },
 
     row: {
         flexDirection: "row",
         alignItems: "flex-end",
         justifyContent: "space-between",
-        gap: 6,
+        gap: spacing.xs,
         minHeight: 62,
-        paddingHorizontal: 18,
-        paddingTop: 10,
-        paddingBottom: 8,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.sm,
         backgroundColor: "transparent",
     },
 
@@ -29,14 +30,15 @@ export const styles = StyleSheet.create({
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        gap: 5,
-        paddingBottom: 2,
+        gap: spacing.xs,
+        paddingBottom: spacing.xs,
     },
 
     iconWrap: {
         width: 30,
         height: 30,
-        borderRadius: 15,
+        color: colors.accent,
+        borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -44,29 +46,22 @@ export const styles = StyleSheet.create({
     activeIconWrap: {
         width: 32,
         height: 32,
-        borderRadius: 16,
+        borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(200,255,99,0.08)",
-        shadowColor: "#B8F84F",
-        shadowOpacity: 0.18,
-        shadowRadius: 10,
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
+        backgroundColor: colors.accentSoft,
     },
 
     activeText: {
-        color: "#C8FF63",
-        fontSize: 11,
-        fontWeight: "600",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
     },
 
     inactiveText: {
-        color: "#8C97B2",
-        fontSize: 11,
-        fontWeight: "500",
+        color: colors.accent,
+        fontFamily: fonts.label,
+        fontSize: 10,
     },
 
     centerSlot: {
@@ -79,8 +74,8 @@ export const styles = StyleSheet.create({
         top: 6,
         width: 64,
         height: 64,
-        borderRadius: 32,
-        backgroundColor: "rgba(184,248,79,0.18)",
+        borderRadius: radii.pill,
+        backgroundColor: colors.accentSoft,
     },
 
     centerButton: {
@@ -88,16 +83,8 @@ export const styles = StyleSheet.create({
         height: 58,
         borderRadius: 999,
         marginTop: -30,
-        backgroundColor: "#C8FF63",
+        backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
-        shadowColor: "#B8F84F",
-        shadowOpacity: 0.42,
-        shadowRadius: 22,
-        shadowOffset: {
-            width: 0,
-            height: 10,
-        },
-        elevation: 18,
     },
 });

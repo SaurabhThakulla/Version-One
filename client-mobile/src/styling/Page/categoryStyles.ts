@@ -1,9 +1,10 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii, type } from "../theme";
 
 export const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#09090D",
+        backgroundColor: colors.background,
     },
 
     scrollContainer: {
@@ -20,32 +21,31 @@ export const styles = StyleSheet.create({
 
     statCard: {
         flex: 1,
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 16,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 12,
     },
 
     statLabel: {
-        color: "#ade0a0",
-        fontSize: 9,
-        fontWeight: "700",
-        textTransform: "uppercase",
-        letterSpacing: 0.8,
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
         marginBottom: 6,
     },
 
     statValue: {
-        color: "#F0F4FF",
-        fontSize: 26,
-        fontWeight: "800",
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 28,
         lineHeight: 28,
         marginBottom: 4,
     },
 
     statNote: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 9,
         lineHeight: 14,
     },
@@ -59,21 +59,21 @@ export const styles = StyleSheet.create({
     },
 
     sectionTitle: {
-        color: "#F0F4FF",
-        fontSize: 22,
-        fontWeight: "700",
+        ...type.heading,
+        color: colors.text,
     },
 
     sectionRight: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
     },
 
     categoryCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 20,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 16,
         marginBottom: 12,
         overflow: "hidden",
@@ -86,7 +86,7 @@ export const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(30, 70, 126, 0.28)",
+        backgroundColor: "transparent",
     },
 
     backgroundGlowLeft: {
@@ -96,7 +96,7 @@ export const styles = StyleSheet.create({
         width: 260,
         height: 260,
         borderRadius: 999,
-        backgroundColor: "rgba(184, 248, 79, 0.10)",
+        backgroundColor: "transparent",
     },
 
     backgroundGlowRight: {
@@ -106,7 +106,7 @@ export const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(96, 160, 255, 0.12)",
+        backgroundColor: "transparent",
     },
 
 
@@ -134,8 +134,8 @@ export const styles = StyleSheet.create({
     },
 
     categoryIconText: {
-        color: "#09090D",
-        fontWeight: "800",
+        color: colors.background,
+        fontFamily: fonts.labelStrong,
         fontSize: 13,
     },
 
@@ -144,14 +144,15 @@ export const styles = StyleSheet.create({
     },
 
     categoryTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 15,
-        fontWeight: "700",
         marginBottom: 3,
     },
 
     categoryDescription: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
         lineHeight: 16,
     },
@@ -170,8 +171,8 @@ export const styles = StyleSheet.create({
 
     progressBar: {
         width: "100%",
-        height: 5,
-        backgroundColor: "rgba(255,255,255,0.06)",
+        height: 3,
+        backgroundColor: colors.border,
         borderRadius: 999,
         overflow: "hidden",
         marginBottom: 9,
@@ -188,7 +189,8 @@ export const styles = StyleSheet.create({
     },
 
     progressText: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 10,
     },
 });

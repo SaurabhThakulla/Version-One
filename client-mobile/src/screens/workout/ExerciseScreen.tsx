@@ -29,6 +29,7 @@ import {
     useFinishWorkoutSessionMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
+import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 
 type RouteParams = {
     splitId: string;
@@ -717,7 +718,7 @@ export default function WorkoutLogScreen() {
             </View>
 
             {loading ? (
-                <ActivityIndicator color="#C8FF4D" style={{ marginTop: 24 }} />
+                <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
             ) : error ? (
                 <Text style={styles.errorText}>{error}</Text>
             ) : (
@@ -745,7 +746,7 @@ export default function WorkoutLogScreen() {
                                     onPress={() => void handleDeleteExercise(exercise)}
                                     disabled={mutatingExerciseId === exercise.id}
                                 >
-                                    <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
+                                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
                                 </TouchableOpacity>
                             </View>
 
@@ -884,7 +885,7 @@ export default function WorkoutLogScreen() {
                             <Ionicons
                                 name={showExercisePicker ? "chevron-up" : "chevron-down"}
                                 size={20}
-                                color="#C8FF4D"
+                                color={colors.accent}
                             />
                         </TouchableOpacity>
                         {showExercisePicker && (
@@ -996,7 +997,7 @@ export default function WorkoutLogScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#050505",
+        backgroundColor: colors.background,
     },
     header: {
         flexDirection: "row",
@@ -1004,33 +1005,35 @@ const styles = StyleSheet.create({
         justifyContent: "space-between",
         paddingHorizontal: 16,
         paddingVertical: 12,
-        backgroundColor: "#141414",
+        backgroundColor: colors.card,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
     },
     headerIconBtn: {
         width: 42,
         height: 42,
-        borderRadius: 21,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#1D1D1D",
+        backgroundColor: colors.elevated,
     },
     headerTitle: {
-        color: "#F5F7FF",
-        fontSize: 22,
-        fontWeight: "700",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
         flex: 1,
         marginLeft: 12,
     },
     finishBtn: {
-        backgroundColor: "#1E90FF",
+        backgroundColor: colors.accent,
         paddingHorizontal: 18,
         paddingVertical: 12,
-        borderRadius: 12,
+        borderRadius: radii.button,
     },
     finishBtnText: {
-        color: "#0B1118",
-        fontSize: 18,
-        fontWeight: "800",
+        color: colors.background,
+        fontFamily: fonts.button,
+        fontSize: 15,
     },
     statsRow: {
         flexDirection: "row",
@@ -1040,22 +1043,23 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingVertical: 18,
         borderBottomWidth: 1,
-        borderBottomColor: "rgba(255,255,255,0.08)",
+        borderBottomColor: colors.border,
     },
     statCard: {
         flex: 1,
         alignItems: "center",
     },
     statLabel: {
-        color: "#E8EDF3",
-        fontSize: 14,
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 11,
         marginBottom: 6,
         textAlign: "center",
     },
     statValue: {
-        color: "#FFFFFF",
-        fontSize: 22,
-        fontWeight: "500",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
         textAlign: "center",
     },
     bodiesCard: {
@@ -1073,38 +1077,37 @@ const styles = StyleSheet.create({
     activeBadge: {
         margin: 16,
         marginBottom: 12,
-        borderRadius: 18,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.08)",
-        padding: 16,
-        backgroundColor: "#0A0A",
+        borderColor: colors.border,
+        padding: spacing.lg,
+        backgroundColor: colors.card,
     },
     activeBadgeLabel: {
-        color: "#7586a8",
-        fontSize: 12,
-        textTransform: "uppercase",
-        letterSpacing: 0.8,
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 11,
         marginBottom: 4,
     },
     activeBadgeTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 20,
-        fontWeight: "800",
         marginBottom: 2,
     },
     activeBadgeSubtitle: {
-        color: "#9BACD3",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 13,
     },
     exerciseCard: {
         marginHorizontal: 10,
         marginBottom: 14,
-        backgroundColor: "#0A0A0A",
-        borderRadius: 18,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderTopColor: "#0A0A",
-        borderBottomColor: "#0A0A",
-        padding: 16,
+        borderColor: colors.border,
+        padding: spacing.lg,
     },
     exerciseTopRow: {
         flexDirection: "row",
@@ -1116,12 +1119,12 @@ const styles = StyleSheet.create({
         width: 46,
         height: 46,
         borderRadius: 28,
-        backgroundColor: "#FFFFFF",
+        backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
     },
     exerciseAvatarText: {
-        color: "#0A0A0A",
+        color: colors.background,
         fontWeight: "900",
     },
     exerciseSelectButton: {
@@ -1155,7 +1158,8 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     notesText: {
-        color: "#F1F1F1",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 14,
         marginBottom: 16,
     },
@@ -1176,9 +1180,9 @@ const styles = StyleSheet.create({
         paddingBottom: 10,
     },
     setHeaderCell: {
-        color: "#F1F1F1",
-        fontSize: 13,
-        fontWeight: "700",
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 11,
         flex: 1,
         textAlign: "center",
     },
@@ -1193,7 +1197,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         paddingVertical: 14,
         borderTopWidth: 1,
-        borderTopColor: "rgba(255,255,255,0.06)",
+        borderTopColor: colors.border,
     },
     setRowAlt: {
         backgroundColor: "rgba(255,255,255,0.03)",
@@ -1202,7 +1206,8 @@ const styles = StyleSheet.create({
         backgroundColor: "rgba(200,255,77,0.04)",
     },
     setCell: {
-        color: "#FFFFFF",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         flex: 1,
         fontSize: 16,
         fontWeight: "700",
@@ -1216,7 +1221,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 6,
     },
     setCellInput: {
-        color: "#C8FF4D",
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
         fontSize: 16,
         fontWeight: "700",
         textAlign: "center",
@@ -1232,67 +1238,71 @@ const styles = StyleSheet.create({
     checkCircle: {
         width: 30,
         height: 30,
-        borderRadius: 15,
-        backgroundColor: "#7F8A98",
+        borderRadius: 6,
+        borderWidth: 1.5,
+        borderColor: colors.borderStrong,
+        backgroundColor: "transparent",
         alignItems: "center",
         justifyContent: "center",
     },
     checkCircleChecked: {
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
     },
     addSetButton: {
         marginTop: 14,
         width:"100%",
-        backgroundColor: "#1D1D1D",
-        borderRadius: 12,
+        backgroundColor: colors.elevated,
+        borderRadius: radii.button,
         alignItems: "center",
         paddingHorizontal: 12,
         paddingVertical: 12,
     },
     
     addSetButtonText: {
-        color: "#1E90FF",
-        fontWeight: "800",
+        color: colors.accent,
+        fontFamily: fonts.button,
     
     },
     addExerciseCard: {
         marginHorizontal: 16,
         marginTop: 6,
         marginBottom: 20,
-        backgroundColor: "#0F151D",
-        borderRadius: 18,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: colors.border,
         padding: 16,
         gap: 10,
     },
     addExerciseTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 18,
-        fontWeight: "800",
     },
     addExercisepara: {
-        color: "#F5F7FF",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 13,
         fontWeight: "800",
     },
     addExerciseButton: {
-        backgroundColor: "#1E90FF",
-        borderRadius: 12,
+        backgroundColor: colors.accent,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
         paddingVertical: 14,
     },
     addExerciseButtonText: {
-        color: "#0B1118",
+        color: colors.background,
+        fontFamily: fonts.button,
         fontSize: 15,
-        fontWeight: "800",
     },
     pickerItem: {
         borderRadius: 14,
-        backgroundColor: "#121A28",
+        backgroundColor: colors.elevated,
         borderWidth: 1,
-        borderColor: "#22304A",
+        borderColor: colors.border,
         paddingHorizontal: 14,
         paddingVertical: 14,
         flexDirection: "row",
@@ -1300,16 +1310,17 @@ const styles = StyleSheet.create({
         justifyContent: "space-between",
     },
     pickerItemSelected: {
-        backgroundColor: "#C8FF4D",
-        borderColor: "#C8FF4D",
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
     },
     pickerItemText: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 15,
         fontWeight: "700",
     },
     pickerItemTextSelected: {
-        color: "#08110A",
+        color: colors.background,
     },
     errorText: {
         color: "#FF8A8A",

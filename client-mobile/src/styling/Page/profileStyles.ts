@@ -1,10 +1,11 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii, spacing, type } from "../theme";
 
 export const styles = StyleSheet.create({
 
     container: {
         flex: 1,
-        backgroundColor: "#09090D",
+        backgroundColor: colors.background,
     },
 
     scrollContainer: {
@@ -16,7 +17,7 @@ export const styles = StyleSheet.create({
         backgroundColor: "rgba(255,255,255,0.03)",
         borderWidth: 1,
         borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 24,
+        borderRadius: radii.card,
         padding: 20,
         marginBottom: 12,
         overflow: "hidden",
@@ -28,7 +29,7 @@ export const styles = StyleSheet.create({
         left: 0,
         right: 0,
         height: 1,
-        backgroundColor: "rgba(200,245,59,0.2)",
+        backgroundColor: colors.accentSoft,
     },
 
     heroGlow: {
@@ -38,15 +39,13 @@ export const styles = StyleSheet.create({
         width: 180,
         height: 180,
         borderRadius: 999,
-        backgroundColor: "rgba(200,245,59,0.05)",
+        backgroundColor: "transparent",
     },
 
     eyebrow: {
-        color: "#ade0a0",
-        fontSize: 9,
-        fontWeight: "700",
-        letterSpacing: 1.2,
-        textTransform: "uppercase",
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
     },
 
     heroHeaderRow: {
@@ -59,12 +58,12 @@ export const styles = StyleSheet.create({
     settingsButton: {
         width: 36,
         height: 36,
-        borderRadius: 12,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
-        borderColor: "rgba(200,245,59,0.20)",
-        backgroundColor: "rgba(200,245,59,0.08)",
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
     },
 
     profileRow: {
@@ -76,14 +75,15 @@ export const styles = StyleSheet.create({
     avatar: {
         width: 64,
         height: 64,
-        borderRadius: 18,
-        backgroundColor: "#C8FF4D",
+        borderRadius: radii.input,
+        backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
     },
 
     avatarText: {
-        color: "#09090D",
+        color: colors.background,
+        fontFamily: fonts.heading,
         fontSize: 20,
         fontWeight: "800",
     },
@@ -93,9 +93,9 @@ export const styles = StyleSheet.create({
     },
 
     profileName: {
-        color: "#F0F4FF",
-        fontSize: 22,
-        fontWeight: "700",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
     },
 
     profileNameRow: {
@@ -113,16 +113,17 @@ export const styles = StyleSheet.create({
     },
 
     badge: {
-        backgroundColor: "rgba(200,245,59,0.08)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(200,245,59,0.2)",
+        borderColor: colors.accentBorder,
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 3,
     },
 
     badgeText: {
-        color: "#C8FF4D",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "600",
     },
@@ -148,22 +149,23 @@ export const styles = StyleSheet.create({
     },
 
     xpValue: {
-        color: "#C8FF4D",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
     },
 
     xpTrack: {
-        height: 5,
+        height: 3,
         borderRadius: 999,
         overflow: "hidden",
-        backgroundColor: "rgba(255,255,255,0.06)",
+        backgroundColor: colors.border,
     },
 
     xpFill: {
         width: "62%",
         height: "100%",
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
     },
 
     miniGrid: {
@@ -174,10 +176,10 @@ export const styles = StyleSheet.create({
 
     miniCard: {
         flex: 1,
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 20,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 16,
     },
 
@@ -207,7 +209,7 @@ export const styles = StyleSheet.create({
     miniFill: {
         width: "70%",
         height: "100%",
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
     },
 
     subText: {
@@ -216,11 +218,11 @@ export const styles = StyleSheet.create({
     },
 
     detailCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 22,
-        padding: 16,
+        borderColor: colors.border,
+        borderRadius: radii.card,
+        padding: spacing.lg,
         marginBottom: 12,
         overflow: "hidden",
     },
@@ -295,10 +297,10 @@ export const styles = StyleSheet.create({
     },
 
     chartCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 20,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 16,
         marginBottom: 12,
     },
@@ -345,16 +347,16 @@ export const styles = StyleSheet.create({
 
     barFill: {
         width: "100%",
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
         borderRadius: 6,
     },
 
     activeBarFill: {
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
     },
 
     barValue: {
-        color: "#C8FF4D",
+        color: colors.accent,
         fontSize: 9,
         fontWeight: "700",
     },
@@ -365,14 +367,14 @@ export const styles = StyleSheet.create({
     },
 
     activeBarText: {
-        color: "#C8FF4D",
+        color: colors.accent,
     },
 
     postsCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: 20,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         padding: 16,
     },
 
@@ -422,7 +424,8 @@ export const styles = StyleSheet.create({
     },
 
     postTagText: {
-        color: "#C8FF4D",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 9,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -438,7 +441,7 @@ export const styles = StyleSheet.create({
     },
 
     editedTagText: {
-        color: "#79A8FF",
+        color: colors.accent,
         fontSize: 9,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -496,7 +499,7 @@ export const styles = StyleSheet.create({
     },
 
     postActionText: {
-        color: "#C8FF4D",
+        color: colors.accent,
         fontSize: 10,
         fontWeight: "800",
     },
@@ -511,12 +514,13 @@ export const styles = StyleSheet.create({
     },
 
     votes: {
-        color: "#C8FF4D",
+        color: colors.accent,
         fontSize: 10,
     },
 
     metaText: {
-        color: "#ade0a0",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 10,
     },
 
@@ -524,7 +528,7 @@ export const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: "rgba(5,10,20,0.74)",
         justifyContent: "center",
-        padding: 20,
+        padding: spacing.lg,
     },
 
     editModalCard: {
@@ -580,7 +584,7 @@ export const styles = StyleSheet.create({
 
     saveEditButton: {
         borderRadius: 12,
-        backgroundColor: "#C8FF4D",
+        backgroundColor: colors.accent,
         paddingHorizontal: 16,
         paddingVertical: 10,
     },
@@ -635,14 +639,14 @@ export const styles = StyleSheet.create({
     },
 
     settingsSheet: {
-        paddingHorizontal: 16,
-        paddingTop: 10,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        backgroundColor: "#0A0F1B",
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        backgroundColor: colors.card,
         borderWidth: 1,
         borderBottomWidth: 0,
-        borderColor: "rgba(121,168,255,0.20)",
+        borderColor: colors.border,
     },
 
     settingsHandle: {
@@ -659,14 +663,15 @@ export const styles = StyleSheet.create({
     },
 
     settingsSheetTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 20,
-        fontWeight: "900",
     },
 
     settingsSheetSubtitle: {
         marginTop: 3,
-        color: "#8C97B2",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
     },
 
@@ -678,19 +683,19 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingVertical: 10,
         marginBottom: 10,
-        borderRadius: 16,
+        borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: "rgba(121,168,255,0.14)",
-        backgroundColor: "rgba(121,168,255,0.06)",
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
     },
 
     settingsActionIcon: {
         width: 38,
         height: 38,
-        borderRadius: 12,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(121,168,255,0.12)",
+        backgroundColor: colors.accentSoft,
     },
 
     settingsActionCopy: {
@@ -698,14 +703,15 @@ export const styles = StyleSheet.create({
     },
 
     settingsActionTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
         fontSize: 14,
-        fontWeight: "800",
     },
 
     settingsActionSubtitle: {
         marginTop: 3,
-        color: "#8C97B2",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 11,
     },
 

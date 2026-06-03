@@ -10,7 +10,6 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { styles } from "../../styling/Page/categoryStyles";
 import { Ionicons } from "@expo/vector-icons";
 import CreateActionCard from "../../components/ui/CreateActionCard";
-import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
@@ -22,10 +21,11 @@ import {
     useAddCategoryMutation,
     useDeleteCategoryMutation,
 } from "../../hooks/mutations/useCategoryMutation";
+import { colors } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
-const COLORS = ["#C8FF4D", "#79A8FF", "#FF9B6A", "#FFD45A"];
+const COLORS = [colors.accent];
 
 type UICategory = Category & {
     short: string;
@@ -61,7 +61,7 @@ const BUILT_IN_CATEGORIES: UICategory[] = [
         tasks: "Workout plans",
         completed: 0,
         left: 0,
-        color: "#C8FF4D",
+        color: colors.accent,
         progress: "0%",
         kind: "workout",
     },
@@ -75,7 +75,7 @@ const BUILT_IN_CATEGORIES: UICategory[] = [
         tasks: "Nutrition diary",
         completed: 0,
         left: 0,
-        color: "#79A8FF",
+        color: colors.accent,
         progress: "0%",
         kind: "nutrition",
     },
@@ -195,7 +195,7 @@ export default function CategoriesScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}> 
+        <SafeAreaView style={styles.container} edges={["left", "right"]}> 
             <View style={styles.backgroundGlowRight} />
             <View style={styles.backgroundGlowTop} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -204,8 +204,6 @@ export default function CategoriesScreen() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContainer}
         >
-            <TopNavbar />
-
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Categories</Text>
                 <Text style={styles.sectionRight}>{categories.length} total</Text>
@@ -217,7 +215,7 @@ export default function CategoriesScreen() {
                 buttonText="Create Category"
                 eyebrow="Category Tools"
                 helperText="Diet, habits"
-                accentColor="#C8FF4D"
+                accentColor={colors.accent}
                 onCreate={handleCreateCategory}
             />
 
@@ -287,7 +285,7 @@ export default function CategoriesScreen() {
                         onPress={() => handleDeleteCategory(item.id, item.title)}
                     >
                         {item.kind === "custom" && (
-                            <Ionicons name="trash" size={18} color="#FF6B6B" />
+                            <Ionicons name="trash" size={18} color={colors.danger} />
                         )}
                     </TouchableOpacity>
                 </View>

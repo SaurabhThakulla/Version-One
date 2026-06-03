@@ -1,125 +1,133 @@
-import React, { useState, useCallback, useEffect } from "react";
-import { View, StyleSheet } from "react-native";
+import React, {
+    useState,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+} from "react";
+import { View, StyleSheet, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, {
+    cancelAnimation,
+    runOnJS,
+    type SharedValue,
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
+} from "react-native-reanimated";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
 import PostsScreen from "../screens/HomeScreen/PostsScreen";
 import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
-import TaskScreen from "../screens/HomeScreen/TaskScreen";
-import BottomNavbar from "./NavBar";
+import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
+import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
-import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
-import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
-import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
-import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
+import { colors, spacing } from "../styling/theme";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
-
-const CategoryStack = createNativeStackNavigator();
-const Home = createNativeStackNavigator()
-
-const CategoryNavigator = React.memo(() => (
-    <CategoryStack.Navigator
-        screenOptions={{
-            headerShown: false,
-        }}
-    >
-        <CategoryStack.Screen 
-            name="Categories" 
-            component={CategoriesScreen}
-        />
-        <CategoryStack.Screen 
-            name="Tasks" 
-            component={TaskScreen}
-        />
-        <CategoryStack.Screen
-            name="WorkoutScreen"
-            component={WorkoutScreen}
-        />
-        <CategoryStack.Screen
-            name="DiaryScreen"
-            component={DiaryScreen}
-        />
-    </CategoryStack.Navigator>
-));
-
-
-const HomeNavigator = React.memo(() => (
-    <Home.Navigator
-        screenOptions={{
-            headerShown: false,
-        }}
-    >
-        <Home.Screen
-            name="HomeScreen"
-            component={HomeScreen} />
-        
-        <Home.Screen
-            name="StepCounterScreen"
-            component={StepCounterScreen}
-        />
-        <Home.Screen
-            name="HydrationScreen"
-            component={HydrationScreen}
-        />
-        <Home.Screen
-            name="DiaryScreen"
-            component={DiaryScreen}
-        />
-    </Home.Navigator>
-));
-HomeNavigator.displayName = "HomeNavigator";
-CategoryNavigator.displayName = "CategoryNavigator";
 
 // Screen container that preserves state by staying mounted
 type ScreenContainerProps = {
     isActive: boolean;
+    isOutgoing: boolean;
+    direction: number;
+    screenWidth: number;
+    transitionProgress: SharedValue<number>;
     children: React.ReactNode;
 };
 
-const ScreenContainer = React.memo(({ isActive, children }: ScreenContainerProps) => (
-    <View
-        style={[
-            styles.screenContainer,
-            !isActive && styles.screenContainerInactive,
-        ]}
-        pointerEvents={isActive ? "auto" : "none"}
-    >
-        {children}
-    </View>
-));
+const ScreenContainer = React.memo(({
+    isActive,
+    isOutgoing,
+    direction,
+    screenWidth,
+    transitionProgress,
+    children,
+}: ScreenContainerProps) => {
+    const slideStyle = useAnimatedStyle(() => {
+        if (isActive) {
+            return {
+                transform: [{
+                    translateX: direction * screenWidth * (1 - transitionProgress.value),
+                }],
+            };
+        }
+
+        if (isOutgoing) {
+            return {
+                transform: [{
+                    translateX: -direction * screenWidth * transitionProgress.value,
+                }],
+            };
+        }
+
+        return {
+            transform: [{ translateX: 0 }],
+        };
+    }, [direction, isActive, isOutgoing, screenWidth, transitionProgress]);
+
+    return (
+        <Animated.View
+            style={[
+                styles.screenContainer,
+                !isActive && !isOutgoing && styles.screenContainerInactive,
+                slideStyle,
+            ]}
+            pointerEvents={isActive ? "auto" : "none"}
+        >
+            {children}
+        </Animated.View>
+    );
+});
 
 ScreenContainer.displayName = "ScreenContainer";
 
-// Centralized screen definitions for regular (non-navigator) screens
-// Navigators are rendered conditionally inline to avoid React Navigation conflicts
+// Centralized screen definitions for bottom-nav screens
 type TabScreenConfig = {
     key: MainTabKey;
     component: React.ComponentType<any>;
 };
 
 const REGULAR_SCREENS: TabScreenConfig[] = [
+    { key: "Home", component: HomeScreen },
     { key: "Posts", component: PostsScreen },
+    { key: "Category", component: CategoriesScreen },
     { key: "Profile", component: ProfileScreen },
     { key: "Shop", component: ShopScreen },
 ];
 
+const TAB_TRANSITION_DURATION = 260;
+const TAB_ORDER: MainTabKey[] = [...BOTTOM_NAV_TAB_ORDER, "Shop"];
+
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#050A14",
+        backgroundColor: colors.background,
     },
     screenStack: {
         flex: 1,
         overflow: "hidden",
     },
+    topNavbarShell: {
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.sm,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.background,
+        zIndex: 20,
+    },
+    topNavbarContent: {
+        marginBottom: 0,
+    },
     screenContainer: {
         flex: 1,
         ...StyleSheet.absoluteFillObject,
+        backgroundColor: colors.background,
     },
     screenContainerInactive: {
         display: "none",
@@ -129,33 +137,87 @@ const styles = StyleSheet.create({
 export default function MainShell() {
     const route = useRoute<MainRouteProp>();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+    const { width: screenWidth } = useWindowDimensions();
     const [activeTab, setActiveTab] = useState<MainTabKey>(
         route.params?.initialTab ?? "Home"
     );
+    const [outgoingTab, setOutgoingTab] = useState<MainTabKey | null>(null);
+    const [direction, setDirection] = useState(1);
     const [quickActionsVisible, setQuickActionsVisible] = useState(false);
+    const transitionProgress = useSharedValue(1);
+    const transitionId = useRef(0);
+    const transitionInProgress = useRef(false);
+    const activeTabRef = useRef(activeTab);
 
-    useEffect(() => {
-        if (route.params?.initialTab) {
-            setActiveTab(route.params.initialTab);
+    const finishTransition = useCallback((completedTransitionId: number) => {
+        if (transitionId.current === completedTransitionId) {
+            transitionInProgress.current = false;
+            setOutgoingTab(null);
         }
-    }, [route.params?.initialTab]);
+    }, []);
 
-    // Use useCallback to prevent BottomNavbar re-rendering
     const handleTabPress = useCallback((tab: MainTabKey) => {
+        const currentTab = activeTabRef.current;
+
+        if (tab === currentTab || transitionInProgress.current) {
+            return;
+        }
+
+        const currentIndex = TAB_ORDER.indexOf(currentTab);
+        const nextIndex = TAB_ORDER.indexOf(tab);
+        const nextDirection = nextIndex >= currentIndex ? 1 : -1;
+        const nextTransitionId = transitionId.current + 1;
+
+        transitionId.current = nextTransitionId;
+        transitionInProgress.current = true;
+        activeTabRef.current = tab;
+        setDirection(nextDirection);
+        setOutgoingTab(currentTab);
         setActiveTab(tab);
     }, []);
 
+    useLayoutEffect(() => {
+        if (!outgoingTab) {
+            return;
+        }
+
+        const currentTransitionId = transitionId.current;
+        cancelAnimation(transitionProgress);
+        transitionProgress.value = 0;
+
+        const animationFrame = requestAnimationFrame(() => {
+            transitionProgress.value = withTiming(
+                1,
+                { duration: TAB_TRANSITION_DURATION },
+                (finished) => {
+                    if (finished) {
+                        runOnJS(finishTransition)(currentTransitionId);
+                    }
+                }
+            );
+        });
+
+        return () => cancelAnimationFrame(animationFrame);
+    }, [activeTab, direction, finishTransition, outgoingTab, transitionProgress]);
+
+    useEffect(() => {
+        if (route.params?.initialTab) {
+            handleTabPress(route.params.initialTab);
+            navigation.setParams({ initialTab: undefined });
+        }
+    }, [handleTabPress, navigation, route.params?.initialTab]);
+
     const handleOpenHome = useCallback(() => {
-        setActiveTab("Home");
-    }, []);
+        handleTabPress("Home");
+    }, [handleTabPress]);
 
     const handleOpenTasks = useCallback(() => {
-        setActiveTab("Category");
-    }, []);
+        handleTabPress("Category");
+    }, [handleTabPress]);
 
     const handleOpenPosts = useCallback(() => {
-        setActiveTab("Posts");
-    }, []);
+        handleTabPress("Posts");
+    }, [handleTabPress]);
 
     const handleOpenDiary = useCallback(() => {
         navigation.navigate("DiaryScreen");
@@ -175,19 +237,15 @@ export default function MainShell() {
 
     return (
         <View style={styles.container}>
-            <View style={styles.screenStack}>
-                {activeTab === "Home" && (
-                    <ScreenContainer key="Home" isActive={true}>
-                        <HomeNavigator />
-                    </ScreenContainer>
-                )}
-                {activeTab === "Category" && (
-                    <ScreenContainer key="Category" isActive={true}>
-                        <CategoryNavigator />
-                    </ScreenContainer>
-                )}
+            <SafeAreaView
+                edges={["top", "left", "right"]}
+                style={styles.topNavbarShell}
+            >
+                <TopNavbar containerStyle={styles.topNavbarContent} />
+            </SafeAreaView>
 
-                {/* REGULAR SCREENS: Kept mounted for state preservation
+            <View style={styles.screenStack}>
+                {/* Screens stay mounted for state preservation
                    - Scroll position preserved
                    - Form inputs/state retained
                    - Smooth re-entry on tab switch
@@ -199,6 +257,10 @@ export default function MainShell() {
                         <ScreenContainer
                             key={screen.key}
                             isActive={activeTab === screen.key}
+                            isOutgoing={outgoingTab === screen.key}
+                            direction={direction}
+                            screenWidth={screenWidth}
+                            transitionProgress={transitionProgress}
                         >
                             <ScreenComponent onTabPress={handleTabPress} />
                         </ScreenContainer>

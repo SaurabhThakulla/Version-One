@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii, spacing, type } from "../theme";
 
 export const styles = StyleSheet.create({
     scrollContainer: {
@@ -20,54 +21,37 @@ export const styles = StyleSheet.create({
     },
 
     heading: {
-        fontSize: 26,
-        fontWeight: "700",
-        color: "#2DD4BF",
+        ...type.heading,
+        fontSize: 24,
+        color: colors.text,
         letterSpacing: 0.3,
     },
 
     logo: {
         width: 44,
         height: 44,
-        borderRadius: 999,
-        backgroundColor: "#111827",
+        borderRadius: radii.pill,
+        backgroundColor: colors.card,
         marginLeft: 10,
-        shadowColor: "#2DD4BF",
-        shadowOpacity: 0.25,
-        shadowRadius: 12,
-        shadowOffset: {
-            width: 0,
-            height: 0,
-        },
-        elevation: 6,
     },
 
     headingLine: {
         width: 34,
         height: 3,
         borderRadius: 999,
-        backgroundColor: "#2DD4BF",
+        backgroundColor: colors.accent,
         marginTop: 10,
         alignSelf: "flex-start",
         marginLeft: 18,
     },
 
     formCard: {
-        backgroundColor: "#161C26",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "#243040",
-        borderRadius: 22,
+        borderColor: colors.border,
+        borderRadius: radii.card,
         paddingHorizontal: 22,
         paddingVertical: 24,
-        shadowColor: "#000",
-        shadowOpacity: 0.35,
-        shadowRadius: 18,
-        shadowOffset: {
-            width: 0,
-            height: 8,
-        },
-
-        elevation: 8,
     },
 
     inputWrapper: {
@@ -93,7 +77,7 @@ export const styles = StyleSheet.create({
         fontSize: 14,
     },
     inputFocused: {
-        borderColor: "#2DD4BF",
+        borderColor: colors.accent,
         borderWidth: 1.5,
     },
 
@@ -111,8 +95,8 @@ export const styles = StyleSheet.create({
         minHeight: 18,
         flexShrink: 0,
         borderWidth: 1,
-        borderColor: "#a1e4ca",
-        backgroundColor: "#1C2433",
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.surface,
         borderRadius: 5,
         marginRight: 16,
         alignSelf: "center",
@@ -121,37 +105,29 @@ export const styles = StyleSheet.create({
     },
 
     checkboxChecked: {
-        backgroundColor: "#2DD4BF",
-        borderColor: "#2DD4BF",
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
     },
 
     termsText: {
         flex: 1,
-        color: "#6B7A90",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
         lineHeight: 18,
     },
 
     linkText: {
-        color: "#2DD4BF",
-        fontWeight: "600",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
     },
 
     primaryButton: {
         height: 54,
         borderRadius: 14,
-        backgroundColor: "#2DD4BF",
+        backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
-        shadowColor: "#2DD4BF",
-        shadowOpacity: 0.35,
-        shadowRadius: 14,
-        shadowOffset: {
-            width: 0,
-            height: 4,
-        },
-
-        elevation: 7,
     },
 
     primaryButtonText: {
@@ -169,11 +145,12 @@ export const styles = StyleSheet.create({
     dividerLine: {
         flex: 1,
         height: 1,
-        backgroundColor: "#243040",
+        backgroundColor: colors.border,
     },
 
     dividerText: {
-        color: "#6B7A90",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 12,
         marginHorizontal: 12,
     },
@@ -187,10 +164,10 @@ export const styles = StyleSheet.create({
     socialButton: {
         flex: 1,
         height: 56,
-        backgroundColor: "#161C26",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "#243040",
-        borderRadius: 16,
+        borderColor: colors.border,
+        borderRadius: radii.button,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -199,7 +176,8 @@ export const styles = StyleSheet.create({
     },
 
     socialText: {
-        color: "#E8EDF3",
+        color: colors.text,
+        fontFamily: fonts.label,
         fontSize: 13,
         fontWeight: "500",
     },
@@ -212,13 +190,14 @@ export const styles = StyleSheet.create({
     },
 
     footerText: {
-        color: "#6B7A90",
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
         fontSize: 13,
     },
 
     footerLink: {
-        color: "#2DD4BF",
-        fontWeight: "600",
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
         marginLeft: 6,
     },
     

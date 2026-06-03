@@ -6,7 +6,6 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import SmoothScrollView from "./SmoothScrollView";
 
 type InsightCard = {
@@ -70,12 +69,7 @@ export default function AppSectionScreen({
                     {description}
                 </Text>
 
-                <LinearGradient
-                    colors={heroColors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.heroCard}
-                >
+                <View style={styles.heroCard}>
                     <View style={styles.heroTopRow}>
                         <View style={styles.heroCopy}>
                             <Text style={styles.heroTitle}>
@@ -100,7 +94,7 @@ export default function AppSectionScreen({
                             {heroAction}
                         </Text>
                     </TouchableOpacity>
-                </LinearGradient>
+                </View>
 
                 <View style={styles.insightsRow}>
                     {insights.map((item) => (
@@ -237,14 +231,6 @@ const styles = StyleSheet.create({
         padding: 18,
         borderRadius: 28,
         minHeight: 188,
-        shadowColor: "#000",
-        shadowOpacity: 0.22,
-        shadowRadius: 20,
-        shadowOffset: {
-            width: 0,
-            height: 12,
-        },
-        elevation: 10,
     },
 
     heroTopRow: {

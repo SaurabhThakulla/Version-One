@@ -3,8 +3,6 @@ import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-na
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-
-import TopNavbar from "../../components/TopNavbar";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import { useAuthStore } from "../../store/authStore";
@@ -18,6 +16,7 @@ import {
     useDeleteWorkoutSplitMutation,
     useStartWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
+import { colors } from "../../styling/theme";
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
@@ -39,7 +38,7 @@ export default function WorkoutScreen() {
         0
     );
     const hasActiveWorkout = Boolean(activeWorkout.splitId);
-    const splitColors = ["#C8FF4D", "#79A8FF", "#FF9B6A", "#FFD45A"];
+    const splitColors = [colors.accent];
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
 
@@ -157,8 +156,6 @@ export default function WorkoutScreen() {
             <View style={styles.backgroundGlowTop} />
             <View style={styles.backgroundGlowLeft} />
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
-                <TopNavbar />
-
                 <View style={styles.sectionHeader}>
                     <View style={styles.headerTitleRow}>
                         <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
@@ -174,7 +171,7 @@ export default function WorkoutScreen() {
                     description="Create a workout split (e.g., Push, Pull, Legs)."
                     eyebrow="Workout Split"
                     helperText="Add Push/Pull exercises"
-                    accentColor="#79A8FF"
+                    accentColor={colors.accent}
                     buttonText="Create Split"
                     submitText="Create"
                     onCreate={handleCreateSplit}
@@ -184,7 +181,7 @@ export default function WorkoutScreen() {
                     style={styles.breakdownButton}
                     onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
                 >
-                    <Ionicons name="analytics-outline" size={18} color="#08110A" />
+                    <Ionicons name="analytics-outline" size={18} color={colors.background} />
                     <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
                 </TouchableOpacity>
 
@@ -207,13 +204,13 @@ export default function WorkoutScreen() {
                 </View>
 
                 {loading ? (
-                    <ActivityIndicator color="#C8FF4D" style={{ marginTop: 24 }} />
+                    <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
                 ) : error || queryError ? (
                     <Text style={styles.errorText}>{error || queryError}</Text>
                 ) : splits.length === 0 ? (
                     <View style={styles.emptyStateCard}>
                         <View style={styles.emptyStateIconWrap}>
-                            <Ionicons name="barbell-outline" size={28} color="#C8FF4D" />
+                            <Ionicons name="barbell-outline" size={28} color={colors.accent} />
                         </View>
                         <Text style={styles.emptyStateTitle}>No splits yet</Text>
                         <Text style={styles.emptyStateCopy}>

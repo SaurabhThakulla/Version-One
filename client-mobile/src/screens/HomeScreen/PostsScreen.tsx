@@ -15,11 +15,11 @@ import { Ionicons } from "@expo/vector-icons";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
-import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
 import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import { addPost, getPosts, Post, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
+import { colors } from "../../styling/theme";
 
 export default function FeedScreen() {
     const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
@@ -147,8 +147,7 @@ export default function FeedScreen() {
     };
 
     const getAvatarColor = (username: string) => {
-        const colors = ["#C8FF4D", "#5B8AFF", "#FF9B6A", "#79A8FF"];
-        return colors[username.charCodeAt(0) % colors.length];
+        return colors.accent;
     };
 
     const getInitials = (username: string) => {
@@ -229,7 +228,7 @@ export default function FeedScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -237,8 +236,6 @@ export default function FeedScreen() {
                 contentContainerStyle={styles.scrollContainer}
                 onScroll={handleScroll}
             >
-                <TopNavbar />
-
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>
                         <Ionicons name="search" size={18} color="#8C8CA1" />
@@ -258,7 +255,7 @@ export default function FeedScreen() {
                         buttonText="Create Post"
                         eyebrow="Community Post"
                         helperText="Photos, progress, questions"
-                        accentColor="#C8FF4D"
+                        accentColor={colors.accent}
                         onCreate={handleCreatePost}
                     />
                 </View>
@@ -274,7 +271,7 @@ export default function FeedScreen() {
 
                 {fetching && (
                     <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <ActivityIndicator size="large" color="#C8FF4D" />
+                        <ActivityIndicator size="large" color={colors.accent} />
                     </View>
                 )}
 
@@ -334,7 +331,7 @@ export default function FeedScreen() {
                                                 <Ionicons
                                                     name={post.userVoted ? "chevron-up" : "chevron-up-outline"}
                                                     size={15}
-                                                    color={post.userVoted ? "#C8FF4D" : "#555870"}
+                                                    color={post.userVoted ? colors.accent : colors.inactive}
                                                 />
                                             </TouchableOpacity>
                                             <Text style={styles.voteCount}>{post.votes}</Text>
@@ -360,7 +357,7 @@ export default function FeedScreen() {
                 {/* Footer loader shown while fetching next page */}
                 {loadingMore && (
                     <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <ActivityIndicator size="small" color="#C8FF4D" />
+                        <ActivityIndicator size="small" color={colors.accent} />
                     </View>
                 )}
 

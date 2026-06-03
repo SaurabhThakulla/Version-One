@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { memo, useEffect, useMemo, useState } from "react";
 import {
     View,
     Text,
@@ -8,6 +8,14 @@ import {
     ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withSequence,
+    withSpring,
+    withTiming,
+} from "react-native-reanimated";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,6 +25,7 @@ import CreateActionCard from "../../components/ui/CreateActionCard";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { Category } from "../../api/categories";
+import { Task } from "../../api/tasks";
 import { useCategoriesQuery, useTasksQuery } from "../../hooks/queries/useTasksQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
@@ -24,10 +33,78 @@ import {
     useDeleteTaskMutation,
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
+import { colors } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
-const COLORS = ["#C8FF4D", "#79A8FF", "#FF9B6A", "#FFD45A"];
+const COLORS = [colors.accent];
+
+type TaskRowProps = {
+    item: Task;
+    isMutating: boolean;
+    onDelete: (taskId: string, taskTitle: string) => void;
+    onToggle: (taskId: string, currentStatus: boolean) => void;
+};
+
+const TaskRow = memo(function TaskRow({
+    item,
+    isMutating,
+    onDelete,
+    onToggle,
+}: TaskRowProps) {
+    const scale = useSharedValue(1);
+    const fillOpacity = useSharedValue(item.status ? 1 : 0);
+    const animatedCheckStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: scale.value }],
+    }));
+    const animatedFillStyle = useAnimatedStyle(() => ({
+        opacity: fillOpacity.value,
+    }));
+
+    useEffect(() => {
+        fillOpacity.value = withTiming(item.status ? 1 : 0, { duration: 150 });
+    }, [fillOpacity, item.status]);
+
+    const handlePress = () => {
+        scale.value = withSequence(
+            withTiming(0.88, { duration: 90 }),
+            withSpring(1, { damping: 12, stiffness: 300 })
+        );
+        onToggle(item.id, item.status);
+    };
+
+    return (
+        <View style={[styles.taskCard, item.status && styles.taskDone]}>
+            <View style={styles.taskLeft}>
+                <TouchableOpacity
+                    style={styles.checkButton}
+                    onPress={handlePress}
+                    onLongPress={() => {
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    }}
+                    disabled={isMutating || item.id.startsWith("temp-")}
+                >
+                    <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
+                    <Animated.View style={animatedCheckStyle}>
+                        <Ionicons name="checkmark" size={15} color={colors.background} />
+                    </Animated.View>
+                </TouchableOpacity>
+                <Text
+                    numberOfLines={1}
+                    style={[styles.taskName, item.status && styles.taskNameDone]}
+                >
+                    {item.title}
+                </Text>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={styles.taskTag}>{item.status ? "DONE" : "ACTIVE"}</Text>
+                <TouchableOpacity onPress={() => onDelete(item.id, item.title)} disabled={isMutating}>
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+});
 
 export default function TaskScreen() {
     const navigation = useNavigation<NavigationProp>();
@@ -150,7 +227,7 @@ export default function TaskScreen() {
     if (loadingCategories) {
         return (
             <View style={[styles.container, { alignItems: "center", justifyContent: "center" }]}>
-                <ActivityIndicator color="#C8FF4D" />
+                <ActivityIndicator color={colors.accent} />
             </View>
         );
     }
@@ -194,7 +271,7 @@ export default function TaskScreen() {
                 buttonText="Create Task"
                 eyebrow="Tasks Tools"
                 helperText="Workout, diet, habits"
-                accentColor="#C8FF4D"
+                accentColor={colors.accent}
                 onCreate={handleCreateTask}
             />
 
@@ -220,38 +297,30 @@ export default function TaskScreen() {
                     Could not load tasks. Pull back here or reopen the screen to retry.
                 </Text>
             ) : loadingTasks ? (
-                <ActivityIndicator color="#C8FF4D" style={{ marginTop: 20 }} />
+                <ActivityIndicator color={colors.accent} style={{ marginTop: 20 }} />
             ) : (
                 <FlatList
                     data={tasks}
                     keyExtractor={item => item.id}
                     contentContainerStyle={styles.taskList}
+                    removeClippedSubviews
+                    getItemLayout={(_, index) => ({
+                        length: 64,
+                        offset: 64 * index,
+                        index,
+                    })}
                     ListEmptyComponent={
                         <Text style={{ color: "#7383A6", textAlign: "center", paddingVertical: 28 }}>
                             No tasks yet
                         </Text>
                     }
                     renderItem={({ item }) => (
-                        <View style={[styles.taskCard, item.status && styles.taskDone]}>
-                            <View style={styles.taskLeft}>
-                                <TouchableOpacity
-                                    style={[styles.checkButton, item.status && styles.checkButtonDone]}
-                                    onPress={() => handleToggleTask(item.id, item.status)}
-                                    disabled={mutatingTaskId === item.id || item.id.startsWith("temp-")}
-                                >
-                                    <Text style={styles.checkText}>✓</Text>
-                                </TouchableOpacity>
-                                <Text style={[styles.taskName, item.status && styles.taskNameDone]}>
-                                    {item.title}
-                                </Text>
-                            </View>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                                <Text style={styles.taskTag}>{item.status ? "DONE" : "ACTIVE"}</Text>
-                                <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)} disabled={mutatingTaskId === item.id}>
-                                    <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
-                                </TouchableOpacity>
-                            </View>
-                        </View>
+                        <TaskRow
+                            item={item}
+                            isMutating={mutatingTaskId === item.id}
+                            onDelete={handleDeleteTask}
+                            onToggle={handleToggleTask}
+                        />
                     )}
                 />
             )}

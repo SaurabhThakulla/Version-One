@@ -1,14 +1,27 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Image, StyleSheet } from "react-native";
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    Image,
+    StyleSheet,
+    StyleProp,
+    ViewStyle,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { useAuthStore } from "../store/authStore";
 import { RootStackParamList } from "../types/types";
+import { colors, fonts, radii, spacing } from "../styling/theme";
 
 const logo = require("../../assets/logo.png");
 
-export default function TopNavbar() {
+type TopNavbarProps = {
+    containerStyle?: StyleProp<ViewStyle>;
+};
+
+export default function TopNavbar({ containerStyle }: TopNavbarProps) {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const user = useAuthStore((state) => state.user);
 
@@ -16,7 +29,7 @@ export default function TopNavbar() {
     const firstName = fullName.split(" ")[0];
 
     return (
-        <View style={styles.topNavbar}>
+        <View style={[styles.topNavbar, containerStyle]}>
             <View style={styles.header}>
                 <View style={styles.brandRow}>
                     <View style={styles.logoFrame}>
@@ -31,7 +44,7 @@ export default function TopNavbar() {
                     style={styles.notificationButton}
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
-                    <Ionicons name="cart-outline" size={18} color="#C8FF4D" />
+                    <Ionicons name="cart-outline" size={18} color={colors.accent} />
                     <Text style={styles.shopText}>Shop</Text>
                 </TouchableOpacity>
             </View>
@@ -43,7 +56,7 @@ const styles = StyleSheet.create({
     topNavbar: {
         width: "100%",
         alignSelf: "stretch",
-        marginBottom: 14,
+        marginBottom: spacing.md,
     },
     header: {
         width: "100%",
@@ -54,33 +67,29 @@ const styles = StyleSheet.create({
     brandRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
+        gap: spacing.md,
         flex: 1,
-        marginRight: 12,
+        marginRight: spacing.md,
     },
     logoFrame: {
         width: 50,
         height: 50,
-        borderRadius: 25,
+        borderRadius: radii.pill,
         overflow: "hidden",
-        elevation: 8,
-        shadowOpacity: 0.22,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 8 },
     },
     logoImage: { width: "100%", height: "100%" },
     headerHeading: {
-        color: "#F5F7FF",
-        fontSize: 18,
-        fontWeight: "700",
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
         letterSpacing: 0.2,
     },
     notificationButton: {
         height: 44,
-        borderRadius: 16,
+        borderRadius: radii.button,
         borderWidth: 1,
-        borderColor: "#31415F",
-        backgroundColor: "#16233C",
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.card,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: 10,
@@ -101,7 +110,6 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: "#D1A43A",
         transform: [{ translateX: -4 }, { translateY: -4 }],
-        elevation: 2,
     },
     smallCoinOverlap: {
         position: "absolute",
@@ -112,12 +120,11 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: "#D1A43A",
         transform: [{ translateX: 4 }, { translateY: 4 }],
-        elevation: 1,
         opacity: 0.95,
     },
     shopText: {
-        color: "#C8FF4D",
-        marginLeft: 8,
-        fontWeight: "700",
+        color: colors.accent,
+        marginLeft: spacing.sm,
+        fontFamily: fonts.labelStrong,
     },
 });

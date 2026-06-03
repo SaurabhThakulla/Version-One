@@ -3,7 +3,6 @@ import {
     ActivityIndicator,
     Animated,
     Easing,
-    ImageBackground,
     Modal,
     Pressable,
     Text,
@@ -17,11 +16,10 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
-import TopNavbar from "../../components/TopNavbar";
 import TopToast from "../../components/TopToast";
 import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import { useAuthStore } from "../../store/authStore";
-import { createLevelStyles, getLevelBanner, normalizeLevel } from "../../styling/users_pugs/banner";
+import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
 import { Profile } from "../../api/profile";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
@@ -30,6 +28,7 @@ import {
     useEditProfilePostMutation,
 } from "../../hooks/mutations/useProfileMutation";
 import { queryClient } from "../../lib/queryClient";
+import { colors } from "../../styling/theme";
 
 type ProfileMetric = {
     label: string;
@@ -314,15 +313,21 @@ export default function ProfileScreen() {
 
     if (loading) {
         return (
-            <SafeAreaView style={[styles.container, { alignItems: "center", justifyContent: "center" }]}>
-                <ActivityIndicator color="#C8FF4D" />
+            <SafeAreaView
+                style={[styles.container, { alignItems: "center", justifyContent: "center" }]}
+                edges={["left", "right"]}
+            >
+                <ActivityIndicator color={colors.accent} />
             </SafeAreaView>
         );
     }
 
     if (profileQuery.isError && !profile) {
         return (
-            <SafeAreaView style={[styles.container, { alignItems: "center", justifyContent: "center", padding: 20 }]}>
+            <SafeAreaView
+                style={[styles.container, { alignItems: "center", justifyContent: "center", padding: 20 }]}
+                edges={["left", "right"]}
+            >
                 <Text style={{ color: "#FF8A8A", textAlign: "center" }}>
                     Could not load profile right now.
                 </Text>
@@ -361,7 +366,7 @@ export default function ProfileScreen() {
     ];
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <TopToast
                 message={isLogoutConfirmationVisible
                     ? "Are you sure you want to logout?"
@@ -388,13 +393,9 @@ export default function ProfileScreen() {
                     : undefined}
             />
             <SmoothScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContainer}>
-                <TopNavbar />
-
                 {/* HERO CARD */}
-                <ImageBackground
-                    source={getLevelBanner(userLevel)}
+                <View
                     style={[styles.heroCard, levelStyles.levelHeroCard]}
-                    imageStyle={{ borderRadius: 24 }}
                 >
                     <View style={{ flex: 1 }}>
                         <View style={[styles.heroShine, levelStyles.levelHeroShine]} />
@@ -408,7 +409,7 @@ export default function ProfileScreen() {
                                 style={styles.settingsButton}
                                 onPress={() => setIsSettingsVisible(true)}
                             >
-                                <Ionicons name="settings-outline" size={18} color="#C8FF4D" />
+                                <Ionicons name="settings-outline" size={18} color={colors.accent} />
                             </TouchableOpacity>
                         </View>
                         <View style={styles.profileRow}>
@@ -449,7 +450,7 @@ export default function ProfileScreen() {
                             </View>
                         </View>
                     </View>
-                </ImageBackground>
+                </View>
 
                 {/* MINI GRID */}
                 <View style={styles.miniGrid}>
@@ -471,16 +472,16 @@ export default function ProfileScreen() {
                 <DetailChartCard
                     title="Exercise Detail"
                     subtitle="Muscle focus balance"
-                    tint="#C8FF4D"
-                    fill="rgba(200,255,77,0.20)"
+                    tint={colors.accent}
+                    fill={colors.accentSoft}
                     metrics={exerciseMetrics}
                 />
 
                 <DetailChartCard
                     title="Diet Detail"
                     subtitle="Nutrition balance"
-                    tint="#79A8FF"
-                    fill="rgba(121,168,255,0.20)"
+                    tint={colors.accent}
+                    fill={colors.accentSoft}
                     metrics={dietMetrics}
                 />
 
@@ -677,7 +678,7 @@ export default function ProfileScreen() {
                             onPress={handleEditProfile}
                         >
                             <View style={styles.settingsActionIcon}>
-                                <Ionicons name="person-outline" size={18} color="#79A8FF" />
+                                <Ionicons name="person-outline" size={18} color={colors.accent} />
                             </View>
                             <View style={styles.settingsActionCopy}>
                                 <Text style={styles.settingsActionTitle}>Edit profile</Text>

@@ -9,11 +9,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from "react-native-svg";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
 import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
@@ -22,13 +21,12 @@ import {
     useUpdateHydrationMutation,
 } from "../../hooks/mutations/useHydrationMutation";
 import { styles } from "../../styling/Page/hydrationStyles.css";
+import { colors } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
 const RING_SIZE = 102;
-const RING_STROKE = 10;
-const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const RING_STROKE = 3;
 const MAX_BOTTLE_FILL = 100;
 
 const formatLiters = (ml: number) => (ml / 1000).toFixed(1);
@@ -70,7 +68,6 @@ export default function HydrationScreen() {
     const remainingMl = Math.max(goalMl - intakeMl, 0);
     const bottleFill = Math.min(progressPercent, MAX_BOTTLE_FILL);
     const cupsDone = Math.min(Math.floor(intakeMl / 200), 8);
-    const ringDashOffset = RING_CIRCUMFERENCE - (RING_CIRCUMFERENCE * progressPercent) / 100;
 
     const statusText = useMemo(() => {
         if (!goalMl) return "Set goal";
@@ -148,12 +145,7 @@ export default function HydrationScreen() {
                     </View>
                 </View>
 
-                <LinearGradient
-                    colors={["#132542", "#0A1427", "#07101F"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.heroCard}
-                >
+                <View style={styles.heroCard}>
                     <View style={styles.heroTopRow}>
                         <View>
                             <Text style={styles.heroLabel}>Today</Text>
@@ -167,35 +159,11 @@ export default function HydrationScreen() {
                         </View>
 
                         <View style={styles.ringWrap}>
-                            <Svg width={RING_SIZE} height={RING_SIZE}>
-                                <Defs>
-                                    <SvgLinearGradient id="hydrationRing" x1="0" y1="0" x2="1" y2="1">
-                                        <Stop offset="0%" stopColor="#8FD7FF" />
-                                        <Stop offset="100%" stopColor="#C8FF63" />
-                                    </SvgLinearGradient>
-                                </Defs>
-                                <Circle
-                                    cx={RING_SIZE / 2}
-                                    cy={RING_SIZE / 2}
-                                    r={RING_RADIUS}
-                                    stroke="#263552"
-                                    strokeWidth={RING_STROKE}
-                                    fill="none"
-                                />
-                                <Circle
-                                    cx={RING_SIZE / 2}
-                                    cy={RING_SIZE / 2}
-                                    r={RING_RADIUS}
-                                    stroke="url(#hydrationRing)"
-                                    strokeWidth={RING_STROKE}
-                                    fill="none"
-                                    strokeLinecap="round"
-                                    strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
-                                    strokeDashoffset={ringDashOffset}
-                                    rotation="-90"
-                                    origin={`${RING_SIZE / 2}, ${RING_SIZE / 2}`}
-                                />
-                            </Svg>
+                            <AnimatedProgressRing
+                                progress={progressPercent}
+                                size={RING_SIZE}
+                                strokeWidth={RING_STROKE}
+                            />
                             <View style={styles.ringCenter}>
                                 <Text style={styles.ringPercent}>{progressPercent}%</Text>
                                 <Text style={styles.ringLabel}>goal</Text>
@@ -232,17 +200,17 @@ export default function HydrationScreen() {
                             style={[styles.adjustButton, styles.plusButton]}
                             onPress={() => handleAdjustWater("increment")}
                         >
-                            <Ionicons name="add" size={20} color="#C8FF63" />
+                            <Ionicons name="add" size={20} color={colors.accent} />
                             <Text style={styles.adjustText}>200 ml</Text>
                         </TouchableOpacity>
                     </View>
 
                     {loading && (
                         <View style={styles.loadingOverlay}>
-                            <ActivityIndicator color="#8FD7FF" />
+                            <ActivityIndicator color={colors.accent} />
                         </View>
                     )}
-                </LinearGradient>
+                </View>
 
                 <View style={styles.goalCard}>
                     <View style={styles.goalHeader}>
@@ -250,7 +218,7 @@ export default function HydrationScreen() {
                             <Text style={styles.goalTitle}>Daily Goal</Text>
                             <Text style={styles.goalHint}>Choose your own target</Text>
                         </View>
-                        <Ionicons name="flag-outline" size={20} color="#C8FF63" />
+                        <Ionicons name="flag-outline" size={20} color={colors.accent} />
                     </View>
 
                     <View style={styles.goalInputRow}>
@@ -289,25 +257,25 @@ export default function HydrationScreen() {
                 <View style={styles.statGrid}>
                     <StatCard
                         icon="water"
-                        color="#8FD7FF"
+                        color={colors.accent}
                         value={`${intakeMl} ml`}
                         label="Logged"
                     />
                     <StatCard
                         icon="flag"
-                        color="#C8FF63"
+                        color={colors.accent}
                         value={`${goalMl} ml`}
                         label="Goal"
                     />
                     <StatCard
                         icon="hourglass-outline"
-                        color="#FFB86B"
+                        color={colors.warning}
                         value={`${remainingMl} ml`}
                         label="Remaining"
                     />
                     <StatCard
                         icon="add-circle"
-                        color="#B89CFF"
+                        color={colors.accent}
                         value="200 ml"
                         label="Per tap"
                     />
@@ -331,7 +299,7 @@ export default function HydrationScreen() {
                                     <Ionicons
                                         name={isActive ? "water" : "water-outline"}
                                         size={20}
-                                        color={isActive ? "#8FD7FF" : "#52637E"}
+                                        color={isActive ? colors.accent : colors.textTertiary}
                                     />
                                     <Text style={[styles.cupText, isActive && styles.cupTextActive]}>
                                         {index + 1}

@@ -3,6 +3,18 @@ import { NavigationContainer }
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  Sora_600SemiBold,
+  Sora_700Bold,
+  useFonts as useSoraFonts,
+} from "@expo-google-fonts/sora";
+import {
+  useFonts,
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_600SemiBold,
+  DMSans_700Bold,
+} from "@expo-google-fonts/dm-sans";
 import TopToast from "./src/components/TopToast";
 import * as SecureStore from "expo-secure-store";
 import SplashScreen from "./src/components/SplashScreen";
@@ -10,8 +22,19 @@ import AppNavigator from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
 import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
+import { navigationTheme } from "./src/styling/navigationTheme";
 
 export default function App() {
+  const [soraLoaded] = useSoraFonts({
+    Sora_600SemiBold,
+    Sora_700Bold,
+  });
+  const [dmSansLoaded] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+  });
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [pendingToastMessage, setPendingToastMessage] = useState<string | null>(null);
@@ -68,7 +91,7 @@ export default function App() {
     }
   }, [isReady, pendingToastMessage]);
 
-  if (!isReady) {
+  if (!isReady || !soraLoaded || !dmSansLoaded) {
     return (
       <View style={{ flex: 1 }}>
         <SplashScreen />
@@ -78,7 +101,7 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <NavigationContainer>
+      <NavigationContainer theme={navigationTheme}>
         <AppNavigator token={token} />
         <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
       </NavigationContainer>

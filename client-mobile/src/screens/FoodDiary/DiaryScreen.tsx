@@ -15,7 +15,6 @@ import {
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Circle } from "react-native-svg";
 import {
     ArrowLeft,
     CalendarDays,
@@ -39,6 +38,7 @@ import {
 } from "lucide-react-native";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
 import {
     FoodDiaryMeal,
@@ -56,6 +56,7 @@ import {
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAuthStore } from "../../store/authStore";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
+import { colors } from "../../styling/theme";
 
 type MealType = FoodDiaryMeal["mealType"];
 
@@ -68,9 +69,7 @@ type MealSection = {
 const FOOD_IMAGE_PLACEHOLDER =
     "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=300";
 const CALORIE_RING_SIZE = 65;
-const CALORIE_RING_STROKE = 6;
-const CALORIE_RING_RADIUS = (CALORIE_RING_SIZE - CALORIE_RING_STROKE) / 2;
-const CALORIE_RING_CIRCUMFERENCE = 2 * Math.PI * CALORIE_RING_RADIUS;
+const CALORIE_RING_STROKE = 3;
 
 const MEAL_SECTIONS: MealSection[] = [
     { type: "breakfast", title: "Breakfast", icon: Sunrise },
@@ -199,8 +198,6 @@ const DiaryScreen: React.FC = () => {
         ? Math.min((caloriesConsumed / calorieGoal) * 100, 100)
         : 0;
     const calorieProgress = Math.round(calorieProgressPercent);
-    const calorieRingDashOffset = CALORIE_RING_CIRCUMFERENCE
-        - (CALORIE_RING_CIRCUMFERENCE * calorieProgressPercent) / 100;
     const proteinGrams = nutrition?.proteinGrams ?? mealNutrition.protein;
     const carbsGrams = nutrition?.carbsGrams ?? mealNutrition.carbs;
     const fatGrams = nutrition?.fatGrams ?? mealNutrition.fat;
@@ -341,7 +338,7 @@ const DiaryScreen: React.FC = () => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor="#020617" />
+            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
@@ -353,7 +350,6 @@ const DiaryScreen: React.FC = () => {
                     onPress={() => navigation.goBack()}
                 >
                     <ArrowLeft color="#fff" size={19} />
-                    <Text style={styles.backBtnText}>Back</Text>
                 </TouchableOpacity>
 
                 <Text style={styles.title}>Diary</Text>
@@ -419,29 +415,11 @@ const DiaryScreen: React.FC = () => {
                         </View>
 
                         <View style={styles.circleWrap}>
-                            <Svg width={CALORIE_RING_SIZE} height={CALORIE_RING_SIZE}>
-                                <Circle
-                                    cx={CALORIE_RING_SIZE / 2}
-                                    cy={CALORIE_RING_SIZE / 2}
-                                    r={CALORIE_RING_RADIUS}
-                                    stroke="rgba(255,255,255,0.16)"
-                                    strokeWidth={CALORIE_RING_STROKE}
-                                    fill="none"
-                                />
-                                <Circle
-                                    cx={CALORIE_RING_SIZE / 2}
-                                    cy={CALORIE_RING_SIZE / 2}
-                                    r={CALORIE_RING_RADIUS}
-                                    stroke="#89f0c7"
-                                    strokeWidth={CALORIE_RING_STROKE}
-                                    fill="none"
-                                    strokeLinecap="round"
-                                    strokeDasharray={`${CALORIE_RING_CIRCUMFERENCE} ${CALORIE_RING_CIRCUMFERENCE}`}
-                                    strokeDashoffset={calorieRingDashOffset}
-                                    rotation="-90"
-                                    origin={`${CALORIE_RING_SIZE / 2}, ${CALORIE_RING_SIZE / 2}`}
-                                />
-                            </Svg>
+                            <AnimatedProgressRing
+                                progress={calorieProgressPercent}
+                                size={CALORIE_RING_SIZE}
+                                strokeWidth={CALORIE_RING_STROKE}
+                            />
                             <View style={styles.circleCenter}>
                                 <Text style={styles.circleText}>{calorieProgress}%</Text>
                             </View>
@@ -466,7 +444,7 @@ const DiaryScreen: React.FC = () => {
                 <View style={styles.macrosCard}>
                     <View style={styles.macroRow}>
                         <View style={styles.macroItem}>
-                            <Flame color="#ff7b2f" size={28} fill="#ff7b2f" />
+                            <Flame color={colors.accent} size={28} />
                             <View>
                                 <Text style={styles.macroValue}>
                                     {formatRoundedNumber(caloriesConsumed)}
@@ -479,7 +457,7 @@ const DiaryScreen: React.FC = () => {
                         <View style={styles.verticalLine} />
 
                         <View style={styles.macroItem}>
-                            <Leaf color="#73ff5c" size={28} />
+                            <Leaf color={colors.accent} size={28} />
                             <View>
                                 <Text style={styles.macroValue}>{formatRoundedNumber(proteinGrams)}g</Text>
                                 <Text style={styles.macroSub}>Protein</Text>
@@ -490,7 +468,7 @@ const DiaryScreen: React.FC = () => {
                         <View style={styles.verticalLine} />
 
                         <View style={styles.macroItem}>
-                            <Droplets color="#ffd233" size={28} fill="#ffd233" />
+                            <Droplets color={colors.accent} size={28} />
                             <View>
                                 <Text style={styles.macroValue}>{formatRoundedNumber(carbsGrams)}g</Text>
                                 <Text style={styles.macroSub}>Carbs</Text>
@@ -501,7 +479,7 @@ const DiaryScreen: React.FC = () => {
                         <View style={styles.verticalLine} />
 
                         <View style={styles.macroItem}>
-                            <Heart color="#e16eff" size={28} fill="#e16eff" />
+                            <Heart color={colors.accent} size={28} />
                             <View>
                                 <Text style={styles.macroValue}>{formatRoundedNumber(fatGrams)}g</Text>
                                 <Text style={styles.macroSub}>Fats</Text>
@@ -530,7 +508,7 @@ const DiaryScreen: React.FC = () => {
 
                 {isLoading ? (
                     <View style={styles.loadingCard}>
-                        <ActivityIndicator color="#89f0c7" />
+                        <ActivityIndicator color={colors.accent} />
                         <Text style={styles.loadingText}>Loading diary...</Text>
                     </View>
                 ) : hasError ? (
@@ -549,7 +527,7 @@ const DiaryScreen: React.FC = () => {
                             <View key={section.type} style={styles.mealCard}>
                                 <View style={styles.mealHeader}>
                                     <View style={styles.mealTitleRow}>
-                                        <MealIcon color="#ffbe3b" size={16} />
+                                        <MealIcon color={colors.accent} size={16} />
                                         <Text style={styles.mealTitle}>{section.title}</Text>
                                     </View>
 
@@ -594,7 +572,7 @@ const DiaryScreen: React.FC = () => {
                                     style={styles.addFoodBtn}
                                     onPress={() => handleOpenAddFood(section.type)}
                                 >
-                                    <Plus color="#3b82f6" size={22} />
+                                    <Plus color={colors.accent} size={22} />
                                     <Text style={styles.addFoodText}>Add Food</Text>
                                 </TouchableOpacity>
                             </View>
@@ -606,7 +584,7 @@ const DiaryScreen: React.FC = () => {
             <Modal
                 visible={isCalorieGoalModalVisible}
                 transparent
-                animationType="fade"
+                animationType="slide"
                 onRequestClose={handleCloseCalorieGoal}
             >
                 <KeyboardAvoidingView
@@ -646,7 +624,6 @@ const DiaryScreen: React.FC = () => {
                                 }}
                                 keyboardType="number-pad"
                                 placeholder="2000"
-                                placeholderTextColor="#64748b"
                                 style={[styles.modalInput, styles.servingInput]}
                             />
                             <View style={styles.unitPill}>
@@ -676,7 +653,7 @@ const DiaryScreen: React.FC = () => {
                                 onPress={handleSaveCalorieGoal}
                             >
                                 {setCalorieGoalMutation.isPending ? (
-                                    <ActivityIndicator size="small" color="#fff" />
+                                    <ActivityIndicator size="small" />
                                 ) : (
                                     <Text style={styles.saveFoodBtnText}>Save Goal</Text>
                                 )}
@@ -689,7 +666,7 @@ const DiaryScreen: React.FC = () => {
             <Modal
                 visible={addFoodMealType !== null}
                 transparent
-                animationType="fade"
+                animationType="slide"
                 onRequestClose={handleCloseAddFood}
             >
                 <KeyboardAvoidingView
@@ -732,14 +709,13 @@ const DiaryScreen: React.FC = () => {
                                     setAddFoodFeedback("");
                                 }}
                                 placeholder="Example: banana"
-                                placeholderTextColor="#64748b"
                                 style={[styles.modalInput, styles.searchInput]}
                             />
                             <View style={styles.searchIconWrap}>
                                 {foodSearchQueryResult.isFetching ? (
-                                    <ActivityIndicator size="small" color="#89f0c7" />
+                                    <ActivityIndicator size="small" color={colors.accent} />
                                 ) : (
-                                    <Search color="#89f0c7" size={18} />
+                                    <Search color={colors.accent} size={18} />
                                 )}
                             </View>
                         </View>
@@ -755,7 +731,7 @@ const DiaryScreen: React.FC = () => {
                                     Could not search foods right now.
                                 </Text>
                             ) : foodSearchQueryResult.isFetching && searchResults.length === 0 ? (
-                                <ActivityIndicator color="#89f0c7" />
+                                <ActivityIndicator color={colors.accent} />
                             ) : searchResults.length === 0 ? (
                                 <Text style={styles.searchHintText}>
                                     No matching foods found.
@@ -825,7 +801,6 @@ const DiaryScreen: React.FC = () => {
                                         }}
                                         keyboardType="decimal-pad"
                                         placeholder={formatQuantity(selectedFood.servingSize)}
-                                        placeholderTextColor="#64748b"
                                         style={[styles.modalInput, styles.servingInput]}
                                     />
                                     <View style={styles.unitPill}>
@@ -861,7 +836,7 @@ const DiaryScreen: React.FC = () => {
                                 onPress={handleAddFood}
                             >
                                 {addSelectedFoodMutation.isPending ? (
-                                    <ActivityIndicator size="small" color="#fff" />
+                                    <ActivityIndicator size="small" />
                                 ) : (
                                     <Text style={styles.saveFoodBtnText}>Add Food</Text>
                                 )}

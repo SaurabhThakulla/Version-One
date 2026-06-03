@@ -6,12 +6,12 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import TopToast from "../../components/TopToast";
 import { styles } from "../../styling/Page/shopStyles";
+import { colors } from "../../styling/theme";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -86,28 +86,28 @@ const bannerItems: BannerItem[] = [
         title: "Cherry Blossom",
         subtitle: "Show your elite mindset",
         price: 500,
-        color: "#C8FF63",
+        color: colors.accent,
     },
     {
         id: "streak",
         title: "Vintage Town",
         subtitle: "Show your consistency",
         price: 400,
-        color: "#FFB86B",
+        color: colors.accent,
     },
     {
         id: "focus",
         title: "Focus Banner",
         subtitle: "Stay focused, stay strong",
         price: 450,
-        color: "#8FD7FF",
+        color: colors.accent,
     },
     {
         id: "weekly-pass",
         title: "Weekly Pass",
         subtitle: "Stay focused, stay strong",
         price: 900,
-        color: "#8FDF",
+        color: colors.accent,
     },
 ];
 
@@ -159,7 +159,7 @@ function PlanCard({
             <View style={styles.benefitList}>
                 {plan.benefits.map((benefit) => (
                     <View key={benefit} style={styles.benefitRow}>
-                        <Ionicons name="checkmark" size={16} color="#C8FF63" />
+                        <Ionicons name="checkmark" size={16} color={colors.accent} />
                         <Text style={styles.benefitText}>{benefit}</Text>
                     </View>
                 ))}
@@ -207,7 +207,7 @@ export default function ShopScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <View style={styles.glowTop} />
             <View style={styles.glowLeft} />
             <View style={styles.glowRight} />
@@ -232,14 +232,9 @@ export default function ShopScreen() {
                     </View>
                 </View>
 
-                <LinearGradient
-                    colors={["#17263F", "#101C35", "#0B1426"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.adCard}
-                >
+                <View style={styles.adCard}>
                     <View style={styles.adIconWrap}>
-                        <Ionicons name="play" size={30} color="#C8FF63" />
+                        <Ionicons name="play" size={30} color={colors.accent} />
                     </View>
 
                     <View style={styles.adCopy}>
@@ -253,7 +248,7 @@ export default function ShopScreen() {
                     <TouchableOpacity activeOpacity={0.86} style={styles.adButton} onPress={handleWatchAd}>
                         <Text style={styles.adButtonText}>Watch Ad</Text>
                     </TouchableOpacity>
-                </LinearGradient>
+                </View>
 
                 <View style={styles.sectionHeader}>
                     <Text style={styles.sectionTitle}>Membership</Text>
@@ -305,7 +300,7 @@ export default function ShopScreen() {
                     {premiumBenefits.map((benefit) => (
                         <View key={benefit.label} style={styles.premiumBenefit}>
                             <View style={styles.premiumBenefitIcon}>
-                                <Ionicons name={benefit.icon} size={21} color="#C8FF63" />
+                                <Ionicons name={benefit.icon} size={21} color={colors.accent} />
                             </View>
                             <Text style={styles.premiumBenefitText}>{benefit.label}</Text>
                         </View>

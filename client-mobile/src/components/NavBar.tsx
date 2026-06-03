@@ -13,6 +13,7 @@ import {
 
 import { styles } from "../styling/Page/BottomNavbarStyles";
 import { MainTabKey } from "../types/types";
+import { colors } from "../styling/theme";
 
 type BottomNavbarProps = {
     activeTab: MainTabKey;
@@ -35,6 +36,13 @@ type CenterNavItem = {
 
 type NavItem = TabNavItem | CenterNavItem;
 
+export const BOTTOM_NAV_TAB_ORDER: MainTabKey[] = [
+    "Home",
+    "Posts",
+    "Category",
+    "Profile",
+];
+
 const navItems: NavItem[] = [
     {
         type: "tab",
@@ -44,7 +52,7 @@ const navItems: NavItem[] = [
             <Ionicons
                 name={active ? "home" : "home-outline"}
                 size={20}
-                color={active ? "#C8FF63" : "#8C97B2"}
+                color={active ? colors.accent : colors.inactive}
             />
         ),
     },
@@ -56,7 +64,7 @@ const navItems: NavItem[] = [
             <MaterialCommunityIcons
                 name={active ? "chart-box" : "chart-box-outline"}
                 size={21}
-                color={active ? "#8FD7FF" : "#8C97B2"}
+                color={active ? colors.accent : colors.inactive}
             />
         ),
     },
@@ -67,7 +75,7 @@ const navItems: NavItem[] = [
             <Ionicons
                 name="add"
                 size={30}
-                color="#0A1206"
+                color={colors.background}
             />
         ),
     },
@@ -79,7 +87,7 @@ const navItems: NavItem[] = [
             <Ionicons
                 name={active ? "grid" : "grid-outline"}
                 size={20}
-                color={active ? "#C8FF63" : "#8C97B2"}
+                color={active ? colors.accent : colors.inactive}
             />
         ),
     },
@@ -91,7 +99,7 @@ const navItems: NavItem[] = [
             <Ionicons
                 name={active ? "person-circle" : "person-circle-outline"}
                 size={22}
-                color={active ? "#C8FF63" : "#8C97B2"}
+                color={active ? colors.accent : colors.inactive}
             />
         ),
     },

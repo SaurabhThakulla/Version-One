@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { colors, fonts, radii } from "../styling/theme";
 
 export type TopToastAction = {
   label: string;
@@ -116,19 +117,18 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     zIndex: 9999,
-    backgroundColor: "#16233C",
+    backgroundColor: colors.elevated,
     paddingVertical: 20,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: radii.button,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 6,
   },
   text: {
-    color: "#F5F7FF",
+    color: colors.text,
+    fontFamily: fonts.bodyStrong,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -140,25 +140,28 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     minWidth: 92,
-    borderRadius: 10,
+    borderRadius: radii.button,
     paddingHorizontal: 14,
     paddingVertical: 9,
     alignItems: "center",
-    backgroundColor: "#C8FF4D",
+    backgroundColor: colors.accent,
   },
   secondaryActionButton: {
-    backgroundColor: "#243553",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
   },
   dangerActionButton: {
-    backgroundColor: "#FF7A7A",
+    backgroundColor: colors.danger,
   },
   actionText: {
-    color: "#08110A",
+    color: colors.background,
+    fontFamily: fonts.button,
     fontSize: 12,
     fontWeight: "800",
   },
   secondaryActionText: {
-    color: "#F5F7FF",
+    color: colors.text,
   },
   dangerActionText: {
     color: "#260707",

@@ -1,14 +1,15 @@
 import { StyleSheet } from "react-native";
+import { colors, fonts, radii } from "../theme";
 
 const COLOR = {
-    background: "#050A14",
-    surface: "rgba(15, 25, 43, 0.86)",
-    surfaceStrong: "#0E182A",
-    border: "rgba(118, 146, 194, 0.18)",
-    accent: "#C8FF4D",
-    blue: "#79A8FF",
-    text: "#F5F7FF",
-    muted: "#91A2C3",
+    background: colors.background,
+    surface: colors.card,
+    surfaceStrong: colors.elevated,
+    border: colors.border,
+    accent: colors.accent,
+    blue: colors.accent,
+    text: colors.text,
+    muted: colors.textTertiary,
 };
 
 const styles = StyleSheet.create({
@@ -23,7 +24,7 @@ const styles = StyleSheet.create({
         width: 250,
         height: 250,
         borderRadius: 999,
-        backgroundColor: "rgba(200,255,77,0.12)",
+        backgroundColor: "transparent",
     },
     backgroundGlowBottom: {
         position: "absolute",
@@ -32,7 +33,7 @@ const styles = StyleSheet.create({
         width: 280,
         height: 280,
         borderRadius: 999,
-        backgroundColor: "rgba(62,122,255,0.14)",
+        backgroundColor: "transparent",
     },
     header: {
         flexDirection: "row",
@@ -45,7 +46,7 @@ const styles = StyleSheet.create({
     headerButton: {
         width: 42,
         height: 42,
-        borderRadius: 14,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "rgba(18,31,53,0.82)",
@@ -180,18 +181,13 @@ const styles = StyleSheet.create({
         lineHeight: 21,
     },
     heroCard: {
-        borderRadius: 27,
+        borderRadius: radii.card,
         padding: 18,
         marginBottom: 14,
         overflow: "hidden",
-        backgroundColor: "rgba(13,24,42,0.92)",
+        backgroundColor: COLOR.surface,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.17)",
-        shadowColor: COLOR.accent,
-        shadowOpacity: 0.1,
-        shadowRadius: 20,
-        shadowOffset: { width: 0, height: 10 },
-        elevation: 4,
+        borderColor: COLOR.border,
     },
     heroTopRow: {
         flexDirection: "row",
@@ -223,7 +219,7 @@ const styles = StyleSheet.create({
         color: COLOR.text,
         fontSize: 28,
         lineHeight: 34,
-        fontWeight: "900",
+        fontFamily: fonts.display,
     },
     heroSubtitle: {
         color: COLOR.muted,
@@ -253,7 +249,7 @@ const styles = StyleSheet.create({
     primaryAction: {
         flex: 1,
         minHeight: 44,
-        borderRadius: 14,
+        borderRadius: radii.button,
         backgroundColor: COLOR.accent,
         flexDirection: "row",
         alignItems: "center",
@@ -268,7 +264,7 @@ const styles = StyleSheet.create({
     secondaryAction: {
         flex: 1,
         minHeight: 44,
-        borderRadius: 14,
+        borderRadius: radii.button,
         borderWidth: 1,
         borderColor: COLOR.border,
         backgroundColor: "rgba(255,255,255,0.025)",
@@ -287,7 +283,7 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 16,
-        borderRadius: 25,
+        borderRadius: radii.card,
         padding: 15,
         marginBottom: 13,
         backgroundColor: COLOR.surface,
@@ -341,7 +337,7 @@ const styles = StyleSheet.create({
     miniStatCard: {
         flex: 1,
         minHeight: 94,
-        borderRadius: 20,
+        borderRadius: radii.card,
         padding: 14,
         backgroundColor: COLOR.surface,
         borderWidth: 1,
@@ -359,7 +355,7 @@ const styles = StyleSheet.create({
         marginTop: 2,
     },
     chartCard: {
-        borderRadius: 24,
+        borderRadius: radii.card,
         padding: 16,
         marginBottom: 13,
         backgroundColor: COLOR.surface,
@@ -429,7 +425,7 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     card: {
-        borderRadius: 23,
+        borderRadius: radii.card,
         padding: 16,
         marginBottom: 13,
         backgroundColor: COLOR.surface,
@@ -476,7 +472,7 @@ const styles = StyleSheet.create({
         padding: 13,
         gap: 12,
         marginBottom: 9,
-        borderRadius: 20,
+        borderRadius: radii.card,
         backgroundColor: COLOR.surface,
         borderWidth: 1,
         borderColor: COLOR.border,
@@ -590,7 +586,7 @@ const styles = StyleSheet.create({
         marginTop: 5,
     },
     insightsCard: {
-        borderRadius: 25,
+        borderRadius: radii.card,
         padding: 18,
         marginTop: 10,
         backgroundColor: "rgba(200,255,77,0.075)",

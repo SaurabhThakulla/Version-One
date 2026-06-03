@@ -1,11 +1,15 @@
-import React, { ReactNode, useEffect, useRef } from "react";
+import React, { ReactNode, useEffect } from "react";
 import {
-    Animated,
     Platform,
     ScrollViewProps,
     StyleProp,
     ViewStyle,
 } from "react-native";
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withSpring,
+} from "react-native-reanimated";
 
 type SmoothScrollViewProps = ScrollViewProps & {
     children: ReactNode;
@@ -32,33 +36,28 @@ export default function SmoothScrollView({
     contentInsetAdjustmentBehavior = "automatic",
     ...props
 }: SmoothScrollViewProps) {
-    const entranceProgress = useRef(new Animated.Value(withEntranceAnimation ? 0 : 1)).current;
+    const entranceProgress = useSharedValue(withEntranceAnimation ? 0 : 1);
 
     useEffect(() => {
         if (!withEntranceAnimation) {
             return;
         }
 
-        Animated.spring(entranceProgress, {
-            toValue: 1,
+        entranceProgress.value = withSpring(1, {
             damping: 18,
             mass: 0.9,
             stiffness: 150,
-            useNativeDriver: true,
-        }).start();
+        });
     }, [entranceProgress, withEntranceAnimation]);
 
-    const animatedStyle = {
-        opacity: entranceProgress,
+    const animatedStyle = useAnimatedStyle(() => ({
+        opacity: entranceProgress.value,
         transform: [
             {
-                translateY: entranceProgress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [14, 0],
-                }),
+                translateY: 14 * (1 - entranceProgress.value),
             },
         ],
-    };
+    }));
 
     return (
         <Animated.ScrollView

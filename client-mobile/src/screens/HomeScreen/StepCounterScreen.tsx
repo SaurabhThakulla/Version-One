@@ -11,10 +11,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle, Defs, LinearGradient, Stop } from "react-native-svg";
+import { Svg, Circle } from "react-native-svg";
 
 import { styles } from "../../styling/Page/stepsStyles";
-import TopNavbar from "../../components/TopNavbar";
+import { colors } from "../../styling/theme";
 type NavigationProp = NativeStackNavigationProp<any>;
 const weekData = [
     { day: "Mon", steps: 11200, type: "done" },
@@ -47,7 +47,6 @@ export default function StepCounterScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContent}
             >
-                <TopNavbar/>
                 
                 <View style={{
                     flexDirection: "row",
@@ -91,31 +90,12 @@ export default function StepCounterScreen() {
                             height={200}
                             style={styles.svg}
                         >
-                            <Defs>
-                                <LinearGradient
-                                    id="grad"
-                                    x1="0%"
-                                    y1="0%"
-                                    x2="100%"
-                                    y2="0%"
-                                >
-                                    <Stop
-                                        offset="0%"
-                                        stopColor="#00ff87"
-                                    />
-                                    <Stop
-                                        offset="100%"
-                                        stopColor="#00c6fb"
-                                    />
-                                </LinearGradient>
-                            </Defs>
-
                             <Circle
                                 cx="100"
                                 cy="100"
                                 r={radius}
-                                stroke="#141428"
-                                strokeWidth="14"
+                                stroke={colors.border}
+                                strokeWidth="3"
                                 fill="none"
                             />
 
@@ -123,8 +103,8 @@ export default function StepCounterScreen() {
                                 cx="100"
                                 cy="100"
                                 r={radius}
-                                stroke="url(#grad)"
-                                strokeWidth="14"
+                                stroke={colors.accent}
+                                strokeWidth="3"
                                 strokeLinecap="round"
                                 strokeDasharray={circumference}
                                 strokeDashoffset={strokeDashoffset}
@@ -180,7 +160,7 @@ export default function StepCounterScreen() {
                             <Ionicons
                                 name="flame"
                                 size={18}
-                                color="#00ff87"
+                                color={colors.accent}
                             />
                         </View>
 
@@ -205,7 +185,7 @@ export default function StepCounterScreen() {
                             <Ionicons
                                 name="location"
                                 size={18}
-                                color="#00c4ff"
+                                color={colors.accent}
                             />
                         </View>
 
@@ -230,7 +210,7 @@ export default function StepCounterScreen() {
                             <Ionicons
                                 name="time"
                                 size={18}
-                                color="#a78bfa"
+                                color={colors.accent}
                             />
                         </View>
 
@@ -255,7 +235,7 @@ export default function StepCounterScreen() {
                             <Ionicons
                                 name="flash"
                                 size={18}
-                                color="#fb923c"
+                                color={colors.accent}
                             />
                         </View>
 
@@ -343,7 +323,7 @@ export default function StepCounterScreen() {
                         <Ionicons
                             name="trophy"
                             size={24}
-                            color="#a78bfa"
+                            color={colors.accent}
                         />
                     </View>
 
@@ -356,7 +336,7 @@ export default function StepCounterScreen() {
                             <Ionicons
                                 name="flash"
                                 size={11}
-                                color="#a78bfa"
+                                color={colors.accent}
                             />
 
                             <Text style={styles.badgeText}>
@@ -378,7 +358,7 @@ export default function StepCounterScreen() {
                         <MaterialCommunityIcons
                             name="format-quote-close"
                             size={20}
-                            color="#00ff87"
+                            color={colors.accent}
                         />
                     </View>
 

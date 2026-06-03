@@ -11,7 +11,12 @@ import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
+import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import { RootStackParamList } from "../types/types";
+import {
+    overlayStackScreenOptions,
+    stackScreenOptions,
+} from "../styling/navigationTheme";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -22,34 +27,44 @@ type AppNavigatorProps = {
 export default function AppNavigator({ token }: AppNavigatorProps) {
     return (
         <Stack.Navigator
+            key={token ? "authenticated" : "guest"}
             initialRouteName={token ? "Main" : "PreSignup"}
-            screenOptions={{
-                headerShown: false,
-            }}
+            screenOptions={stackScreenOptions}
         >
             <Stack.Screen
                 name="WorkoutScreen"
                 component={WorkoutScreen}
+                options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="WorkoutBreakdownScreen"
                 component={WorkoutBreakdownScreen}
+                options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="WorkoutLogScreen"
                 component={WorkoutLogScreen}
+                options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="DiaryScreen"
                 component={DiaryScreen}
+                options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="StepCounterScreen"
                 component={StepCounterScreen}
+                options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="HydrationScreen"
                 component={HydrationScreen}
+                options={overlayStackScreenOptions}
+            />
+            <Stack.Screen
+                name="Tasks"
+                component={TaskScreen}
+                options={overlayStackScreenOptions}
             />
             {token ? (
                 <Stack.Screen
