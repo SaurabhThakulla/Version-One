@@ -4,7 +4,7 @@ import { colors, fonts, radii, spacing, type } from "../theme";
 export const styles = StyleSheet.create({
     scrollContainer: {
         flexGrow: 1,
-        marginTop: 60,
+        marginTop: 40,
         justifyContent: "center",
         paddingHorizontal: 4,
         paddingBottom: 30,
