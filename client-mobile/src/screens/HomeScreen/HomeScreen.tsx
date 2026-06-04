@@ -23,6 +23,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
 import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
+import { useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useOverallTaskCompletionQuery } from "../../hooks/queries/useTasksQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
@@ -35,6 +36,13 @@ const formatLiters = (ml: number) => {
     const liters = ml / 1000;
     return Number.isInteger(liters) ? liters.toFixed(0) : liters.toFixed(1);
 };
+
+const padDatePart = (value: number) => String(value).padStart(2, "0");
+
+const getLocalDateKey = (date = new Date()) =>
+    `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+
+const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
 
 type ActionButtonProps = {
     title: string;
@@ -184,19 +192,38 @@ export default function HomeScreen() {
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.token);
+    const todayDate = getLocalDateKey();
     const hydrationQuery = useHydrationQuery();
+    const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const taskSummaryQuery = useOverallTaskCompletionQuery();
     const taskSummary = taskSummaryQuery.data;
     const hydration = hydrationQuery.data?.hydration ?? null;
+    const nutrition = nutritionSummaryQuery.data;
     const taskTotal = taskSummary?.total ?? 0;
     const taskCompleted = taskSummary?.completed ?? 0;
     const taskLoading = taskSummaryQuery.isLoading;
     const hydrationLoading = hydrationQuery.isLoading;
+    const nutritionLoading = nutritionSummaryQuery.isLoading;
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const isCompactLayout = width < 380;
     const responsiveCardStyle = isCompactLayout ? styles.featureCardFull : undefined;
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
+    const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
+    const calorieGoal = nutrition?.calorieGoal ?? 0;
+    const caloriesRemaining = Math.max(calorieGoal - caloriesConsumed, 0);
+    const formattedCaloriesRemaining = formatRoundedNumber(caloriesRemaining);
+    const nutritionRemainingValue = nutritionLoading
+        ? "--"
+        : calorieGoal > 0
+            ? `${formattedCaloriesRemaining} kcal`
+            : "Set goal";
+    const nutritionFeatureValue = nutritionLoading
+        ? "--"
+        : calorieGoal > 0
+            ? formattedCaloriesRemaining
+            : "No goal";
+    const nutritionFeatureLabel = calorieGoal > 0 ? "kcal remaining" : "set calorie goal";
     const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
     const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
     const hydrationGoalText = hydrationLoading
@@ -212,6 +239,7 @@ export default function HomeScreen() {
 
     useRefreshOnFocus(taskSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
+    useRefreshOnFocus(nutritionSummaryQuery.refetch, Boolean(token));
 
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
@@ -276,7 +304,7 @@ export default function HomeScreen() {
                         <InfoChip
                             icon="flame"
                             label="remaining"
-                            value="1,160 kcal"
+                            value={nutritionRemainingValue}
                             color={colors.warning}
                         />
                         <InfoChip
@@ -329,8 +357,8 @@ export default function HomeScreen() {
                             <AvocadoIcon />
                         </View>
                         <View style={styles.nutritionFeatureCopy}>
-                            <Text style={styles.nutritionFeatureValue}>1,160</Text>
-                            <Text style={styles.nutritionFeatureLabel}>kcal remaining</Text>
+                            <Text style={styles.nutritionFeatureValue}>{nutritionFeatureValue}</Text>
+                            <Text style={styles.nutritionFeatureLabel}>{nutritionFeatureLabel}</Text>
                         </View>
                         <View style={styles.macroStrip}>
                             <View style={[styles.macroStripPart, styles.macroProtein]} />
