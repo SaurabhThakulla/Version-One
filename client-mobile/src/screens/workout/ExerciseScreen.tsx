@@ -13,10 +13,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
+import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import { WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useWorkoutSessionsQuery,
     useWorkoutSplitQuery,
@@ -70,6 +72,10 @@ export default function WorkoutLogScreen() {
     const route = useRoute<any>();
     const params = route.params as RouteParams;
     const token = useAuthStore((state) => state.token);
+    const userId = useAuthStore(function getUserId(state) {
+        return state.user?.id;
+    });
+    const { isFreeUser } = useAdEligibility();
     const { activeWorkout, resetActiveWorkout } = useWorkoutStore();
     const [isFinishingSession, setIsFinishingSession] = useState(false);
 
@@ -631,13 +637,23 @@ export default function WorkoutLogScreen() {
                 .filter(([, isCompleted]) => isCompleted)
                 .map(([setId]) => setId);
 
-            await finishSessionMutation.mutateAsync({
+            const response = await finishSessionMutation.mutateAsync({
                 sessionId,
                 durationMinutes,
                 completedSetIds,
             });
 
+            if (!response.success) {
+                setError(response.message || "Failed to finish workout");
+                return;
+            }
+
             resetActiveWorkout();
+            await InterstitialAdManager.showAfterCompletion(
+                "workout",
+                isFreeUser,
+                userId
+            );
             navigation.replace("WorkoutBreakdownScreen");
         } catch (finishError) {
             console.error("Failed to finish workout:", finishError);

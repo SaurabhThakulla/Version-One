@@ -38,6 +38,7 @@ import {
 } from "lucide-react-native";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
 import {
@@ -54,6 +55,7 @@ import {
     useNutritionSummaryQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors } from "../../styling/theme";
@@ -133,6 +135,10 @@ const getCalorieGoalErrorMessage = (error: unknown) => {
 const DiaryScreen: React.FC = () => {
     const navigation = useNavigation();
     const token = useAuthStore((state) => state.token);
+    const userId = useAuthStore(function getUserId(state) {
+        return state.user?.id;
+    });
+    const { isFreeUser } = useAdEligibility();
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
     const [addFoodMealType, setAddFoodMealType] = useState<MealType | null>(null);
     const [foodSearchQuery, setFoodSearchQuery] = useState("");
@@ -325,6 +331,14 @@ const DiaryScreen: React.FC = () => {
 
             setAddFoodMealType(null);
             setToastMsg(response.message);
+
+            if (response.success) {
+                await InterstitialAdManager.showAfterCompletion(
+                    "food",
+                    isFreeUser,
+                    userId
+                );
+            }
         } catch (error) {
             setAddFoodFeedback(getAddFoodErrorMessage(error));
         }

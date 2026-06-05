@@ -91,6 +91,46 @@ export const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: "900",
     },
+    stateCard: {
+        minHeight: 130,
+        marginTop: 20,
+        borderRadius: radii.card,
+        padding: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    stateTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        fontWeight: "800",
+    },
+    stateText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 18,
+        textAlign: "center",
+    },
+    retryButton: {
+        minHeight: 38,
+        marginTop: 4,
+        paddingHorizontal: 18,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+    retryButtonText: {
+        color: colors.background,
+        fontFamily: fonts.button,
+        fontSize: 12,
+        fontWeight: "900",
+    },
     coinIcon: {
         alignItems: "center",
         justifyContent: "center",
@@ -162,6 +202,9 @@ export const styles = StyleSheet.create({
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "900",
+    },
+    buttonDisabled: {
+        opacity: 0.55,
     },
     sectionHeader: {
         marginTop: 22,
@@ -309,6 +352,7 @@ export const styles = StyleSheet.create({
         justifyContent: "center",
         backgroundColor: "rgba(255,255,255,0.04)",
         borderWidth: 1,
+        borderColor: colors.accentBorder,
     },
     bannerCopy: {
         flex: 1,
@@ -339,6 +383,13 @@ export const styles = StyleSheet.create({
         color: "#FFD45A",
         fontSize: 12,
         fontWeight: "900",
+    },
+    coinButtonOwned: {
+        backgroundColor: "rgba(48,209,88,0.08)",
+        borderColor: "rgba(48,209,88,0.34)",
+    },
+    coinButtonOwnedText: {
+        color: colors.success,
     },
     premiumTitle: {
         marginTop: 23,

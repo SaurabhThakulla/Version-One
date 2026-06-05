@@ -90,3 +90,4 @@ export const streaks = pgTable("streaks", {
 export * from "./workout.schema.js";
 export * from "./hydration.schema.js";
 export * from "./food.schema.js";
+export * from "./shop.schema.js";

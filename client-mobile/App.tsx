@@ -23,6 +23,7 @@ import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
 import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
 import { navigationTheme } from "./src/styling/navigationTheme";
+import mobileAds from "react-native-google-mobile-ads";
 
 export default function App() {
   const [soraLoaded] = useSoraFonts({
@@ -45,6 +46,14 @@ export default function App() {
   useEffect(() => {
     setupQueryFocusListener();
     hydrateToken();
+  }, []);
+
+  useEffect(function initializeGoogleMobileAds() {
+    mobileAds()
+      .initialize()
+      .catch(function handleAdsInitializationError(error) {
+        console.warn("Google Mobile Ads initialization failed:", error);
+      });
   }, []);
 
   useEffect(() => {

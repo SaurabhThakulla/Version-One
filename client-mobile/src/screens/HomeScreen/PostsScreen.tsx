@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import CreateActionCard from "../../components/ui/CreateActionCard";
+import NativeAdCard from "../../components/ads/NativeAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
@@ -20,6 +21,7 @@ import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick
 import { addPost, getPosts, Post, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 
 export default function FeedScreen() {
     const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
@@ -32,6 +34,7 @@ export default function FeedScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.token);
     const user = useAuthStore((state) => state.user);
+    const { isFreeUser } = useAdEligibility();
 
     useEffect(() => {
         void fetchPostsData();
@@ -283,72 +286,79 @@ export default function FeedScreen() {
                             </Text>
                         </View>
                     ) : (
-                        fetchedPosts.map((post) => {
+                        fetchedPosts.map(function renderFeedItem(post, index) {
                             const avatarColor = getAvatarColor(post.username);
                             const initials = getInitials(post.username);
+                            const shouldShowNativeAd =
+                                isFreeUser && (index + 1) % 6 === 0;
 
                             return (
-                                <View key={post.id} style={styles.postCard}>
-                                    <View style={styles.postCardShine} />
+                                <React.Fragment key={post.id}>
+                                    <View style={styles.postCard}>
+                                        <View style={styles.postCardShine} />
 
-                                    <View style={styles.postTop}>
-                                        <View style={styles.authorRow}>
-                                            <View style={[styles.avatarBox, { backgroundColor: avatarColor }]}>
-                                                <Text style={styles.avatarText}>{initials}</Text>
-                                            </View>
-                                            <View>
-                                                <View style={styles.authorNameRow}>
-                                                    <Text style={styles.authorName}>{post.username}</Text>
-                                                    <PremiumVerificationTick role={post.authorRole} size={14} />
+                                        <View style={styles.postTop}>
+                                            <View style={styles.authorRow}>
+                                                <View style={[styles.avatarBox, { backgroundColor: avatarColor }]}>
+                                                    <Text style={styles.avatarText}>{initials}</Text>
                                                 </View>
-                                                <Text style={styles.postTime}>
-                                                    {new Date(post.createdAt).toLocaleDateString()}
-                                                </Text>
+                                                <View>
+                                                    <View style={styles.authorNameRow}>
+                                                        <Text style={styles.authorName}>{post.username}</Text>
+                                                        <PremiumVerificationTick role={post.authorRole} size={14} />
+                                                    </View>
+                                                    <Text style={styles.postTime}>
+                                                        {new Date(post.createdAt).toLocaleDateString()}
+                                                    </Text>
+                                                </View>
+                                            </View>
+
+                                            <View style={[
+                                                styles.tagBadge,
+                                                {
+                                                    backgroundColor: "rgba(200,245,59,0.08)",
+                                                    borderColor: "rgba(200,245,59,0.15)",
+                                                }
+                                            ]}>
+                                                <Text style={{ color: "#C8F53B" }}>Post</Text>
                                             </View>
                                         </View>
 
-                                        <View style={[
-                                            styles.tagBadge,
-                                            {
-                                                backgroundColor: "rgba(200,245,59,0.08)",
-                                                borderColor: "rgba(200,245,59,0.15)",
-                                            }
-                                        ]}>
-                                            <Text style={{ color: "#C8F53B" }}>Post</Text>
+                                        <Text style={styles.postTitle}>{post.title}</Text>
+                                        <Text style={styles.postDescription}>{post.description}</Text>
+
+                                        <View style={styles.postBottom}>
+                                            <View style={styles.voteRow}>
+                                                <TouchableOpacity
+                                                    style={styles.voteButton}
+                                                    onPress={() => handleVote(post.id)}
+                                                    disabled={votingPostId === post.id}
+                                                >
+                                                    <Ionicons
+                                                        name={post.userVoted ? "chevron-up" : "chevron-up-outline"}
+                                                        size={15}
+                                                        color={post.userVoted ? colors.accent : colors.inactive}
+                                                    />
+                                                </TouchableOpacity>
+                                                <Text style={styles.voteCount}>{post.votes}</Text>
+                                            </View>
+
+                                            <View style={styles.actionsRight}>
+                                                <TouchableOpacity style={styles.actionBtn}>
+                                                    <Ionicons name="chatbubble-outline" size={12} color="#555870" />
+                                                    <Text style={styles.bottomActionText}>0</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity style={styles.actionBtn}>
+                                                    <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
+                                                    <Text style={styles.bottomActionText}>Share</Text>
+                                                </TouchableOpacity>
+                                            </View>
                                         </View>
                                     </View>
-
-                                    <Text style={styles.postTitle}>{post.title}</Text>
-                                    <Text style={styles.postDescription}>{post.description}</Text>
-
-                                    <View style={styles.postBottom}>
-                                        <View style={styles.voteRow}>
-                                            <TouchableOpacity
-                                                style={styles.voteButton}
-                                                onPress={() => handleVote(post.id)}
-                                                disabled={votingPostId === post.id}
-                                            >
-                                                <Ionicons
-                                                    name={post.userVoted ? "chevron-up" : "chevron-up-outline"}
-                                                    size={15}
-                                                    color={post.userVoted ? colors.accent : colors.inactive}
-                                                />
-                                            </TouchableOpacity>
-                                            <Text style={styles.voteCount}>{post.votes}</Text>
-                                        </View>
-
-                                        <View style={styles.actionsRight}>
-                                            <TouchableOpacity style={styles.actionBtn}>
-                                                <Ionicons name="chatbubble-outline" size={12} color="#555870" />
-                                                <Text style={styles.bottomActionText}>0</Text>
-                                            </TouchableOpacity>
-                                            <TouchableOpacity style={styles.actionBtn}>
-                                                <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
-                                                <Text style={styles.bottomActionText}>Share</Text>
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                </View>
+                                    {shouldShowNativeAd ? (
+                                        <NativeAdCard enabled={isFreeUser} />
+                                    ) : null}
+                                </React.Fragment>
                             );
                         })
                     )}

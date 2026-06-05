@@ -19,6 +19,7 @@ import Svg, {
 } from "react-native-svg";
 
 import { styles } from "../../styling/Page/homeStyles";
+import BannerAdCard from "../../components/ads/BannerAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
@@ -26,6 +27,7 @@ import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
 import { useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useOverallTaskCompletionQuery } from "../../hooks/queries/useTasksQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
 
 const STEPS_PERCENT = 42;
@@ -192,6 +194,7 @@ export default function HomeScreen() {
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.token);
+    const { isFreeUser } = useAdEligibility();
     const todayDate = getLocalDateKey();
     const hydrationQuery = useHydrationQuery();
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
@@ -455,6 +458,9 @@ export default function HomeScreen() {
                     </TouchableOpacity>
                 </View>
 
+                {isFreeUser ? (
+                    <BannerAdCard enabled={isFreeUser} />
+                ) : (
                 <View style={styles.qrCard}>
                     <View style={styles.qrIconBox}>
                         <Ionicons name="scan-outline" size={24} color={colors.accent} />
@@ -469,6 +475,7 @@ export default function HomeScreen() {
 
                     <ActionButton title="Scan Now" variant="accent" />
                 </View>
+                )}
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
