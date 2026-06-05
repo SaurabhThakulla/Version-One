@@ -38,7 +38,7 @@ const styles = StyleSheet.create({
     header: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
+        gap: 20,
         paddingHorizontal: 18,
         paddingTop: 10,
         paddingBottom: 14,

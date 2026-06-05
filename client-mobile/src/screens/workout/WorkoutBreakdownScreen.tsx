@@ -593,9 +593,6 @@ export default function WorkoutBreakdownScreen() {
                 <View>
                     <Text style={styles.headerTitle}>Workout Breakdown</Text>
                 </View>
-                <TouchableOpacity style={styles.headerButton} onPress={() => void refreshHistory()}>
-                    <Ionicons name="refresh" size={20} color={colors.accent} />
-                </TouchableOpacity>
             </View>
 
             <SmoothScrollView
