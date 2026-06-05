@@ -3,12 +3,14 @@ import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
 import express from "express";
 import type { Request, Response } from "express";
 import { and, eq, gte, sql } from "drizzle-orm";
+import { syncUserMembershipRole } from "../services/membership.service.js";
 
 export const ProfileRouter = express.Router();
 
 ProfileRouter.get("/me", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
+        await syncUserMembershipRole(userId);
 
         // User base info
         const userResult = await db

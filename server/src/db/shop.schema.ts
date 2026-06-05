@@ -1,5 +1,6 @@
 import {
     boolean,
+    check,
     date,
     index,
     integer,
@@ -11,12 +12,14 @@ import {
     uniqueIndex,
     uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 import { users } from "./schema.js";
 
 export const coinTransactionType = pgEnum("coin_transaction_type", [
     "ad_reward",
     "banner_purchase",
+    "membership_purchase",
     "refund",
     "admin_adjustment",
 ]);
@@ -34,40 +37,62 @@ export const subscriptionStatus = pgEnum("subscription_status", [
     "cancelled",
 ]);
 
-export const userWallets = pgTable("user_wallets", {
-    userId: uuid("user_id")
-        .primaryKey()
-        .references(() => users.id, { onDelete: "cascade" }),
-    balance: integer("balance").notNull().default(0),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+export const userWallets = pgTable(
+    "user_wallets",
+    {
+        userId: uuid("user_id")
+            .primaryKey()
+            .references(() => users.id, { onDelete: "cascade" }),
+        balance: integer("balance").notNull().default(0),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        check("user_wallets_balance_nonnegative", sql`${table.balance} >= 0`),
+    ]
+);
 
-export const membershipPlans = pgTable("membership_plans", {
-    id: text("plan_id").primaryKey(),
-    title: text("title").notNull(),
-    priceMinor: integer("price_minor").notNull(),
-    currency: text("currency").notNull().default("INR"),
-    durationDays: integer("duration_days").notNull(),
-    benefits: jsonb("benefits").$type<string[]>().notNull(),
-    badge: text("badge"),
-    active: boolean("active").notNull().default(true),
-    sortOrder: integer("sort_order").notNull().default(0),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+export const membershipPlans = pgTable(
+    "membership_plans",
+    {
+        id: text("plan_id").primaryKey(),
+        title: text("title").notNull(),
+        priceMinor: integer("price_minor").notNull(),
+        currency: text("currency").notNull().default("INR"),
+        priceCoins: integer("price_coins").notNull().default(0),
+        durationDays: integer("duration_days").notNull(),
+        benefits: jsonb("benefits").$type<string[]>().notNull(),
+        badge: text("badge"),
+        active: boolean("active").notNull().default(true),
+        sortOrder: integer("sort_order").notNull().default(0),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        check("membership_plans_price_minor_nonnegative", sql`${table.priceMinor} >= 0`),
+        check("membership_plans_price_coins_nonnegative", sql`${table.priceCoins} >= 0`),
+        check("membership_plans_duration_positive", sql`${table.durationDays} > 0`),
+        check("membership_plans_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
+    ]
+);
 
-export const shopBanners = pgTable("shop_banners", {
-    id: text("banner_id").primaryKey(),
-    title: text("title").notNull(),
-    subtitle: text("subtitle").notNull(),
-    priceCoins: integer("price_coins").notNull(),
-    assetKey: text("asset_key"),
-    active: boolean("active").notNull().default(true),
-    sortOrder: integer("sort_order").notNull().default(0),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+export const shopBanners = pgTable(
+    "shop_banners",
+    {
+        id: text("banner_id").primaryKey(),
+        title: text("title").notNull(),
+        subtitle: text("subtitle").notNull(),
+        priceCoins: integer("price_coins").notNull(),
+        assetKey: text("asset_key"),
+        active: boolean("active").notNull().default(true),
+        sortOrder: integer("sort_order").notNull().default(0),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        check("shop_banners_price_positive", sql`${table.priceCoins} > 0`),
+    ]
+);
 
 export const coinTransactions = pgTable(
     "coin_transactions",
@@ -89,6 +114,8 @@ export const coinTransactions = pgTable(
             table.idempotencyKey
         ),
         index("coin_transactions_user_created_idx").on(table.userId, table.createdAt),
+        check("coin_transactions_amount_nonzero", sql`${table.amount} <> 0`),
+        check("coin_transactions_balance_nonnegative", sql`${table.balanceAfter} >= 0`),
     ]
 );
 
@@ -102,6 +129,7 @@ export const adRewardClaims = pgTable(
         claimDate: date("claim_date").notNull(),
         rewardCoins: integer("reward_coins").notNull(),
         idempotencyKey: text("idempotency_key").notNull(),
+        providerTransactionId: text("provider_transaction_id"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
     },
     (table) => [
@@ -109,7 +137,11 @@ export const adRewardClaims = pgTable(
             table.userId,
             table.idempotencyKey
         ),
+        uniqueIndex("ad_reward_claims_provider_transaction_idx")
+            .on(table.providerTransactionId)
+            .where(sql`${table.providerTransactionId} is not null`),
         index("ad_reward_claims_user_date_idx").on(table.userId, table.claimDate),
+        check("ad_reward_claims_reward_positive", sql`${table.rewardCoins} > 0`),
     ]
 );
 
@@ -161,6 +193,8 @@ export const membershipOrders = pgTable(
         ),
         uniqueIndex("membership_orders_provider_order_idx").on(table.providerOrderId),
         index("membership_orders_user_created_idx").on(table.userId, table.createdAt),
+        check("membership_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
+        check("membership_orders_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
     ]
 );
 
@@ -187,5 +221,11 @@ export const userSubscriptions = pgTable(
     (table) => [
         uniqueIndex("user_subscriptions_order_idx").on(table.orderId),
         index("user_subscriptions_user_status_idx").on(table.userId, table.status),
+        index("user_subscriptions_user_status_ends_idx").on(
+            table.userId,
+            table.status,
+            table.endsAt
+        ),
+        check("user_subscriptions_dates_valid", sql`${table.endsAt} > ${table.startsAt}`),
     ]
 );
