@@ -1,10 +1,13 @@
 import api from "./axios";
 
+import type { UserRole } from "../types/user";
+
 export type MembershipPlan = {
     id: string;
     title: string;
     priceMinor: number;
     currency: string;
+    priceCoins: number;
     durationDays: number;
     benefits: string[];
     badge: string | null;
@@ -19,6 +22,13 @@ export type ShopBanner = {
     owned: boolean;
 };
 
+export type CoinPass = {
+    id: string;
+    title: string;
+    priceCoins: number;
+    durationDays: number;
+};
+
 export type ActiveSubscription = {
     id: string;
     planId: string;
@@ -29,6 +39,8 @@ export type ActiveSubscription = {
 };
 
 export type Shop = {
+    userRole: UserRole;
+    cashCheckoutEnabled: boolean;
     wallet: {
         balance: number;
     };
@@ -38,10 +50,23 @@ export type Shop = {
         watchedToday: number;
         remainingToday: number;
         resetAt: string;
+        verificationMode: AdRewardVerificationMode;
     };
     membershipPlans: MembershipPlan[];
+    coinPasses: CoinPass[];
     banners: ShopBanner[];
     activeSubscription: ActiveSubscription | null;
+};
+
+export type AdRewardVerificationMode = "client" | "ssv";
+
+export type AdRewardSessionResponse = {
+    success: boolean;
+    verificationMode: AdRewardVerificationMode;
+    serverSideVerificationOptions?: {
+        userId: string;
+        customData: string;
+    };
 };
 
 export type ShopResponse = {
@@ -87,6 +112,18 @@ export const claimAdReward = async (
     return response.data;
 };
 
+export const createAdRewardSession = async (
+    token: string
+): Promise<AdRewardSessionResponse> => {
+    const response = await api.post(
+        "/shop/rewards/ads/session",
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
 export const purchaseBanner = async (
     token: string,
     bannerId: string,
@@ -94,6 +131,20 @@ export const purchaseBanner = async (
 ): Promise<ShopMutationResponse> => {
     const response = await api.post(
         `/shop/banners/${bannerId}/purchase`,
+        { idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+export const purchaseMembershipWithCoins = async (
+    token: string,
+    planId: string,
+    idempotencyKey: string
+): Promise<ShopMutationResponse> => {
+    const response = await api.post(
+        `/shop/memberships/${planId}/purchase`,
         { idempotencyKey },
         { headers: { Authorization: `Bearer ${token}` } }
     );

@@ -10,17 +10,23 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import type { MembershipPlan, ShopBanner } from "../../api/shop";
+import type {
+    AdRewardVerificationMode,
+    CoinPass,
+    MembershipPlan,
+    ShopBanner,
+} from "../../api/shop";
 import TopToast from "../../components/TopToast";
 import RewardedAdButton from "../../components/ads/RewardedAdButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import {
     useClaimAdRewardMutation,
+    useCreateAdRewardSessionMutation,
     useCreateMembershipOrderMutation,
+    usePurchaseMembershipMutation,
     usePurchaseBannerMutation,
 } from "../../hooks/mutations/useShopMutation";
 import { useShopQuery } from "../../hooks/queries/useShopQuery";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { styles } from "../../styling/Page/shopStyles";
 import { colors } from "../../styling/theme";
 
@@ -34,15 +40,20 @@ const premiumBenefits: { icon: IoniconName; label: string }[] = [
     { icon: "gift-outline", label: "More perks" },
 ];
 
-const formatCoins = (coins: number) => coins.toLocaleString();
+const formatCoins = (coins: number | null | undefined) =>
+    Number.isFinite(coins) ? Number(coins).toLocaleString() : "0";
 
-const formatPlanPrice = (plan: MembershipPlan) => {
-    const amount = (plan.priceMinor / 100).toLocaleString("en-IN");
-    return plan.currency === "INR" ? `\u20B9${amount}` : `${plan.currency} ${amount}`;
+const formatMembershipPrice = (plan: MembershipPlan) => {
+    const priceMinor = Number.isFinite(plan.priceMinor) ? plan.priceMinor : 0;
+    const amount = priceMinor / 100;
+
+    return plan.currency === "INR"
+        ? `\u20B9${amount.toLocaleString("en-IN")}`
+        : `${plan.currency} ${amount.toLocaleString()}`;
 };
 
 const formatDuration = (days: number) =>
-    days === 365 ? "12 months" : `${days} days`;
+    days === 1 ? "1 day" : days === 365 ? "1 year" : `${days} days`;
 
 const createIdempotencyKey = (scope: string) =>
     `${scope}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
@@ -80,12 +91,14 @@ function PlanCard({
     fullWidth,
     pending,
     active,
+    checkoutEnabled,
     onChoose,
 }: {
     plan: MembershipPlan;
     fullWidth: boolean;
     pending: boolean;
     active: boolean;
+    checkoutEnabled: boolean;
     onChoose: () => void;
 }) {
     return (
@@ -98,7 +111,7 @@ function PlanCard({
 
             <Text style={styles.planTitle}>{plan.title}</Text>
             <View style={styles.priceRow}>
-                <Text style={styles.planPrice}>{formatPlanPrice(plan)}</Text>
+                <Text style={styles.planPrice}>{formatMembershipPrice(plan)}</Text>
                 <View style={styles.durationPill}>
                     <Text style={styles.durationText}>
                         {formatDuration(plan.durationDays)}
@@ -109,7 +122,7 @@ function PlanCard({
             <View style={styles.planDivider} />
 
             <View style={styles.benefitList}>
-                {plan.benefits.map((benefit) => (
+                {(Array.isArray(plan.benefits) ? plan.benefits : []).map((benefit) => (
                     <View key={benefit} style={styles.benefitRow}>
                         <Ionicons
                             name="checkmark"
@@ -125,17 +138,64 @@ function PlanCard({
                 activeOpacity={0.86}
                 style={[
                     styles.chooseButton,
-                    (pending || active) && styles.buttonDisabled,
+                    (pending || active || !checkoutEnabled) &&
+                        styles.buttonDisabled,
                 ]}
                 onPress={onChoose}
-                disabled={pending || active}
+                disabled={pending || active || !checkoutEnabled}
             >
                 <Text style={styles.chooseButtonText}>
                     {active
                         ? "Current plan"
+                        : !checkoutEnabled
+                          ? "Checkout coming soon"
                         : pending
-                        ? "Creating order..."
-                        : `Choose ${plan.title.replace(" Membership", "")}`}
+                          ? "Creating order..."
+                          : `Choose ${plan.title.replace(" Membership", "")}`}
+                </Text>
+            </TouchableOpacity>
+        </View>
+    );
+}
+
+function CoinPassRow({
+    pass,
+    pending,
+    disabled,
+    onBuy,
+}: {
+    pass: CoinPass;
+    pending: boolean;
+    disabled: boolean;
+    onBuy: () => void;
+}) {
+    return (
+        <View style={styles.bannerCard}>
+            <View style={styles.bannerPreview}>
+                <Ionicons
+                    name={pass.durationDays === 1 ? "flash-outline" : "calendar-outline"}
+                    size={24}
+                    color={colors.accent}
+                />
+            </View>
+            <View style={styles.bannerCopy}>
+                <Text style={styles.bannerTitle}>{pass.title}</Text>
+                <Text style={styles.bannerSubtitle}>
+                    Premium access for {formatDuration(pass.durationDays)}
+                </Text>
+            </View>
+            <TouchableOpacity
+                activeOpacity={0.86}
+                style={[
+                    styles.coinButton,
+                    (pending || disabled) && styles.buttonDisabled,
+                ]}
+                onPress={onBuy}
+                disabled={pending || disabled}
+            >
+                <CoinIcon size={18} />
+                <Text style={styles.coinButtonText}>
+                    {pending ? "..." : formatCoins(pass.priceCoins)}
                 </Text>
             </TouchableOpacity>
         </View>
@@ -146,37 +206,74 @@ export default function ShopScreen() {
     const { width } = useWindowDimensions();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingPlanId, setPendingPlanId] = useState<string | null>(null);
+    const [pendingCoinPassId, setPendingCoinPassId] = useState<string | null>(
+        null
+    );
     const [pendingBannerId, setPendingBannerId] = useState<string | null>(null);
+    const [rewardProcessing, setRewardProcessing] = useState(false);
     const shopQuery = useShopQuery();
     const claimAdMutation = useClaimAdRewardMutation();
+    const createAdSessionMutation = useCreateAdRewardSessionMutation();
     const purchaseBannerMutation = usePurchaseBannerMutation();
     const createOrderMutation = useCreateMembershipOrderMutation();
-    const { isFreeUser } = useAdEligibility();
+    const purchaseMembershipMutation = usePurchaseMembershipMutation();
     const compactPlans = width < 680;
     const shop = shopQuery.data?.shop;
+    const coinPasses = Array.isArray(shop?.coinPasses)
+        ? shop.coinPasses
+        : [];
 
-    async function handleRewardEarned() {
+    async function handleRewardEarned(
+        verificationMode: AdRewardVerificationMode
+    ) {
         if (!shop || shop.adReward.remainingToday <= 0) {
             setToastMsg("Daily ad reward limit reached.");
             return;
         }
 
+        setRewardProcessing(true);
+
         try {
+            if (verificationMode === "ssv") {
+                const startingBalance = shop.wallet.balance;
+                const startingClaims = shop.adReward.watchedToday;
+                setToastMsg("Ad completed. Verifying your reward...");
+
+                for (const delayMs of [1000, 2000, 4000, 8000]) {
+                    await new Promise((resolve) => setTimeout(resolve, delayMs));
+                    const result = await shopQuery.refetch();
+                    const refreshedShop = result.data?.shop;
+
+                    if (
+                        refreshedShop &&
+                        (refreshedShop.wallet.balance > startingBalance ||
+                            refreshedShop.adReward.watchedToday > startingClaims)
+                    ) {
+                        setToastMsg(
+                            `You earned ${refreshedShop.adReward.rewardCoins} coins.`
+                        );
+                        return;
+                    }
+                }
+
+                setToastMsg(
+                    "Ad completed. Your verified reward may take another moment to appear."
+                );
+                return;
+            }
+
             const response = await claimAdMutation.mutateAsync(
                 createIdempotencyKey("ad")
             );
             setToastMsg(response.message);
         } catch (error) {
             setToastMsg(getErrorMessage(error, "Failed to claim ad reward."));
+        } finally {
+            setRewardProcessing(false);
         }
     }
 
     const handleChoosePlan = async (plan: MembershipPlan) => {
-        if (shop?.activeSubscription?.planId === plan.id) {
-            setToastMsg("This is your current membership plan.");
-            return;
-        }
-
         setPendingPlanId(plan.id);
 
         try {
@@ -191,6 +288,22 @@ export default function ShopScreen() {
             );
         } finally {
             setPendingPlanId(null);
+        }
+    };
+
+    const handleBuyCoinPass = async (pass: CoinPass) => {
+        setPendingCoinPassId(pass.id);
+
+        try {
+            const response = await purchaseMembershipMutation.mutateAsync({
+                planId: pass.id,
+                idempotencyKey: createIdempotencyKey(`coin-pass:${pass.id}`),
+            });
+            setToastMsg(response.message);
+        } catch (error) {
+            setToastMsg(getErrorMessage(error, "Failed to buy premium pass."));
+        } finally {
+            setPendingCoinPassId(null);
         }
     };
 
@@ -272,8 +385,7 @@ export default function ShopScreen() {
 
                 {shop ? (
                     <>
-                        {isFreeUser ? (
-                            <View style={styles.adCard}>
+                        <View style={styles.adCard}>
                                 <View style={styles.adIconWrap}>
                                     <Ionicons
                                         name="play"
@@ -285,7 +397,8 @@ export default function ShopScreen() {
                                 <View style={styles.adCopy}>
                                     <Text style={styles.adTitle}>Watch Ads</Text>
                                     <Text style={styles.adSubtitle}>
-                                        Watch a short rewarded ad and earn 30 coins.
+                                        Watch a short rewarded ad and earn{" "}
+                                        {shop.adReward.rewardCoins} coins.
                                     </Text>
                                     <Text style={styles.adMeta}>
                                         {shop.adReward.watchedToday} /{" "}
@@ -294,20 +407,26 @@ export default function ShopScreen() {
                                 </View>
 
                                 <RewardedAdButton
+                                    rewardCoins={shop.adReward.rewardCoins}
                                     disabled={
                                         claimAdMutation.isPending ||
+                                        rewardProcessing ||
                                         shop.adReward.remainingToday <= 0
+                                    }
+                                    createRewardSession={() =>
+                                        createAdSessionMutation.mutateAsync()
                                     }
                                     onRewardEarned={handleRewardEarned}
                                     onMessage={setToastMsg}
                                 />
-                            </View>
-                        ) : null}
+                        </View>
 
                         <View style={styles.sectionHeader}>
                             <Text style={styles.sectionTitle}>Membership</Text>
                             <Text style={styles.sectionSubtitle}>
-                                Unlock premium features and maximize your progress.
+                                {shop.cashCheckoutEnabled
+                                    ? "Unlock premium features and maximize your progress."
+                                    : "Cash checkout is coming soon. Prices are shown for reference."}
                             </Text>
                         </View>
 
@@ -321,17 +440,35 @@ export default function ShopScreen() {
                                     active={
                                         shop.activeSubscription?.planId === plan.id
                                     }
+                                    checkoutEnabled={Boolean(
+                                        shop.cashCheckoutEnabled
+                                    )}
                                     onChoose={() => void handleChoosePlan(plan)}
                                 />
                             ))}
                         </View>
 
-                        <View style={styles.sectionHeadingRow}>
-                            <Text style={styles.sectionTitle}>Premium Banners</Text>
-                            <Text style={styles.viewAllText}>View all</Text>
+                        <View style={styles.sectionHeader}>
+                            <Text style={styles.sectionTitle}>Coin Purchases</Text>
+                            <Text style={styles.sectionSubtitle}>
+                                Spend earned coins on premium passes and banners.
+                            </Text>
                         </View>
 
                         <View style={styles.bannerList}>
+                            {coinPasses.map((pass) => (
+                                <CoinPassRow
+                                    key={pass.id}
+                                    pass={pass}
+                                    pending={pendingCoinPassId === pass.id}
+                                    disabled={
+                                        purchaseMembershipMutation.isPending &&
+                                        pendingCoinPassId !== pass.id
+                                    }
+                                    onBuy={() => void handleBuyCoinPass(pass)}
+                                />
+                            ))}
+
                             {shop.banners.map((banner) => (
                                 <View key={banner.id} style={styles.bannerCard}>
                                     <View style={styles.bannerPreview}>
@@ -356,11 +493,16 @@ export default function ShopScreen() {
                                             banner.owned && styles.coinButtonOwned,
                                             pendingBannerId === banner.id &&
                                                 styles.buttonDisabled,
+                                            purchaseBannerMutation.isPending &&
+                                                pendingBannerId !== banner.id &&
+                                                styles.buttonDisabled,
                                         ]}
                                         onPress={() => void handleBuyBanner(banner)}
                                         disabled={
                                             banner.owned ||
-                                            pendingBannerId === banner.id
+                                            pendingBannerId === banner.id ||
+                                            (purchaseBannerMutation.isPending &&
+                                                pendingBannerId !== banner.id)
                                         }
                                     >
                                         {banner.owned ? (
@@ -383,7 +525,9 @@ export default function ShopScreen() {
                                                 ? "..."
                                                 : banner.owned
                                                   ? "Owned"
-                                                  : banner.priceCoins}
+                                                  : formatCoins(
+                                                        banner.priceCoins
+                                                    )}
                                         </Text>
                                     </TouchableOpacity>
                                 </View>

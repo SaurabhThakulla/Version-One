@@ -1,11 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 
 import {
     claimAdReward,
+    createAdRewardSession,
     createMembershipOrder,
+    purchaseMembershipWithCoins,
     purchaseBanner,
     ShopMutationResponse,
 } from "../../api/shop";
+import type { ProfileResponse } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
 
@@ -24,6 +28,18 @@ function updateShopCache(
     queryClient.setQueryData(queryKeys.shop, response);
 }
 
+const retryTransientFailure = (failureCount: number, error: unknown) => {
+    if (failureCount >= 2) {
+        return false;
+    }
+
+    return (
+        !axios.isAxiosError(error) ||
+        !error.response ||
+        error.response.status >= 500
+    );
+};
+
 export function useClaimAdRewardMutation() {
     const token = useAuthStore((state) => state.token);
     const queryClient = useQueryClient();
@@ -32,6 +48,16 @@ export function useClaimAdRewardMutation() {
         mutationFn: (idempotencyKey: string) =>
             claimAdReward(requireToken(token), idempotencyKey),
         onSuccess: (response) => updateShopCache(queryClient, response),
+        retry: retryTransientFailure,
+    });
+}
+
+export function useCreateAdRewardSessionMutation() {
+    const token = useAuthStore((state) => state.token);
+
+    return useMutation({
+        mutationFn: () => createAdRewardSession(requireToken(token)),
+        retry: retryTransientFailure,
     });
 }
 
@@ -62,5 +88,50 @@ export function useCreateMembershipOrderMutation() {
             planId: string;
             idempotencyKey: string;
         }) => createMembershipOrder(requireToken(token), planId, idempotencyKey),
+    });
+}
+
+export function usePurchaseMembershipMutation() {
+    const token = useAuthStore((state) => state.token);
+    const user = useAuthStore((state) => state.user);
+    const setUser = useAuthStore((state) => state.setUser);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({
+            planId,
+            idempotencyKey,
+        }: {
+            planId: string;
+            idempotencyKey: string;
+        }) =>
+            purchaseMembershipWithCoins(
+                requireToken(token),
+                planId,
+                idempotencyKey
+            ),
+        onSuccess: async (response) => {
+            updateShopCache(queryClient, response);
+            queryClient.setQueryData<ProfileResponse>(
+                queryKeys.profile,
+                (current) =>
+                    current
+                        ? {
+                              ...current,
+                              profile: {
+                                  ...current.profile,
+                                  role: response.shop.userRole,
+                              },
+                          }
+                        : current
+            );
+
+            if (user && user.role !== response.shop.userRole) {
+                await setUser({
+                    ...user,
+                    role: response.shop.userRole,
+                });
+            }
+        },
     });
 }

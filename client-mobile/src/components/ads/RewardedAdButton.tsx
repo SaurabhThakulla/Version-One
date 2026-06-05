@@ -8,11 +8,11 @@ import {
 } from "react-native";
 import type { RewardedAd } from "react-native-google-mobile-ads";
 
-import {
-    AD_UNIT_IDS,
-    REWARDED_AD_COINS,
-    isAdUnitConfigured,
-} from "../../config/ads";
+import type {
+    AdRewardSessionResponse,
+    AdRewardVerificationMode,
+} from "../../api/shop";
+import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
 import { colors, fonts, radii } from "../../styling/theme";
 import {
     getGoogleMobileAdsModule,
@@ -22,7 +22,11 @@ import {
 
 type RewardedAdButtonProps = {
     disabled?: boolean;
-    onRewardEarned(): Promise<void> | void;
+    rewardCoins: number;
+    createRewardSession(): Promise<AdRewardSessionResponse>;
+    onRewardEarned(
+        verificationMode: AdRewardVerificationMode
+    ): Promise<void> | void;
     onMessage?(message: string): void;
 };
 
@@ -37,6 +41,8 @@ type RewardedAdStatus =
 
 export default function RewardedAdButton({
     disabled = false,
+    rewardCoins,
+    createRewardSession,
     onRewardEarned,
     onMessage,
 }: RewardedAdButtonProps) {
@@ -44,8 +50,15 @@ export default function RewardedAdButton({
     const [status, setStatus] = useState<RewardedAdStatus>("initializing");
     const [loadAttempt, setLoadAttempt] = useState(0);
     const rewardHandledRef = useRef(false);
+    const verificationModeRef =
+        useRef<AdRewardVerificationMode>("client");
+    const createRewardSessionRef = useRef(createRewardSession);
     const onRewardEarnedRef = useRef(onRewardEarned);
     const onMessageRef = useRef(onMessage);
+
+    useEffect(function updateSessionCallback() {
+        createRewardSessionRef.current = createRewardSession;
+    }, [createRewardSession]);
 
     useEffect(function updateRewardCallback() {
         onRewardEarnedRef.current = onRewardEarned;
@@ -87,10 +100,34 @@ export default function RewardedAdButton({
                 return;
             }
 
+            let session: AdRewardSessionResponse;
+
+            try {
+                session = await createRewardSessionRef.current();
+            } catch (error) {
+                console.warn("Ad reward session could not be created:", error);
+                setStatus("error");
+                onMessageRef.current?.(
+                    "Reward verification is unavailable right now."
+                );
+                return;
+            }
+
+            if (!active) {
+                return;
+            }
+
+            verificationModeRef.current = session.verificationMode;
             ad = googleMobileAds.RewardedAd.createForAdRequest(
                 AD_UNIT_IDS.rewarded,
                 {
                     requestNonPersonalizedAdsOnly: true,
+                    ...(session.serverSideVerificationOptions
+                        ? {
+                              serverSideVerificationOptions:
+                                  session.serverSideVerificationOptions,
+                          }
+                        : {}),
                 }
             );
 
@@ -114,7 +151,11 @@ export default function RewardedAdButton({
                     }
 
                     rewardHandledRef.current = true;
-                    void Promise.resolve(onRewardEarnedRef.current()).catch(
+                    void Promise.resolve(
+                        onRewardEarnedRef.current(
+                            verificationModeRef.current
+                        )
+                    ).catch(
                         function handleRewardError(error) {
                             console.warn("Reward could not be credited:", error);
                             onMessageRef.current?.(
@@ -128,12 +169,13 @@ export default function RewardedAdButton({
             unsubscribeClosed = ad.addAdEventListener(
                 googleMobileAds.AdEventType.CLOSED,
                 function handleClosed() {
-                    if (!active || !ad) {
+                    if (!active) {
                         return;
                     }
 
-                    setStatus("loading");
-                    ad.load();
+                    setRewardedAd(null);
+                    setStatus("initializing");
+                    setLoadAttempt((attempt) => attempt + 1);
                 }
             );
 
@@ -224,7 +266,7 @@ export default function RewardedAdButton({
                   ? "Loading ad..."
                   : status === "error"
                     ? "Retry rewarded ad"
-                    : `Watch ad to earn ${REWARDED_AD_COINS} coins`;
+                    : `Watch ad to earn ${rewardCoins} coins`;
 
     return (
         <View style={styles.wrapper}>

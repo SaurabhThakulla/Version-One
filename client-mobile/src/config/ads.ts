@@ -22,8 +22,8 @@ export const AD_UNIT_IDS = USE_TEST_ADS
     ? TEST_AD_UNIT_IDS
     : PRODUCTION_AD_UNIT_IDS;
 
-export const REWARDED_AD_COINS = 30;
-export const INTERSTITIAL_FREQUENCY = 3;
+export const REWARDED_AD_COINS = 10;
+export const INTERSTITIAL_FREQUENCY = 2;
 
 export function isAdUnitConfigured(adUnitId: string) {
     return /^ca-app-pub-\d+\/\d+$/.test(adUnitId);

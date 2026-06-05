@@ -3,7 +3,7 @@ export const queryKeys = {
     hydration: ["hydration"] as const,
     profile: ["profile"] as const,
     posts: ["posts"] as const,
-    shop: ["shop"] as const,
+    shop: ["shop", "hardened-v4"] as const,
     tasks: {
         all: ["tasks"] as const,
         byCategory: function (categoryId?: string | null) {
