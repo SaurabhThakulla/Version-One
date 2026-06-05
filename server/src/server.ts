@@ -15,41 +15,64 @@ import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
+import { shopRouter } from "./controllers/shop/shop.controller.js";
+import { adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
+const trustProxy = process.env.TRUST_PROXY?.trim();
+if (trustProxy) {
+    const proxyHops = Number(trustProxy);
+    const trustProxySetting = trustProxy === "true"
+        ? true
+        : trustProxy === "false"
+            ? false
+            : Number.isInteger(proxyHops) && proxyHops >= 0
+                ? proxyHops
+                : trustProxy;
+
+    app.set("trust proxy", trustProxySetting);
+}
+
 app.use(cors({
     origin: "*",
-	credentials: true
+    credentials: true,
 }));
+app.use(globalRateLimiter);
 app.use(express.json());
-app.use((req, res, next) => {
-    res.setHeader("ngrok-skip-browser-warning", "true");
-    next();
-});
 
-// APP
-app.post("/signup", signup)
-app.post("/login", login)
-app.use("/categories", authmiddleware, categoriesRouter)
-app.use("/tasks", authmiddleware, TaskRouter)
-app.use("/workouts", authmiddleware, workoutRouter)
-app.use("/hydration", authmiddleware, hydrationRouter)
-app.use("/posts", authmiddleware, PostsRouter)
-app.use("/profile", authmiddleware, ProfileRouter);
-app.use("/food", authmiddleware, searchAddFoodRouter);
-app.use("/foods", authmiddleware, diaryRouter);
-app.use("/foods/admin", authmiddleware, adminFoodRouter);
-app.use("/foods", authmiddleware, foodRouter);
+// Authentication endpoints use both a shared auth budget and endpoint-specific limits.
+app.post("/signup", authRateLimiter, signupRateLimiter, signup);
+app.post("/login", authRateLimiter, loginRateLimiter, login);
+
+app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);
+app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
+app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, readRateLimiter, writeRateLimiter, workoutRouter);
+app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, readRateLimiter, writeRateLimiter, hydrationRouter);
+app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
+app.put("/posts/vote/:id", authmiddleware, apiRateLimiter, voteRateLimiter);
+app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter);
+app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, ProfileRouter);
+app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, readRateLimiter, writeRateLimiter, shopRouter);
+app.use("/food", authmiddleware, apiRateLimiter, foodRateLimiter);
+app.get("/food/diary/search", foodSearchRateLimiter);
+app.post("/food/diary/add-selected", foodDiaryRateLimiter);
+app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
+app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
+app.use("/foods", authmiddleware, apiRateLimiter);
+app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
+app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
+app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
+app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
 
 // Web
-app.get("/dashboard/stats", authmiddleware, getDashboardStats)
-app.get("/admin/dashboard", getAdminDashboard)
+app.get("/dashboard/stats", authmiddleware, apiRateLimiter, dashboardRateLimiter, readRateLimiter, getDashboardStats);
+app.get("/admin/dashboard", authmiddleware, apiRateLimiter, adminRateLimiter, readRateLimiter, getAdminDashboard);
 
 app.get("/", (req, res) => {
     res.send("Server is Running");
-})
+});
 
 app.listen(process.env.PORT || 5000, () => {
     console.log("Server is Running on Port " + (process.env.PORT || 5000));
-})
+});
