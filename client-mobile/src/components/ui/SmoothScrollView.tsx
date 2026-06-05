@@ -30,12 +30,14 @@ export default function SmoothScrollView({
     scrollEventThrottle = 16,
     decelerationRate = DEFAULT_DECELERATION_RATE,
     keyboardDismissMode = "on-drag",
-    overScrollMode = "never",
-    bounces = false,
-    alwaysBounceVertical = false,
+    overScrollMode,
+    bounces,
+    alwaysBounceVertical,
     contentInsetAdjustmentBehavior = "automatic",
+    refreshControl,
     ...props
 }: SmoothScrollViewProps) {
+    const hasRefreshControl = Boolean(refreshControl);
     const entranceProgress = useSharedValue(withEntranceAnimation ? 0 : 1);
 
     useEffect(() => {
@@ -67,10 +69,15 @@ export default function SmoothScrollView({
             scrollEventThrottle={scrollEventThrottle}
             decelerationRate={decelerationRate}
             keyboardDismissMode={keyboardDismissMode}
-            overScrollMode={overScrollMode}
-            bounces={bounces}
-            alwaysBounceVertical={alwaysBounceVertical}
+            overScrollMode={
+                overScrollMode ?? (hasRefreshControl ? "always" : "never")
+            }
+            bounces={bounces ?? hasRefreshControl}
+            alwaysBounceVertical={
+                alwaysBounceVertical ?? hasRefreshControl
+            }
             contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+            refreshControl={refreshControl}
         >
             {children}
         </Animated.ScrollView>
