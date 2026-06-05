@@ -23,7 +23,6 @@ const api = axios.create({
     timeout,
     headers: {
         "Content-Type": contentType,
-        "ngrok-skip-browser-warning": "true",
     },
 });
 

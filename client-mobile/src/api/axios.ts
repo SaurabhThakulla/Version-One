@@ -11,7 +11,6 @@ const api = axios.create({
 	baseURL: process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackBaseUrl,
 	headers: {
 		"Content-Type": "application/json",
-		"ngrok-skip-browser-warning": "true",
 	}, timeout: 10000,
 });
 
