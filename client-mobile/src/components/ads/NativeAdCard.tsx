@@ -6,14 +6,10 @@ import {
     Text,
     View,
 } from "react-native";
-import {
-    NativeAd,
-    NativeAdView,
-    NativeAsset,
-    NativeAssetType,
-} from "react-native-google-mobile-ads";
+import type { NativeAd } from "react-native-google-mobile-ads";
 
 import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
+import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
 import { colors, fonts, radii } from "../../styling/theme";
 
 type NativeAdCardProps = {
@@ -27,8 +23,13 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
     useEffect(function loadNativeAd() {
         let active = true;
         let loadedAd: NativeAd | null = null;
+        const googleMobileAds = getGoogleMobileAdsModule();
 
-        if (!enabled || !isAdUnitConfigured(AD_UNIT_IDS.native)) {
+        if (
+            !enabled ||
+            !googleMobileAds ||
+            !isAdUnitConfigured(AD_UNIT_IDS.native)
+        ) {
             setNativeAd(null);
             setIsLoading(false);
             return;
@@ -37,7 +38,7 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
         setNativeAd(null);
         setIsLoading(true);
 
-        NativeAd.createForAdRequest(AD_UNIT_IDS.native, {
+        googleMobileAds.NativeAd.createForAdRequest(AD_UNIT_IDS.native, {
             requestNonPersonalizedAdsOnly: true,
         })
             .then(function handleLoaded(ad) {
@@ -76,6 +77,16 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
     if (!nativeAd) {
         return null;
     }
+
+    const googleMobileAds = getGoogleMobileAdsModule();
+
+    if (!googleMobileAds) {
+        return null;
+    }
+
+    const NativeAdView = googleMobileAds.NativeAdView;
+    const NativeAsset = googleMobileAds.NativeAsset;
+    const NativeAssetType = googleMobileAds.NativeAssetType;
 
     return (
         <NativeAdView nativeAd={nativeAd} style={styles.card}>

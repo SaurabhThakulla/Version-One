@@ -6,11 +6,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import {
-    AdEventType,
-    RewardedAd,
-    RewardedAdEventType,
-} from "react-native-google-mobile-ads";
+import type { RewardedAd } from "react-native-google-mobile-ads";
 
 import {
     AD_UNIT_IDS,
@@ -18,6 +14,11 @@ import {
     isAdUnitConfigured,
 } from "../../config/ads";
 import { colors, fonts, radii } from "../../styling/theme";
+import {
+    getGoogleMobileAdsModule,
+    initializeGoogleMobileAds,
+    isGoogleMobileAdsAvailable,
+} from "../../lib/googleMobileAds";
 
 type RewardedAdButtonProps = {
     disabled?: boolean;
@@ -25,15 +26,23 @@ type RewardedAdButtonProps = {
     onMessage?(message: string): void;
 };
 
+type RewardedAdStatus =
+    | "initializing"
+    | "loading"
+    | "ready"
+    | "showing"
+    | "error"
+    | "unavailable"
+    | "unconfigured";
+
 export default function RewardedAdButton({
     disabled = false,
     onRewardEarned,
     onMessage,
 }: RewardedAdButtonProps) {
     const [rewardedAd, setRewardedAd] = useState<RewardedAd | null>(null);
-    const [isLoaded, setIsLoaded] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isShowing, setIsShowing] = useState(false);
+    const [status, setStatus] = useState<RewardedAdStatus>("initializing");
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const rewardHandledRef = useRef(false);
     const onRewardEarnedRef = useRef(onRewardEarned);
     const onMessageRef = useRef(onMessage);
@@ -47,117 +56,175 @@ export default function RewardedAdButton({
     }, [onMessage]);
 
     useEffect(function prepareRewardedAd() {
+        let active = true;
+        let ad: RewardedAd | null = null;
+        let unsubscribeLoaded: (() => void) | undefined;
+        let unsubscribeReward: (() => void) | undefined;
+        let unsubscribeClosed: (() => void) | undefined;
+        let unsubscribeError: (() => void) | undefined;
+
         if (!isAdUnitConfigured(AD_UNIT_IDS.rewarded)) {
-            setIsLoading(false);
+            setStatus("unconfigured");
             return;
         }
 
-        const ad = RewardedAd.createForAdRequest(AD_UNIT_IDS.rewarded, {
-            requestNonPersonalizedAdsOnly: true,
-        });
+        if (!isGoogleMobileAdsAvailable()) {
+            setStatus("unavailable");
+            return;
+        }
 
-        setRewardedAd(ad);
+        async function initializeAndLoadAd() {
+            const initialized = await initializeGoogleMobileAds();
 
-        const unsubscribeLoaded = ad.addAdEventListener(
-            RewardedAdEventType.LOADED,
-            function handleLoaded() {
-                setIsLoaded(true);
-                setIsLoading(false);
-                setIsShowing(false);
+            if (!active) {
+                return;
             }
-        );
 
-        const unsubscribeReward = ad.addAdEventListener(
-            RewardedAdEventType.EARNED_REWARD,
-            function handleEarnedReward() {
-                if (rewardHandledRef.current) {
-                    return;
+            const googleMobileAds = getGoogleMobileAdsModule();
+
+            if (!initialized || !googleMobileAds) {
+                setStatus("error");
+                return;
+            }
+
+            ad = googleMobileAds.RewardedAd.createForAdRequest(
+                AD_UNIT_IDS.rewarded,
+                {
+                    requestNonPersonalizedAdsOnly: true,
                 }
+            );
 
-                rewardHandledRef.current = true;
-                void Promise.resolve(onRewardEarnedRef.current()).catch(
-                    function handleRewardError(error) {
-                        console.warn("Reward could not be credited:", error);
+            setRewardedAd(ad);
+            setStatus("loading");
+
+            unsubscribeLoaded = ad.addAdEventListener(
+                googleMobileAds.RewardedAdEventType.LOADED,
+                function handleLoaded() {
+                    if (active) {
+                        setStatus("ready");
+                    }
+                }
+            );
+
+            unsubscribeReward = ad.addAdEventListener(
+                googleMobileAds.RewardedAdEventType.EARNED_REWARD,
+                function handleEarnedReward() {
+                    if (rewardHandledRef.current) {
+                        return;
+                    }
+
+                    rewardHandledRef.current = true;
+                    void Promise.resolve(onRewardEarnedRef.current()).catch(
+                        function handleRewardError(error) {
+                            console.warn("Reward could not be credited:", error);
+                            onMessageRef.current?.(
+                                "Your reward could not be credited. Please try again."
+                            );
+                        }
+                    );
+                }
+            );
+
+            unsubscribeClosed = ad.addAdEventListener(
+                googleMobileAds.AdEventType.CLOSED,
+                function handleClosed() {
+                    if (!active || !ad) {
+                        return;
+                    }
+
+                    setStatus("loading");
+                    ad.load();
+                }
+            );
+
+            unsubscribeError = ad.addAdEventListener(
+                googleMobileAds.AdEventType.ERROR,
+                function handleError(error) {
+                    console.warn("Rewarded ad failed to load:", error);
+
+                    if (active) {
+                        setStatus("error");
                         onMessageRef.current?.(
-                            "Your reward could not be credited. Please try again."
+                            "Ad is unavailable right now. Tap again to retry."
                         );
                     }
-                );
-            }
-        );
+                }
+            );
 
-        const unsubscribeClosed = ad.addAdEventListener(
-            AdEventType.CLOSED,
-            function handleClosed() {
-                setIsLoaded(false);
-                setIsShowing(false);
-                setIsLoading(true);
-                ad.load();
-            }
-        );
+            ad.load();
+        }
 
-        const unsubscribeError = ad.addAdEventListener(
-            AdEventType.ERROR,
-            function handleError() {
-                setIsLoaded(false);
-                setIsShowing(false);
-                setIsLoading(false);
-                onMessageRef.current?.(
-                    "Ad is unavailable right now. Please try again later."
-                );
-            }
-        );
-
-        ad.load();
+        void initializeAndLoadAd();
 
         return function cleanupRewardedAd() {
-            unsubscribeLoaded();
-            unsubscribeReward();
-            unsubscribeClosed();
-            unsubscribeError();
-            ad.removeAllListeners();
+            active = false;
+            unsubscribeLoaded?.();
+            unsubscribeReward?.();
+            unsubscribeClosed?.();
+            unsubscribeError?.();
+            ad?.removeAllListeners();
         };
-    }, []);
+    }, [loadAttempt]);
 
     function handlePress() {
-        if (disabled || isShowing) {
+        if (disabled || status === "showing") {
             return;
         }
 
-        if (!rewardedAd || !isLoaded) {
+        if (status === "unavailable") {
+            onMessageRef.current?.(
+                "Rewarded ads require the AURA development build. Ads do not run in Expo Go."
+            );
+            return;
+        }
+
+        if (status === "unconfigured") {
+            onMessageRef.current?.(
+                "The rewarded ad unit is not configured for this build."
+            );
+            return;
+        }
+
+        if (status === "error") {
+            setRewardedAd(null);
+            setStatus("initializing");
+            setLoadAttempt((attempt) => attempt + 1);
+            return;
+        }
+
+        if (!rewardedAd || status !== "ready") {
             onMessageRef.current?.(
                 "Ad is not ready yet. Please try again in a moment."
             );
-
-            if (rewardedAd && !isLoading) {
-                setIsLoading(true);
-                rewardedAd.load();
-            }
-
             return;
         }
 
         rewardHandledRef.current = false;
-        setIsShowing(true);
+        setStatus("showing");
 
         rewardedAd.show().catch(function handleShowError(error) {
             console.warn("Rewarded ad could not be shown:", error);
-            setIsShowing(false);
-            setIsLoaded(false);
-            setIsLoading(true);
+            setStatus("error");
             onMessageRef.current?.(
-                "Ad could not be opened. Please try again in a moment."
+                "Ad could not be opened. Tap again to retry."
             );
-            rewardedAd.load();
         });
     }
 
-    const isButtonDisabled = disabled || isShowing;
-    const buttonText = isShowing
-        ? "Opening ad..."
-        : isLoading
-          ? "Loading ad..."
-          : `Watch ad to earn ${REWARDED_AD_COINS} coins`;
+    const isBusy = status === "initializing" || status === "loading";
+    const isButtonDisabled = disabled || status === "showing";
+    const buttonText =
+        status === "unavailable"
+            ? "Ads unavailable in Expo Go"
+            : status === "unconfigured"
+              ? "Rewarded ad not configured"
+              : status === "showing"
+                ? "Opening ad..."
+                : isBusy
+                  ? "Loading ad..."
+                  : status === "error"
+                    ? "Retry rewarded ad"
+                    : `Watch ad to earn ${REWARDED_AD_COINS} coins`;
 
     return (
         <View style={styles.wrapper}>
@@ -170,7 +237,7 @@ export default function RewardedAdButton({
                 onPress={handlePress}
                 disabled={isButtonDisabled}
             >
-                {isLoading ? (
+                {isBusy ? (
                     <ActivityIndicator size="small" color={colors.background} />
                 ) : null}
                 <Text style={styles.buttonText}>{buttonText}</Text>

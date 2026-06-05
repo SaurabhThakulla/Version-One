@@ -1,11 +1,8 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import {
-    BannerAd,
-    BannerAdSize,
-} from "react-native-google-mobile-ads";
 
 import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
+import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
 import { colors, fonts, radii } from "../../styling/theme";
 
 type BannerAdCardProps = {
@@ -14,6 +11,7 @@ type BannerAdCardProps = {
 
 export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     const [hasFailed, setHasFailed] = useState(false);
+    const googleMobileAds = getGoogleMobileAdsModule();
 
     function handleAdFailed(error: Error) {
         console.warn("Banner ad failed to load:", error);
@@ -23,10 +21,13 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     if (
         !enabled ||
         hasFailed ||
+        !googleMobileAds ||
         !isAdUnitConfigured(AD_UNIT_IDS.banner)
     ) {
         return null;
     }
+
+    const BannerAd = googleMobileAds.BannerAd;
 
     return (
         <View style={styles.card}>
@@ -34,7 +35,10 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
             <View style={styles.bannerWrap}>
                 <BannerAd
                     unitId={AD_UNIT_IDS.banner}
-                    size={BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER}
+                    size={
+                        googleMobileAds.BannerAdSize
+                            .LARGE_ANCHORED_ADAPTIVE_BANNER
+                    }
                     requestOptions={{ requestNonPersonalizedAdsOnly: true }}
                     onAdFailedToLoad={handleAdFailed}
                 />

@@ -6,13 +6,19 @@ const TEST_AD_UNIT_IDS = {
 } as const;
 
 const PRODUCTION_AD_UNIT_IDS = {
-    banner: "REPLACE_WITH_PRODUCTION_BANNER_AD_UNIT_ID",
-    interstitial: "REPLACE_WITH_PRODUCTION_INTERSTITIAL_AD_UNIT_ID",
-    rewarded: "REPLACE_WITH_PRODUCTION_REWARDED_AD_UNIT_ID",
-    native: "REPLACE_WITH_PRODUCTION_NATIVE_AD_UNIT_ID",
+    banner: process.env.EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID?.trim() ?? "",
+    interstitial:
+        process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID?.trim() ?? "",
+    rewarded:
+        process.env.EXPO_PUBLIC_ADMOB_REWARDED_AD_UNIT_ID?.trim() ?? "",
+    native: process.env.EXPO_PUBLIC_ADMOB_NATIVE_AD_UNIT_ID?.trim() ?? "",
 } as const;
 
-export const AD_UNIT_IDS = __DEV__
+export const USE_TEST_ADS =
+    __DEV__ ||
+    process.env.EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS === "true";
+
+export const AD_UNIT_IDS = USE_TEST_ADS
     ? TEST_AD_UNIT_IDS
     : PRODUCTION_AD_UNIT_IDS;
 
@@ -20,5 +26,5 @@ export const REWARDED_AD_COINS = 30;
 export const INTERSTITIAL_FREQUENCY = 3;
 
 export function isAdUnitConfigured(adUnitId: string) {
-    return !adUnitId.startsWith("REPLACE_WITH_");
+    return /^ca-app-pub-\d+\/\d+$/.test(adUnitId);
 }

@@ -1,14 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-    AdEventType,
-    InterstitialAd,
-} from "react-native-google-mobile-ads";
+import type { InterstitialAd } from "react-native-google-mobile-ads";
 
 import {
     AD_UNIT_IDS,
     INTERSTITIAL_FREQUENCY,
     isAdUnitConfigured,
 } from "../../config/ads";
+import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
 
 export type InterstitialPlacement = "workout" | "food";
 
@@ -33,22 +31,31 @@ function createInterstitial() {
         return null;
     }
 
-    const ad = InterstitialAd.createForAdRequest(AD_UNIT_IDS.interstitial, {
-        requestNonPersonalizedAdsOnly: true,
-    });
+    const googleMobileAds = getGoogleMobileAdsModule();
 
-    ad.addAdEventListener(AdEventType.LOADED, function handleLoaded() {
+    if (!googleMobileAds) {
+        return null;
+    }
+
+    const ad = googleMobileAds.InterstitialAd.createForAdRequest(
+        AD_UNIT_IDS.interstitial,
+        {
+        requestNonPersonalizedAdsOnly: true,
+        }
+    );
+
+    ad.addAdEventListener(googleMobileAds.AdEventType.LOADED, function handleLoaded() {
         isLoaded = true;
         isLoading = false;
     });
 
-    ad.addAdEventListener(AdEventType.CLOSED, function handleClosed() {
+    ad.addAdEventListener(googleMobileAds.AdEventType.CLOSED, function handleClosed() {
         isLoaded = false;
         isLoading = false;
         loadInterstitial();
     });
 
-    ad.addAdEventListener(AdEventType.ERROR, function handleError() {
+    ad.addAdEventListener(googleMobileAds.AdEventType.ERROR, function handleError() {
         isLoaded = false;
         isLoading = false;
         scheduleReload();
