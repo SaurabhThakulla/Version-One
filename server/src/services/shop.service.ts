@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -12,8 +12,10 @@ import {
     userSubscriptions,
     userWallets,
 } from "../db/schema.js";
+import { getAdRewardVerificationMode } from "./admob-ssv.service.js";
+import { syncUserMembershipRole } from "./membership.service.js";
 
-const AD_REWARD_COINS = 30;
+const AD_REWARD_COINS = 10;
 const DAILY_AD_LIMIT = 7;
 
 export class ShopServiceError extends Error {
@@ -33,13 +35,6 @@ const getNextResetAt = () => {
     return resetAt.toISOString();
 };
 
-const ensureWallet = async (userId: string) => {
-    await db
-        .insert(userWallets)
-        .values({ userId })
-        .onConflictDoNothing();
-};
-
 const getAdClaimsToday = async (userId: string) => {
     const [result] = await db
         .select({ count: sql<number>`count(*)` })
@@ -55,23 +50,48 @@ const getAdClaimsToday = async (userId: string) => {
 };
 
 export const getShop = async (userId: string) => {
-    await ensureWallet(userId);
+    const userRole = await syncUserMembershipRole(userId);
+
+    if (!userRole) {
+        throw new ShopServiceError("User not found", 404);
+    }
 
     const now = new Date();
-    const [walletRows, planRows, bannerRows, ownedRows, claimsToday, subscriptions] =
-        await Promise.all([
+    const [
+        walletRows,
+        planRows,
+        bannerRows,
+        ownedRows,
+        claimsToday,
+        subscriptions,
+    ] = await Promise.all([
             db
                 .select({ balance: userWallets.balance })
                 .from(userWallets)
                 .where(eq(userWallets.userId, userId))
                 .limit(1),
             db
-                .select()
+                .select({
+                    id: membershipPlans.id,
+                    title: membershipPlans.title,
+                    priceMinor: membershipPlans.priceMinor,
+                    currency: membershipPlans.currency,
+                    priceCoins: membershipPlans.priceCoins,
+                    durationDays: membershipPlans.durationDays,
+                    benefits: membershipPlans.benefits,
+                    badge: membershipPlans.badge,
+                })
                 .from(membershipPlans)
                 .where(eq(membershipPlans.active, true))
                 .orderBy(asc(membershipPlans.sortOrder)),
             db
-                .select()
+                .select({
+                    id: shopBanners.id,
+                    title: shopBanners.title,
+                    subtitle: shopBanners.subtitle,
+                    priceCoins: shopBanners.priceCoins,
+                    assetKey: shopBanners.assetKey,
+                })
                 .from(shopBanners)
                 .where(eq(shopBanners.active, true))
                 .orderBy(asc(shopBanners.sortOrder)),
@@ -94,6 +114,7 @@ export const getShop = async (userId: string) => {
                     and(
                         eq(userSubscriptions.userId, userId),
                         eq(userSubscriptions.status, "active"),
+                        lte(userSubscriptions.startsAt, now),
                         gt(userSubscriptions.endsAt, now)
                     )
                 )
@@ -104,6 +125,9 @@ export const getShop = async (userId: string) => {
     const ownedBannerIds = new Set(ownedRows.map((row) => row.bannerId));
 
     return {
+        userRole,
+        cashCheckoutEnabled:
+            process.env.PAYMENT_CHECKOUT_ENABLED === "true",
         wallet: {
             balance: walletRows[0]?.balance ?? 0,
         },
@@ -113,16 +137,31 @@ export const getShop = async (userId: string) => {
             watchedToday: claimsToday,
             remainingToday: Math.max(DAILY_AD_LIMIT - claimsToday, 0),
             resetAt: getNextResetAt(),
+            verificationMode: getAdRewardVerificationMode(),
         },
-        membershipPlans: planRows.map((plan) => ({
-            id: plan.id,
-            title: plan.title,
-            priceMinor: plan.priceMinor,
-            currency: plan.currency,
-            durationDays: plan.durationDays,
-            benefits: plan.benefits,
-            badge: plan.badge,
-        })),
+        membershipPlans: planRows
+            .filter((plan) => plan.currency === "INR")
+            .map((plan) => ({
+                id: plan.id,
+                title: plan.title,
+                priceMinor: plan.priceMinor,
+                currency: plan.currency,
+                priceCoins: plan.priceCoins,
+                durationDays: plan.durationDays,
+                benefits: plan.benefits,
+                badge: plan.badge,
+            })),
+        coinPasses: planRows
+            .filter((plan) => plan.id === "daily" || plan.id === "weekly")
+            .map((plan) => ({
+                id: plan.id,
+                title:
+                    plan.id === "daily"
+                        ? "1-Day Premium Trial"
+                        : "7-Day Premium Pass",
+                priceCoins: plan.priceCoins,
+                durationDays: plan.durationDays,
+            })),
         banners: bannerRows.map((banner) => ({
             id: banner.id,
             title: banner.title,
@@ -135,7 +174,13 @@ export const getShop = async (userId: string) => {
     };
 };
 
-export const claimAdReward = async (userId: string, idempotencyKey: string) => {
+const creditAdReward = async (
+    userId: string,
+    idempotencyKey: string,
+    providerTransactionId?: string
+) => {
+    const claimDate = getTodayKey();
+
     await db.transaction(async (tx) => {
         const [user] = await tx
             .select({ role: users.role })
@@ -147,11 +192,28 @@ export const claimAdReward = async (userId: string, idempotencyKey: string) => {
             throw new ShopServiceError("User not found", 404);
         }
 
-        if (user.role !== "freemium") {
-            throw new ShopServiceError(
-                "Ad rewards are available only to free users",
-                403
-            );
+        if (providerTransactionId) {
+            const [existingProviderClaim] = await tx
+                .select({ userId: adRewardClaims.userId })
+                .from(adRewardClaims)
+                .where(
+                    eq(
+                        adRewardClaims.providerTransactionId,
+                        providerTransactionId
+                    )
+                )
+                .limit(1);
+
+            if (existingProviderClaim) {
+                if (existingProviderClaim.userId === userId) {
+                    return;
+                }
+
+                throw new ShopServiceError(
+                    "Ad reward transaction was already processed",
+                    409
+                );
+            }
         }
 
         await tx
@@ -199,7 +261,7 @@ export const claimAdReward = async (userId: string, idempotencyKey: string) => {
             .where(
                 and(
                     eq(adRewardClaims.userId, userId),
-                    eq(adRewardClaims.claimDate, getTodayKey())
+                    eq(adRewardClaims.claimDate, claimDate)
                 )
             );
 
@@ -222,9 +284,10 @@ export const claimAdReward = async (userId: string, idempotencyKey: string) => {
 
         await tx.insert(adRewardClaims).values({
             userId,
-            claimDate: getTodayKey(),
+            claimDate,
             rewardCoins: AD_REWARD_COINS,
             idempotencyKey,
+            providerTransactionId,
         });
 
         await tx.insert(coinTransactions).values({
@@ -232,12 +295,33 @@ export const claimAdReward = async (userId: string, idempotencyKey: string) => {
             type: "ad_reward",
             amount: AD_REWARD_COINS,
             balanceAfter: updatedWallet.balance,
-            referenceId: getTodayKey(),
+            referenceId: providerTransactionId ?? claimDate,
             idempotencyKey,
         });
     });
+};
 
+export const claimAdReward = async (userId: string, idempotencyKey: string) => {
+    if (getAdRewardVerificationMode() !== "client") {
+        throw new ShopServiceError(
+            "Ad rewards require server-side verification",
+            403
+        );
+    }
+
+    await creditAdReward(userId, idempotencyKey);
     return getShop(userId);
+};
+
+export const processVerifiedAdmobReward = async (
+    userId: string,
+    transactionId: string
+) => {
+    await creditAdReward(
+        userId,
+        `admob:${transactionId}`,
+        transactionId
+    );
 };
 
 export const purchaseBanner = async (
@@ -246,6 +330,16 @@ export const purchaseBanner = async (
     idempotencyKey: string
 ) => {
     await db.transaction(async (tx) => {
+        const [user] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
         const [banner] = await tx
             .select()
             .from(shopBanners)
@@ -362,6 +456,13 @@ export const createMembershipOrder = async (
     planId: string,
     idempotencyKey: string
 ) => {
+    if (process.env.PAYMENT_CHECKOUT_ENABLED !== "true") {
+        throw new ShopServiceError(
+            "Payment checkout is not available yet",
+            503
+        );
+    }
+
     const order = await db.transaction(async (tx) => {
         const [existingOrder] = await tx
             .select()
@@ -385,13 +486,24 @@ export const createMembershipOrder = async (
             return existingOrder;
         }
 
+        const [user] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
         const [plan] = await tx
             .select()
             .from(membershipPlans)
             .where(
                 and(
                     eq(membershipPlans.id, planId),
-                    eq(membershipPlans.active, true)
+                    eq(membershipPlans.active, true),
+                    eq(membershipPlans.currency, "INR")
                 )
             )
             .limit(1);
@@ -409,13 +521,44 @@ export const createMembershipOrder = async (
                 currency: plan.currency,
                 idempotencyKey,
             })
+            .onConflictDoNothing({
+                target: [
+                    membershipOrders.userId,
+                    membershipOrders.idempotencyKey,
+                ],
+            })
             .returning();
 
-        if (!createdOrder) {
-            throw new ShopServiceError("Membership order could not be created", 500);
+        if (createdOrder) {
+            return createdOrder;
         }
 
-        return createdOrder;
+        const [concurrentOrder] = await tx
+            .select()
+            .from(membershipOrders)
+            .where(
+                and(
+                    eq(membershipOrders.userId, userId),
+                    eq(membershipOrders.idempotencyKey, idempotencyKey)
+                )
+            )
+            .limit(1);
+
+        if (!concurrentOrder) {
+            throw new ShopServiceError(
+                "Membership order could not be created",
+                500
+            );
+        }
+
+        if (concurrentOrder.planId !== planId) {
+            throw new ShopServiceError(
+                "Idempotency key was already used for another membership plan",
+                409
+            );
+        }
+
+        return concurrentOrder;
     });
 
     return {
@@ -426,4 +569,207 @@ export const createMembershipOrder = async (
         currency: order.currency,
         createdAt: order.createdAt,
     };
+};
+
+export const purchaseMembershipWithCoins = async (
+    userId: string,
+    planId: string,
+    idempotencyKey: string
+) => {
+    await db.transaction(async (tx) => {
+        if (planId !== "daily" && planId !== "weekly") {
+            throw new ShopServiceError(
+                "This membership is not available for coins",
+                409
+            );
+        }
+
+        const [user] = await tx
+            .select({ role: users.role })
+            .from(users)
+            .where(eq(users.id, userId))
+            .for("update");
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
+        const [plan] = await tx
+            .select()
+            .from(membershipPlans)
+            .where(
+                and(
+                    eq(membershipPlans.id, planId),
+                    eq(membershipPlans.active, true)
+                )
+            )
+            .limit(1);
+
+        if (!plan) {
+            throw new ShopServiceError("Membership plan not found", 404);
+        }
+
+        if (plan.priceCoins <= 0) {
+            throw new ShopServiceError(
+                "This membership plan cannot be purchased with coins",
+                409
+            );
+        }
+
+        await tx
+            .insert(userWallets)
+            .values({ userId })
+            .onConflictDoNothing();
+
+        const [wallet] = await tx
+            .select()
+            .from(userWallets)
+            .where(eq(userWallets.userId, userId))
+            .for("update");
+
+        if (!wallet) {
+            throw new ShopServiceError("Wallet could not be created", 500);
+        }
+
+        const [existingTransaction] = await tx
+            .select({
+                type: coinTransactions.type,
+                referenceId: coinTransactions.referenceId,
+            })
+            .from(coinTransactions)
+            .where(
+                and(
+                    eq(coinTransactions.userId, userId),
+                    eq(coinTransactions.idempotencyKey, idempotencyKey)
+                )
+            )
+            .limit(1);
+
+        if (existingTransaction) {
+            if (
+                existingTransaction.type === "membership_purchase" &&
+                existingTransaction.referenceId === planId
+            ) {
+                return;
+            }
+
+            throw new ShopServiceError(
+                "Idempotency key was already used for another shop action",
+                409
+            );
+        }
+
+        const [existingOrder] = await tx
+            .select({
+                planId: membershipOrders.planId,
+                status: membershipOrders.status,
+                provider: membershipOrders.provider,
+            })
+            .from(membershipOrders)
+            .where(
+                and(
+                    eq(membershipOrders.userId, userId),
+                    eq(membershipOrders.idempotencyKey, idempotencyKey)
+                )
+            )
+            .limit(1);
+
+        if (existingOrder) {
+            if (
+                existingOrder.planId === planId &&
+                existingOrder.status === "paid" &&
+                existingOrder.provider === "coins"
+            ) {
+                return;
+            }
+
+            throw new ShopServiceError(
+                "Idempotency key was already used for another membership purchase",
+                409
+            );
+        }
+
+        if (wallet.balance < plan.priceCoins) {
+            throw new ShopServiceError("You do not have enough coins", 409);
+        }
+
+        const [updatedWallet] = await tx
+            .update(userWallets)
+            .set({
+                balance: sql`${userWallets.balance} - ${plan.priceCoins}`,
+                updatedAt: new Date(),
+            })
+            .where(eq(userWallets.userId, userId))
+            .returning({ balance: userWallets.balance });
+
+        if (!updatedWallet) {
+            throw new ShopServiceError("Wallet could not be updated", 500);
+        }
+
+        await tx.insert(coinTransactions).values({
+            userId,
+            type: "membership_purchase",
+            amount: -plan.priceCoins,
+            balanceAfter: updatedWallet.balance,
+            referenceId: plan.id,
+            idempotencyKey,
+        });
+
+        const [createdOrder] = await tx
+            .insert(membershipOrders)
+            .values({
+                userId,
+                planId: plan.id,
+                status: "paid",
+                amountMinor: plan.priceCoins,
+                currency: "COIN",
+                idempotencyKey,
+                provider: "coins",
+            })
+            .returning({ id: membershipOrders.id });
+
+        if (!createdOrder) {
+            throw new ShopServiceError("Membership order could not be created", 500);
+        }
+
+        const now = new Date();
+        const [latestSubscription] = await tx
+            .select({ endsAt: userSubscriptions.endsAt })
+            .from(userSubscriptions)
+            .where(
+                and(
+                    eq(userSubscriptions.userId, userId),
+                    eq(userSubscriptions.status, "active"),
+                    gt(userSubscriptions.endsAt, now)
+                )
+            )
+            .orderBy(desc(userSubscriptions.endsAt))
+            .limit(1);
+
+        const startsAt =
+            latestSubscription && latestSubscription.endsAt > now
+                ? latestSubscription.endsAt
+                : now;
+        const endsAt = new Date(startsAt);
+        endsAt.setUTCDate(endsAt.getUTCDate() + plan.durationDays);
+
+        await tx.insert(userSubscriptions).values({
+            userId,
+            planId: plan.id,
+            orderId: createdOrder.id,
+            status: "active",
+            startsAt,
+            endsAt,
+            autoRenew: false,
+        });
+
+        if (user.role !== "admin") {
+            await tx
+                .update(users)
+                .set({ role: "premium" })
+                .where(eq(users.id, userId));
+        }
+    });
+
+    return getShop(userId);
 };

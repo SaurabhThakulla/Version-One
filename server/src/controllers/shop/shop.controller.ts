@@ -6,9 +6,16 @@ import {
     claimAdReward,
     createMembershipOrder,
     getShop,
+    processVerifiedAdmobReward,
+    purchaseMembershipWithCoins,
     purchaseBanner,
     ShopServiceError,
 } from "../../services/shop.service.js";
+import {
+    AdmobSsvError,
+    createAdRewardSession,
+    verifyAdmobRewardCallback,
+} from "../../services/admob-ssv.service.js";
 import {
     shopCatalogIdSchema,
     shopIdempotencySchema,
@@ -32,6 +39,13 @@ const handleShopError = (error: unknown, res: Response, fallbackMessage: string)
         });
     }
 
+    if (error instanceof AdmobSsvError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+        });
+    }
+
     console.error(fallbackMessage, error);
     return res.status(500).json({
         success: false,
@@ -45,6 +59,21 @@ shopRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({ success: true, shop });
     } catch (error) {
         return handleShopError(error, res, "Failed to fetch shop");
+    }
+});
+
+shopRouter.post("/rewards/ads/session", (req: Request, res: Response) => {
+    try {
+        return res.status(200).json({
+            success: true,
+            ...createAdRewardSession(req.userId!.id),
+        });
+    } catch (error) {
+        return handleShopError(
+            error,
+            res,
+            "Failed to create ad reward session"
+        );
     }
 });
 
@@ -66,6 +95,37 @@ shopRouter.post(
         }
     }
 );
+
+export const handleAdmobSsvCallback = async (
+    req: Request,
+    res: Response
+) => {
+    try {
+        const reward = await verifyAdmobRewardCallback(req.originalUrl);
+        await processVerifiedAdmobReward(
+            reward.userId,
+            reward.transactionId
+        );
+        return res.status(200).send("OK");
+    } catch (error) {
+        if (
+            error instanceof ShopServiceError &&
+            (error.statusCode === 404 || error.statusCode === 409)
+        ) {
+            return res.status(200).send("OK");
+        }
+
+        if (error instanceof AdmobSsvError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
+
+        console.error("Failed to process AdMob reward callback", error);
+        return res.status(500).send("Reward callback failed");
+    }
+};
 
 shopRouter.post("/banners/:bannerId/purchase", async (req: Request, res: Response) => {
     try {
@@ -95,10 +155,33 @@ shopRouter.post("/memberships/:planId/orders", async (req: Request, res: Respons
 
         return res.status(201).json({
             success: true,
-            message: "Membership order created. Payment provider checkout is not configured yet.",
+            message: "Membership order created. Payment checkout is not configured yet.",
             order,
         });
     } catch (error) {
         return handleShopError(error, res, "Failed to create membership order");
     }
 });
+
+shopRouter.post(
+    "/memberships/:planId/purchase",
+    async (req: Request, res: Response) => {
+        try {
+            const planId = shopCatalogIdSchema.parse(req.params.planId);
+            const { idempotencyKey } = shopIdempotencySchema.parse(req.body);
+            const shop = await purchaseMembershipWithCoins(
+                req.userId!.id,
+                planId,
+                idempotencyKey
+            );
+
+            return res.status(200).json({
+                success: true,
+                message: "Premium membership activated with coins.",
+                shop,
+            });
+        } catch (error) {
+            return handleShopError(error, res, "Failed to purchase membership");
+        }
+    }
+);

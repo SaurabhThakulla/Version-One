@@ -279,9 +279,16 @@ export const strictWriteRateLimiter = createRateLimiter({
 
 export const watchAdsRateLimiter = createRateLimiter({
     identifier: "shop-ad-rewards",
-    windowMs: 24 * HOUR_MS,
-    limit: 12,
+    windowMs: 1 * MINUTE_MS,
+    limit: 20,
     context: "ad reward claims",
+});
+
+export const admobSsvRateLimiter = createRateLimiter({
+    identifier: "admob-ssv",
+    windowMs: 1 * MINUTE_MS,
+    limit: 300,
+    context: "AdMob callbacks",
 });
 
 export const shopRateLimiter = createRateLimiter({
@@ -315,4 +322,5 @@ export const rateLimiters = {
     strictWrite: strictWriteRateLimiter,
     shop: shopRateLimiter,
     watchAds: watchAdsRateLimiter,
+    admobSsv: admobSsvRateLimiter,
 };
