@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
 
@@ -13,6 +13,23 @@ export const users = pgTable("users", {
     lastLoginAt: timestamp("last_login_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const pushNotificationTokens = pgTable(
+    "push_notification_tokens",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        expoPushToken: text("expo_push_token").notNull().unique(),
+        platform: text("platform").notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("push_notification_tokens_user_idx").on(table.userId),
+    ]
+);
 
 export const posts = pgTable("posts", {
     id: uuid("id").primaryKey().defaultRandom(),

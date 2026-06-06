@@ -715,6 +715,14 @@ export const styles = StyleSheet.create({
         fontSize: 11,
     },
 
+    settingsTestAction: {
+        alignSelf: "flex-start",
+        marginTop: 7,
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
     logoutAction: {
         borderColor: "rgba(255,138,138,0.16)",
         backgroundColor: "rgba(255,138,138,0.06)",

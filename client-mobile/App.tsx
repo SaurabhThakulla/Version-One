@@ -1,6 +1,8 @@
-import { NavigationContainer }
-  from "@react-navigation/native";
-import React, { useEffect, useState } from "react";
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+} from "@react-navigation/native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -24,6 +26,16 @@ import { resetDaily } from "./src/api/tasks";
 import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
 import { initializeGoogleMobileAds } from "./src/lib/googleMobileAds";
 import { navigationTheme } from "./src/styling/navigationTheme";
+import {
+  addAuraReminderActionListener,
+  type AuraReminderAction,
+} from "./src/services/notifications/auraReminderNotification";
+import { updateHydration } from "./src/api/hydration";
+import { queryKeys } from "./src/hooks/queries/queryKeys";
+import { RootStackParamList } from "./src/types/types";
+import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
+
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 export default function App() {
   const [soraLoaded] = useSoraFonts({
@@ -42,11 +54,58 @@ export default function App() {
   const token = useAuthStore((state) => state.token);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const hydrateToken = useAuthStore((state) => state.hydrateToken);
+  const pendingReminderAction = useRef<AuraReminderAction | null>(null);
+
+  const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
+    if (!token || !navigationRef.isReady()) {
+      pendingReminderAction.current = action;
+      return;
+    }
+
+    pendingReminderAction.current = null;
+
+    if (action !== "view-steps") {
+      if (action === "add-water") {
+        try {
+          const response = await updateHydration(token, "increment");
+          queryClient.setQueryData(queryKeys.hydration, response);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
+          setStatusMsg("Added 200 ml to today's water.");
+        } catch (error) {
+          console.warn("Unable to add water from the AURA reminder:", error);
+          setStatusMsg("Water could not be added. Try again in Hydration.");
+        }
+      }
+
+      navigationRef.navigate("HydrationScreen");
+      return;
+    }
+
+    navigationRef.navigate("StepCounterScreen");
+  }, [token]);
 
   useEffect(() => {
     setupQueryFocusListener();
     hydrateToken();
   }, []);
+
+  useEffect(() => {
+    if (isHydrated && token) {
+      void registerAuraPushNotifications();
+    }
+  }, [isHydrated, token]);
+
+  useEffect(() => {
+    return addAuraReminderActionListener((action) => {
+      void handleAuraReminderAction(action);
+    });
+  }, [handleAuraReminderAction]);
+
+  useEffect(() => {
+    if (isReady && token && pendingReminderAction.current) {
+      void handleAuraReminderAction(pendingReminderAction.current);
+    }
+  }, [handleAuraReminderAction, isReady, token]);
 
   useEffect(function initializeAdsEffect() {
     void initializeGoogleMobileAds();
@@ -106,7 +165,15 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer
+        ref={navigationRef}
+        theme={navigationTheme}
+        onReady={() => {
+          if (pendingReminderAction.current) {
+            void handleAuraReminderAction(pendingReminderAction.current);
+          }
+        }}
+      >
         <AppNavigator token={token} />
         <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
       </NavigationContainer>

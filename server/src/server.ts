@@ -9,6 +9,11 @@ import {
     updateUserRole,
 } from "./controllers/web/admin.controller.js";
 import { getDashboardStats } from "./controllers/dashboard.controller.js";
+import {
+    broadcastPushNotification,
+    registerPushNotificationToken,
+    unregisterPushNotificationToken,
+} from "./controllers/notification.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
@@ -72,9 +77,14 @@ app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/
 app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
 app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
 
+// Push notification devices
+app.post("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, registerPushNotificationToken);
+app.delete("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, unregisterPushNotificationToken);
+
 // Web
 app.get("/dashboard/stats", authmiddleware, apiRateLimiter, dashboardRateLimiter, readRateLimiter, getDashboardStats);
 app.get("/admin/dashboard", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, getAdminDashboard);
+app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, broadcastPushNotification);
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
 app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);

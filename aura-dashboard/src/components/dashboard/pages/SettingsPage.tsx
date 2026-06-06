@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Save, ShieldCheck } from "lucide-react";
+import { BellRing, Save, Send, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { getProfile, updateProfile, type Profile } from "@/api/dashboardApi";
+import { broadcastNotification } from "@/api/notificationsApi";
 import { useAuth } from "@/contexts/AuthContext";
 
 import {
@@ -12,6 +13,7 @@ import {
   Notice,
   PageHeader,
   Panel,
+  textAreaClass,
 } from "./PagePrimitives";
 
 export default function SettingsPage() {
@@ -23,6 +25,11 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [notificationTitle, setNotificationTitle] = useState("");
+  const [notificationDescription, setNotificationDescription] = useState("");
+  const [sendingNotification, setSendingNotification] = useState(false);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const [notificationMessage, setNotificationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     getProfile()
@@ -56,6 +63,36 @@ export default function SettingsPage() {
     }
   }
 
+  async function sendNotification(event: React.FormEvent) {
+    event.preventDefault();
+    const title = notificationTitle.trim();
+    const description = notificationDescription.trim();
+
+    if (!title || !description) {
+      setNotificationError("Enter both a title and description.");
+      return;
+    }
+
+    setSendingNotification(true);
+    setNotificationError(null);
+    setNotificationMessage(null);
+
+    try {
+      const response = await broadcastNotification({ title, description });
+      setNotificationMessage(
+        `${response.message}. ${response.result.failed} failed.`
+      );
+      setNotificationTitle("");
+      setNotificationDescription("");
+    } catch (sendError) {
+      setNotificationError(
+        getErrorMessage(sendError, "Failed to send notification")
+      );
+    } finally {
+      setSendingNotification(false);
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -68,6 +105,61 @@ export default function SettingsPage() {
       ) : (
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
           <div className="space-y-4">
+            {user?.role === "admin" && (
+              <Panel>
+                <div className="flex items-center gap-2">
+                  <BellRing className="text-cyan-300" size={19} />
+                  <h2 className="font-semibold text-white">Broadcast notification</h2>
+                </div>
+                <p className="mt-1 text-sm text-slate-400">
+                  Send a normal push notification to every registered AURA device.
+                </p>
+                <form onSubmit={sendNotification} className="mt-4 space-y-4">
+                  {notificationError && <Notice>{notificationError}</Notice>}
+                  {notificationMessage && (
+                    <Notice tone="success">{notificationMessage}</Notice>
+                  )}
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-slate-400">
+                      Title
+                    </span>
+                    <input
+                      value={notificationTitle}
+                      onChange={(event) => setNotificationTitle(event.target.value)}
+                      maxLength={100}
+                      placeholder="AURA update"
+                      className={fieldClass}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-slate-400">
+                      Description
+                    </span>
+                    <textarea
+                      value={notificationDescription}
+                      onChange={(event) =>
+                        setNotificationDescription(event.target.value)
+                      }
+                      maxLength={240}
+                      placeholder="Write the message users should receive."
+                      className={textAreaClass}
+                    />
+                    <span className="mt-1 block text-right text-xs text-slate-500">
+                      {notificationDescription.length}/240
+                    </span>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={sendingNotification}
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-cyan-400 px-5 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+                  >
+                    <Send size={16} />
+                    {sendingNotification ? "Sending..." : "Send to all users"}
+                  </button>
+                </form>
+              </Panel>
+            )}
+
             {error && <Notice>{error}</Notice>}
             {message && <Notice tone="success">{message}</Notice>}
             <Panel>

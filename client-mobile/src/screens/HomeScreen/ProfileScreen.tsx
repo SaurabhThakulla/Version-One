@@ -9,6 +9,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    Switch,
 } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,6 +30,14 @@ import {
 } from "../../hooks/mutations/useProfileMutation";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
+import {
+    createNotificationChannel,
+    getAuraReminderStatus,
+    requestNotificationPermission,
+    sendAuraReminderTestNotification,
+    startAuraReminderNotification,
+    stopAuraReminderNotification,
+} from "../../services/notifications/auraReminderNotification";
 
 type ProfileMetric = {
     label: string;
@@ -159,10 +168,37 @@ export default function ProfileScreen() {
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
     const [isSettingsClosing, setIsSettingsClosing] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
+    const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
+    const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
+    const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
 
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
+
+    useEffect(() => {
+        if (!isSettingsVisible) {
+            return;
+        }
+
+        let isMounted = true;
+
+        const loadAuraReminderStatus = async () => {
+            setIsAuraReminderLoading(true);
+            const isEnabled = await getAuraReminderStatus();
+
+            if (isMounted) {
+                setIsAuraReminderEnabled(isEnabled);
+                setIsAuraReminderLoading(false);
+            }
+        };
+
+        void loadAuraReminderStatus();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [isSettingsVisible]);
 
     useEffect(() => {
         if (!isSettingsVisible) {
@@ -220,6 +256,55 @@ export default function ProfileScreen() {
 
     const handleRequestLogout = () => {
         closeSettings(() => setIsLogoutConfirmationVisible(true));
+    };
+
+    const handleAuraReminderToggle = async (shouldEnable: boolean) => {
+        if (isAuraReminderUpdating) return;
+
+        setIsAuraReminderUpdating(true);
+
+        try {
+            if (shouldEnable) {
+                const hasPermission = await requestNotificationPermission();
+
+                if (!hasPermission) {
+                    setIsAuraReminderEnabled(false);
+                    setToastMsg("Allow notifications to enable AURA reminders.");
+                    return;
+                }
+
+                await createNotificationChannel();
+                await startAuraReminderNotification();
+                setIsAuraReminderEnabled(true);
+                setToastMsg("AURA reminders enabled.");
+                return;
+            }
+
+            await stopAuraReminderNotification();
+            setIsAuraReminderEnabled(false);
+            setToastMsg("AURA reminders disabled.");
+        } catch {
+            const currentStatus = await getAuraReminderStatus();
+            setIsAuraReminderEnabled(currentStatus);
+            setToastMsg("Could not update AURA reminders. Please try again.");
+        } finally {
+            setIsAuraReminderUpdating(false);
+        }
+    };
+
+    const handleAuraReminderTest = async () => {
+        if (isAuraReminderUpdating) return;
+
+        setIsAuraReminderUpdating(true);
+
+        try {
+            await sendAuraReminderTestNotification();
+            setToastMsg("Test notification sent. Check your notification tray.");
+        } catch {
+            setToastMsg("Test failed. Check notification permission in settings.");
+        } finally {
+            setIsAuraReminderUpdating(false);
+        }
     };
 
     const handleConfirmLogout = async () => {
@@ -688,6 +773,58 @@ export default function ProfileScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={18} color="#7383A6" />
                         </TouchableOpacity>
+
+                        <View style={styles.settingsAction}>
+                            <View style={styles.settingsActionIcon}>
+                                <Ionicons
+                                    name="notifications-outline"
+                                    size={18}
+                                    color={colors.accent}
+                                />
+                            </View>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={styles.settingsActionTitle}>
+                                    AURA Reminder
+                                </Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    Get progress reminders every 15 minutes.
+                                </Text>
+                                {isAuraReminderEnabled ? (
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        disabled={isAuraReminderUpdating}
+                                        onPress={() => {
+                                            void handleAuraReminderTest();
+                                        }}
+                                    >
+                                        <Text style={styles.settingsTestAction}>
+                                            Test now
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                            <Switch
+                                accessibilityLabel="AURA Reminder"
+                                disabled={
+                                    isAuraReminderLoading ||
+                                    isAuraReminderUpdating
+                                }
+                                value={isAuraReminderEnabled}
+                                onValueChange={(value) => {
+                                    void handleAuraReminderToggle(value);
+                                }}
+                                trackColor={{
+                                    false: colors.inactive,
+                                    true: colors.accentBorder,
+                                }}
+                                thumbColor={
+                                    isAuraReminderEnabled
+                                        ? colors.accent
+                                        : colors.textMuted
+                                }
+                                ios_backgroundColor={colors.inactive}
+                            />
+                        </View>
 
                         <TouchableOpacity
                             activeOpacity={0.84}
