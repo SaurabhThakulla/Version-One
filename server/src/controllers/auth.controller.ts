@@ -27,6 +27,7 @@ export const signup = async (req: Request, res: Response) => {
                 username,
                 email: normalizedEmail,
                 password: hashpassword,
+                lastLoginAt: new Date(),
             }).returning();
 
             const createdUser = newUser[0];
@@ -83,6 +84,12 @@ export const login = async (req: Request, res: Response) => {
                 message: "Email or password is wrong"
             })
         }
+
+        await db
+            .update(users)
+            .set({ lastLoginAt: new Date() })
+            .where(eq(users.id, founduser.id));
+
         const token = jwt.sign({ email: founduser.email, id: founduser.id, role: founduser.role }, process.env.JWT_SECRET as string, { expiresIn: "60m" })
         return res.status(200).json({
             success: true,

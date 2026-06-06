@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { useRole } from "./DashboardContext";
 import { buildAdminDashboardViewModel, getAdminDashboard, type AdminDashboardViewModel } from "../../api/adminDashboardApi";
 import { buildDashboardStatsViewModel, getDashboardStats, type DashboardStatsViewModel } from "@/api/dashboardStatsApi";
+import { getProfile, type Profile } from "@/api/dashboardApi";
 import { DashboardHeader } from "./DashboardHeader";
 import { OverviewChartCard } from "./OverviewChartCard";
 import { XpCard } from "./XpCard";
 import { PostsCard } from "./PostsCard";
 import { StatCard } from "./StatCard";
 import { Card, CardContent } from "@/components/ui/card";
-import { xpLevels, type ChartRange, type DashboardPost, premiumPosts, freemiumPosts, premiumVotesChartData, getRollingDayLabels, ROLES } from "./dashboardData";
+import { xpLevels, type ChartRange, type DashboardPost, ROLES } from "./dashboardData";
 
 function StatsLoadingCards() {
   return (
@@ -42,11 +43,12 @@ function DashboardStatsError({ message }: { message: string }) {
 }
 
 export default function DashboardView() {
-  const { role, setRole } = useRole();
+  const { role } = useRole();
   const [dashboardStats, setDashboardStats] = useState<DashboardStatsViewModel | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [adminDashboard, setAdminDashboard] = useState<AdminDashboardViewModel | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [chartRange, setChartRange] = useState<ChartRange>(7);
 
   useEffect(() => {
@@ -61,7 +63,6 @@ export default function DashboardView() {
 
         if (active) {
           setDashboardStats(stats);
-          setRole(stats.role);
         }
       } catch (err) {
         if (active) {
@@ -84,12 +85,39 @@ export default function DashboardView() {
     return () => {
       active = false;
     };
-  }, [setRole]);
+  }, []);
 
   const activeRole = dashboardStats?.role ?? role;
   const isAdmin = activeRole === ROLES.ADMIN;
   const isPremium = activeRole === ROLES.PREMIUM;
   const isFreemium = activeRole === ROLES.FREEMIUM;
+
+  useEffect(() => {
+    if (isAdmin) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadProfile() {
+      try {
+        const nextProfile = await getProfile();
+        if (active) {
+          setProfile(nextProfile);
+        }
+      } catch {
+        if (active) {
+          setProfile(null);
+        }
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -98,7 +126,7 @@ export default function DashboardView() {
 
     let active = true;
 
-    async function load() {
+    async function loadAdmin() {
       try {
         const dashboard = await getAdminDashboard();
         if (active) {
@@ -111,7 +139,7 @@ export default function DashboardView() {
       }
     }
 
-    void load();
+    void loadAdmin();
 
     return () => {
       active = false;
@@ -119,27 +147,32 @@ export default function DashboardView() {
   }, [isAdmin]);
 
   const stats = dashboardStats?.stats ?? [];
-  const posts: DashboardPost[] = isAdmin ? adminDashboard?.posts ?? [] : isPremium ? premiumPosts : freemiumPosts;
-
-  const rollingSevenDayLabels = getRollingDayLabels(7);
-  const rollingThirtyDayLabels = getRollingDayLabels(30);
-  const premiumChartData7Days = premiumVotesChartData.map((point, index) => ({
-    ...point,
-    day: rollingSevenDayLabels[index] ?? point.day,
+  const posts: DashboardPost[] = isAdmin
+    ? adminDashboard?.posts ?? []
+    : (profile?.posts ?? []).map((post) => ({
+        title: post.title,
+        votes: post.votes,
+      }));
+  const memberActivity = (profile?.weeklyActivity ?? []).map((point) => ({
+    day: point.day,
+    votes: Number(point.count),
   }));
-  const premiumChartData30Days = Array.from({ length: 30 }, (_, index) => ({
-    day: rollingThirtyDayLabels[index] ?? "",
-    votes: index >= 23 ? premiumVotesChartData[index - 23]?.votes ?? 0 : 0,
-  }));
+  const memberChartData = chartRange === 30
+    ? [
+        ...Array.from({ length: Math.max(0, 30 - memberActivity.length) }, (_, index) => ({
+          day: `${index + 1}`,
+          votes: 0,
+        })),
+        ...memberActivity,
+      ]
+    : memberActivity;
   const chartData = isAdmin
     ? adminDashboard
       ? chartRange === 30
         ? adminDashboard.chartData30Days
         : adminDashboard.chartData7Days
       : []
-    : chartRange === 30
-      ? premiumChartData30Days
-      : premiumChartData7Days;
+    : memberChartData;
 
   return (
     <div>
@@ -159,7 +192,7 @@ export default function DashboardView() {
 
       <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
         <OverviewChartCard
-          chartTitle={isAdmin ? "User growth" : "My votes this week"}
+          chartTitle={isAdmin ? "User growth" : "Weekly task activity"}
           chartData={chartData}
           chartDataKey={isAdmin ? "users" : "votes"}
           isAdmin={isAdmin}
@@ -169,10 +202,30 @@ export default function DashboardView() {
         />
 
         <XpCard
-          xpLevels={xpLevels}
+          xpLevels={
+            profile
+              ? [
+                  {
+                    label: `Level ${profile.level} progress`,
+                    value: Math.min(
+                      Math.round((profile.xp / Math.max(profile.xpForNextLevel, 1)) * 100),
+                      100
+                    ),
+                  },
+                ]
+              : xpLevels
+          }
           topUsers={isAdmin && adminDashboard ? adminDashboard.topUsers : undefined}
-          currentRank={isAdmin && adminDashboard?.topUsers[0] ? `#1 ${adminDashboard.topUsers[0].username}` : "Top Performer"}
-          totalXp={isAdmin && adminDashboard ? adminDashboard.topUsers.reduce((sum, user) => sum + user.xp, 0) : 12_840}
+          currentRank={
+            isAdmin && adminDashboard?.topUsers[0]
+              ? `#1 ${adminDashboard.topUsers[0].username}`
+              : `Level ${profile?.level ?? 1}`
+          }
+          totalXp={
+            isAdmin && adminDashboard
+              ? adminDashboard.topUsers.reduce((sum, user) => sum + user.xp, 0)
+              : profile?.xp ?? 0
+          }
         />
 
         <PostsCard postsTitle={isAdmin ? "Most voted posts" : "My posts"} posts={posts} isAdmin={isAdmin} isFreemium={isFreemium} />

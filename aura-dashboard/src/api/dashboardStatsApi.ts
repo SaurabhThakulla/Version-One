@@ -1,4 +1,4 @@
-import { Flame, FileText, Tag, ThumbsUp, Users } from "lucide-react";
+import { CalendarDays, Flame, FileText, Tag, ThumbsUp, UserCheck, Users } from "lucide-react";
 
 import api from "./axios";
 import type { DashboardStat, Role } from "@/components/dashboard/dashboardData";
@@ -7,8 +7,8 @@ import { ROLES } from "@/components/dashboard/dashboardData";
 type AdminDashboardStats = {
     totalUsers: number;
     totalPosts: number;
-    totalCategories: number;
-    totalVotes: number;
+    dailyActiveUsers?: number;
+    monthlyActiveUsers?: number;
 };
 
 type UserDashboardStats = {
@@ -49,8 +49,8 @@ export function buildDashboardStatsViewModel(data: DashboardStatsResponse): Dash
             stats: [
                 { title: "Total Users", value: formatCount(data.stats.totalUsers), subtitle: "registered users", icon: Users, color: "from-cyan-400 to-sky-500" },
                 { title: "Total Posts", value: formatCount(data.stats.totalPosts), subtitle: "created across Aura", icon: FileText, color: "from-emerald-400 to-teal-500" },
-                { title: "Total Categories", value: formatCount(data.stats.totalCategories), subtitle: "available in app", icon: Tag, color: "from-indigo-400 to-violet-500" },
-                { title: "Total Votes", value: formatCount(data.stats.totalVotes), subtitle: "across all posts", icon: ThumbsUp, color: "from-orange-300 to-amber-500" },
+                { title: "DAU", value: formatCount(data.stats.dailyActiveUsers ?? 0), subtitle: "logged in today", icon: UserCheck, color: "from-indigo-400 to-violet-500" },
+                { title: "MAU", value: formatCount(data.stats.monthlyActiveUsers ?? 0), subtitle: "active in the last 30 days", icon: CalendarDays, color: "from-orange-300 to-amber-500" },
             ],
         };
     }

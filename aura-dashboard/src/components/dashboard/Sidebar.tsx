@@ -1,179 +1,125 @@
 import { memo } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-
+import { NavLink, useNavigate } from "react-router-dom";
 import {
-  Lock,
-  LogOut,
-  Users,
-  Tag,
-  CheckSquare,
-  FileText,
   Activity,
+  CheckSquare,
+  Crown,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  Tag,
+  Utensils,
+  Users,
+  X,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 import logo from "../../assets/logo.png";
-
-import { Button } from "@/components/ui/button";;
 import { useAuth } from "@/contexts/AuthContext";
-
-import { sidebarGroups } from "./dashboardData";
+import { useRole } from "./DashboardContext";
+import { ROLES } from "./dashboardData";
 
 type SidebarProps = {
-  canManageUsers: boolean;
-  canSeeSystem: boolean;
-  showUpgrade: boolean;
+  open: boolean;
+  onClose: () => void;
 };
 
-function mapLabelToPath(label: string) {
-  return (
-    "/" +
-    label
-      .toLowerCase()
-      .replace(/\s+/g, "-")
-      .replace(/[^a-z0-9-]/g, "")
-  );
-}
+const adminItems = [
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/users", label: "Users", icon: Users },
+  { to: "/posts", label: "Posts", icon: FileText },
+  { to: "/nutrition", label: "Nutrition", icon: Utensils },
+  { to: "/deploys", label: "System", icon: Activity },
+  { to: "/settings", label: "Settings", icon: Settings },
+] as const;
 
-function SidebarItem({
-  icon: Icon,
-  label,
-  locked = false,
-  to,
-}: {
-  icon: LucideIcon;
-  label: string;
-  locked?: boolean;
-  to?: string;
-}) {
-  const path = to ?? mapLabelToPath(label);
-  const location = useLocation();
-  function normalize(p: string) {
-    if (!p) return p;
-    // strip query and hash if present (location.pathname won't have them, but be safe)
-    const noQuery = p.split(/[?#]/)[0];
-    if (noQuery.length > 1 && noQuery.endsWith("/")) return noQuery.slice(0, -1);
-    return noQuery;
-  }
-  const current = normalize(location.pathname);
-  const target = normalize(path);
-  const manuallyActive = current === target || current.startsWith(target + "/") || (target !== "/" && target.startsWith(current + "/"));
+const memberItems = [
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/categories", label: "Categories", icon: Tag },
+  { to: "/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/posts", label: "Community", icon: Users },
+  { to: "/my-posts", label: "My Posts", icon: FileText },
+  { to: "/nutrition", label: "Nutrition", icon: Utensils },
+  { to: "/membership", label: "Membership", icon: Crown },
+  { to: "/settings", label: "Settings", icon: Settings },
+] as const;
 
-  if (locked) {
-    return (
-      <div className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 cursor-not-allowed text-slate-500">
-        <Icon size={18} />
-        <span className="text-sm font-medium">{label}</span>
-        <Lock size={12} className="ml-auto text-slate-500" />
-      </div>
-    );
-  }
-
-  return (
-    <NavLink
-      to={path}
-      className={({ isActive }) =>
-        `flex w-full items-center gap-3 rounded-2xl px-4 py-3 transition-all duration-200 ${
-          (isActive || manuallyActive)
-            ? "border border-cyan-300/20 bg-cyan-400/12 text-white shadow-[0_10px_30px_rgba(34,211,238,0.12)]"
-            : "text-slate-300 hover:bg-white/6 hover:text-white"
-        }`
-      }
-    >
-      <Icon size={18} />
-      <span className="text-sm font-medium">{label}</span>
-    </NavLink>
-  );
-}
-
-export const Sidebar = memo(function Sidebar({
-  canManageUsers,
-  // showUpgrade,
-}: SidebarProps) {
-  const { logout } = useAuth();
+export const Sidebar = memo(function Sidebar({ open, onClose }: SidebarProps) {
+  const { logout, user } = useAuth();
+  const { role } = useRole();
   const navigate = useNavigate();
+  const items = role === ROLES.ADMIN ? adminItems : memberItems;
 
-  const handleLogout = () => {
+  function handleLogout() {
     logout();
     navigate("/login", { replace: true });
-  };
-  
+  }
+
   return (
-    <aside className="flex w-[272px] flex-col justify-between border-r border-white/10 bg-slate-950/55 p-5 shadow-[18px_0_50px_rgba(2,6,23,0.25)] backdrop-blur-2xl">
-      <div>
-        <div className="mb-10 flex items-center gap-3 rounded-full">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-500 shadow-[0_12px_30px_rgba(34,211,238,0.25)]">
-            <img src={logo} alt="AuraAdmin" className="h-7 w-7 object-contain" />
-          </div>
-
-          <div>
-            <h1 className="text-xl font-bold tracking-wide text-white">AuraAdmin</h1>
-            <p className="text-sm text-slate-400">Control panel</p>
-          </div>
-        </div>
-
-        <div className="space-y-8">
-          {!canManageUsers ? (
-            <div>
-              <p className="mb-4 text-[10px] uppercase tracking-[0.28em] text-slate-500">
-                Explore
-              </p>
-              <div className="space-y-2">
-                <SidebarItem icon={Users} label="Dashboard" to="/dashboard" />
-                <SidebarItem icon={Tag} label="Categories" to="/categories" />
-                <SidebarItem icon={CheckSquare} label="Tasks" to="/tasks" />
-                <SidebarItem icon={Activity} label="Nutrition" to="/nutrition" />
-                <SidebarItem icon={FileText} label="My Posts" to="/my-posts" />
-              </div>
-            </div>
-          ) : (
-            sidebarGroups.map((group) => {
-              const visibleItems = group.items;
-
-              return (
-                <div key={group.title}>
-                  <p className="mb-4 text-[10px] uppercase tracking-[0.28em] text-slate-500">
-                    {group.title}
-                  </p>
-                  <div className="space-y-2">
-                    {visibleItems.map((item) => (
-                      <SidebarItem key={item.label} {...item} to={mapLabelToPath(item.label)} />
-                    ))}
-                  </div>
-                  
-                </div>
-              );
-            })
-          )}
-        </div>
-        <Button
+    <>
+      {open && (
+        <button
           type="button"
-          onClick={handleLogout}
-          variant="outline"
-          className="h-11 w-full justify-start gap-2 rounded-xl border-white/15 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white"
-        >
-          <LogOut size={16} />
-          Logout
-        </Button>
-      </div>
+          aria-label="Close navigation"
+          onClick={onClose}
+          className="fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-sm lg:hidden"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-[272px] flex-col border-r border-white/10 bg-slate-950/95 p-5 shadow-[18px_0_50px_rgba(2,6,23,0.35)] backdrop-blur-2xl transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-500 shadow-[0_12px_30px_rgba(34,211,238,0.25)]">
+              <img src={logo} alt="Aura" className="h-7 w-7 object-contain" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-wide text-white">Aura</h1>
+              <p className="text-xs capitalize text-slate-400">{role} dashboard</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 lg:hidden">
+            <X size={18} />
+          </button>
+        </div>
 
-      <div className="space-y-3">
-        {/* {showUpgrade && (
-          <Card className="rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-400/10 via-sky-500/10 to-indigo-500/10 shadow-[0_18px_50px_rgba(2,6,23,0.25)]">
-            <CardContent className="p-5">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-gradient-to-br from-cyan-400/25 to-indigo-500/25">
-                <Rocket size={24} className="text-cyan-200" />
-              </div>
-              <h3 className="text-xl font-semibold text-white">Upgrade to Pro</h3>
-              <p className="mt-2 text-sm text-slate-300">Unlock advanced analytics</p>
-              <Button className="mt-5 h-11 w-full rounded-xl bg-cyan-400 text-slate-950 hover:bg-cyan-300">
-                Upgrade Now
-              </Button>
-            </CardContent>
-          </Card>
-        )} */}
-      </div>
-    </aside>
+        <nav className="mt-8 flex-1 space-y-1 overflow-y-auto">
+          {items.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={onClose}
+              className={({ isActive }) =>
+                `flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition ${
+                  isActive
+                    ? "border border-cyan-300/20 bg-cyan-400/12 text-white shadow-[0_10px_30px_rgba(34,211,238,0.12)]"
+                    : "text-slate-300 hover:bg-white/6 hover:text-white"
+                }`
+              }
+            >
+              <Icon size={18} />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-4 border-t border-white/10 pt-4">
+          <div className="mb-3 min-w-0 px-2">
+            <p className="truncate text-sm font-medium text-white">{user?.username}</p>
+            <p className="truncate text-xs text-slate-500">{user?.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex h-11 w-full items-center gap-2 rounded-xl border border-white/10 px-4 text-sm text-slate-200 hover:bg-white/8 hover:text-white"
+          >
+            <LogOut size={16} />
+            Logout
+          </button>
+        </div>
+      </aside>
+    </>
   );
 });

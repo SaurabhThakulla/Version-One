@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { category, posts, postVotes, users } from "../db/schema.js";
@@ -71,18 +71,28 @@ function computeWorkoutStreak(sessions: WorkoutSessionDateRow[]) {
 }
 
 async function getAdminStats() {
-    const [userRows, postRows, categoryRows, voteRows] = await Promise.all([
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const thirtyDaysAgo = new Date(Date.now() - 30 * MS_PER_DAY);
+
+    const [userRows, postRows, dailyActiveRows, monthlyActiveRows] = await Promise.all([
         db.select({ count: sql<number>`count(*)::int` }).from(users),
         db.select({ count: sql<number>`count(*)::int` }).from(posts),
-        db.select({ count: sql<number>`count(*)::int` }).from(category),
-        db.select({ total: sql<number>`coalesce(sum(${posts.votes}), 0)::int` }).from(posts),
+        db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(users)
+            .where(gte(users.lastLoginAt, startOfToday)),
+        db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(users)
+            .where(gte(users.lastLoginAt, thirtyDaysAgo)),
     ]);
 
     return {
         totalUsers: readCount(userRows),
         totalPosts: readCount(postRows),
-        totalCategories: readCount(categoryRows),
-        totalVotes: readTotal(voteRows),
+        dailyActiveUsers: readCount(dailyActiveRows),
+        monthlyActiveUsers: readCount(monthlyActiveRows),
     };
 }
 

@@ -13,6 +13,12 @@ export const DashboardHeader = memo(function DashboardHeader({
   const { user } = useAuth();
   const username = user?.username?.trim() || "there";
   const overviewType = isAdmin ? "analytics" : isPremium ? "content" : "activity";
+  const initials = username
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="mb-5 flex items-center justify-between">
@@ -29,7 +35,7 @@ export const DashboardHeader = memo(function DashboardHeader({
         </div>
         <Avatar className="h-9 w-9 border border-white/10 shadow-[0_12px_28px_rgba(2,6,23,0.25)]">
           <AvatarFallback className="bg-slate-900 text-xs text-white">
-            {isAdmin ? "SA" : isPremium ? "MK" : "GU"}
+            {initials || "AU"}
           </AvatarFallback>
         </Avatar>
       </div>

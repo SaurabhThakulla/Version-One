@@ -89,9 +89,6 @@ export default function LoginPage() {
                             <label htmlFor="password" className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                 Password
                             </label>
-                            <a href="#" className="text-xs text-teal-600 hover:underline dark:text-teal-400">
-                                Forgot password?
-                            </a>
                         </div>
                         <div className="relative">
                             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
@@ -148,29 +145,10 @@ export default function LoginPage() {
                         )}
                     </button>
 
-                    {/* SSO divider */}
-                    <div className="flex items-center gap-3">
-                        <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
-                        <span className="text-xs text-slate-400">or</span>
-                        <div className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
-                    </div>
-
-                    <button
-                        type="button"
-                        className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
-                        </svg>
-                        Continue with SSO
-                    </button>
                 </form>
 
                 <p className="mt-7 text-center text-xs text-slate-400 dark:text-slate-500">
-                    Don't have an account?{" "}
-                    <a href="#" className="text-teal-600 hover:underline dark:text-teal-400">
-                        Contact your admin
-                    </a>
+                    Use the same Aura account as the mobile app.
                 </p>
             </div>
         </div>

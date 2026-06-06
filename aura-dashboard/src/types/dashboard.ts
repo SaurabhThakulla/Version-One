@@ -1,8 +1,5 @@
 export interface DashboardSummary {
     users: number;
-    categories: number;
-    tasks: number;
-    completedTasks: number;
     posts: number;
     votes: number;
     streaks: number;
@@ -12,6 +9,7 @@ export interface User {
     id: string;
     username: string;
     email: string;
+    role: "admin" | "premium" | "freemium";
     xp: number;
     level: number;
     createdAt: string;
@@ -56,8 +54,6 @@ export interface DashboardData {
     summary: DashboardSummary;
     data: {
         users: User[];
-        categories: Category[];
-        tasks: Task[];
         posts: Post[];
         streaks: Streak[];
     };

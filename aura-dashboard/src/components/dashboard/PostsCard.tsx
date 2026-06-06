@@ -2,7 +2,6 @@ import { memo } from "react";
 
 import { FileText } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 import type { DashboardPost } from "./dashboardData";
@@ -48,12 +47,17 @@ export const PostsCard = memo(function PostsCard({
       <CardContent className="p-3">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-white">{postsTitle}</h2>
-          <Button variant="outline" className="rounded-xl border-white/10 bg-slate-950/70 text-slate-100">
+          <span className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-100">
             {isAdmin ? "This week" : "All time"}
-          </Button>
+          </span>
         </div>
 
         <div className="space-y-3">
+          {visiblePosts.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-slate-400">
+              No posts to show yet.
+            </div>
+          )}
           {visiblePosts.map((post, index) => (
             <div
               key={`${post.title}-${index}`}

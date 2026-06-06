@@ -1,36 +1,31 @@
 import type { Request, Response } from "express";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { z, ZodError } from "zod";
+
 import { db } from "../../db/index.js";
-import { category, posts, streaks, tasks, users } from "../../db/schema.js";
+import { posts, streaks, users } from "../../db/schema.js";
+import { parseUuidParam } from "../../utils/params.zod.js";
+
+type ResourceParams = {
+    id: string;
+};
+
+const updateRoleSchema = z.object({
+    role: z.enum(["freemium", "premium", "admin"]),
+});
 
 export async function getAdminDashboard(_req: Request, res: Response) {
     try {
-        const [userRows, categoryRows, taskRows, postRows, streakRows] = await Promise.all([
+        const [userRows, postRows, streakRows] = await Promise.all([
             db.select({
                 id: users.id,
                 username: users.username,
                 email: users.email,
+                role: users.role,
                 xp: users.xp,
                 level: users.level,
                 createdAt: users.createdAt,
             }).from(users).orderBy(desc(users.createdAt)),
-
-            db.select({
-                id: category.id,
-                userid: category.userid,
-                title: category.title,
-                createdAt: category.createdAt,
-            }).from(category).orderBy(desc(category.createdAt)),
-
-            db.select({
-                id: tasks.id,
-                userId: tasks.userId,
-                categoryId: tasks.categoryId,
-                title: tasks.title,
-                description: tasks.description,
-                status: tasks.status,
-                createdAt: tasks.createdAt,
-            }).from(tasks).orderBy(desc(tasks.createdAt)),
 
             db.select({
                 id: posts.id,
@@ -53,9 +48,6 @@ export async function getAdminDashboard(_req: Request, res: Response) {
 
         const summary = {
             users: userRows.length,
-            categories: categoryRows.length,
-            tasks: taskRows.length,
-            completedTasks: taskRows.filter((t) => t.status).length,
             posts: postRows.length,
             votes: postRows.reduce((total, post) => total + post.votes, 0),
             streaks: streakRows.length,
@@ -67,8 +59,6 @@ export async function getAdminDashboard(_req: Request, res: Response) {
                 summary,
                 data: {
                     users: userRows,
-                    categories: categoryRows,
-                    tasks: taskRows,
                     posts: postRows,
                     streaks: streakRows,
                 },
@@ -82,3 +72,128 @@ export async function getAdminDashboard(_req: Request, res: Response) {
         });
     }
 }
+
+export async function updateUserRole(
+    req: Request<ResourceParams>,
+    res: Response
+) {
+    try {
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        if (id === req.userId?.id) {
+            return res.status(400).json({
+                success: false,
+                message: "You cannot change your own admin role",
+            });
+        }
+
+        const { role } = updateRoleSchema.parse(req.body);
+        const [user] = await db
+            .update(users)
+            .set({ role })
+            .where(eq(users.id, id))
+            .returning({
+                id: users.id,
+                username: users.username,
+                email: users.email,
+                role: users.role,
+                xp: users.xp,
+                level: users.level,
+                createdAt: users.createdAt,
+            });
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "User role updated",
+            user,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid role" });
+        }
+
+        console.error("Failed to update user role:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update user role",
+        });
+    }
+}
+
+export async function deleteUser(req: Request<ResourceParams>, res: Response) {
+    try {
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        if (id === req.userId?.id) {
+            return res.status(400).json({
+                success: false,
+                message: "You cannot delete your own account here",
+            });
+        }
+
+        const deleted = await db
+            .delete(users)
+            .where(eq(users.id, id))
+            .returning({ id: users.id });
+
+        if (deleted.length === 0) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "User deleted",
+        });
+    } catch (error) {
+        console.error("Failed to delete user:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete user",
+        });
+    }
+}
+
+async function deleteResource(req: Request<ResourceParams>, res: Response) {
+    try {
+        const id = parseUuidParam(req.params.id);
+        if (!id) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const deleted = await db
+            .delete(posts)
+            .where(eq(posts.id, id))
+            .returning({ id: posts.id });
+
+        if (deleted.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Post deleted",
+        });
+    } catch (error) {
+        console.error("Failed to delete post:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete post",
+        });
+    }
+}
+
+export const deletePost = (req: Request<ResourceParams>, res: Response) =>
+    deleteResource(req, res);

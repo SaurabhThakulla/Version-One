@@ -9,7 +9,7 @@ type XpCardProps = {
   totalXp?: number;
 };
 
-export const XpCard = memo(function XpCard({ xpLevels, topUsers, totalXp = 12_840 }: XpCardProps) {
+export const XpCard = memo(function XpCard({ xpLevels, topUsers, currentRank = "Unranked", totalXp = 0 }: XpCardProps) {
   const podiumStyles = [
     {
       card: "border-amber-300/30 bg-gradient-to-br from-amber-300/20 via-yellow-400/10 to-orange-400/10 shadow-[0_16px_36px_rgba(245,158,11,0.18)]",
@@ -41,8 +41,12 @@ export const XpCard = memo(function XpCard({ xpLevels, topUsers, totalXp = 12_84
       <CardContent className="relative z-10 p-3">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-white">Top XP Levels</h2>
-            <p className="mt-1 text-xs text-slate-300">Gold, silver, and bronze lead the board</p>
+            <h2 className="text-lg font-bold tracking-tight text-white">
+              {topUsers?.length ? "XP Leaderboard" : "XP Progress"}
+            </h2>
+            <p className="mt-1 text-xs text-slate-300">
+              {topUsers?.length ? "Top performers across Aura" : "Progress toward your next level"}
+            </p>
           </div>
         </div>
 
@@ -86,12 +90,12 @@ export const XpCard = memo(function XpCard({ xpLevels, topUsers, totalXp = 12_84
         <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/40 p-3 backdrop-blur-md">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-md text-slate-300">Yout Curent Rank</p>
-              <h3 className="mt-1 text-base font-bold text-white">#44</h3>
+              <p className="text-sm text-slate-300">Current rank</p>
+              <h3 className="mt-1 text-base font-bold text-white">{currentRank}</h3>
             </div>
 
             <div className="text-right">
-              <p className="text-md text-slate-300">Total XP</p>
+              <p className="text-sm text-slate-300">Total XP</p>
               <h3 className="mt-1 text-lg font-bold text-amber-200">{totalXp.toLocaleString()}</h3>
             </div>
           </div>

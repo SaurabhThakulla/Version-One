@@ -2,10 +2,16 @@ import { db } from "../db/index.js";
 import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 
 export const ProfileRouter = express.Router();
+
+const updateProfileSchema = z.object({
+    username: z.string().trim().min(3).max(50),
+    email: z.string().trim().email().max(254),
+});
 
 ProfileRouter.get("/me", async (req: Request, res: Response) => {
     try {
@@ -113,5 +119,63 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
     } catch (error) {
         console.error("Failed to fetch profile:", error);
         return res.status(500).json({ success: false, message: "Failed to fetch profile" });
+    }
+});
+
+ProfileRouter.patch("/me", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = updateProfileSchema.parse(req.body);
+        const email = parsed.email.toLowerCase();
+
+        const [emailOwner] = await db
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.email, email), ne(users.id, userId)))
+            .limit(1);
+
+        if (emailOwner) {
+            return res.status(409).json({
+                success: false,
+                message: "Email is already in use",
+            });
+        }
+
+        const [user] = await db
+            .update(users)
+            .set({
+                username: parsed.username,
+                email,
+            })
+            .where(eq(users.id, userId))
+            .returning({
+                id: users.id,
+                username: users.username,
+                email: users.email,
+                role: users.role,
+            });
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile updated",
+            user,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a valid username and email",
+            });
+        }
+
+        console.error("Failed to update profile:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update profile",
+        });
     }
 });

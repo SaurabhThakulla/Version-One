@@ -9,25 +9,28 @@ import {
 
 import type { ReactNode } from "react";
 
-import api, { setAuthToken } from "@/api/axios";
+import api, {
+    registerUnauthorizedHandler,
+    setAuthToken,
+} from "@/api/axios";
 
-type AuthRole = "admin" | "premium" | "freemium";
+export type AuthRole = "admin" | "premium" | "freemium";
 
-// ─── Constants ───────────────────────────────────────────────────────────────
 const TOKEN_KEY = import.meta.env.VITE_API_TOKEN_KEY?.trim() || "auth_token";
-const USER_KEY = "auth_user"; // unified — no more hardcoded string scattered around
+const USER_KEY = "auth_user";
+const AUTH_VERSION_KEY = "auth_version";
+const AUTH_VERSION = "2";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
 type LoginPayload = {
     email: string;
     password: string;
 };
 
-type AuthUser = {
+export type AuthUser = {
     id: string;
     username: string;
     email: string;
-    role?: AuthRole;
+    role: AuthRole;
 };
 
 type AuthContextType = {
@@ -36,11 +39,18 @@ type AuthContextType = {
     user: AuthUser | null;
     login: (payload: LoginPayload) => Promise<void>;
     logout: () => void;
+    refreshUser: () => Promise<AuthUser | null>;
+    updateUser: (user: AuthUser) => void;
 };
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
 function readStoredUser(): AuthUser | null {
     try {
+        if (!window.localStorage.getItem(TOKEN_KEY)) {
+            return null;
+        }
+        if (window.localStorage.getItem(AUTH_VERSION_KEY) !== AUTH_VERSION) {
+            return null;
+        }
         const stored = window.localStorage.getItem(USER_KEY);
         return stored ? (JSON.parse(stored) as AuthUser) : null;
     } catch {
@@ -51,16 +61,14 @@ function readStoredUser(): AuthUser | null {
 function clearStorage() {
     window.localStorage.removeItem(TOKEN_KEY);
     window.localStorage.removeItem(USER_KEY);
+    window.localStorage.removeItem(AUTH_VERSION_KEY);
 }
 
-// ─── Context ─────────────────────────────────────────────────────────────────
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-    // Single source of truth — isAuthenticated is derived from user below
     const [user, setUser] = useState<AuthUser | null>(() => readStoredUser());
     const [isLoading, setIsLoading] = useState<boolean>(() => {
-        // Start in loading state if a token exists, so we can validate it
         try {
             return Boolean(window.localStorage.getItem(TOKEN_KEY));
         } catch {
@@ -68,25 +76,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     });
 
-    // Derived — eliminates the state drift between user and isAuthenticated
-    const isAuthenticated = user !== null;
+    const updateUser = useCallback((nextUser: AuthUser) => {
+        window.localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+        window.localStorage.setItem(AUTH_VERSION_KEY, AUTH_VERSION);
+        setUser(nextUser);
+    }, []);
 
-    // ── Validate stored token on mount ────────────────────────────────────────
+    const logout = useCallback(() => {
+        clearStorage();
+        setAuthToken(null);
+        setUser(null);
+        setIsLoading(false);
+    }, []);
+
+    const refreshUser = useCallback(async () => {
+        const response = await api.get<{
+            success: boolean;
+            profile: AuthUser;
+        }>("/profile/me");
+        const profile = response.data.profile;
+        const nextUser: AuthUser = {
+            id: profile.id,
+            username: profile.username,
+            email: profile.email,
+            role: profile.role,
+        };
+        updateUser(nextUser);
+        return nextUser;
+    }, [updateUser]);
+
+    useEffect(() => {
+        registerUnauthorizedHandler(logout);
+        return () => registerUnauthorizedHandler(() => {});
+    }, [logout]);
+
     useEffect(() => {
         const token = window.localStorage.getItem(TOKEN_KEY);
-
         if (!token) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setIsLoading(false);
             return;
         }
 
-        // Just rehydrate from storage — skip server validation until /me exists
         setAuthToken(token);
-        setIsLoading(false); // ← no /me call, trust the stored token
-    }, []); // runs once on mount
+        const refreshSession = () => {
+            refreshUser()
+                .catch(() => logout())
+                .finally(() => setIsLoading(false));
+        };
+        const timeout = window.setTimeout(refreshSession, 0);
+        window.addEventListener("focus", refreshSession);
+        return () => {
+            window.clearTimeout(timeout);
+            window.removeEventListener("focus", refreshSession);
+        };
+    }, [logout, refreshUser]);
 
-    // ── login ─────────────────────────────────────────────────────────────────
     const login = useCallback(async ({ email, password }: LoginPayload) => {
         setIsLoading(true);
         try {
@@ -97,43 +140,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             const token = response.data?.token;
             const nextUser = response.data?.user;
-
             if (!token || !nextUser) {
                 throw new Error("Invalid login response from server");
             }
 
             window.localStorage.setItem(TOKEN_KEY, token);
-            window.localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
             setAuthToken(token);
-            setUser(nextUser);
-        } catch (err: unknown) {
-            // Normalize the error so callers always get a plain Error with a message
-            if (err instanceof Error && err.message === "Invalid login response from server") {
-                throw err;
+            updateUser(nextUser);
+        } catch (error: unknown) {
+            if (
+                error instanceof Error &&
+                error.message === "Invalid login response from server"
+            ) {
+                throw error;
             }
 
-            // Axios errors
-            const axiosMessage =
-                (err as { response?: { data?: { message?: string } } })?.response?.data
-                    ?.message;
-
+            const message = (
+                error as { response?: { data?: { message?: string } } }
+            )?.response?.data?.message;
             // eslint-disable-next-line preserve-caught-error
-            throw new Error(axiosMessage ?? "Login failed. Please try again.");
+            throw new Error(message ?? "Login failed. Please try again.");
         } finally {
             setIsLoading(false);
         }
-    }, []);
-
-    // ── logout ────────────────────────────────────────────────────────────────
-    const logout = useCallback(() => {
-        clearStorage();
-        setAuthToken(null);
-        setUser(null);
-    }, []);
+    }, [updateUser]);
 
     return (
         <AuthContext.Provider
-            value={{ isAuthenticated, isLoading, user, login, logout }}
+            value={{
+                isAuthenticated: user !== null,
+                isLoading,
+                user,
+                login,
+                logout,
+                refreshUser,
+                updateUser,
+            }}
         >
             {children}
         </AuthContext.Provider>

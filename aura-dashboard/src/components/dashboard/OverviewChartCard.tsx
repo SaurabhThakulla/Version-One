@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -199,9 +200,9 @@ export const OverviewChartCard = memo(function OverviewChartCard({
               <p className="mb-3 text-xs text-slate-400">
                 Access vote analytics and advanced insights
               </p>
-              <button className="rounded-xl bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 transition-all duration-300 hover:scale-105 hover:bg-cyan-300">
+              <Link to="/membership" className="inline-flex rounded-xl bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 transition-all duration-300 hover:scale-105 hover:bg-cyan-300">
                 Upgrade Now
-              </button>
+              </Link>
             </div>
           </div>
         )}

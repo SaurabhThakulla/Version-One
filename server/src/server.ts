@@ -2,10 +2,16 @@ import express from "express";
 import "dotenv/config";
 import cors from "cors";
 import { login, signup } from "./controllers/auth.controller.js";
-import { getAdminDashboard } from "./controllers/web/admin.controller.js";
+import {
+    deletePost as deleteAdminPost,
+    deleteUser,
+    getAdminDashboard,
+    updateUserRole,
+} from "./controllers/web/admin.controller.js";
 import { getDashboardStats } from "./controllers/dashboard.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
+import { requireAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
@@ -44,7 +50,7 @@ app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
-app.post("/login", authRateLimiter, loginRateLimiter, login);
+app.post("/login", login);
 
 app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);
 app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
@@ -68,7 +74,19 @@ app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRoute
 
 // Web
 app.get("/dashboard/stats", authmiddleware, apiRateLimiter, dashboardRateLimiter, readRateLimiter, getDashboardStats);
-app.get("/admin/dashboard", authmiddleware, apiRateLimiter, adminRateLimiter, readRateLimiter, getAdminDashboard);
+app.get("/admin/dashboard", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, getAdminDashboard);
+app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
+app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
+app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
+
+app.get("/health", (_req, res) => {
+    res.status(200).json({
+        success: true,
+        status: "ok",
+        uptimeSeconds: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+    });
+});
 
 app.get("/", (req, res) => {
     res.send("Server is Running");

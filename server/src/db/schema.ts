@@ -10,6 +10,7 @@ export const users = pgTable("users", {
     role: userRole("role").notNull().default("freemium"),
     xp: integer("xp").notNull().default(0),
     level: integer("level").notNull().default(1),
+    lastLoginAt: timestamp("last_login_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

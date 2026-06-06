@@ -4,7 +4,7 @@ import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
 import { posts, users, postVotes } from "../db/schema.js";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
 
 
@@ -127,6 +127,37 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
         });
     }
 })
+
+PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const postList = await db
+            .select({
+                id: posts.id,
+                title: posts.title,
+                description: posts.description,
+                userId: posts.userId,
+                votes: posts.votes,
+                createdAt: posts.createdAt,
+                updatedAt: posts.updatedAt,
+            })
+            .from(posts)
+            .where(eq(posts.userId, userId))
+            .orderBy(desc(posts.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            posts: postList,
+            message: "Fetched user posts",
+        });
+    } catch (error) {
+        console.error("Failed to fetch user posts:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch user posts",
+        });
+    }
+});
 
 PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown, unknown, GetPostsQuery>, res: Response) => {
     try {

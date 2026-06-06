@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
     View,
     Text,
@@ -6,7 +6,6 @@ import {
     ScrollView,
     StyleSheet,
     Animated,
-    Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,9 +16,45 @@ import { RootStackParamList } from "../../types/types";
 import { colors, fonts, radii, type } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-type StepKey = "fitness" | "habits" | "diet" | "community" | "lifestyle";
 
-const { width } = Dimensions.get("window");
+type StepKey =
+    | "fitness"
+    | "habits"
+    | "diet"
+    | "tracking"
+    | "routine"
+    | "community"
+    | "lifestyle"
+    | "pricing";
+
+type Choice = {
+    title: string;
+    description: string;
+};
+
+type PricingPlan = {
+    id: string;
+    name: string;
+    price: string;
+    tag: string;
+    benefits: string[];
+};
+
+type Step =
+    | {
+        key: Exclude<StepKey, "pricing">;
+        title: string;
+        subtitle: string;
+        label: string;
+        choices: Choice[];
+    }
+    | {
+        key: "pricing";
+        title: string;
+        subtitle: string;
+        label: string;
+        plans: PricingPlan[];
+    };
 
 const ACCENT = colors.accent;
 const BG = colors.background;
@@ -27,80 +62,186 @@ const CARD_BG = colors.card;
 const INK = colors.text;
 const MUTED = colors.textTertiary;
 const BORDER = colors.border;
-const SELECTED_BG = colors.accent;
 const SELECTED_TEXT = colors.background;
 
-const steps: Array<{
-    key: StepKey;
-    index: string;
-    title: string;
-    subtitle: string;
-    choices: string[];
-}> = [
-        {
-            key: "fitness",
-            index: "01",
-            title: "What brings\nyou here?",
-            subtitle: "Pick the goals that feel most urgent right now.",
-            choices: ["Lose weight", "Build muscle", "More endurance", "General health"],
-        },
-        {
-            key: "habits",
-            index: "02",
-            title: "Which habits\nneed work?",
-            subtitle: "Small, consistent actions compound into big change.",
-            choices: ["Meditation", "Reading", "Journaling", "Better sleep"],
-        },
-        {
-            key: "diet",
-            index: "03",
-            title: "How do\nyou eat?",
-            subtitle: "We'll shape your meal guidance around your lifestyle.",
-            choices: ["No preference", "Vegetarian", "Vegan", "High-protein"],
-        },
-        {
-            key: "community",
-            index: "04",
-            title: "Solo grind or\ncrew energy?",
-            subtitle: "Choose how you like to stay accountable.",
-            choices: ["Accountability buddy", "Group challenges", "Solo + leaderboard"],
-        },
-        {
-            key: "lifestyle",
-            index: "05",
-            title: "What matters\nmost to you?",
-            subtitle: "One last question — then your profile is ready.",
-            choices: ["Career & focus", "Mental health", "Physical fitness", "Creativity"],
-        },
-    ];
+const steps: Step[] = [
+    {
+        key: "fitness",
+        label: "GOAL",
+        title: "What should AURA help you improve?",
+        subtitle: "Choose the goal that feels most important right now.",
+        choices: [
+            { title: "Healthy weight management", description: "Build better food and activity habits." },
+            { title: "Build strength", description: "Track workouts, progress and consistency." },
+            { title: "Improve endurance", description: "Stay active with steps, cardio and weekly goals." },
+            { title: "Overall wellness", description: "Balance habits, fitness, diet and recovery." },
+        ],
+    },
+    {
+        key: "habits",
+        label: "HABITS",
+        title: "Which daily habits need work?",
+        subtitle: "AURA works best when your routine is simple and consistent.",
+        choices: [
+            { title: "Better sleep", description: "Improve your recovery and daily energy." },
+            { title: "Meditation", description: "Build calm and focus into your day." },
+            { title: "Reading", description: "Create a steady personal growth habit." },
+            { title: "Journaling", description: "Reflect on progress, mood and mindset." },
+        ],
+    },
+    {
+        key: "diet",
+        label: "NUTRITION",
+        title: "How should we guide your meals?",
+        subtitle: "This helps AURA shape your nutrition diary experience.",
+        choices: [
+            { title: "No preference", description: "Flexible food tracking without restrictions." },
+            { title: "Vegetarian", description: "Meal guidance based on vegetarian options." },
+            { title: "High-protein", description: "Focus on protein targets and macro balance." },
+            { title: "Simple calorie tracking", description: "Keep food logging fast and practical." },
+        ],
+    },
+    {
+        key: "tracking",
+        label: "TRACKING",
+        title: "What do you want to track first?",
+        subtitle: "Pick the area you want to see on your dashboard most often.",
+        choices: [
+            { title: "Calories and macros", description: "Food, protein, carbs and fat tracking." },
+            { title: "Steps and water", description: "Daily movement and hydration progress." },
+            { title: "Workouts", description: "Exercises, sets, progress and streaks." },
+            { title: "All-in-one report", description: "A combined health and habit summary." },
+        ],
+    },
+    {
+        key: "routine",
+        label: "ROUTINE",
+        title: "How intense should your plan feel?",
+        subtitle: "Choose a pace that you can realistically follow.",
+        choices: [
+            { title: "Light", description: "Small daily actions with low pressure." },
+            { title: "Balanced", description: "A practical routine for steady progress." },
+            { title: "Focused", description: "More structure with stronger accountability." },
+            { title: "Challenge mode", description: "Higher commitment with weekly targets." },
+        ],
+    },
+    {
+        key: "community",
+        label: "COMMUNITY",
+        title: "How do you stay accountable?",
+        subtitle: "AURA can feel private, social, or competitive based on your style.",
+        choices: [
+            { title: "Solo tracking", description: "Keep progress private and personal." },
+            { title: "Leaderboard", description: "Compete through XP, streaks and levels." },
+            { title: "Group challenges", description: "Join community goals and weekly tasks." },
+            { title: "Accountability buddy", description: "Stay consistent with one trusted person." },
+        ],
+    },
+    {
+        key: "lifestyle",
+        label: "FOCUS",
+        title: "What matters most this season?",
+        subtitle: "This helps AURA prioritize the right reports and reminders.",
+        choices: [
+            { title: "Physical fitness", description: "Workouts, activity and body performance." },
+            { title: "Mental clarity", description: "Habits, focus, sleep and consistency." },
+            { title: "Career and discipline", description: "Build structure around your daily goals." },
+            { title: "Balanced lifestyle", description: "Fitness, food, habits and community together." },
+        ],
+    },
+    {
+        key: "pricing",
+        label: "PLAN",
+        title: "Choose how you want to start",
+        subtitle: "You can begin free and upgrade later when you need premium tools.",
+        plans: [
+            {
+                id: "free",
+                name: "Free",
+                price: "₹0",
+                tag: "Start basic",
+                benefits: ["Basic habit tracking", "Step and water logs", "Community access"],
+            },
+            {
+                id: "weekly",
+                name: "Weekly",
+                price: "₹39/week",
+                tag: "Flexible",
+                benefits: ["Premium reports", "Advanced nutrition view", "Full challenge access"],
+            },
+            {
+                id: "monthly",
+                name: "Monthly",
+                price: "₹139/month",
+                tag: "Recommended",
+                benefits: ["Best for consistency", "Weekly AURA insights", "Premium banners and badges"],
+            },
+            {
+                id: "yearly",
+                name: "Yearly",
+                price: "₹999/year",
+                tag: "Best value",
+                benefits: ["Lowest long-term price", "Full premium access", "Priority feature access"],
+            },
+        ],
+    },
+];
+
+const initialSelections: Record<StepKey, string[]> = {
+    fitness: [],
+    habits: [],
+    diet: [],
+    tracking: [],
+    routine: [],
+    community: [],
+    lifestyle: [],
+    pricing: [],
+};
 
 export default function PreSignupScreen() {
     const navigation = useNavigation<NavigationProp>();
+
     const [stepIndex, setStepIndex] = useState(0);
+    const [selections, setSelections] = useState<Record<StepKey, string[]>>(initialSelections);
+
     const fadeAnim = useRef(new Animated.Value(1)).current;
     const slideAnim = useRef(new Animated.Value(0)).current;
 
-    const [selections, setSelections] = useState<Record<StepKey, string[]>>({
-        fitness: [],
-        habits: [],
-        diet: [],
-        community: [],
-        lifestyle: [],
-    });
-
-    const currentStep = steps[stepIndex];
+    const currentStep = useMemo(() => steps[stepIndex], [stepIndex]);
+    const currentSelections = selections[currentStep.key];
+    const selectedCount = currentSelections.length;
+    const canContinue = selectedCount > 0;
 
     const animateTransition = (direction: "forward" | "back", callback: () => void) => {
-        const toValue = direction === "forward" ? -20 : 20;
+        const toValue = direction === "forward" ? -18 : 18;
+
         Animated.parallel([
-            Animated.timing(fadeAnim, { toValue: 0, duration: 160, useNativeDriver: true }),
-            Animated.timing(slideAnim, { toValue, duration: 160, useNativeDriver: true }),
+            Animated.timing(fadeAnim, {
+                toValue: 0,
+                duration: 140,
+                useNativeDriver: true,
+            }),
+            Animated.timing(slideAnim, {
+                toValue,
+                duration: 140,
+                useNativeDriver: true,
+            }),
         ]).start(() => {
             callback();
-            slideAnim.setValue(direction === "forward" ? 20 : -20);
+
+            slideAnim.setValue(direction === "forward" ? 18 : -18);
+
             Animated.parallel([
-                Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-                Animated.timing(slideAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
+                Animated.timing(fadeAnim, {
+                    toValue: 1,
+                    duration: 180,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(slideAnim, {
+                    toValue: 0,
+                    duration: 180,
+                    useNativeDriver: true,
+                }),
             ]).start();
         });
     };
@@ -108,18 +249,34 @@ export default function PreSignupScreen() {
     const toggleChoice = (choice: string) => {
         setSelections((current) => {
             const selected = current[currentStep.key];
-            const next = selected.includes(choice)
-                ? selected.filter((item) => item !== choice)
-                : [...selected, choice];
-            return { ...current, [currentStep.key]: next };
+
+            const next =
+                selected.includes(choice)
+                    ? selected.filter((item) => item !== choice)
+                    : [...selected, choice];
+
+            return {
+                ...current,
+                [currentStep.key]: next,
+            };
         });
     };
 
+    const selectPlan = (planId: string) => {
+        setSelections((current) => ({
+            ...current,
+            pricing: [planId],
+        }));
+    };
+
     const nextStep = () => {
+        if (!canContinue) return;
+
         if (stepIndex === steps.length - 1) {
             navigation.navigate("Signup");
             return;
         }
+
         animateTransition("forward", () => setStepIndex((i) => i + 1));
     };
 
@@ -128,37 +285,27 @@ export default function PreSignupScreen() {
         animateTransition("back", () => setStepIndex((i) => i - 1));
     };
 
-    const selectedCount = selections[currentStep.key].length;
+    const progressWidth = `${((stepIndex + 1) / steps.length) * 100}%` as `${number}%`;
 
     return (
         <SafeAreaView style={styles.container}>
-            {/* Top bar */}
             <View style={styles.topBar}>
                 <TouchableOpacity
                     onPress={previousStep}
                     disabled={stepIndex === 0}
-                    style={[styles.backBtn, stepIndex === 0 && { opacity: 0 }]}
+                    style={[styles.backBtn, stepIndex === 0 && styles.backBtnHidden]}
                 >
                     <Ionicons name="arrow-back" size={18} color={INK} />
                 </TouchableOpacity>
 
-                {/* Step dots */}
-                <View style={styles.dotsRow}>
-                    {steps.map((_, i) => (
-                        <View
-                            key={i}
-                            style={[
-                                styles.dot,
-                                i === stepIndex && styles.dotActive,
-                                i < stepIndex && styles.dotDone,
-                            ]}
-                        />
-                    ))}
+                <View style={styles.progressWrap}>
+                    <View style={styles.progressTrack}>
+                        <View style={[styles.progressFill, { width: progressWidth }]} />
+                    </View>
                 </View>
 
-                {/* Step counter */}
                 <Text style={styles.stepCounter}>
-                    {currentStep.index}/{steps.length.toString().padStart(2, "0")}
+                    {String(stepIndex + 1).padStart(2, "0")}/{String(steps.length).padStart(2, "0")}
                 </Text>
             </View>
 
@@ -167,78 +314,205 @@ export default function PreSignupScreen() {
                 showsVerticalScrollIndicator={false}
                 bounces={false}
             >
-                <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-                    {/* Heading block */}
+                <Animated.View
+                    style={[
+                        styles.animatedContent,
+                        {
+                            opacity: fadeAnim,
+                            transform: [{ translateY: slideAnim }],
+                        },
+                    ]}
+                >
                     <View style={styles.headingBlock}>
-                        <Text style={styles.stepLabel}>
-                            {currentStep.key.toUpperCase()}
-                        </Text>
+                        <Text style={styles.stepLabel}>{currentStep.label}</Text>
                         <Text style={styles.title}>{currentStep.title}</Text>
                         <Text style={styles.subtitle}>{currentStep.subtitle}</Text>
                     </View>
 
-                    {/* Choices */}
-                    <View style={styles.choicesGrid}>
-                        {currentStep.choices.map((choice, i) => {
-                            const selected = selections[currentStep.key].includes(choice);
-                            return (
-                                <TouchableOpacity
-                                    key={choice}
-                                    activeOpacity={0.78}
-                                    style={[styles.choiceCard, selected && styles.choiceCardSelected]}
-                                    onPress={() => toggleChoice(choice)}
-                                >
-                                    <View style={styles.choiceInner}>
-                                        <Text style={[styles.choiceNumber, selected && styles.choiceNumberSelected]}>
-                                            {String(i + 1).padStart(2, "0")}
-                                        </Text>
-                                        <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
-                                            {choice}
-                                        </Text>
-                                        {selected && (
-                                            <View style={styles.checkBadge}>
-                                                <Ionicons name="checkmark" size={11} color={SELECTED_TEXT} />
+                    {currentStep.key !== "pricing" ? (
+                        <View style={styles.choicesGrid}>
+                            {currentStep.choices.map((choice, i) => {
+                                const selected = currentSelections.includes(choice.title);
+
+                                return (
+                                    <TouchableOpacity
+                                        key={choice.title}
+                                        activeOpacity={0.78}
+                                        style={[
+                                            styles.choiceCard,
+                                            selected && styles.choiceCardSelected,
+                                        ]}
+                                        onPress={() => toggleChoice(choice.title)}
+                                    >
+                                        <View style={styles.choiceInner}>
+                                            <View
+                                                style={[
+                                                    styles.choiceNumberBox,
+                                                    selected && styles.choiceNumberBoxSelected,
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.choiceNumber,
+                                                        selected && styles.choiceNumberSelected,
+                                                    ]}
+                                                >
+                                                    {String(i + 1).padStart(2, "0")}
+                                                </Text>
                                             </View>
-                                        )}
-                                    </View>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
 
-                    {/* Selection hint */}
-                    <Text style={styles.hint}>
-                        {selectedCount === 0
-                            ? "Select one or more"
-                            : `${selectedCount} selected · tap again to deselect`}
-                    </Text>
+                                            <View style={styles.choiceTextWrap}>
+                                                <Text
+                                                    style={[
+                                                        styles.choiceText,
+                                                        selected && styles.choiceTextSelected,
+                                                    ]}
+                                                >
+                                                    {choice.title}
+                                                </Text>
 
-                    {/* Last step note */}
-                    {currentStep.key === "lifestyle" && (
-                        <View style={styles.finalNote}>
-                            <Ionicons name="sparkles-outline" size={14} color={MUTED} />
-                            <Text style={styles.finalNoteText}>
-                                Your profile is built after signup — takes 10 seconds.
-                            </Text>
+                                                <Text
+                                                    style={[
+                                                        styles.choiceDescription,
+                                                        selected && styles.choiceDescriptionSelected,
+                                                    ]}
+                                                >
+                                                    {choice.description}
+                                                </Text>
+                                            </View>
+
+                                            <View
+                                                style={[
+                                                    styles.circleCheck,
+                                                    selected && styles.circleCheckSelected,
+                                                ]}
+                                            >
+                                                {selected && (
+                                                    <Ionicons
+                                                        name="checkmark"
+                                                        size={12}
+                                                        color={SELECTED_TEXT}
+                                                    />
+                                                )}
+                                            </View>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    ) : (
+                        <View style={styles.pricingGrid}>
+                            {currentStep.plans.map((plan) => {
+                                const selected = currentSelections.includes(plan.id);
+
+                                return (
+                                    <TouchableOpacity
+                                        key={plan.id}
+                                        activeOpacity={0.82}
+                                        style={[
+                                            styles.planCard,
+                                            selected && styles.planCardSelected,
+                                        ]}
+                                        onPress={() => selectPlan(plan.id)}
+                                    >
+                                        <View style={styles.planTop}>
+                                            <View>
+                                                <Text
+                                                    style={[
+                                                        styles.planName,
+                                                        selected && styles.planNameSelected,
+                                                    ]}
+                                                >
+                                                    {plan.name}
+                                                </Text>
+                                                <Text
+                                                    style={[
+                                                        styles.planPrice,
+                                                        selected && styles.planPriceSelected,
+                                                    ]}
+                                                >
+                                                    {plan.price}
+                                                </Text>
+                                            </View>
+
+                                            <View
+                                                style={[
+                                                    styles.planTag,
+                                                    selected && styles.planTagSelected,
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.planTagText,
+                                                        selected && styles.planTagTextSelected,
+                                                    ]}
+                                                >
+                                                    {plan.tag}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        <View style={styles.benefitsList}>
+                                            {plan.benefits.map((benefit) => (
+                                                <View key={benefit} style={styles.benefitRow}>
+                                                    <Ionicons
+                                                        name="checkmark-circle-outline"
+                                                        size={15}
+                                                        color={selected ? SELECTED_TEXT : MUTED}
+                                                    />
+                                                    <Text
+                                                        style={[
+                                                            styles.benefitText,
+                                                            selected && styles.benefitTextSelected,
+                                                        ]}
+                                                    >
+                                                        {benefit}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
                     )}
+
+                    <Text style={[styles.hint, !canContinue && styles.hintWarning]}>
+                        {canContinue
+                            ? currentStep.key === "pricing"
+                                ? "Plan selected · continue to create account"
+                                : `${selectedCount} selected · tap again to deselect`
+                            : "Select at least one option to continue"}
+                    </Text>
                 </Animated.View>
             </ScrollView>
 
-            {/* Bottom CTA */}
             <View style={styles.bottomBar}>
                 <TouchableOpacity
-                    style={styles.ctaButton}
-                    activeOpacity={0.88}
+                    style={[styles.ctaButton, !canContinue && styles.ctaButtonDisabled]}
+                    activeOpacity={canContinue ? 0.88 : 1}
                     onPress={nextStep}
+                    disabled={!canContinue}
                 >
-                    <Text style={styles.ctaText}>
-                        {stepIndex === steps.length - 1 ? "Create my profile" : "Continue"}
+                    <Text style={[styles.ctaText, !canContinue && styles.ctaTextDisabled]}>
+                        {!canContinue
+                            ? "Select an option"
+                            : stepIndex === steps.length - 1
+                                ? "Create my profile"
+                                : "Continue"}
                     </Text>
+
+                    {canContinue && (
+                        <Ionicons
+                            name="arrow-forward"
+                            size={17}
+                            color={colors.background}
+                        />
+                    )}
                 </TouchableOpacity>
 
                 {stepIndex === 0 && (
-                    <Text style={styles.skipText}>No account required to explore</Text>
+                    <Text style={styles.skipText}>Your answers help personalize AURA after signup.</Text>
                 )}
             </View>
         </SafeAreaView>
@@ -251,17 +525,17 @@ const styles = StyleSheet.create({
         backgroundColor: BG,
     },
 
-    /* Top navigation bar */
     topBar: {
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 20,
         paddingTop: 10,
-        paddingBottom: 16,
+        paddingBottom: 14,
+        gap: 14,
     },
     backBtn: {
-        width: 36,
-        height: 36,
+        width: 38,
+        height: 38,
         borderRadius: radii.button,
         backgroundColor: CARD_BG,
         borderWidth: 1,
@@ -269,29 +543,26 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
-    dotsRow: {
+    backBtnHidden: {
+        opacity: 0,
+    },
+    progressWrap: {
         flex: 1,
-        flexDirection: "row",
-        justifyContent: "center",
-        alignItems: "center",
-        gap: 6,
     },
-    dot: {
-        width: 6,
+    progressTrack: {
+        width: "100%",
         height: 6,
-        borderRadius: 3,
+        borderRadius: 100,
         backgroundColor: BORDER,
+        overflow: "hidden",
     },
-    dotActive: {
-        width: 20,
-        backgroundColor: INK,
-        borderRadius: 3,
-    },
-    dotDone: {
+    progressFill: {
+        height: "100%",
+        borderRadius: 100,
         backgroundColor: ACCENT,
     },
     stepCounter: {
-        width: 36,
+        width: 48,
         textAlign: "right",
         fontFamily: fonts.label,
         fontSize: 11,
@@ -299,33 +570,33 @@ const styles = StyleSheet.create({
         letterSpacing: 0.5,
     },
 
-    /* Scroll content */
     scroll: {
-        paddingHorizontal: 24,
-        paddingBottom: 32,
+        paddingHorizontal: 22,
+        paddingBottom: 34,
+    },
+    animatedContent: {
+        flex: 1,
     },
 
-    /* Heading */
     headingBlock: {
-        paddingTop: 8,
-        paddingBottom: 28,
+        paddingTop: 12,
+        paddingBottom: 26,
     },
     stepLabel: {
         fontFamily: fonts.label,
         fontSize: 10,
-        letterSpacing: 2.5,
+        letterSpacing: 2.4,
         color: MUTED,
         marginBottom: 12,
     },
     title: {
         ...type.display,
-        fontSize: 36,
+        fontSize: 33,
         fontFamily: fonts.display,
         color: INK,
-        lineHeight: 44,
+        lineHeight: 40,
         letterSpacing: -1,
         marginBottom: 10,
-        // If you have a serif font loaded, set fontFamily here e.g. "Playfair Display"
     },
     subtitle: {
         fontFamily: fonts.body,
@@ -335,9 +606,8 @@ const styles = StyleSheet.create({
         letterSpacing: 0.1,
     },
 
-    /* Choice cards */
     choicesGrid: {
-        gap: 10,
+        gap: 11,
     },
     choiceCard: {
         backgroundColor: CARD_BG,
@@ -347,29 +617,45 @@ const styles = StyleSheet.create({
         overflow: "hidden",
     },
     choiceCardSelected: {
-        backgroundColor: SELECTED_BG,
-        borderColor: SELECTED_BG,
+        backgroundColor: ACCENT,
+        borderColor: ACCENT,
     },
     choiceInner: {
         flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: 18,
-        paddingVertical: 18,
-        gap: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 16,
+        gap: 13,
+    },
+    choiceNumberBox: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: BG,
+        borderWidth: 1,
+        borderColor: BORDER,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    choiceNumberBoxSelected: {
+        backgroundColor: "rgba(255,255,255,0.16)",
+        borderColor: "rgba(255,255,255,0.24)",
     },
     choiceNumber: {
         fontFamily: fonts.label,
         fontSize: 11,
-        color: "#8A93A3",
-        letterSpacing: 0.5,
-        width: 22,
+        color: MUTED,
+        letterSpacing: 0.4,
     },
     choiceNumberSelected: {
         color: SELECTED_TEXT,
     },
-    choiceText: {
+    choiceTextWrap: {
         flex: 1,
-        fontSize: 16,
+        gap: 4,
+    },
+    choiceText: {
+        fontSize: 15.5,
         fontFamily: fonts.heading,
         color: INK,
         letterSpacing: -0.2,
@@ -377,53 +663,128 @@ const styles = StyleSheet.create({
     choiceTextSelected: {
         color: SELECTED_TEXT,
     },
-    checkBadge: {
+    choiceDescription: {
+        fontSize: 12.5,
+        fontFamily: fonts.body,
+        color: MUTED,
+        lineHeight: 18,
+    },
+    choiceDescriptionSelected: {
+        color: "rgba(255,255,255,0.78)",
+    },
+    circleCheck: {
         width: 22,
         height: 22,
         borderRadius: 11,
-        backgroundColor: "rgba(14,14,16,0.16)",
+        borderWidth: 1,
+        borderColor: BORDER,
         alignItems: "center",
         justifyContent: "center",
     },
-
-    /* Hint */
-    hint: {
-        marginTop: 14,
-        fontSize: 12,
-        color: MUTED,
-        textAlign: "center",
-        letterSpacing: 0.2,
+    circleCheckSelected: {
+        borderColor: "rgba(255,255,255,0.4)",
+        backgroundColor: "rgba(0,0,0,0.14)",
     },
 
-    /* Final step note */
-    finalNote: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        marginTop: 24,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
+    pricingGrid: {
+        gap: 12,
+    },
+    planCard: {
         backgroundColor: CARD_BG,
-        borderRadius: 12,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: BORDER,
+        padding: 16,
+        gap: 14,
+    },
+    planCardSelected: {
+        backgroundColor: ACCENT,
+        borderColor: ACCENT,
+    },
+    planTop: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+    planName: {
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        color: INK,
+        letterSpacing: -0.2,
+    },
+    planNameSelected: {
+        color: SELECTED_TEXT,
+    },
+    planPrice: {
+        marginTop: 4,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        color: INK,
+        letterSpacing: -0.6,
+    },
+    planPriceSelected: {
+        color: SELECTED_TEXT,
+    },
+    planTag: {
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 100,
+        backgroundColor: BG,
         borderWidth: 1,
         borderColor: BORDER,
     },
-    finalNoteText: {
+    planTagSelected: {
+        backgroundColor: "rgba(255,255,255,0.16)",
+        borderColor: "rgba(255,255,255,0.24)",
+    },
+    planTagText: {
+        fontFamily: fonts.label,
+        fontSize: 11,
+        color: MUTED,
+    },
+    planTagTextSelected: {
+        color: SELECTED_TEXT,
+    },
+    benefitsList: {
+        gap: 8,
+    },
+    benefitRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    benefitText: {
         flex: 1,
+        fontFamily: fonts.body,
         fontSize: 13,
         color: MUTED,
-        lineHeight: 19,
+        lineHeight: 18,
+    },
+    benefitTextSelected: {
+        color: "rgba(255,255,255,0.82)",
     },
 
-    /* Bottom CTA */
+    hint: {
+        marginTop: 16,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        color: MUTED,
+        textAlign: "center",
+        letterSpacing: 0.1,
+    },
+    hintWarning: {
+        color: "#9B6B3D",
+    },
+
     bottomBar: {
-        paddingHorizontal: 24,
-        paddingTop: 16,
-        paddingBottom: 28,
+        paddingHorizontal: 22,
+        paddingTop: 15,
+        paddingBottom: 26,
         borderTopWidth: 1,
-        borderTopColor: ACCENT,
+        borderTopColor: BORDER,
         backgroundColor: BG,
-        gap: 12,
+        gap: 10,
         alignItems: "center",
     },
     ctaButton: {
@@ -434,26 +795,27 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: 10,
+        gap: 9,
+    },
+    ctaButtonDisabled: {
+        backgroundColor: CARD_BG,
+        borderWidth: 1,
+        borderColor: BORDER,
     },
     ctaText: {
-  
         color: colors.background,
         fontFamily: fonts.button,
         fontSize: 15,
         letterSpacing: -0.3,
     },
-    ctaArrow: {
-        width: 26,
-        height: 26,
-        borderRadius: 13,
-        backgroundColor: ACCENT,
-        alignItems: "center",
-        justifyContent: "center",
+    ctaTextDisabled: {
+        color: MUTED,
     },
     skipText: {
+        fontFamily: fonts.body,
         fontSize: 12,
         color: MUTED,
+        textAlign: "center",
         letterSpacing: 0.1,
     },
 });
