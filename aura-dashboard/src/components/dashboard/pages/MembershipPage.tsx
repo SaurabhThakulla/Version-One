@@ -16,6 +16,26 @@ import {
   Panel,
 } from "./PagePrimitives";
 
+function formatMoney(priceMinor: number, currency: string) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: priceMinor % 100 === 0 ? 0 : 2,
+  }).format(priceMinor / 100);
+}
+
+function getBillingLabel(durationDays: number) {
+  if (durationDays === 7) return "per week";
+  if (durationDays === 30) return "per month";
+  if (durationDays === 365) return "per year";
+  return `for ${durationDays} days`;
+}
+
+function getDaysRemaining(endsAt: string) {
+  const remainingMs = new Date(endsAt).getTime() - Date.now();
+  return Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+}
+
 export default function MembershipPage() {
   const { refreshUser } = useAuth();
   const [shop, setShop] = useState<Shop | null>(null);
@@ -60,7 +80,7 @@ export default function MembershipPage() {
     <div>
       <PageHeader
         title="Membership"
-        description="Review your current plan and activate Premium with Aura coins."
+        description="Compare Premium pricing and activate a plan with Aura coins."
         action={
           shop && (
             <div className="flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
@@ -83,17 +103,26 @@ export default function MembershipPage() {
                   <Crown className="text-amber-300" />
                   <div>
                     <p className="font-semibold text-white">Premium is active</p>
-                    <p className="mt-1 text-xs text-slate-300">
-                      Valid until {new Date(shop.activeSubscription.endsAt).toLocaleDateString()}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                      <span>
+                        Valid until {new Date(shop.activeSubscription.endsAt).toLocaleDateString()}
+                      </span>
+                      <span className="rounded-full border border-cyan-300/20 bg-cyan-400/10 px-2 py-0.5 font-semibold text-cyan-100">
+                        {getDaysRemaining(shop.activeSubscription.endsAt)} days remaining
+                      </span>
+                    </div>
                   </div>
                 </div>
               </Panel>
             )}
 
             <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-              {shop?.membershipPlans.map((plan) => (
-                <Panel key={plan.id} className="flex flex-col">
+              {shop?.membershipPlans.map((plan) => {
+                const canPurchaseWithCoins =
+                  plan.id === "daily" || plan.id === "weekly";
+
+                return (
+                  <Panel key={plan.id} className="flex flex-col">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-bold text-white">{plan.title}</h2>
@@ -105,9 +134,21 @@ export default function MembershipPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-5 flex items-baseline gap-2">
-                    <span className="text-3xl font-bold text-white">{plan.priceCoins}</span>
-                    <span className="text-sm text-slate-400">coins</span>
+                  <div className="mt-5">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-bold text-white">
+                        {formatMoney(plan.priceMinor, plan.currency)}
+                      </span>
+                      <span className="text-sm text-slate-400">
+                        {getBillingLabel(plan.durationDays)}
+                      </span>
+                    </div>
+                    {canPurchaseWithCoins && (
+                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-300/15 bg-amber-400/8 px-3 py-2 text-sm text-amber-100">
+                        <Coins size={15} />
+                        Or {plan.priceCoins.toLocaleString()} Aura coins
+                      </div>
+                    )}
                   </div>
                   <ul className="my-5 flex-1 space-y-2">
                     {plan.benefits.map((benefit) => (
@@ -117,16 +158,28 @@ export default function MembershipPage() {
                       </li>
                     ))}
                   </ul>
-                  <button
-                    type="button"
-                    disabled={busyId === plan.id || shop.userRole === "admin"}
-                    onClick={() => void purchase(plan.id)}
-                    className="h-11 rounded-xl bg-cyan-400 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {busyId === plan.id ? "Activating..." : "Activate with coins"}
-                  </button>
-                </Panel>
-              ))}
+                  <div className="space-y-2">
+                    {canPurchaseWithCoins && (
+                      <button
+                        type="button"
+                        disabled={busyId === plan.id || shop.userRole === "admin"}
+                        onClick={() => void purchase(plan.id)}
+                        className="h-11 w-full rounded-xl bg-cyan-400 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {busyId === plan.id
+                          ? "Activating..."
+                          : `Activate for ${plan.priceCoins.toLocaleString()} coins`}
+                      </button>
+                    )}
+                    <div className="h-10 rounded-xl border border-white/10 bg-slate-950/35 px-3 text-center text-xs leading-10 text-slate-400">
+                      {shop.cashCheckoutEnabled
+                        ? `${formatMoney(plan.priceMinor, plan.currency)} online checkout`
+                        : "Online payment coming soon"}
+                    </div>
+                  </div>
+                  </Panel>
+                );
+              })}
             </div>
           </>
         )}

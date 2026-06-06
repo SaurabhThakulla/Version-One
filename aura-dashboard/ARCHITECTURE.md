@@ -128,6 +128,8 @@ their own role through the user-management screen.
 - Food records can be submitted by users and verified or rejected by admins.
 - Membership state is synchronized by the membership service before profile
   data is returned.
+- Membership cards display the configured cash price and Aura coin alternative.
+  Cash checkout visibility follows `PAYMENT_CHECKOUT_ENABLED`.
 - Admin overview data aggregates users, posts, streaks, and login activity.
 
 ## Active User Metrics

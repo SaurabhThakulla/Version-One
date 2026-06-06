@@ -121,6 +121,7 @@ export type MembershipPlan = {
 
 export type Shop = {
     userRole: AuthRole;
+    cashCheckoutEnabled: boolean;
     wallet: { balance: number };
     membershipPlans: MembershipPlan[];
     activeSubscription: {

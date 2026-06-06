@@ -294,7 +294,7 @@ export const admobSsvRateLimiter = createRateLimiter({
 export const shopRateLimiter = createRateLimiter({
     identifier: "shop",
     windowMs: 1 * MINUTE_MS,
-    limit: 80,
+    limit: 30,
     context: "shop requests",
 });
 

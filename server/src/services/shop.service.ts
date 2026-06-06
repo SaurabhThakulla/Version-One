@@ -114,7 +114,6 @@ export const getShop = async (userId: string) => {
                     and(
                         eq(userSubscriptions.userId, userId),
                         eq(userSubscriptions.status, "active"),
-                        lte(userSubscriptions.startsAt, now),
                         gt(userSubscriptions.endsAt, now)
                     )
                 )
