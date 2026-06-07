@@ -2,37 +2,66 @@
 
 ## Purpose
 
-The step counter screen tracks the user's daily movement using the device pedometer, lets the user set a daily step goal, and converts the live step count into useful progress metrics.
+The step counter screen tracks daily movement, lets the user set a daily step goal, and turns step data into progress metrics.
 
-## Current Flow
+## Current Scope
+
+This PR is a safe first version of the step counter.
+
+```txt
+Current version
+  ├── iOS: reads step history through Expo Pedometer date ranges
+  ├── Android: tracks live steps while the screen is open
+  ├── Stores goal locally in AsyncStorage
+  ├── Stores cached step snapshots locally
+  └── Shows clear fallback messages when full history is unavailable
+```
+
+## Important Android Limitation
+
+Expo Pedometer cannot be used as the full source of truth for Android closed-app step history.
+
+```txt
+Android with Expo Pedometer
+  ├── watchStepCount works for live updates while active
+  ├── background updates are not delivered
+  └── daily / weekly history needs a native health data source
+```
+
+For production Android step tracking, AURA should add a separate Health Connect integration.
+
+```txt
+Future branch
+  feat/android-health-connect-steps
+```
+
+## Current Screen Flow
 
 ```txt
 StepCounterScreen
   ├── Loads saved daily step goal from AsyncStorage
   ├── Checks pedometer availability
-  ├── Requests Motion/Fitness permission
-  ├── Reads last 7 days of step history from the device pedometer
-  ├── Saves daily step snapshots in AsyncStorage as a fallback cache
-  ├── Starts live step watching while the screen is focused
-  └── Removes the live watcher when the screen is unfocused
+  ├── Requests step permission
+  ├── Reads available step data
+  ├── Uses AsyncStorage cache as fallback
+  ├── Starts live step watcher while focused
+  └── Cancels live watcher when unfocused
 ```
 
 ## Data Sources
 
-### 1. Device pedometer
+### 1. Expo Pedometer
 
-The primary source is `Pedometer` from `expo-sensors`.
+Used for:
 
-It is used for:
-
-- checking device support
-- requesting Motion/Fitness permission
-- reading step counts for a date range
-- watching live steps while the screen is open
+```txt
+- checking pedometer availability
+- requesting step permission
+- reading iOS step history
+- watching live steps while the screen is active
+```
 
 ### 2. AsyncStorage
-
-AsyncStorage is used for lightweight local persistence.
 
 Stored keys:
 
@@ -46,161 +75,81 @@ Stores the user's daily step goal.
 aura_steps_YYYY-MM-DD
 ```
 
-Stores cached step count snapshots for each day. This works as a fallback when the pedometer cannot be read immediately.
+Stores cached daily step snapshots.
 
-## Screen State
-
-```txt
-stepGoal
-```
-
-The active daily step goal. Default is `10,000`.
+## Goal Flow
 
 ```txt
-goalDraft
-```
-
-The editable input value before saving the goal.
-
-```txt
-todaySteps
-```
-
-The current step count for today.
-
-```txt
-weekData
-```
-
-Seven-day step data used for the weekly chart.
-
-```txt
-isAvailable
-```
-
-Whether the device supports pedometer data.
-
-```txt
-permissionGranted
-```
-
-Whether the user has granted Motion/Fitness permission.
-
-```txt
-statusMessage
-```
-
-User-facing message for unsupported devices, missing permission, or sync failure.
-
-## Derived UI Metrics
-
-The UI does not hardcode activity stats anymore. It derives them from `todaySteps`, `weekData`, and `stepGoal`.
-
-```txt
-progressPercent = todaySteps / stepGoal
-```
-
-Used by:
-
-- circular progress ring
-- progress bar
-- percentage label
-
-```txt
-caloriesBurned = steps * 0.045
-```
-
-Estimated calories from steps.
-
-```txt
-distanceKm = steps * 0.0007
-```
-
-Estimated walking distance.
-
-```txt
-activeMinutes = steps / 110
-```
-
-Estimated active walking time.
-
-```txt
-activeStreak
-```
-
-Counts consecutive days, starting from today, where steps are greater than or equal to the active goal.
-
-## Goal Update Flow
-
-```txt
-User edits daily goal
+User opens screen
   ↓
-User taps Save
+Load goal from AsyncStorage
   ↓
-Goal is validated between 1,000 and 50,000
+If no saved goal exists, use 10,000
   ↓
-Goal is saved to AsyncStorage
+User edits goal
   ↓
-Progress ring, stats, chart status, and streak recalculate
+Validate goal between 1,000 and 50,000
+  ↓
+Save goal locally
+  ↓
+Recalculate progress, chart, and streak
 ```
 
 ## Focus Lifecycle
 
-The screen uses `useFocusEffect` so the live watcher runs only when the step counter screen is active.
+The watcher must only run while the screen is focused.
 
 ```txt
 Screen focused
-  ├── load goal
   ├── refresh step data
   └── start live watcher
 
 Screen unfocused
-  └── remove live watcher
+  ├── cancel async startup
+  └── remove active watcher
 ```
 
-This avoids keeping unnecessary sensor listeners active when the user leaves the screen.
+This avoids sensor listeners continuing after the user leaves the screen.
 
-## Fallback Behavior
+## Derived UI Metrics
 
-If the device does not support pedometer data:
+The screen no longer uses hardcoded values.
 
 ```txt
-Show status message
-Use cached AsyncStorage values if available
+progressPercent = todaySteps / stepGoal
+caloriesBurned = steps * 0.045
+distanceKm = steps * 0.0007
+activeMinutes = steps / 110
+activeStreak = consecutive days where steps >= goal
 ```
 
-If the user denies Motion/Fitness permission:
+## Future Production Architecture
+
+### iOS
 
 ```txt
-Show permission message
-Use cached AsyncStorage values if available
+iOS device step source
+  ↓
+Read daily / weekly step history
+  ↓
+Update AURA step screen
+  ↓
+Optionally sync daily summary to backend
 ```
 
-If step sync fails:
+### Android
 
 ```txt
-Show retry message
-Allow pull-to-refresh
+Health Connect
+  ↓
+Read Steps records for today / week
+  ↓
+Update AURA step screen
+  ↓
+Sync daily summary to backend
 ```
 
-## Important Testing Notes
-
-This feature must be tested on a real device. Emulators may not provide real pedometer data.
-
-Recommended test cases:
-
-- first app open with no permission granted
-- grant Motion/Fitness permission
-- deny permission
-- save a new daily goal
-- leave and reopen the screen
-- pull to refresh
-- test on a real Android development build
-- verify weekly chart updates from real pedometer data
-
-## Future Backend Upgrade
-
-Currently the step system is local-device based. Later, it can be upgraded to sync with the backend.
+### Backend Sync Later
 
 Possible future tables:
 
@@ -228,15 +177,28 @@ step_logs
 Future sync flow:
 
 ```txt
-Mobile pedometer
+Mobile step source
   ↓
-Local step cache
+Local cache
   ↓
 POST daily step summary to backend
   ↓
 Backend stores step_logs
   ↓
-Dashboard / reports / AI health report can use step history
+Reports / dashboard / AI health report use step history
 ```
 
-For now, keeping the feature local avoids extra backend complexity while making the screen functional and real-time.
+## Testing Notes
+
+Test on a real device.
+
+```txt
+- first launch with empty storage
+- default goal should be 10,000
+- save custom goal
+- leave screen during loading
+- reopen screen
+- pull to refresh
+- verify watcher stops after leaving screen
+- verify Android message does not promise background history
+```
