@@ -45,18 +45,66 @@ type ProfileMetric = {
     value: number;
 };
 
+type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year";
+
 type DetailChartCardProps = {
     title: string;
     subtitle: string;
     tint: string;
     fill: string;
     metrics: ProfileMetric[];
+    expandedMetrics: ProfileMetric[];
+    isExpanded: boolean;
+    onToggleExpanded: () => void;
 };
+
+const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
+    "Last week",
+    "Last month",
+    "Last 3 months",
+    "Last year",
+];
+
+const EXERCISE_METRICS: ProfileMetric[] = [
+    { label: "Back", value: 74 },
+    { label: "Chest", value: 72 },
+    { label: "Core", value: 79 },
+    { label: "Shoulders", value: 76 },
+    { label: "Arms", value: 70 },
+    { label: "Legs", value: 84 },
+];
+
+const ADDITIONAL_MUSCLE_METRICS: ProfileMetric[] = [
+    { label: "Biceps", value: 68 },
+    { label: "Triceps", value: 71 },
+    { label: "Glutes", value: 82 },
+    { label: "Calves", value: 64 },
+    { label: "Lower Back", value: 66 },
+    { label: "Hamstrings", value: 77 },
+];
+
+const DIET_METRICS: ProfileMetric[] = [
+    { label: "Protein", value: 74 },
+    { label: "Carbs", value: 81 },
+    { label: "Fats", value: 66 },
+    { label: "Fiber", value: 69 },
+    { label: "Vitamins", value: 78 },
+    { label: "Minerals", value: 73 },
+];
+
+const MICRONUTRIENT_METRICS: ProfileMetric[] = [
+    { label: "Vitamin C", value: 86 },
+    { label: "Vitamin D", value: 62 },
+    { label: "Calcium", value: 76 },
+    { label: "Iron", value: 68 },
+    { label: "Magnesium", value: 72 },
+    { label: "Potassium", value: 79 },
+];
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 function getChartPoint(index: number, total: number, radius: number, center: number) {
-    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
+    const angle = -2 * Math.PI / 3 + (index * 2 * Math.PI) / total;
 
     return {
         x: center + radius * Math.cos(angle),
@@ -64,18 +112,32 @@ function getChartPoint(index: number, total: number, radius: number, center: num
     };
 }
 
-function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCardProps) {
-    const size = 210;
+function DetailChartCard({
+    title,
+    subtitle,
+    tint,
+    fill,
+    metrics,
+    expandedMetrics,
+    isExpanded,
+    onToggleExpanded,
+}: DetailChartCardProps) {
+    const size = 300;
     const center = size / 2;
-    const radius = 58;
-    const labelRadius = 84;
-    const total = metrics.length;
-    const shapePoints = metrics
+    const radius = 92;
+    const labelRadius = 122;
+    const visibleTileMetrics = isExpanded ? [...metrics, ...expandedMetrics] : metrics;
+    const graphMetrics = visibleTileMetrics;
+    const total = graphMetrics.length;
+    const shapePoints = graphMetrics
         .map((metric, index) => {
             const point = getChartPoint(index, total, radius * (clampPercent(metric.value) / 100), center);
             return `${point.x},${point.y}`;
         })
         .join(" ");
+    const [selectedTimeframe, setSelectedTimeframe] =
+        useState<DetailTimeframe>("Last month");
+    const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
 
     return (
         <View style={styles.detailCard}>
@@ -89,11 +151,28 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
                 </View>
             </View>
 
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isTimeframePickerOpen }}
+                activeOpacity={0.84}
+                style={styles.detailDateSelector}
+                onPress={() => setIsTimeframePickerOpen(true)}
+            >
+                <Ionicons name="time-outline" size={17} color={colors.text} />
+                <Text style={styles.detailDateSelectorText}>
+                    {selectedTimeframe}
+                </Text>
+                <Ionicons
+                    name="chevron-down"
+                    size={18}
+                    color={colors.text}
+                />
+            </TouchableOpacity>
+
             <View style={styles.detailChartWrap}>
                 <Svg width={size} height={size}>
-                    <Circle cx={center} cy={center} r={78} stroke="rgba(255,255,255,0.08)" strokeWidth={1} fill="rgba(255,255,255,0.02)" />
-                    {[0.35, 0.68, 1].map((scale) => {
-                        const points = metrics
+                    {[0.17, 0.33, 0.5, 0.67, 0.83, 1].map((scale) => {
+                        const points = graphMetrics
                             .map((_, index) => {
                                 const point = getChartPoint(index, total, radius * scale, center);
                                 return `${point.x},${point.y}`;
@@ -110,10 +189,14 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
                             />
                         );
                     })}
-                    {metrics.map((metric, index) => {
+                    {graphMetrics.map((metric, index) => {
                         const edge = getChartPoint(index, total, radius, center);
                         const label = getChartPoint(index, total, labelRadius, center);
-                        const anchor = label.x < center - 8 ? "end" : label.x > center + 8 ? "start" : "middle";
+                        const anchor = label.x < center - 56
+                            ? "start"
+                            : label.x > center + 56
+                                ? "end"
+                                : "middle";
 
                         return (
                             <React.Fragment key={metric.label}>
@@ -121,9 +204,9 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
                                 <SvgText
                                     x={label.x}
                                     y={label.y + 4}
-                                    fill="#AEB8D0"
-                                    fontSize="10"
-                                    fontWeight="700"
+                                    fill="#F0F4FF"
+                                    fontSize={isExpanded ? "9" : "12"}
+                                    fontWeight="500"
                                     textAnchor={anchor}
                                 >
                                     {metric.label}
@@ -137,13 +220,83 @@ function DetailChartCard({ title, subtitle, tint, fill, metrics }: DetailChartCa
             </View>
 
             <View style={styles.metricGrid}>
-                {metrics.map((metric) => (
+                {visibleTileMetrics.map((metric) => (
                     <View key={metric.label} style={styles.metricPill}>
                         <Text style={styles.metricLabel}>{metric.label}</Text>
                         <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
                     </View>
                 ))}
             </View>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isExpanded }}
+                activeOpacity={0.82}
+                style={styles.moreDetailsButton}
+                onPress={onToggleExpanded}
+            >
+                <Text style={styles.moreDetailsButtonText}>
+                    {isExpanded ? "Show less" : "More details"}
+                </Text>
+                <Ionicons
+                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={tint}
+                />
+            </TouchableOpacity>
+
+            <Modal
+                visible={isTimeframePickerOpen}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setIsTimeframePickerOpen(false)}
+            >
+                <View style={styles.timeframeModalRoot}>
+                    <Pressable
+                        style={styles.timeframeBackdrop}
+                        onPress={() => setIsTimeframePickerOpen(false)}
+                    />
+                    <View style={styles.timeframeSheet}>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
+                        {DETAIL_TIMEFRAMES.map((timeframe) => {
+                            const isSelected = timeframe === selectedTimeframe;
+
+                            return (
+                                <TouchableOpacity
+                                    key={timeframe}
+                                    accessibilityRole="button"
+                                    activeOpacity={0.82}
+                                    style={[
+                                        styles.timeframeOption,
+                                        isSelected && styles.timeframeOptionSelected,
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedTimeframe(timeframe);
+                                        setIsTimeframePickerOpen(false);
+                                    }}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.timeframeOptionText,
+                                            isSelected && styles.timeframeOptionTextSelected,
+                                        ]}
+                                    >
+                                        {timeframe}
+                                    </Text>
+                                    {isSelected ? (
+                                        <Ionicons
+                                            name="checkmark-circle"
+                                            size={20}
+                                            color={colors.accent}
+                                        />
+                                    ) : null}
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -171,6 +324,8 @@ export default function ProfileScreen() {
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
+    const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
+    const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
@@ -448,19 +603,6 @@ export default function ProfileScreen() {
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
 
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
-    const exerciseMetrics: ProfileMetric[] = [
-        { label: "Shoulder", value: clampPercent(58 + Math.min(currentStreakDays, 12) * 2) },
-        { label: "Legs", value: clampPercent(62 + weeklyTotal * 3) },
-        { label: "Chest", value: clampPercent(54 + Math.round(xpPercent / 4)) },
-        { label: "Core", value: clampPercent(66 + (profile?.tasksDoneToday ?? 0) * 5) },
-    ];
-    const dietMetrics: ProfileMetric[] = [
-        { label: "Nutrition", value: clampPercent(64 + (profile?.tasksDoneToday ?? 0) * 4) },
-        { label: "Carbs", value: clampPercent(68 + Math.min(weeklyTotal, 8) * 2) },
-        { label: "Protein", value: clampPercent(58 + Math.round(xpPercent / 5)) },
-        { label: "Fiber", value: clampPercent(52 + Math.min(currentStreakDays, 10) * 3) },
-    ];
-
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <TopToast
@@ -581,7 +723,10 @@ export default function ProfileScreen() {
                     subtitle="Muscle focus balance"
                     tint={colors.accent}
                     fill={colors.accentSoft}
-                    metrics={exerciseMetrics}
+                    metrics={EXERCISE_METRICS}
+                    expandedMetrics={ADDITIONAL_MUSCLE_METRICS}
+                    isExpanded={isExerciseDetailsExpanded}
+                    onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                 />
 
                 <DetailChartCard
@@ -589,7 +734,10 @@ export default function ProfileScreen() {
                     subtitle="Nutrition balance"
                     tint={colors.accent}
                     fill={colors.accentSoft}
-                    metrics={dietMetrics}
+                    metrics={DIET_METRICS}
+                    expandedMetrics={MICRONUTRIENT_METRICS}
+                    isExpanded={isDietDetailsExpanded}
+                    onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                 />
 
                 {/* WEEKLY CHART */}

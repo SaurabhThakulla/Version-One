@@ -18,7 +18,7 @@ export const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: "rgba(255,255,255,0.07)",
         borderRadius: radii.card,
-        padding: 20,
+        padding: 10,
         marginBottom: 12,
         overflow: "hidden",
     },
@@ -263,8 +263,100 @@ export const styles = StyleSheet.create({
 
     detailChartWrap: {
         alignItems: "center",
-        marginTop: 2,
+        marginTop: 8,
         marginBottom: 4,
+    },
+
+    detailDateSelector: {
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        marginTop: 8,
+        paddingHorizontal: 14,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    detailDateSelectorText: {
+        flex: 1,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+        textAlign: "center",
+    },
+
+    timeframeModalRoot: {
+        flex: 1,
+        justifyContent: "flex-end",
+        backgroundColor: colors.overlay,
+    },
+
+    timeframeBackdrop: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+    },
+
+    timeframeSheet: {
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: 28,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        borderWidth: 1,
+        borderBottomWidth: 0,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    timeframeHandle: {
+        alignSelf: "center",
+        width: 42,
+        height: 4,
+        marginBottom: 18,
+        borderRadius: 999,
+        backgroundColor: colors.inactive,
+    },
+
+    timeframeSheetTitle: {
+        marginBottom: 12,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+    },
+
+    timeframeOption: {
+        minHeight: 52,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginBottom: 8,
+        paddingHorizontal: 14,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    timeframeOptionSelected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    timeframeOptionText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+    },
+
+    timeframeOptionTextSelected: {
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
     },
 
     metricGrid: {
@@ -294,6 +386,26 @@ export const styles = StyleSheet.create({
         marginTop: 4,
         fontSize: 16,
         fontWeight: "900",
+    },
+
+    moreDetailsButton: {
+        minHeight: 42,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        marginTop: 12,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    moreDetailsButtonText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        fontWeight: "800",
     },
 
     chartCard: {
