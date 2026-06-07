@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Platform,
@@ -70,10 +70,6 @@ function estimateCalories(steps: number) {
 
 function estimateDistanceKm(steps: number) {
     return Number((steps * 0.0007).toFixed(1));
-}
-
-function estimateActiveMinutes(steps: number) {
-    return Math.round(steps / 110);
 }
 
 function getLastSevenDates() {
@@ -289,32 +285,15 @@ export default function StepCounterScreen() {
 
     const progressPercent = Math.min(100, Math.max(0, (todaySteps / stepGoal) * 100 || 0));
     const strokeDashoffset = circumference - (circumference * progressPercent) / 100;
-    const maxSteps = Math.max(stepGoal, ...weekData.map((item) => item.steps), 1);
     const yesterdaySteps = weekData.length >= 2 ? weekData[weekData.length - 2].steps : 0;
-    const weeklyAverage = weekData.length
-        ? Math.round(weekData.reduce((total, item) => total + item.steps, 0) / weekData.length)
-        : 0;
-
     const caloriesBurned = estimateCalories(todaySteps);
     const distanceWalked = estimateDistanceKm(todaySteps);
-    const activeMinutes = estimateActiveMinutes(todaySteps);
     const remainingSteps = Math.max(stepGoal - todaySteps, 0);
 
-    const activeStreak = useMemo(() => {
-        let streak = 0;
-        for (let index = weekData.length - 1; index >= 0; index -= 1) {
-            if (weekData[index].steps >= stepGoal) streak += 1;
-            else break;
-        }
-        return streak;
-    }, [stepGoal, weekData]);
-
     const achievementTitle = todaySteps >= stepGoal ? "Goal completed" : "Today's target";
-    const achievementBadge = todaySteps >= stepGoal
-        ? `${Math.max(activeStreak, 1)}-day streak`
-        : `${formatNumber(remainingSteps)} steps left`;
+    const achievementBadge = todaySteps >= stepGoal ? "Daily goal done" : `${formatNumber(remainingSteps)} steps left`;
     const achievementMessage = todaySteps >= stepGoal
-        ? "You've hit today's goal. Keep moving to extend the streak."
+        ? "You've hit today's goal. Keep moving to maintain your activity."
         : `Walk ${formatNumber(remainingSteps)} more steps to complete today's goal.`;
 
     return (
@@ -396,28 +375,6 @@ export default function StepCounterScreen() {
                 <View style={styles.statsGrid}>
                     <StatCard icon="flame" value={formatNumber(caloriesBurned)} unit="kcal" label="Calories burned" delta={getDeltaText(caloriesBurned, estimateCalories(yesterdaySteps), "kcal")} />
                     <StatCard icon="location" value={String(distanceWalked)} unit="km" label="Distance walked" delta={getDeltaText(distanceWalked, estimateDistanceKm(yesterdaySteps), "km")} />
-                    <StatCard icon="time" value={formatNumber(activeMinutes)} unit="min" label="Active minutes" delta={getDeltaText(todaySteps, yesterdaySteps)} />
-                    <StatCard icon="flash" value={formatNumber(activeStreak)} unit="days" label="Active streak" delta={todaySteps >= stepGoal ? "Goal completed today" : `${formatNumber(remainingSteps)} left today`} />
-                </View>
-
-                <View style={styles.chartCard}>
-                    <View style={styles.chartHeader}>
-                        <Text style={styles.chartTitle}>Weekly steps</Text>
-                        <Text style={styles.chartAvg}>Avg: <Text style={styles.chartAvgHighlight}>{formatNumber(weeklyAverage)}</Text>/day</Text>
-                    </View>
-                    <View style={styles.barsWrap}>
-                        {weekData.map((item) => {
-                            const height = item.steps <= 0 ? 4 : Math.max(6, (item.steps / maxSteps) * 100);
-                            return (
-                                <View key={item.dateKey} style={styles.barCol}>
-                                    <View style={styles.barOuter}>
-                                        <View style={[styles.barFill, item.type === "today" && styles.todayBar, item.type === "done" && styles.doneBar, item.type === "low" && styles.lowBar, { height: `${height}%` }]} />
-                                    </View>
-                                    <Text style={[styles.barDay, item.type === "today" && styles.todayBarDay]}>{item.day}</Text>
-                                </View>
-                            );
-                        })}
-                    </View>
                 </View>
 
                 <View style={styles.achievementCard}>
