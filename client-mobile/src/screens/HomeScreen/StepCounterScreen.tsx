@@ -23,6 +23,7 @@ import { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type WeekStepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
+type MonthOption = { key: string; label: string; month: number; year: number };
 
 const DEFAULT_STEP_GOAL = 10000;
 const MIN_STEP_GOAL = 1000;
@@ -77,6 +78,53 @@ function getLastSevenDates() {
     return Array.from({ length: 7 }, (_item, index) => addDays(today, index - 6));
 }
 
+function getRecentMonthOptions() {
+    const today = new Date();
+
+    return Array.from({ length: 7 }, (_item, index) => {
+        const date = new Date(today.getFullYear(), today.getMonth() - 6 + index, 1);
+
+        return {
+            key: `${date.getFullYear()}-${date.getMonth()}`,
+            label: date.toLocaleDateString(undefined, { month: "short" }),
+            month: date.getMonth(),
+            year: date.getFullYear(),
+        } satisfies MonthOption;
+    });
+}
+
+function parseDateKey(dateKey: string) {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    return new Date(year, month - 1, day);
+}
+
+function getOrdinalDay(day: number) {
+    const remainder = day % 100;
+    if (remainder >= 11 && remainder <= 13) return `${day}th`;
+
+    if (day % 10 === 1) return `${day}st`;
+    if (day % 10 === 2) return `${day}nd`;
+    if (day % 10 === 3) return `${day}rd`;
+    return `${day}th`;
+}
+
+function getEstimatedPaceSplit(steps: number, day: number) {
+    if (steps <= 0) {
+        return { slowSteps: 0, briskSteps: 0, slowPercent: 0, briskPercent: 0 };
+    }
+
+    const briskPercent = Math.min(82, 58 + ((steps + day * 7) % 23));
+    const slowPercent = 100 - briskPercent;
+    const slowSteps = Math.round((steps * slowPercent) / 100);
+
+    return {
+        slowSteps,
+        briskSteps: steps - slowSteps,
+        slowPercent,
+        briskPercent,
+    };
+}
+
 async function readStoredStepsForDay(date: Date) {
     const storedValue = await AsyncStorage.getItem(getStepStorageKey(date));
     if (storedValue === null) return 0;
@@ -124,6 +172,10 @@ export default function StepCounterScreen() {
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
+    const monthOptions = getRecentMonthOptions();
+    const [selectedMonthKey, setSelectedMonthKey] = useState(
+        monthOptions[monthOptions.length - 1].key
+    );
 
     const loadStepGoal = useCallback(async () => {
         const storedGoal = await AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY);
@@ -288,13 +340,15 @@ export default function StepCounterScreen() {
     const yesterdaySteps = weekData.length >= 2 ? weekData[weekData.length - 2].steps : 0;
     const caloriesBurned = estimateCalories(todaySteps);
     const distanceWalked = estimateDistanceKm(todaySteps);
-    const remainingSteps = Math.max(stepGoal - todaySteps, 0);
-
-    const achievementTitle = todaySteps >= stepGoal ? "Goal completed" : "Today's target";
-    const achievementBadge = todaySteps >= stepGoal ? "Daily goal done" : `${formatNumber(remainingSteps)} steps left`;
-    const achievementMessage = todaySteps >= stepGoal
-        ? "You've hit today's goal. Keep moving to maintain your activity."
-        : `Walk ${formatNumber(remainingSteps)} more steps to complete today's goal.`;
+    const selectedMonth = monthOptions.find((month) => month.key === selectedMonthKey)
+        ?? monthOptions[monthOptions.length - 1];
+    const walkingRecords = weekData
+        .filter((record) => {
+            const date = parseDateKey(record.dateKey);
+            return date.getMonth() === selectedMonth.month && date.getFullYear() === selectedMonth.year;
+        })
+        .slice()
+        .reverse();
 
     return (
         <SafeAreaView style={styles.container}>
@@ -377,18 +431,69 @@ export default function StepCounterScreen() {
                     <StatCard icon="location" value={String(distanceWalked)} unit="km" label="Distance walked" delta={getDeltaText(distanceWalked, estimateDistanceKm(yesterdaySteps), "km")} />
                 </View>
 
-                <View style={styles.achievementCard}>
-                    <View style={styles.achievementIcon}>
-                        <Ionicons name={todaySteps >= stepGoal ? "trophy" : "walk"} size={24} color={colors.accent} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.achievementTitle}>{achievementTitle}</Text>
-                        <View style={styles.badge}>
-                            <Ionicons name="flash" size={11} color={colors.accent} />
-                            <Text style={styles.badgeText}>{achievementBadge}</Text>
+                <View style={styles.walkingRecordsCard}>
+                    <View style={styles.walkingRecordsHeader}>
+                        <View>
+                            <Text style={styles.walkingRecordsTitle}>Walking records</Text>
+                            <Text style={styles.walkingRecordsSubtitle}>
+                                Daily pace breakdown estimate
+                            </Text>
                         </View>
-                        <Text style={styles.achievementMsg}>{achievementMessage}</Text>
+                        <View style={styles.walkingRecordsIcon}>
+                            <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
+                        </View>
                     </View>
+
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.monthTabs}
+                    >
+                        {monthOptions.map((month) => {
+                            const isActive = month.key === selectedMonthKey;
+
+                            return (
+                                <TouchableOpacity
+                                    key={month.key}
+                                    activeOpacity={0.78}
+                                    style={[
+                                        styles.monthTab,
+                                        isActive && styles.monthTabActive,
+                                    ]}
+                                    onPress={() => setSelectedMonthKey(month.key)}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.monthTabText,
+                                            isActive && styles.monthTabTextActive,
+                                        ]}
+                                    >
+                                        {month.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+
+                    <View style={styles.recordsMonthHeader}>
+                        <Text style={styles.recordsMonthLabel}>
+                            {selectedMonth.month + 1}/{selectedMonth.year}
+                        </Text>
+                        <View style={styles.recordsMonthLine} />
+                    </View>
+
+                    {walkingRecords.length === 0 ? (
+                        <View style={styles.emptyRecords}>
+                            <Ionicons name="walk-outline" size={24} color={colors.textMuted} />
+                            <Text style={styles.emptyRecordsText}>
+                                No stored walking records for this month.
+                            </Text>
+                        </View>
+                    ) : (
+                        walkingRecords.map((record) => (
+                            <WalkingRecordRow key={record.dateKey} record={record} />
+                        ))
+                    )}
                 </View>
 
                 <View style={styles.motiveCard}>
@@ -415,6 +520,61 @@ function StatCard({ icon, value, unit, label, delta }: { icon: keyof typeof Ioni
             <Text style={styles.statValue}>{value}<Text style={styles.greenUnit}>{unit}</Text></Text>
             <Text style={styles.statLabel}>{label}</Text>
             <Text style={styles.statDelta}>{delta}</Text>
+        </View>
+    );
+}
+
+function WalkingRecordRow({ record }: { record: WeekStepRecord }) {
+    const date = parseDateKey(record.dateKey);
+    const pace = getEstimatedPaceSplit(record.steps, date.getDate());
+    const distance = (record.steps * 0.00075).toFixed(2);
+    const calories = estimateCalories(record.steps);
+
+    return (
+        <View style={styles.walkingRecordRow}>
+            <View style={styles.recordTopRow}>
+                <View style={styles.recordStepsWrap}>
+                    <MaterialCommunityIcons name="walk" size={27} color="#6B688E" />
+                    <Text style={styles.recordSteps}>{formatNumber(record.steps)}</Text>
+                    <Text style={styles.recordStepsUnit}>steps</Text>
+                </View>
+                <Text style={styles.recordDay}>{getOrdinalDay(date.getDate())}</Text>
+            </View>
+
+            <View style={styles.paceNumbersRow}>
+                <Text style={styles.paceNumber}>
+                    {formatNumber(pace.slowSteps)} · {pace.slowPercent}%
+                </Text>
+                <Text style={styles.paceNumber}>
+                    {formatNumber(pace.briskSteps)} · {pace.briskPercent}%
+                </Text>
+            </View>
+
+            <View style={styles.paceTrack}>
+                <View
+                    style={[
+                        styles.slowPaceFill,
+                        { width: `${pace.slowPercent}%` as any },
+                    ]}
+                />
+                <View style={styles.briskPaceFill} />
+            </View>
+
+            <View style={styles.paceLabelsRow}>
+                <Text style={styles.paceLabel}>Slow walking</Text>
+                <Text style={styles.paceLabel}>Brisk walking</Text>
+            </View>
+
+            <View style={styles.recordMetaRow}>
+                <View style={styles.recordMeta}>
+                    <Ionicons name="location-outline" size={19} color={colors.textMuted} />
+                    <Text style={styles.recordMetaText}>{distance} km</Text>
+                </View>
+                <View style={styles.recordMeta}>
+                    <Ionicons name="flame-outline" size={19} color={colors.textMuted} />
+                    <Text style={styles.recordMetaText}>{formatNumber(calories)} kcal</Text>
+                </View>
+            </View>
         </View>
     );
 }
