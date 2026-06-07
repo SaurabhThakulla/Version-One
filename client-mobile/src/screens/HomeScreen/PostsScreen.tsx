@@ -8,6 +8,7 @@ import {
     ActivityIndicator,
     NativeSyntheticEvent,
     NativeScrollEvent,
+    RefreshControl,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -35,6 +36,7 @@ export default function FeedScreen() {
     const token = useAuthStore((state) => state.token);
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
+    const [refreshing, setRefreshing] = useState(false);
 
     useEffect(() => {
         void fetchPostsData();
@@ -85,6 +87,17 @@ export default function FeedScreen() {
             setLoadingMore(false);
         }
     }, [loadingMore, hasNextPage, nextCursor, token]);
+
+    const handleRefresh = useCallback(async () => {
+        if (refreshing) return;
+
+        try {
+            setRefreshing(true);
+            await fetchPostsData();
+        } finally {
+            setRefreshing(false);
+        }
+    }, [fetchPostsData, refreshing]);
 
     // Fires when user scrolls — triggers load when 80% down the page
     const handleScroll = useCallback(
@@ -238,6 +251,14 @@ export default function FeedScreen() {
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContainer}
                 onScroll={handleScroll}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => void handleRefresh()}
+                        tintColor={colors.accent}
+                        colors={[colors.accent]}
+                    />
+                }
             >
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>

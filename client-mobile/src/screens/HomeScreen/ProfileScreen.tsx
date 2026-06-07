@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Animated,
@@ -10,6 +10,7 @@ import {
     TouchableOpacity,
     View,
     Switch,
+    RefreshControl,
 } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
@@ -158,7 +159,6 @@ export default function ProfileScreen() {
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const savingPost = editPostMutation.isPending;
-
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
     const [editTitle, setEditTitle] = useState("");
@@ -173,8 +173,19 @@ export default function ProfileScreen() {
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
-
+    const [refreshing, setRefreshing] = useState(false);
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
+
+    const handleRefresh = useCallback(async () => {
+        if (refreshing || !token) return;
+
+        try {
+            setRefreshing(true);
+            await profileQuery.refetch();
+        } finally {
+            setRefreshing(false);
+        }
+    }, [profileQuery, refreshing, token]);
 
     useEffect(() => {
         if (!isSettingsVisible) {
@@ -477,7 +488,18 @@ export default function ProfileScreen() {
                     ]
                     : undefined}
             />
-            <SmoothScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContainer}>
+            <SmoothScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.scrollContainer}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => void handleRefresh()}
+                        tintColor={colors.accent}
+                        colors={[colors.accent]}
+                    />
+                }
+            >
                 {/* HERO CARD */}
                 <View
                     style={[styles.heroCard, levelStyles.levelHeroCard]}
