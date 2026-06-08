@@ -76,7 +76,7 @@ export type FoodDiaryPayload = {
 export type SearchAddFoodDiaryPayload = {
     query: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: FoodDiaryServingUnit;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
 };
@@ -85,18 +85,18 @@ export type FoodDiaryServingOption = {
     id: string;
     label: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: FoodDiaryServingUnit;
     calories: number;
 };
 
 export type FoodDiarySearchResult = {
     id: string;
-    source: "usda" | "food_storage";
+    source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
     foodCategory: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: FoodDiaryServingUnit;
     servingLabel: string;
     servingOptions: FoodDiaryServingOption[];
     calories: number;
@@ -114,7 +114,7 @@ export type SearchFoodDiaryResponse = {
 export type AddSelectedFoodDiaryPayload = {
     food: Pick<FoodDiarySearchResult, "id" | "source">;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: FoodDiaryServingUnit;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
 };
@@ -122,6 +122,15 @@ export type AddSelectedFoodDiaryPayload = {
 export type SearchAddFoodDiaryResponse = {
     success: boolean;
     message: string;
+};
+
+export type BarcodeFoodDiaryResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        source: "open_food_facts" | "food_storage";
+        food: unknown;
+    };
 };
 
 export async function getFoodDiary(token: string, date?: string): Promise<FoodDiaryResponse> {
@@ -184,6 +193,17 @@ export async function searchFoodDiaryFoods(
 ): Promise<SearchFoodDiaryResponse> {
     const response = await api.get("/food/diary/search", {
         params: { query },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function getFoodDiaryFoodByBarcode(
+    token: string,
+    barcode: string
+): Promise<BarcodeFoodDiaryResponse> {
+    const response = await api.get(`/food/barcode/${barcode}`, {
         headers: { Authorization: `Bearer ${token}` },
     });
 
