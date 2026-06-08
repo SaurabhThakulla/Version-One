@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { FoodStorage, foodDiary } from "../../db/food.schema.js";
 import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
@@ -20,8 +20,6 @@ const OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT = 12;
 const STORED_SEARCH_RESULT_LIMIT = 8;
 const DEFAULT_USER_AGENT = "AURA/1.0 (contact: aura-app)";
 const GRAM_SERVING_SIZE = 100;
-const GRAM_SERVING_UNIT = "g" as const;
-const GRAM_COMPATIBLE_SERVING_UNITS: ServingUnit[] = ["g", "kg", "oz", "lb"];
 
 const massUnitFactors: Partial<Record<ServingUnit, number>> = {
     g: 1,
