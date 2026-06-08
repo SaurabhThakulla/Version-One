@@ -5,17 +5,21 @@ import { z, ZodError } from "zod";
 import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
+    lookupFoodByBarcode,
     searchFoodOptions,
     searchAndAddFoodToDiary,
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
+import { servingUnits } from "./search-add.types.js";
 
 export const searchAddFoodRouter = express.Router();
+
+const servingUnitSchema = z.enum(servingUnits);
 
 const searchAddSchema = z.object({
     query: z.string().trim().min(1).max(100),
     servingSize: z.number().positive(),
-    servingUnit: z.literal("g"),
+    servingUnit: servingUnitSchema,
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date().optional(),
 });
@@ -24,11 +28,15 @@ const searchSchema = z.object({
     query: z.string().trim().min(2).max(100),
 });
 
+const barcodeSchema = z.object({
+    barcode: z.string().trim().min(4).max(50).regex(/^\d+$/),
+});
+
 const addSelectedSchema = z.object({
     food: z.discriminatedUnion("source", [
         z.object({
-            source: z.literal("usda"),
-            id: z.string().regex(/^\d+$/),
+            source: z.literal("open_food_facts"),
+            id: z.string().trim().min(4).max(50).regex(/^\d+$/),
         }),
         z.object({
             source: z.literal("food_storage"),
@@ -36,7 +44,7 @@ const addSelectedSchema = z.object({
         }),
     ]),
     servingSize: z.number().positive(),
-    servingUnit: z.literal("g"),
+    servingUnit: servingUnitSchema,
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date(),
 });
@@ -65,6 +73,40 @@ searchAddFoodRouter.get("/diary/search", async (req: Request, res: Response) => 
         return res.status(500).json({
             success: false,
             message: "Failed to search food options",
+        });
+    }
+});
+
+searchAddFoodRouter.get("/barcode/:barcode", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId?.id;
+        if (!userId) {
+            return res.status(401).json({ success: false, message: "Invalid user" });
+        }
+
+        const parsed = barcodeSchema.parse(req.params);
+        return res.status(200).json({
+            success: true,
+            message: "Fetched barcode food",
+            data: await lookupFoodByBarcode(userId, parsed.barcode),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid barcode" });
+        }
+
+        if (error instanceof FoodNotFoundError) {
+            return res.status(404).json({
+                success: false,
+                message: error.message,
+                shouldCreateCustomFood: true,
+            });
+        }
+
+        console.error("Failed to fetch barcode food:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch barcode food",
         });
     }
 });
@@ -118,8 +160,8 @@ searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response
 
         return res.status(201).json({
             success: true,
-            message: result.source === "usda"
-                ? "USDA food saved and added to diary"
+            message: result.source === "open_food_facts"
+                ? "Open Food Facts product saved and added to diary"
                 : "Stored food added to diary",
             data: result,
         });
