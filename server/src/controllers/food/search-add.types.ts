@@ -51,76 +51,58 @@ export type Nutrients = {
     };
 };
 
-export type UsdaFoodNutrient = {
-    nutrientId?: number;
-    value?: number;
-    nutrient?: {
-        id?: number;
-    };
-    amount?: number;
+export type OpenFoodFactsNutriments = Record<string, number | string | undefined>;
+
+export type OpenFoodFactsProduct = {
+    code?: string;
+    product_name?: string;
+    product_name_en?: string;
+    generic_name?: string;
+    brands?: string;
+    image_url?: string;
+    image_front_url?: string;
+    categories?: string;
+    categories_tags?: string[];
+    nutriments?: OpenFoodFactsNutriments;
+    serving_quantity?: number | string;
+    serving_quantity_unit?: string;
+    serving_size?: string;
+    product_quantity?: number | string;
+    product_quantity_unit?: string;
 };
 
-export type UsdaFoodMeasure = {
-    id?: number;
-    disseminationText?: string;
-    gramWeight?: number;
+export type OpenFoodFactsProductResponse = {
+    status?: number;
+    product?: OpenFoodFactsProduct;
 };
 
-export type UsdaFoodPortion = {
-    id?: number;
-    amount?: number;
-    gramWeight?: number;
-    modifier?: string;
-    portionDescription?: string;
+export type OpenFoodFactsSearchResponse = {
+    products?: OpenFoodFactsProduct[];
 };
 
-export type UsdaFood = {
-    fdcId?: number;
-    description?: string;
-    brandOwner?: string;
-    brandName?: string;
-    foodCategory?: string | {
-        description?: string;
-    };
-    brandedFoodCategory?: string;
-    foodNutrients?: UsdaFoodNutrient[];
-    foodMeasures?: UsdaFoodMeasure[];
-    foodPortions?: UsdaFoodPortion[];
-    householdServingFullText?: string;
-    servingSize?: number;
-};
-
-export type UsdaSearchResponse = {
-    foods?: UsdaFood[];
-};
-
-export type MappedUsdaFood = {
-    fdcId: number;
+export type MappedOpenFoodFactsFood = {
+    barcode: string;
     name: string;
     brandname: string | null;
-    barcode: string;
+    img: string | null;
     foodCategory: FoodCategory;
     nutrients: Nutrients;
     servingSize: number;
-    servingUnit: "g";
-    servingOptions: UsdaServingOption[];
+    servingUnit: ServingUnit;
+    servingOptions: FoodServingOption[];
 };
 
 export type FoodServingOption = {
     id: string;
     label: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: ServingUnit;
     calories: number;
-};
-
-export type UsdaServingOption = FoodServingOption & {
-    gramsPerUnit: number;
 };
 
 export type FoodSearchResult = {
     id: string;
-    source: "usda" | "food_storage";
+    source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
     foodCategory: FoodCategory;
@@ -137,14 +119,14 @@ export type FoodSearchResult = {
 export type SearchAddInput = {
     query: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: ServingUnit;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
 };
 
 export type AddSelectedFoodInput = Omit<SearchAddInput, "query"> & {
     food: {
-        source: "usda" | "food_storage";
+        source: "open_food_facts" | "food_storage";
         id: string;
     };
 };
