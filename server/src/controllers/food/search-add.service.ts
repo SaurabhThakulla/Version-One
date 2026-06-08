@@ -1,22 +1,24 @@
 import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { FoodStorage, foodDiary } from "../../db/food.schema.js";
-import { mapUsdaFood } from "./search-add.mapper.js";
+import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
 import type {
-    MappedUsdaFood,
-    Nutrients,
     AddSelectedFoodInput,
     FoodSearchResult,
+    MappedOpenFoodFactsFood,
+    Nutrients,
+    OpenFoodFactsProductResponse,
+    OpenFoodFactsSearchResponse,
     SearchAddInput,
     ServingUnit,
-    UsdaSearchResponse,
 } from "./search-add.types.js";
 
-const USDA_SEARCH_URL = "https://api.nal.usda.gov/fdc/v1/foods/search";
-const USDA_FOOD_URL = "https://api.nal.usda.gov/fdc/v1/food";
-const USDA_TIMEOUT_MS = 5000;
-const USDA_SEARCH_RESULT_LIMIT = 12;
+const OPEN_FOOD_FACTS_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
+const OPEN_FOOD_FACTS_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
+const OPEN_FOOD_FACTS_TIMEOUT_MS = 5000;
+const OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT = 12;
 const STORED_SEARCH_RESULT_LIMIT = 8;
+const DEFAULT_USER_AGENT = "AURA/1.0 (contact: aura-app)";
 const GRAM_SERVING_SIZE = 100;
 const GRAM_SERVING_UNIT = "g" as const;
 const GRAM_COMPATIBLE_SERVING_UNITS: ServingUnit[] = ["g", "kg", "oz", "lb"];
@@ -34,6 +36,9 @@ export class UnsupportedServingConversionError extends Error {}
 type DiaryServingInput = Omit<SearchAddInput, "query">;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+
+const getOpenFoodFactsUserAgent = () =>
+    process.env.OPEN_FOOD_FACTS_USER_AGENT?.trim() || DEFAULT_USER_AGENT;
 
 const getServingRatio = (
     storedServingSize: string,
@@ -114,53 +119,93 @@ const createDiaryValues = (
     };
 };
 
-const fetchUsdaJson = async <Payload>(url: URL): Promise<Payload | null> => {
-    const apiKey = process.env.USDA_API_KEY;
-    if (!apiKey) {
-        console.warn("USDA_API_KEY is not configured; using food storage fallback");
-        return null;
-    }
-
-    url.searchParams.set("api_key", apiKey);
-
+const fetchOpenFoodFactsJson = async <Payload>(url: URL): Promise<Payload | null> => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), USDA_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), OPEN_FOOD_FACTS_TIMEOUT_MS);
 
     try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await fetch(url, {
+            signal: controller.signal,
+            headers: {
+                "User-Agent": getOpenFoodFactsUserAgent(),
+            },
+        });
+
         if (!response.ok) {
-            console.warn(`USDA food search returned ${response.status}; using food storage fallback`);
+            console.warn(`Open Food Facts returned ${response.status}; using food storage fallback`);
             return null;
         }
 
         return await response.json() as Payload;
     } catch (error) {
-        console.warn("USDA food request failed; using food storage fallback", error);
+        console.warn("Open Food Facts request failed; using food storage fallback", error);
         return null;
     } finally {
         clearTimeout(timeout);
     }
 };
 
-const searchUsdaFoods = async (query: string): Promise<MappedUsdaFood[]> => {
-    const url = new URL(USDA_SEARCH_URL);
-    url.searchParams.set("query", query);
-    url.searchParams.set("pageSize", String(USDA_SEARCH_RESULT_LIMIT));
+const searchOpenFoodFacts = async (query: string): Promise<MappedOpenFoodFactsFood[]> => {
+    const url = new URL(OPEN_FOOD_FACTS_SEARCH_URL);
+    url.searchParams.set("search_terms", query);
+    url.searchParams.set("search_simple", "1");
+    url.searchParams.set("action", "process");
+    url.searchParams.set("json", "1");
+    url.searchParams.set("page_size", String(OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT));
+    url.searchParams.set("fields", [
+        "code",
+        "product_name",
+        "product_name_en",
+        "generic_name",
+        "brands",
+        "image_url",
+        "image_front_url",
+        "categories",
+        "categories_tags",
+        "nutriments",
+        "serving_quantity",
+        "serving_quantity_unit",
+        "serving_size",
+        "product_quantity",
+        "product_quantity_unit",
+    ].join(","));
 
-    const payload = await fetchUsdaJson<UsdaSearchResponse>(url);
-    return payload?.foods
-        ?.map(mapUsdaFood)
-        .filter((food): food is MappedUsdaFood => food !== null) ?? [];
+    const payload = await fetchOpenFoodFactsJson<OpenFoodFactsSearchResponse>(url);
+    return payload?.products
+        ?.map(mapOpenFoodFactsProduct)
+        .filter((food): food is MappedOpenFoodFactsFood => food !== null) ?? [];
 };
 
-const getUsdaFoodById = async (fdcId: number): Promise<MappedUsdaFood | null> => {
-    const url = new URL(`${USDA_FOOD_URL}/${fdcId}`);
-    const food = await fetchUsdaJson<Parameters<typeof mapUsdaFood>[0]>(url);
-    return food ? mapUsdaFood(food) : null;
+const getOpenFoodFactsByBarcode = async (barcode: string): Promise<MappedOpenFoodFactsFood | null> => {
+    const url = new URL(`${OPEN_FOOD_FACTS_PRODUCT_URL}/${barcode}.json`);
+    url.searchParams.set("fields", [
+        "code",
+        "product_name",
+        "product_name_en",
+        "generic_name",
+        "brands",
+        "image_url",
+        "image_front_url",
+        "categories",
+        "categories_tags",
+        "nutriments",
+        "serving_quantity",
+        "serving_quantity_unit",
+        "serving_size",
+        "product_quantity",
+        "product_quantity_unit",
+    ].join(","));
+
+    const payload = await fetchOpenFoodFactsJson<OpenFoodFactsProductResponse>(url);
+    if (payload?.status !== 1 || !payload.product) {
+        return null;
+    }
+
+    return mapOpenFoodFactsProduct(payload.product);
 };
 
-const searchUsda = async (query: string): Promise<MappedUsdaFood | null> =>
-    (await searchUsdaFoods(query))[0] ?? null;
+const searchOpenFoodFactsFirst = async (query: string): Promise<MappedOpenFoodFactsFood | null> =>
+    (await searchOpenFoodFacts(query))[0] ?? null;
 
 const findGlobalFood = async (query: string) => {
     const [food] = await db
@@ -168,7 +213,6 @@ const findGlobalFood = async (query: string) => {
         .from(FoodStorage)
         .where(and(
             ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
-            inArray(FoodStorage.servingUnit, GRAM_COMPATIBLE_SERVING_UNITS),
             eq(FoodStorage.visibility, "public"),
             eq(FoodStorage.verification, "verified")
         ))
@@ -197,12 +241,30 @@ const findAccessibleFoodById = async (userId: string, foodId: string) => {
     return food ?? null;
 };
 
+const findAccessibleFoodByBarcode = async (userId: string, barcode: string) => {
+    const [food] = await db
+        .select()
+        .from(FoodStorage)
+        .where(and(
+            eq(FoodStorage.barcode, barcode),
+            or(
+                eq(FoodStorage.createdBy, userId),
+                and(
+                    eq(FoodStorage.visibility, "public"),
+                    eq(FoodStorage.verification, "verified")
+                )
+            )
+        ))
+        .limit(1);
+
+    return food ?? null;
+};
+
 const searchAccessibleFoods = async (userId: string, query: string) => db
     .select()
     .from(FoodStorage)
     .where(and(
         ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
-        inArray(FoodStorage.servingUnit, GRAM_COMPATIBLE_SERVING_UNITS),
         or(
             eq(FoodStorage.createdBy, userId),
             and(
@@ -218,19 +280,17 @@ const mapStoredFoodSearchResult = (
     food: typeof FoodStorage.$inferSelect
 ): FoodSearchResult => {
     const nutrients = food.nutrients as Nutrients;
-    const ratio = getServingRatio(
-        food.servingSize,
-        food.servingUnit,
-        GRAM_SERVING_SIZE,
-        GRAM_SERVING_UNIT
-    );
-    const scaledNutrients = scaleNutrients(nutrients, ratio);
+    const defaultServingSize = Number(food.servingSize);
+    const servingSize = Number.isFinite(defaultServingSize) && defaultServingSize > 0
+        ? defaultServingSize
+        : GRAM_SERVING_SIZE;
+    const servingUnit = food.servingUnit;
     const servingOption = {
-        id: GRAM_SERVING_UNIT,
-        label: GRAM_SERVING_UNIT,
-        servingSize: GRAM_SERVING_SIZE,
-        servingUnit: GRAM_SERVING_UNIT,
-        calories: scaledNutrients.macro.calories,
+        id: servingUnit,
+        label: `${servingSize}${servingUnit}`,
+        servingSize,
+        servingUnit,
+        calories: nutrients.macro.calories,
     };
 
     return {
@@ -239,58 +299,52 @@ const mapStoredFoodSearchResult = (
         name: food.name,
         brandname: food.brandname,
         foodCategory: food.foodCategory ?? "other",
-        servingSize: GRAM_SERVING_SIZE,
-        servingUnit: GRAM_SERVING_UNIT,
+        servingSize,
+        servingUnit,
         servingLabel: servingOption.label,
         servingOptions: [servingOption],
-        calories: scaledNutrients.macro.calories,
-        proteinGrams: scaledNutrients.macro.protein,
-        carbsGrams: scaledNutrients.macro.carbs,
-        fatGrams: scaledNutrients.macro.fat,
+        calories: nutrients.macro.calories,
+        proteinGrams: nutrients.macro.protein,
+        carbsGrams: nutrients.macro.carbs,
+        fatGrams: nutrients.macro.fat,
     };
 };
 
-const mapUsdaFoodSearchResult = (food: MappedUsdaFood): FoodSearchResult => {
-    const defaultOption = food.servingOptions[0]!;
-    const nutrientRatio = defaultOption.gramsPerUnit * defaultOption.servingSize / 100;
+const mapOpenFoodFactsSearchResult = (food: MappedOpenFoodFactsFood): FoodSearchResult => {
+    const defaultOption = food.servingOptions[0] ?? {
+        id: food.servingUnit,
+        label: `${food.servingSize}${food.servingUnit}`,
+        servingSize: food.servingSize,
+        servingUnit: food.servingUnit,
+        calories: food.nutrients.macro.calories,
+    };
 
     return {
-        id: String(food.fdcId),
-        source: "usda",
+        id: food.barcode,
+        source: "open_food_facts",
         name: food.name,
         brandname: food.brandname,
         foodCategory: food.foodCategory,
         servingSize: defaultOption.servingSize,
         servingUnit: defaultOption.servingUnit,
         servingLabel: defaultOption.label,
-        servingOptions: food.servingOptions.map((option) => ({
-            id: option.id,
-            label: option.label,
-            servingSize: option.servingSize,
-            servingUnit: option.servingUnit,
-            calories: option.calories,
-        })),
+        servingOptions: food.servingOptions,
         calories: defaultOption.calories,
-        proteinGrams: food.nutrients.macro.protein * nutrientRatio,
-        carbsGrams: food.nutrients.macro.carbs * nutrientRatio,
-        fatGrams: food.nutrients.macro.fat * nutrientRatio,
+        proteinGrams: food.nutrients.macro.protein,
+        carbsGrams: food.nutrients.macro.carbs,
+        fatGrams: food.nutrients.macro.fat,
     };
 };
 
-const addUsdaFoodToDiary = async (
+const saveOpenFoodFactsFoodToStorage = async (
     userId: string,
-    usdaFood: MappedUsdaFood,
-    input: DiaryServingInput
+    openFood: MappedOpenFoodFactsFood
 ) => db.transaction(async (tx) => {
     const findExistingFood = async () => {
         const [food] = await tx
             .select()
             .from(FoodStorage)
-            .where(and(
-                eq(FoodStorage.barcode, usdaFood.barcode),
-                eq(FoodStorage.visibility, "public"),
-                eq(FoodStorage.verification, "verified")
-            ))
+            .where(eq(FoodStorage.barcode, openFood.barcode))
             .limit(1);
 
         return food ?? null;
@@ -301,17 +355,18 @@ const addUsdaFoodToDiary = async (
         const insertedFoods = await tx
             .insert(FoodStorage)
             .values({
-                name: usdaFood.name,
-                brandname: usdaFood.brandname,
-                barcode: usdaFood.barcode,
-                foodCategory: usdaFood.foodCategory,
+                name: openFood.name,
+                brandname: openFood.brandname,
+                img: openFood.img,
+                barcode: openFood.barcode,
+                foodCategory: openFood.foodCategory,
                 source: "admin",
                 verification: "verified",
                 createdBy: userId,
                 visibility: "public",
-                nutrients: usdaFood.nutrients,
-                servingUnit: usdaFood.servingUnit,
-                servingSize: usdaFood.servingSize.toString(),
+                nutrients: openFood.nutrients,
+                servingUnit: openFood.servingUnit,
+                servingSize: openFood.servingSize.toString(),
             })
             .onConflictDoNothing({ target: FoodStorage.barcode })
             .returning();
@@ -320,10 +375,19 @@ const addUsdaFoodToDiary = async (
 
     food ??= await findExistingFood();
     if (!food) {
-        throw new Error("Could not persist USDA food");
+        throw new Error("Could not persist Open Food Facts food");
     }
 
-    const [diaryEntry] = await tx
+    return food;
+});
+
+const addOpenFoodFactsFoodToDiary = async (
+    userId: string,
+    openFood: MappedOpenFoodFactsFood,
+    input: DiaryServingInput
+) => {
+    const food = await saveOpenFoodFactsFoodToStorage(userId, openFood);
+    const [diaryEntry] = await db
         .insert(foodDiary)
         .values(createDiaryValues(userId, food, input))
         .returning();
@@ -333,31 +397,39 @@ const addUsdaFoodToDiary = async (
     }
 
     return {
-        source: "usda" as const,
+        source: "open_food_facts" as const,
         food,
         diaryEntry,
     };
-});
+};
 
 export const searchFoodOptions = async (userId: string, query: string) => {
-    const [storedFoods, usdaFoods] = await Promise.all([
-        searchAccessibleFoods(userId, query),
-        searchUsdaFoods(query),
-    ]);
-    const results = [
-        ...usdaFoods.map(mapUsdaFoodSearchResult),
-        ...storedFoods.map(mapStoredFoodSearchResult),
-    ];
-    const uniqueResults = new Map<string, FoodSearchResult>();
+    const storedFoods = await searchAccessibleFoods(userId, query);
+    if (storedFoods.length > 0) {
+        return storedFoods.map(mapStoredFoodSearchResult);
+    }
 
-    results.forEach((result) => {
-        const key = `${result.name.toLowerCase()}::${result.brandname?.toLowerCase() ?? ""}`;
-        if (!uniqueResults.has(key)) {
-            uniqueResults.set(key, result);
-        }
-    });
+    return (await searchOpenFoodFacts(query)).map(mapOpenFoodFactsSearchResult);
+};
 
-    return [...uniqueResults.values()];
+export const lookupFoodByBarcode = async (userId: string, barcode: string) => {
+    const existingFood = await findAccessibleFoodByBarcode(userId, barcode);
+    if (existingFood) {
+        return {
+            source: "food_storage" as const,
+            food: existingFood,
+        };
+    }
+
+    const openFood = await getOpenFoodFactsByBarcode(barcode);
+    if (!openFood) {
+        throw new FoodNotFoundError("Product not found. Please create custom food.");
+    }
+
+    return {
+        source: "open_food_facts" as const,
+        food: await saveOpenFoodFactsFoodToStorage(userId, openFood),
+    };
 };
 
 export const addSelectedFoodToDiary = async (
@@ -386,45 +458,40 @@ export const addSelectedFoodToDiary = async (
         };
     }
 
-    const fdcId = Number(input.food.id);
-    if (!Number.isInteger(fdcId) || fdcId <= 0) {
-        throw new FoodNotFoundError("Selected USDA food was not found");
-    }
-
-    const food = await getUsdaFoodById(fdcId);
+    const food = await getOpenFoodFactsByBarcode(input.food.id);
     if (!food) {
-        throw new FoodNotFoundError("Selected USDA food was not found");
+        throw new FoodNotFoundError("Selected Open Food Facts product was not found");
     }
 
-    return addUsdaFoodToDiary(userId, food, input);
+    return addOpenFoodFactsFoodToDiary(userId, food, input);
 };
 
 export const searchAndAddFoodToDiary = async (
     userId: string,
     input: SearchAddInput
 ) => {
-    const usdaFood = await searchUsda(input.query);
-    if (usdaFood) {
-        return addUsdaFoodToDiary(userId, usdaFood, input);
+    const storedFood = await findGlobalFood(input.query);
+    if (storedFood) {
+        const [diaryEntry] = await db
+            .insert(foodDiary)
+            .values(createDiaryValues(userId, storedFood, input))
+            .returning();
+
+        if (!diaryEntry) {
+            throw new Error("Could not persist food diary entry");
+        }
+
+        return {
+            source: "food_storage" as const,
+            food: storedFood,
+            diaryEntry,
+        };
     }
 
-    const food = await findGlobalFood(input.query);
-    if (!food) {
-        throw new FoodNotFoundError("Food was not found in USDA or food storage");
+    const openFood = await searchOpenFoodFactsFirst(input.query);
+    if (!openFood) {
+        throw new FoodNotFoundError("Food was not found in Open Food Facts or food storage");
     }
 
-    const [diaryEntry] = await db
-        .insert(foodDiary)
-        .values(createDiaryValues(userId, food, input))
-        .returning();
-
-    if (!diaryEntry) {
-        throw new Error("Could not persist food diary entry");
-    }
-
-    return {
-        source: "food_storage" as const,
-        food,
-        diaryEntry,
-    };
+    return addOpenFoodFactsFoodToDiary(userId, openFood, input);
 };
