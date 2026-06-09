@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
     ArrowLeft,
@@ -36,7 +37,6 @@ import {
 } from "lucide-react-native";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
 import { FoodDiaryMeal } from "../../api/foodDiary";
@@ -46,14 +46,13 @@ import {
     useNutritionSummaryQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
+import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors } from "../../styling/theme";
-import AddFoodSheet from "./AddFoodSheet";
 
 type MealType = FoodDiaryMeal["mealType"];
-type AddMode = "food" | "meals";
+type DiaryNavigation = NativeStackNavigationProp<RootStackParamList, "DiaryScreen">;
 
 type MealSection = {
     type: MealType;
@@ -118,15 +117,9 @@ const getCalorieGoalErrorMessage = (error: unknown) => {
 };
 
 const DiaryScreen: React.FC = () => {
-    const navigation = useNavigation();
+    const navigation = useNavigation<DiaryNavigation>();
     const token = useAuthStore((state) => state.token);
-    const userId = useAuthStore(function getUserId(state) {
-        return state.user?.id;
-    });
-    const { isFreeUser } = useAdEligibility();
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
-    const [addFoodMealType, setAddFoodMealType] = useState<MealType | null>(null);
-    const [addFoodInitialMode, setAddFoodInitialMode] = useState<AddMode>("food");
     const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
     const [calorieGoalInput, setCalorieGoalInput] = useState("");
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
@@ -203,9 +196,15 @@ const DiaryScreen: React.FC = () => {
         void nutritionQuery.refetch();
     };
 
-    const handleOpenAddFood = (mealType: MealType, initialMode: AddMode = "food") => {
-        setAddFoodInitialMode(initialMode);
-        setAddFoodMealType(mealType);
+    const handleOpenAddFood = (
+        mealType: MealType,
+        initialTab: "all" | "meals" | "recipes" | "foods" = "all"
+    ) => {
+        navigation.navigate("SelectMealScreen", {
+            mealType,
+            diaryDate: selectedDate,
+            initialTab,
+        });
     };
 
     const handleOpenCalorieGoal = () => {
@@ -246,21 +245,6 @@ const DiaryScreen: React.FC = () => {
             setCalorieGoalFeedback(getCalorieGoalErrorMessage(error));
         }
     };
-
-    const handleCloseAddFood = () => {
-        setAddFoodMealType(null);
-    };
-
-    const handleFoodFlowComplete = (message: string, didLogFood: boolean) => {
-        setToastMsg(message);
-        if (didLogFood) {
-            void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
-        }
-    };
-
-    const activeMealTitle = MEAL_SECTIONS.find(
-        (section) => section.type === addFoodMealType
-    )?.title;
 
     return (
         <SafeAreaView style={styles.container}>
@@ -418,7 +402,7 @@ const DiaryScreen: React.FC = () => {
                         accessibilityLabel={macroBarAccessibilityLabel}
                         style={styles.macroBar}
                     >
-                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}>
+                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}> 
                             <View style={[styles.bluePart, { width: `${proteinBarPercent}%` }]} />
                             <View style={[styles.yellowPart, { width: `${carbsBarPercent}%` }]} />
                             <View style={[styles.purplePart, { width: `${fatBarPercent}%` }]} />
@@ -504,7 +488,7 @@ const DiaryScreen: React.FC = () => {
                                 <View style={styles.mealActionRow}>
                                     <TouchableOpacity
                                         style={styles.addFoodBtn}
-                                        onPress={() => handleOpenAddFood(section.type, "food")}
+                                        onPress={() => handleOpenAddFood(section.type, "all")}
                                     >
                                         <Plus color={colors.background} size={18} strokeWidth={3} />
                                         <Text style={styles.addFoodText}>Add food</Text>
@@ -604,17 +588,6 @@ const DiaryScreen: React.FC = () => {
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
-
-            <AddFoodSheet
-                visible={addFoodMealType !== null}
-                mealType={addFoodMealType}
-                mealTitle={activeMealTitle ?? "Food"}
-                diaryDate={selectedDate}
-                dateLabel={formatDateLabel(selectedDate)}
-                initialMode={addFoodInitialMode}
-                onClose={handleCloseAddFood}
-                onComplete={handleFoodFlowComplete}
-            />
         </SafeAreaView>
     );
 };
