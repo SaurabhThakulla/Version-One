@@ -16,7 +16,6 @@ import {
     ArrowLeft,
     Barcode,
     Check,
-    ChevronDown,
     Mic,
     Plus,
     Search,
@@ -26,7 +25,11 @@ import {
 
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import TopToast from "../../components/TopToast";
-import { FoodDiaryMeal, FoodDiarySearchResult } from "../../api/foodDiary";
+import {
+    FoodDiaryCustomMeal,
+    FoodDiaryMeal,
+    FoodDiarySearchResult,
+} from "../../api/foodDiary";
 import {
     useAddSelectedFoodDiaryMealMutation,
     useLogFoodDiaryCustomMealMutation,
@@ -39,7 +42,7 @@ import {
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing } from "../../styling/theme";
+import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "SelectMealScreen">;
 type MealType = FoodDiaryMeal["mealType"];
@@ -59,6 +62,8 @@ const MEAL_LABELS: Record<MealType, string> = {
     snack: "Snacks",
 };
 
+const DEFAULT_SUGGESTION_QUERY = "rice";
+
 const formatQuantity = (value: number) => (
     Number.isInteger(value) ? String(value) : value.toFixed(1)
 );
@@ -72,6 +77,12 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 
     return fallback;
 };
+
+const getMealSearchText = (meal: FoodDiaryCustomMeal) => [
+    meal.name,
+    meal.description ?? "",
+    ...meal.items.map((item) => item.foodName),
+].join(" ").toLowerCase();
 
 const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null => {
     if (!meal.foodId) {
@@ -107,11 +118,13 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     const diaryQuery = useFoodDiaryQuery(diaryDate);
     const foodSearchQuery = useFoodDiaryFoodSearchQuery(debouncedSearchValue);
-    const suggestionsQuery = useFoodDiaryFoodSearchQuery("rice");
+    const suggestionsQuery = useFoodDiaryFoodSearchQuery(DEFAULT_SUGGESTION_QUERY);
     const customMealsQuery = useFoodDiaryCustomMealsQuery();
     const addFoodMutation = useAddSelectedFoodDiaryMealMutation(diaryDate);
     const logMealMutation = useLogFoodDiaryCustomMealMutation(diaryDate);
+
     const normalizedSearchValue = searchValue.trim();
+    const normalizedSearchLower = normalizedSearchValue.toLowerCase();
     const searchResults = foodSearchQuery.data?.foods ?? [];
     const suggestions = suggestionsQuery.data?.foods ?? [];
     const customMeals = customMealsQuery.data?.meals ?? [];
@@ -142,8 +155,27 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             }
         });
 
-        return Array.from(foodsById.values()).slice(0, 6);
+        return Array.from(foodsById.values()).slice(0, 12);
     }, [diaryQuery.data?.meals]);
+
+    const visibleMeals = useMemo(() => {
+        if (normalizedSearchValue.length < 2) {
+            return customMeals;
+        }
+
+        return customMeals.filter((meal) => (
+            getMealSearchText(meal).includes(normalizedSearchLower)
+        ));
+    }, [customMeals, normalizedSearchLower, normalizedSearchValue.length]);
+
+    const visibleMyFoods = useMemo(() => {
+        if (normalizedSearchValue.length >= 2) {
+            const storageFoods = searchResults.filter((food) => food.source === "food_storage");
+            return storageFoods.length > 0 ? storageFoods : searchResults;
+        }
+
+        return recentFoods;
+    }, [normalizedSearchValue.length, recentFoods, searchResults]);
 
     const addFood = async (food: FoodDiarySearchResult) => {
         if (isAdding) {
@@ -201,18 +233,22 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     };
 
     const showComingSoon = (feature: string) => {
-        setFeedback(`${feature} is coming soon.`);
+        setFeedback(`${feature} is not connected yet.`);
     };
 
     const renderFoodList = (title: string, foods: FoodDiarySearchResult[], emptyText: string) => (
         <View style={styles.sectionBlock}>
             <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>{title}</Text>
+                <View>
+                    <Text style={styles.sectionEyebrow}>{MEAL_LABELS[mealType]}</Text>
+                    <Text style={styles.sectionTitle}>{title}</Text>
+                </View>
+
                 {title === "History" ? (
-                    <TouchableOpacity style={styles.sortPill} activeOpacity={0.86}>
-                        <SlidersHorizontal color={colors.textSecondary} size={17} />
-                        <Text style={styles.sortPillText}>Most Recent</Text>
-                    </TouchableOpacity>
+                    <View style={styles.sortPill}>
+                        <SlidersHorizontal color={colors.accent} size={15} />
+                        <Text style={styles.sortPillText}>Recent</Text>
+                    </View>
                 ) : null}
             </View>
 
@@ -229,22 +265,29 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         disabled={isAdding}
                         onPress={() => void addFood(food)}
                     >
+                        <View style={styles.foodIcon}>
+                            <Utensils color={colors.accent} size={18} />
+                        </View>
+
                         <View style={styles.foodCopy}>
                             <View style={styles.foodNameRow}>
                                 <Text style={styles.foodName} numberOfLines={1}>{food.name}</Text>
-                                <View style={styles.verifiedDot}>
-                                    <Check color={colors.background} size={10} strokeWidth={3} />
-                                </View>
+                                {food.source === "food_storage" ? (
+                                    <View style={styles.verifiedDot}>
+                                        <Check color={colors.background} size={10} strokeWidth={3} />
+                                    </View>
+                                ) : null}
                             </View>
                             <Text style={styles.foodMeta} numberOfLines={1}>
-                                {formatCalories(food.calories)} cal, {food.servingLabel}
+                                {formatCalories(food.calories)} kcal • {food.servingLabel}
                             </Text>
                         </View>
+
                         <View style={styles.addCircle}>
                             {isAdding ? (
                                 <ActivityIndicator size="small" color={colors.accent} />
                             ) : (
-                                <Plus color={colors.accent} size={29} strokeWidth={2.1} />
+                                <Plus color={colors.background} size={19} strokeWidth={3} />
                             )}
                         </View>
                     </TouchableOpacity>
@@ -253,9 +296,20 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         </View>
     );
 
-    const renderSavedMeals = () => (
+    const renderMealCollection = (
+        title: string,
+        description: string,
+        emptyTitle: string,
+        emptyText: string
+    ) => (
         <View style={styles.sectionBlock}>
-            <Text style={styles.sectionTitle}>My Meals</Text>
+            <View style={styles.sectionHeaderRow}>
+                <View>
+                    <Text style={styles.sectionEyebrow}>{description}</Text>
+                    <Text style={styles.sectionTitle}>{title}</Text>
+                </View>
+            </View>
+
             {customMealsQuery.isLoading ? (
                 <View style={styles.emptyCard}>
                     <ActivityIndicator color={colors.accent} />
@@ -266,21 +320,20 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     <Text style={styles.errorText}>Could not load saved meals.</Text>
                     <TouchableOpacity
                         style={styles.retryBtn}
+                        activeOpacity={0.86}
                         onPress={() => void customMealsQuery.refetch()}
                     >
                         <Text style={styles.retryText}>Retry</Text>
                     </TouchableOpacity>
                 </View>
-            ) : customMeals.length === 0 ? (
+            ) : visibleMeals.length === 0 ? (
                 <View style={styles.emptyCard}>
                     <Utensils color={colors.accent} size={28} />
-                    <Text style={styles.emptyTitle}>No saved meals yet</Text>
-                    <Text style={styles.emptyText}>
-                        Combined meals like oats + banana will show here after you create them.
-                    </Text>
+                    <Text style={styles.emptyTitle}>{emptyTitle}</Text>
+                    <Text style={styles.emptyText}>{emptyText}</Text>
                 </View>
             ) : (
-                customMeals.map((meal) => (
+                visibleMeals.map((meal) => (
                     <TouchableOpacity
                         key={meal.id}
                         activeOpacity={0.88}
@@ -288,6 +341,10 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         disabled={isAdding}
                         onPress={() => void addSavedMeal(meal.id)}
                     >
+                        <View style={styles.foodIcon}>
+                            <Utensils color={colors.accent} size={18} />
+                        </View>
+
                         <View style={styles.foodCopy}>
                             <View style={styles.foodNameRow}>
                                 <Text style={styles.foodName} numberOfLines={1}>{meal.name}</Text>
@@ -296,14 +353,19 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                                 </View>
                             </View>
                             <Text style={styles.foodMeta} numberOfLines={1}>
-                                {formatCalories(meal.calories)} cal, {meal.items.length} ingredients
+                                {formatCalories(meal.calories)} kcal • {meal.items.length} ingredient
+                                {meal.items.length === 1 ? "" : "s"}
+                            </Text>
+                            <Text style={styles.foodSubMeta} numberOfLines={1}>
+                                {meal.items.map((item) => item.foodName).join(" + ")}
                             </Text>
                         </View>
+
                         <View style={styles.addCircle}>
                             {isAdding ? (
                                 <ActivityIndicator size="small" color={colors.accent} />
                             ) : (
-                                <Plus color={colors.accent} size={29} strokeWidth={2.1} />
+                                <Plus color={colors.background} size={19} strokeWidth={3} />
                             )}
                         </View>
                     </TouchableOpacity>
@@ -313,39 +375,39 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     );
 
     const renderTabContent = () => {
-        if (normalizedSearchValue.length >= 2) {
-            return renderFoodList(
-                "Search results",
-                searchResults,
-                foodSearchQuery.isFetching ? "Searching foods..." : "No matching foods found."
+        if (activeTab === "meals") {
+            return renderMealCollection(
+                "My Meals",
+                "Saved combined meals",
+                "No saved meals yet",
+                "Create meals such as oats + banana + milk, then reuse them here."
             );
         }
 
-        if (activeTab === "meals") {
-            return renderSavedMeals();
-        }
-
         if (activeTab === "recipes") {
-            return (
-                <View style={styles.sectionBlock}>
-                    <Text style={styles.sectionTitle}>My Recipes</Text>
-                    <View style={styles.emptyCard}>
-                        <Text style={styles.emptyTitle}>Recipes are not added yet</Text>
-                        <Text style={styles.emptyText}>This tab is ready for your recipe flow later.</Text>
-                    </View>
-                </View>
+            return renderMealCollection(
+                "My Recipes",
+                "Reusable food combinations",
+                "No recipes yet",
+                "Recipes currently use your saved meal builder data. Save a combined meal first."
             );
         }
 
         if (activeTab === "foods") {
-            return (
-                <View style={styles.sectionBlock}>
-                    <Text style={styles.sectionTitle}>My Foods</Text>
-                    <View style={styles.emptyCard}>
-                        <Text style={styles.emptyTitle}>Custom foods are not added yet</Text>
-                        <Text style={styles.emptyText}>Your own verified foods will appear here.</Text>
-                    </View>
-                </View>
+            return renderFoodList(
+                "My Foods",
+                visibleMyFoods,
+                normalizedSearchValue.length >= 2
+                    ? "No matching foods found."
+                    : "Foods you log or add from storage will appear here."
+            );
+        }
+
+        if (normalizedSearchValue.length >= 2) {
+            return renderFoodList(
+                "Search Results",
+                searchResults,
+                foodSearchQuery.isFetching ? "Searching foods..." : "No matching foods found."
             );
         }
 
@@ -359,7 +421,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor="#151722" />
+            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
@@ -370,54 +432,15 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <ArrowLeft color={colors.textSecondary} size={28} />
+                    <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>
 
-                <TouchableOpacity activeOpacity={0.86} style={styles.headerTitleWrap}>
-                    <Text style={styles.headerTitle}>Select a Meal</Text>
-                    <ChevronDown color="#4b8dff" size={24} />
-                </TouchableOpacity>
+                <View style={styles.headerCopy}>
+                    <Text style={styles.headerEyebrow}>Food Diary</Text>
+                    <Text style={styles.headerTitle}>Select Food</Text>
+                </View>
 
                 <View style={styles.headerSpacer} />
-            </View>
-
-            <View style={styles.searchWrap}>
-                <Search color={colors.textMuted} size={29} />
-                <TextInput
-                    autoFocus
-                    value={searchValue}
-                    onChangeText={(value) => {
-                        setSearchValue(value);
-                        setFeedback("");
-                    }}
-                    placeholder="Search for a food"
-                    placeholderTextColor={colors.textSecondary}
-                    style={styles.searchInput}
-                />
-                {foodSearchQuery.isFetching ? <ActivityIndicator size="small" color="#4b8dff" /> : null}
-            </View>
-
-            <View style={styles.tabRow}>
-                {TABS.map((tab) => {
-                    const isActive = activeTab === tab.key;
-
-                    return (
-                        <TouchableOpacity
-                            key={tab.key}
-                            activeOpacity={0.86}
-                            style={styles.tabButton}
-                            onPress={() => {
-                                setActiveTab(tab.key);
-                                setFeedback("");
-                            }}
-                        >
-                            <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                                {tab.label}
-                            </Text>
-                            {isActive ? <View style={styles.tabIndicator} /> : null}
-                        </TouchableOpacity>
-                    );
-                })}
             </View>
 
             <ScrollView
@@ -427,27 +450,98 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 showsVerticalScrollIndicator={false}
             >
                 <View style={styles.mealContextCard}>
-                    <Text style={styles.mealContextLabel}>Adding to</Text>
-                    <Text style={styles.mealContextTitle}>{MEAL_LABELS[mealType]}</Text>
+                    <View>
+                        <Text style={styles.mealContextLabel}>Adding to</Text>
+                        <Text style={styles.mealContextTitle}>{MEAL_LABELS[mealType]}</Text>
+                    </View>
+                    <View style={styles.mealContextIcon}>
+                        <Utensils color={colors.background} size={18} />
+                    </View>
                 </View>
+
+                <View style={styles.searchWrap}>
+                    <Search color={colors.textMuted} size={19} />
+                    <TextInput
+                        autoFocus
+                        value={searchValue}
+                        onChangeText={(value) => {
+                            setSearchValue(value);
+                            setFeedback("");
+                        }}
+                        placeholder={activeTab === "meals" || activeTab === "recipes"
+                            ? "Search saved meals"
+                            : "Search for a food"}
+                        placeholderTextColor={colors.textMuted}
+                        style={styles.searchInput}
+                    />
+                    {foodSearchQuery.isFetching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+                </View>
+
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.tabRow}
+                >
+                    {TABS.map((tab) => {
+                        const isActive = activeTab === tab.key;
+
+                        return (
+                            <TouchableOpacity
+                                key={tab.key}
+                                activeOpacity={0.86}
+                                style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                                onPress={() => {
+                                    setActiveTab(tab.key);
+                                    setFeedback("");
+                                }}
+                            >
+                                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                                    {tab.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
 
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.quickActionRow}
                 >
-                    <TouchableOpacity style={styles.quickActionCard} activeOpacity={0.88} onPress={() => showComingSoon("Voice Log")}>
-                        <View style={styles.newBadge}><Text style={styles.newBadgeText}>NEW</Text></View>
-                        <Mic color="#4b8dff" size={48} strokeWidth={2.2} />
-                        <Text style={styles.quickActionTitle}>Voice Log</Text>
+                    <TouchableOpacity
+                        style={styles.quickActionCard}
+                        activeOpacity={0.88}
+                        onPress={() => showComingSoon("Voice Log")}
+                    >
+                        <Mic color={colors.accent} size={24} strokeWidth={2.2} />
+                        <View>
+                            <Text style={styles.quickActionTitle}>Voice Log</Text>
+                            <Text style={styles.quickActionMeta}>Speak a meal</Text>
+                        </View>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.quickActionCard} activeOpacity={0.88} onPress={() => showComingSoon("Scan a Barcode")}>
-                        <Barcode color="#4b8dff" size={48} strokeWidth={2.2} />
-                        <Text style={styles.quickActionTitle}>Scan a Barcode</Text>
+
+                    <TouchableOpacity
+                        style={styles.quickActionCard}
+                        activeOpacity={0.88}
+                        onPress={() => showComingSoon("Scan a Barcode")}
+                    >
+                        <Barcode color={colors.accent} size={24} strokeWidth={2.2} />
+                        <View>
+                            <Text style={styles.quickActionTitle}>Barcode</Text>
+                            <Text style={styles.quickActionMeta}>Scan packet</Text>
+                        </View>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.quickActionCard} activeOpacity={0.88} onPress={() => showComingSoon("Add Custom Food")}>
-                        <Plus color="#4b8dff" size={48} strokeWidth={2.2} />
-                        <Text style={styles.quickActionTitle}>Add Custom Food</Text>
+
+                    <TouchableOpacity
+                        style={styles.quickActionCard}
+                        activeOpacity={0.88}
+                        onPress={() => setActiveTab("foods")}
+                    >
+                        <Plus color={colors.accent} size={24} strokeWidth={2.2} />
+                        <View>
+                            <Text style={styles.quickActionTitle}>My Foods</Text>
+                            <Text style={styles.quickActionMeta}>Saved foods</Text>
+                        </View>
                     </TouchableOpacity>
                 </ScrollView>
 
@@ -462,201 +556,218 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#151722",
+        backgroundColor: colors.background,
+        paddingHorizontal: spacing.lg,
     },
     header: {
-        minHeight: 78,
-        paddingHorizontal: spacing.lg,
+        paddingVertical: 8,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        borderBottomWidth: 1,
-        borderBottomColor: "rgba(255,255,255,0.03)",
-        backgroundColor: "#191b27",
     },
     backButton: {
-        width: 44,
-        height: 44,
-        borderRadius: radii.pill,
+        height: 36,
+        minWidth: 36,
+        borderRadius: radii.small,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
         justifyContent: "center",
         alignItems: "center",
     },
-    headerTitleWrap: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
+    headerCopy: {
+        flex: 1,
+        marginLeft: spacing.md,
+    },
+    headerEyebrow: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
     },
     headerTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 24,
+        fontSize: 20,
         fontWeight: "700",
-        letterSpacing: 0.2,
     },
     headerSpacer: {
-        width: 44,
-    },
-    searchWrap: {
-        marginTop: 24,
-        marginHorizontal: spacing.lg,
-        minHeight: 58,
-        borderRadius: 28,
-        borderWidth: 2,
-        borderColor: "#3f88ff",
-        paddingHorizontal: spacing.lg,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-        backgroundColor: "#1a1d2a",
-    },
-    searchInput: {
-        flex: 1,
-        minHeight: 54,
-        color: colors.text,
-        fontFamily: fonts.body,
-        fontSize: 19,
-    },
-    tabRow: {
-        marginTop: 20,
-        flexDirection: "row",
-        borderBottomWidth: 1,
-        borderBottomColor: "rgba(255,255,255,0.05)",
-    },
-    tabButton: {
-        flex: 1,
-        alignItems: "center",
-        paddingBottom: 15,
-    },
-    tabText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.label,
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    tabTextActive: {
-        color: colors.text,
-    },
-    tabIndicator: {
-        position: "absolute",
-        bottom: 0,
-        height: 3,
-        width: "100%",
-        borderRadius: radii.pill,
-        backgroundColor: "#4b8dff",
+        width: 36,
     },
     content: {
         flex: 1,
-        backgroundColor: "#171a25",
     },
     contentContainer: {
-        paddingBottom: 36,
+        paddingBottom: 112,
     },
     mealContextCard: {
-        marginHorizontal: spacing.lg,
-        marginTop: spacing.lg,
+        marginTop: 12,
         borderRadius: radii.card,
-        padding: spacing.md,
-        backgroundColor: "rgba(75,141,255,0.10)",
+        padding: spacing.lg,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(75,141,255,0.22)",
+        borderColor: colors.border,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
     },
     mealContextLabel: {
-        color: colors.textMuted,
-        fontFamily: fonts.label,
-        fontSize: 11,
-        textTransform: "uppercase",
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
     },
     mealContextTitle: {
-        marginTop: 3,
+        marginTop: 4,
         color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 18,
+        fontFamily: fonts.display,
+        fontSize: 26,
         fontWeight: "700",
     },
-    quickActionRow: {
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.lg,
-        gap: spacing.lg,
-    },
-    quickActionCard: {
-        width: 176,
-        height: 108,
-        borderRadius: 14,
+    mealContextIcon: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
+    },
+    searchWrap: {
+        marginTop: 12,
+        minHeight: 50,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
         gap: spacing.sm,
-        backgroundColor: "#1a1d2a",
+        backgroundColor: colors.surface,
+    },
+    searchInput: {
+        flex: 1,
+        minHeight: 48,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 14,
+    },
+    tabRow: {
+        paddingTop: 12,
+        paddingBottom: 2,
+        gap: spacing.sm,
+    },
+    tabButton: {
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+    },
+    tabButtonActive: {
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
+    },
+    tabText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    tabTextActive: {
+        color: colors.background,
+    },
+    quickActionRow: {
+        paddingTop: 12,
+        paddingBottom: 2,
+        gap: spacing.sm,
+    },
+    quickActionCard: {
+        width: 154,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        backgroundColor: colors.card,
     },
     quickActionTitle: {
         color: colors.text,
         fontFamily: fonts.labelStrong,
-        fontSize: 16,
-        fontWeight: "600",
+        fontSize: 12,
+        fontWeight: "700",
     },
-    newBadge: {
-        position: "absolute",
-        top: 10,
-        right: 10,
-        borderRadius: 6,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        backgroundColor: "#273246",
-    },
-    newBadgeText: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        fontWeight: "800",
+    quickActionMeta: {
+        marginTop: 2,
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 10,
     },
     feedbackText: {
-        marginHorizontal: spacing.lg,
-        marginBottom: spacing.sm,
+        marginTop: spacing.md,
         color: colors.warning,
         fontFamily: fonts.body,
         fontSize: 12,
     },
     sectionBlock: {
         marginTop: spacing.lg,
-        paddingHorizontal: spacing.lg,
     },
     sectionHeaderRow: {
+        marginBottom: spacing.md,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        marginBottom: spacing.md,
+        gap: spacing.md,
+    },
+    sectionEyebrow: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
     },
     sectionTitle: {
+        marginTop: 2,
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: "700",
-        marginBottom: spacing.md,
     },
     sortPill: {
-        minHeight: 36,
-        borderRadius: 20,
+        borderRadius: radii.pill,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.35)",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
         paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.sm,
+        gap: spacing.xs,
     },
     sortPillText: {
-        color: colors.text,
+        color: colors.accent,
         fontFamily: fonts.labelStrong,
-        fontSize: 15,
+        fontSize: 11,
         fontWeight: "700",
     },
     foodRow: {
-        minHeight: 74,
         marginBottom: spacing.sm,
-        borderRadius: 10,
-        paddingLeft: spacing.lg,
-        paddingRight: spacing.md,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.md,
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "#1a1d2a",
+        backgroundColor: colors.card,
+    },
+    foodIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        alignItems: "center",
+        justifyContent: "center",
+        marginRight: spacing.md,
     },
     foodCopy: {
         flex: 1,
@@ -665,75 +776,84 @@ const styles = StyleSheet.create({
     foodNameRow: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.sm,
+        gap: spacing.xs,
     },
     foodName: {
         flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 16,
+        fontSize: 13,
         fontWeight: "700",
     },
     verifiedDot: {
-        width: 16,
-        height: 16,
-        borderRadius: 8,
+        width: 14,
+        height: 14,
+        borderRadius: 7,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#35c878",
+        backgroundColor: colors.accent,
     },
     foodMeta: {
         marginTop: 3,
-        color: colors.textSecondary,
+        color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 15,
+        fontSize: 11,
+    },
+    foodSubMeta: {
+        marginTop: 2,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
     },
     addCircle: {
-        width: 56,
-        height: 56,
-        borderRadius: 28,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#151722",
+        backgroundColor: colors.accent,
     },
     emptyCard: {
-        minHeight: 100,
-        borderRadius: 12,
+        minHeight: 110,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
         padding: spacing.lg,
         alignItems: "center",
         justifyContent: "center",
         gap: spacing.sm,
-        backgroundColor: "#1a1d2a",
+        backgroundColor: colors.card,
     },
     emptyTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: "700",
         textAlign: "center",
     },
     emptyText: {
-        color: colors.textSecondary,
+        color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 13,
+        fontSize: 12,
         textAlign: "center",
+        lineHeight: 17,
     },
     errorText: {
         color: colors.danger,
         fontFamily: fonts.body,
-        fontSize: 13,
+        fontSize: 12,
         textAlign: "center",
     },
     retryBtn: {
-        borderRadius: 10,
-        backgroundColor: "#4b8dff",
+        borderRadius: radii.button,
+        backgroundColor: colors.accent,
         paddingHorizontal: spacing.lg,
         paddingVertical: spacing.sm,
     },
     retryText: {
-        color: colors.text,
+        color: colors.background,
         fontFamily: fonts.button,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: "700",
     },
 });
