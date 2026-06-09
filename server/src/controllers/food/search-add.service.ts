@@ -31,7 +31,11 @@ const massUnitFactors: Partial<Record<ServingUnit, number>> = {
 export class FoodNotFoundError extends Error {}
 export class UnsupportedServingConversionError extends Error {}
 
-type DiaryServingInput = Omit<SearchAddInput, "query">;
+export type DiaryServingInput = Omit<SearchAddInput, "query">;
+type DiaryFood = Pick<
+    typeof FoodStorage.$inferSelect,
+    "id" | "name" | "img" | "nutrients" | "servingSize" | "servingUnit"
+>;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
@@ -85,9 +89,9 @@ const scaleNutrients = (nutrients: Nutrients, ratio: number): Nutrients => ({
     },
 });
 
-const createDiaryValues = (
+export const createDiaryValues = (
     userId: string,
-    food: typeof FoodStorage.$inferSelect,
+    food: DiaryFood,
     input: DiaryServingInput
 ) => {
     const nutrients = food.nutrients as Nutrients;
@@ -379,6 +383,27 @@ const saveOpenFoodFactsFoodToStorage = async (
     return food;
 });
 
+export const resolveSelectedFood = async (
+    userId: string,
+    selection: AddSelectedFoodInput["food"]
+) => {
+    if (selection.source === "food_storage") {
+        const food = await findAccessibleFoodById(userId, selection.id);
+        if (!food) {
+            throw new FoodNotFoundError("Selected food was not found");
+        }
+
+        return food;
+    }
+
+    const openFood = await getOpenFoodFactsByBarcode(selection.id);
+    if (!openFood) {
+        throw new FoodNotFoundError("Selected Open Food Facts product was not found");
+    }
+
+    return saveOpenFoodFactsFoodToStorage(userId, openFood);
+};
+
 const addOpenFoodFactsFoodToDiary = async (
     userId: string,
     openFood: MappedOpenFoodFactsFood,
@@ -434,34 +459,21 @@ export const addSelectedFoodToDiary = async (
     userId: string,
     input: AddSelectedFoodInput
 ) => {
-    if (input.food.source === "food_storage") {
-        const food = await findAccessibleFoodById(userId, input.food.id);
-        if (!food) {
-            throw new FoodNotFoundError("Selected food was not found");
-        }
+    const food = await resolveSelectedFood(userId, input.food);
+    const [diaryEntry] = await db
+        .insert(foodDiary)
+        .values(createDiaryValues(userId, food, input))
+        .returning();
 
-        const [diaryEntry] = await db
-            .insert(foodDiary)
-            .values(createDiaryValues(userId, food, input))
-            .returning();
-
-        if (!diaryEntry) {
-            throw new Error("Could not persist food diary entry");
-        }
-
-        return {
-            source: "food_storage" as const,
-            food,
-            diaryEntry,
-        };
+    if (!diaryEntry) {
+        throw new Error("Could not persist food diary entry");
     }
 
-    const food = await getOpenFoodFactsByBarcode(input.food.id);
-    if (!food) {
-        throw new FoodNotFoundError("Selected Open Food Facts product was not found");
-    }
-
-    return addOpenFoodFactsFoodToDiary(userId, food, input);
+    return {
+        source: input.food.source,
+        food,
+        diaryEntry,
+    };
 };
 
 export const searchAndAddFoodToDiary = async (

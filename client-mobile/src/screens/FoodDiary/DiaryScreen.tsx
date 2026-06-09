@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
-    ScrollView,
     StatusBar,
     Text,
     TextInput,
@@ -21,16 +20,15 @@ import {
     ChevronLeft,
     ChevronRight,
     Cookie,
-    Crown,
     Droplets,
     Flame,
     Heart,
+    Layers3,
     Leaf,
     Moon,
     MoreVertical,
     PieChart,
     Plus,
-    Search,
     Sun,
     Sunrise,
     X,
@@ -41,16 +39,9 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
+import { FoodDiaryMeal } from "../../api/foodDiary";
+import { useSetCalorieGoalMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import {
-    FoodDiaryMeal,
-    FoodDiarySearchResult,
-} from "../../api/foodDiary";
-import {
-    useAddSelectedFoodDiaryMealMutation,
-    useSetCalorieGoalMutation,
-} from "../../hooks/mutations/useFoodDiaryMutation";
-import {
-    useFoodDiaryFoodSearchQuery,
     useFoodDiaryQuery,
     useNutritionSummaryQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
@@ -59,8 +50,10 @@ import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors } from "../../styling/theme";
+import AddFoodSheet from "./AddFoodSheet";
 
 type MealType = FoodDiaryMeal["mealType"];
+type AddMode = "food" | "meals";
 
 type MealSection = {
     type: MealType;
@@ -116,14 +109,6 @@ const formatQuantity = (value: number) =>
 const getMealCalories = (meals: FoodDiaryMeal[]) =>
     meals.reduce((total, meal) => total + meal.calories, 0);
 
-const getAddFoodErrorMessage = (error: unknown) => {
-    if (axios.isAxiosError<{ message?: string }>(error)) {
-        return error.response?.data?.message ?? "Could not add this food.";
-    }
-
-    return "Could not add this food.";
-};
-
 const getCalorieGoalErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         return error.response?.data?.message ?? "Could not save your calorie goal.";
@@ -141,39 +126,19 @@ const DiaryScreen: React.FC = () => {
     const { isFreeUser } = useAdEligibility();
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
     const [addFoodMealType, setAddFoodMealType] = useState<MealType | null>(null);
-    const [foodSearchQuery, setFoodSearchQuery] = useState("");
-    const [debouncedFoodSearchQuery, setDebouncedFoodSearchQuery] = useState("");
-    const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
-    const [servingSizeInput, setServingSizeInput] = useState("");
-    const [addFoodFeedback, setAddFoodFeedback] = useState("");
+    const [addFoodInitialMode, setAddFoodInitialMode] = useState<AddMode>("food");
     const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
     const [calorieGoalInput, setCalorieGoalInput] = useState("");
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
-    const foodSearchQueryResult = useFoodDiaryFoodSearchQuery(debouncedFoodSearchQuery);
-    const addSelectedFoodMutation = useAddSelectedFoodDiaryMealMutation(selectedDate);
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
     const meals = diaryQuery.data?.meals ?? [];
     const nutrition = nutritionQuery.data;
 
     useRefreshOnFocus(diaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(nutritionQuery.refetch, Boolean(token));
-
-    useEffect(() => {
-        const normalizedQuery = foodSearchQuery.trim();
-        if (normalizedQuery.length < 2) {
-            setDebouncedFoodSearchQuery("");
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            setDebouncedFoodSearchQuery(normalizedQuery);
-        }, 450);
-
-        return () => clearTimeout(timeout);
-    }, [foodSearchQuery]);
 
     const mealsByType = useMemo(() => {
         const groupedMeals: Record<MealType, FoodDiaryMeal[]> = {
@@ -238,13 +203,9 @@ const DiaryScreen: React.FC = () => {
         void nutritionQuery.refetch();
     };
 
-    const handleOpenAddFood = (mealType: MealType) => {
+    const handleOpenAddFood = (mealType: MealType, initialMode: AddMode = "food") => {
+        setAddFoodInitialMode(initialMode);
         setAddFoodMealType(mealType);
-        setFoodSearchQuery("");
-        setDebouncedFoodSearchQuery("");
-        setSelectedFood(null);
-        setServingSizeInput("");
-        setAddFoodFeedback("");
     };
 
     const handleOpenCalorieGoal = () => {
@@ -287,68 +248,19 @@ const DiaryScreen: React.FC = () => {
     };
 
     const handleCloseAddFood = () => {
-        if (!addSelectedFoodMutation.isPending) {
-            setAddFoodMealType(null);
-        }
+        setAddFoodMealType(null);
     };
 
-    const handleSelectFood = (food: FoodDiarySearchResult) => {
-        setSelectedFood(food);
-        setServingSizeInput(formatQuantity(food.servingSize));
-        setAddFoodFeedback("");
-    };
-
-    const handleAddFood = async () => {
-        const servingSize = Number(servingSizeInput);
-
-        if (!addFoodMealType || !token) {
-            return;
-        }
-
-        if (!selectedFood) {
-            setAddFoodFeedback("Pick a food from the search results.");
-            return;
-        }
-
-        if (!Number.isFinite(servingSize) || servingSize <= 0) {
-            setAddFoodFeedback("Enter a valid amount in grams.");
-            return;
-        }
-
-        setAddFoodFeedback("");
-
-        try {
-            const response = await addSelectedFoodMutation.mutateAsync({
-                food: {
-                    id: selectedFood.id,
-                    source: selectedFood.source,
-                },
-                servingSize,
-                servingUnit: "g",
-                mealType: addFoodMealType,
-                diaryDate: selectedDate,
-            });
-
-            setAddFoodMealType(null);
-            setToastMsg(response.message);
-
-            if (response.success) {
-                await InterstitialAdManager.showAfterCompletion(
-                    "food",
-                    isFreeUser,
-                    userId
-                );
-            }
-        } catch (error) {
-            setAddFoodFeedback(getAddFoodErrorMessage(error));
+    const handleFoodFlowComplete = (message: string, didLogFood: boolean) => {
+        setToastMsg(message);
+        if (didLogFood) {
+            void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
         }
     };
 
     const activeMealTitle = MEAL_SECTIONS.find(
         (section) => section.type === addFoodMealType
     )?.title;
-    const searchResults = foodSearchQueryResult.data?.foods ?? [];
-    const normalizedFoodSearchQuery = foodSearchQuery.trim();
 
     return (
         <SafeAreaView style={styles.container}>
@@ -566,8 +478,15 @@ const DiaryScreen: React.FC = () => {
                                                     <Text style={styles.foodName} numberOfLines={1}>
                                                         {food.name}
                                                     </Text>
-                                                    <Text style={styles.foodSubtitle}>
-                                                        {formatQuantity(food.quantity)} {food.unit}
+                                                    <Text
+                                                        style={styles.foodSubtitle}
+                                                        numberOfLines={2}
+                                                    >
+                                                        {food.ingredients?.length
+                                                            ? food.ingredients
+                                                                .map((ingredient) => ingredient.name)
+                                                                .join(" + ")
+                                                            : `${formatQuantity(food.quantity)} ${food.unit}`}
                                                     </Text>
                                                 </View>
                                             </View>
@@ -582,13 +501,22 @@ const DiaryScreen: React.FC = () => {
                                     ))
                                 )}
 
-                                <TouchableOpacity
-                                    style={styles.addFoodBtn}
-                                    onPress={() => handleOpenAddFood(section.type)}
-                                >
-                                    <Plus color={colors.accent} size={22} />
-                                    <Text style={styles.addFoodText}>Add Food</Text>
-                                </TouchableOpacity>
+                                <View style={styles.mealActionRow}>
+                                    <TouchableOpacity
+                                        style={styles.addFoodBtn}
+                                        onPress={() => handleOpenAddFood(section.type, "food")}
+                                    >
+                                        <Plus color={colors.background} size={18} strokeWidth={3} />
+                                        <Text style={styles.addFoodText}>Add food</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.addMealBtn}
+                                        onPress={() => handleOpenAddFood(section.type, "meals")}
+                                    >
+                                        <Layers3 color={colors.accent} size={17} />
+                                        <Text style={styles.addMealText}>My meals</Text>
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         );
                     })
@@ -677,188 +605,16 @@ const DiaryScreen: React.FC = () => {
                 </KeyboardAvoidingView>
             </Modal>
 
-            <Modal
+            <AddFoodSheet
                 visible={addFoodMealType !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={handleCloseAddFood}
-            >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
-                        <View style={styles.modalHeader}>
-                            <View>
-                                <Text style={styles.modalEyebrow}>
-                                    {formatDateLabel(selectedDate)}
-                                </Text>
-                                <Text style={styles.modalTitle}>
-                                    Add {activeMealTitle ?? "Food"}
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity
-                                style={styles.modalCloseBtn}
-                                disabled={addSelectedFoodMutation.isPending}
-                                onPress={handleCloseAddFood}
-                            >
-                                <X color="#d1d5db" size={19} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <Text style={styles.modalDescription}>
-                            Search for a food and log the amount you ate.
-                        </Text>
-
-                        <Text style={styles.inputLabel}>Search food</Text>
-                        <View style={styles.searchInputWrap}>
-                            <TextInput
-                                autoFocus
-                                value={foodSearchQuery}
-                                onChangeText={(value) => {
-                                    setFoodSearchQuery(value);
-                                    setSelectedFood(null);
-                                    setServingSizeInput("");
-                                    setAddFoodFeedback("");
-                                }}
-                                placeholder="Example: banana"
-                                style={[styles.modalInput, styles.searchInput]}
-                            />
-                            <View style={styles.searchIconWrap}>
-                                {foodSearchQueryResult.isFetching ? (
-                                    <ActivityIndicator size="small" color={colors.accent} />
-                                ) : (
-                                    <Search color={colors.accent} size={18} />
-                                )}
-                            </View>
-                        </View>
-
-                        <Text style={styles.inputLabel}>Related foods</Text>
-                        <View style={styles.searchResultsFrame}>
-                            {normalizedFoodSearchQuery.length < 2 ? (
-                                <Text style={styles.searchHintText}>
-                                    Type at least 2 letters to search.
-                                </Text>
-                            ) : foodSearchQueryResult.isError ? (
-                                <Text style={styles.modalErrorText}>
-                                    Could not search foods right now.
-                                </Text>
-                            ) : foodSearchQueryResult.isFetching && searchResults.length === 0 ? (
-                                <ActivityIndicator color={colors.accent} />
-                            ) : searchResults.length === 0 ? (
-                                <Text style={styles.searchHintText}>
-                                    No matching foods found.
-                                </Text>
-                            ) : (
-                                <ScrollView
-                                    style={styles.searchResultsList}
-                                    keyboardShouldPersistTaps="handled"
-                                    nestedScrollEnabled
-                                >
-                                    {searchResults.map((food) => {
-                                        const isSelected =
-                                            selectedFood?.id === food.id &&
-                                            selectedFood.source === food.source;
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={`${food.source}-${food.id}`}
-                                                style={[
-                                                    styles.searchResultCard,
-                                                    isSelected && styles.searchResultCardSelected,
-                                                ]}
-                                                activeOpacity={0.86}
-                                                onPress={() => handleSelectFood(food)}
-                                            >
-                                                <View style={styles.searchResultCopy}>
-                                                    <Text
-                                                        style={styles.searchResultName}
-                                                        numberOfLines={2}
-                                                    >
-                                                        {food.name}
-                                                    </Text>
-                                                    <Text
-                                                        style={styles.searchResultBrand}
-                                                        numberOfLines={1}
-                                                    >
-                                                        {food.brandname || "USDA food database"}
-                                                    </Text>
-                                                    <Text style={styles.searchResultNutrition}>
-                                                        {formatRoundedNumber(food.calories)} kcal per{" "}
-                                                        {formatQuantity(food.servingSize)} g
-                                                    </Text>
-                                                </View>
-                                                <Text
-                                                    style={[
-                                                        styles.selectFoodText,
-                                                        isSelected && styles.selectFoodTextSelected,
-                                                    ]}
-                                                >
-                                                    {isSelected ? "Selected" : "Pick"}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </ScrollView>
-                            )}
-                        </View>
-
-                        {selectedFood ? (
-                            <>
-                                <Text style={styles.inputLabel}>Amount to log in grams</Text>
-                                <View style={styles.servingRow}>
-                                    <TextInput
-                                        value={servingSizeInput}
-                                        onChangeText={(value) => {
-                                            setServingSizeInput(value.replace(/[^0-9.]/g, ""));
-                                        }}
-                                        keyboardType="decimal-pad"
-                                        placeholder={formatQuantity(selectedFood.servingSize)}
-                                        style={[styles.modalInput, styles.servingInput]}
-                                    />
-                                    <View style={styles.unitPill}>
-                                        <Text style={styles.unitText}>g</Text>
-                                    </View>
-                                </View>
-                            </>
-                        ) : null}
-
-                        {addFoodFeedback ? (
-                            <Text style={styles.modalErrorText}>{addFoodFeedback}</Text>
-                        ) : null}
-
-                        <View style={styles.modalActions}>
-                            <TouchableOpacity
-                                style={styles.cancelBtn}
-                                disabled={addSelectedFoodMutation.isPending}
-                                onPress={handleCloseAddFood}
-                            >
-                                <Text style={styles.cancelBtnText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[
-                                    styles.saveFoodBtn,
-                                    (!selectedFood ||
-                                        addSelectedFoodMutation.isPending) &&
-                                        styles.saveFoodBtnDisabled,
-                                ]}
-                                disabled={
-                                    !selectedFood ||
-                                    addSelectedFoodMutation.isPending
-                                }
-                                onPress={handleAddFood}
-                            >
-                                {addSelectedFoodMutation.isPending ? (
-                                    <ActivityIndicator size="small" />
-                                ) : (
-                                    <Text style={styles.saveFoodBtnText}>Add Food</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+                mealType={addFoodMealType}
+                mealTitle={activeMealTitle ?? "Food"}
+                diaryDate={selectedDate}
+                dateLabel={formatDateLabel(selectedDate)}
+                initialMode={addFoodInitialMode}
+                onClose={handleCloseAddFood}
+                onComplete={handleFoodFlowComplete}
+            />
         </SafeAreaView>
     );
 };
