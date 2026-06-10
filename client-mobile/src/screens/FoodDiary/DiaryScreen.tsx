@@ -62,10 +62,10 @@ type MealSection = {
 };
 
 type MacroTile = {
-    key: "protein" | "carbs" | "fat";
+    key: "consumed" | "remaining" | "protein" | "carbs" | "fat";
     label: string;
-    value: number;
-    calories: number;
+    value: string;
+    detail: string;
     percent: number;
     icon: React.ComponentType<{ color?: string; size?: number }>;
     fillStyleName: "proteinFill" | "carbsFill" | "fatFill";
@@ -210,10 +210,28 @@ const DiaryScreen: React.FC = () => {
 
     const macroTiles: MacroTile[] = [
         {
+            key: "consumed",
+            label: "Consumed",
+            value: formatRoundedNumber(caloriesConsumed),
+            detail: "kcal eaten",
+            percent: calorieProgress,
+            icon: Flame,
+            fillStyleName: "proteinFill",
+        },
+        {
+            key: "remaining",
+            label: "Remaining",
+            value: formatRoundedNumber(caloriesRemaining),
+            detail: calorieGoal > 0 ? "kcal left" : "set goal",
+            percent: calorieGoal > 0 ? Math.round(100 - calorieProgressPercent) : 0,
+            icon: Zap,
+            fillStyleName: "proteinFill",
+        },
+        {
             key: "protein",
             label: "Protein",
-            value: proteinGrams,
-            calories: proteinCalories,
+            value: `${formatRoundedNumber(proteinGrams)}g`,
+            detail: `${formatRoundedNumber(proteinCalories)} kcal`,
             percent: Math.round(proteinBarPercent),
             icon: Leaf,
             fillStyleName: "proteinFill",
@@ -221,8 +239,8 @@ const DiaryScreen: React.FC = () => {
         {
             key: "carbs",
             label: "Carbs",
-            value: carbsGrams,
-            calories: carbsCalories,
+            value: `${formatRoundedNumber(carbsGrams)}g`,
+            detail: `${formatRoundedNumber(carbsCalories)} kcal`,
             percent: Math.round(carbsBarPercent),
             icon: Droplets,
             fillStyleName: "carbsFill",
@@ -230,8 +248,8 @@ const DiaryScreen: React.FC = () => {
         {
             key: "fat",
             label: "Fats",
-            value: fatGrams,
-            calories: fatCalories,
+            value: `${formatRoundedNumber(fatGrams)}g`,
+            detail: `${formatRoundedNumber(fatCalories)} kcal`,
             percent: Math.round(fatBarPercent),
             icon: Heart,
             fillStyleName: "fatFill",
@@ -437,7 +455,7 @@ const DiaryScreen: React.FC = () => {
                         accessibilityLabel={macroBarAccessibilityLabel}
                         style={styles.macroBar}
                     >
-                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}>
+                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}> 
                             <View style={[styles.proteinFill, { width: `${proteinBarPercent}%` }]} />
                             <View style={[styles.carbsFill, { width: `${carbsBarPercent}%` }]} />
                             <View style={[styles.fatFill, { width: `${fatBarPercent}%` }]} />
@@ -463,11 +481,9 @@ const DiaryScreen: React.FC = () => {
                                         <Text style={styles.macroPercent}>{macro.percent}%</Text>
                                     </View>
 
-                                    <Text style={styles.macroValue}>
-                                        {formatRoundedNumber(macro.value)}g
-                                    </Text>
+                                    <Text style={styles.macroValue}>{macro.value}</Text>
                                     <Text style={styles.macroSub}>
-                                        {macro.label} · {formatRoundedNumber(macro.calories)} kcal
+                                        {macro.label} · {macro.detail}
                                     </Text>
 
                                     <View style={styles.macroMiniBar}>
