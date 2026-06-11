@@ -59,8 +59,6 @@ export type OpenFoodFactsProduct = {
     product_name_en?: string;
     generic_name?: string;
     brands?: string;
-    image_url?: string;
-    image_front_url?: string;
     categories?: string;
     categories_tags?: string[];
     nutriments?: OpenFoodFactsNutriments;
@@ -84,7 +82,6 @@ export type MappedOpenFoodFactsFood = {
     barcode: string;
     name: string;
     brandname: string | null;
-    img: string | null;
     foodCategory: FoodCategory;
     nutrients: Nutrients;
     servingSize: number;

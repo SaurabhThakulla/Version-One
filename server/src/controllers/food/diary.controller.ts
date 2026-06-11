@@ -46,7 +46,6 @@ type MealItemParams = MealParams & {
 
 type NutrientSnapshot = {
     name?: string;
-    image?: string;
     ingredients?: Array<{
         name: string;
         quantity: number;
@@ -131,7 +130,6 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
             id: foodDiary.id,
             foodId: foodDiary.foodId,
             foodName: FoodStorage.name,
-            foodImage: FoodStorage.img,
             mealType: foodDiary.mealType,
             diaryDate: foodDiary.diaryDate,
             quantity: foodDiary.quantity,
@@ -156,7 +154,6 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
             id: entry.id,
             foodId: entry.foodId,
             name: entry.foodName ?? snapshot.name ?? "Custom food",
-            image: entry.foodImage ?? snapshot.image ?? null,
             mealType: entry.mealType,
             diaryDate: entry.diaryDate,
             quantity: toNumber(entry.quantity),
@@ -242,7 +239,6 @@ const getCustomMealPayload = async (meal: typeof customMeals.$inferSelect) => {
             quantity: customMealItems.quantity,
             unit: customMealItems.unit,
             foodName: FoodStorage.name,
-            foodImage: FoodStorage.img,
             nutrients: FoodStorage.nutrients,
             servingSize: FoodStorage.servingSize,
             servingUnit: FoodStorage.servingUnit,
@@ -255,7 +251,6 @@ const getCustomMealPayload = async (meal: typeof customMeals.$inferSelect) => {
         const diaryValues = createDiaryValues(meal.userId, {
             id: item.foodId,
             name: item.foodName,
-            img: item.foodImage,
             nutrients: item.nutrients,
             servingSize: item.servingSize,
             servingUnit: item.servingUnit,
@@ -270,7 +265,6 @@ const getCustomMealPayload = async (meal: typeof customMeals.$inferSelect) => {
             id: item.id,
             foodId: item.foodId,
             foodName: item.foodName,
-            foodImage: item.foodImage,
             quantity: toNumber(item.quantity),
             unit: item.unit,
             calories: toNumber(diaryValues.calories),
@@ -721,7 +715,6 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
             fat: totals.fat.toString(),
             nutrientsSnapshot: {
                 name: meal.name,
-                image: items.find((item) => item.food.img)?.food.img ?? null,
                 ingredients: items.map((item) => ({
                     name: item.food.name,
                     quantity: toNumber(item.quantity),

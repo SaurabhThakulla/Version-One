@@ -34,7 +34,7 @@ export class UnsupportedServingConversionError extends Error {}
 export type DiaryServingInput = Omit<SearchAddInput, "query">;
 type DiaryFood = Pick<
     typeof FoodStorage.$inferSelect,
-    "id" | "name" | "img" | "nutrients" | "servingSize" | "servingUnit"
+    "id" | "name" | "nutrients" | "servingSize" | "servingUnit"
 >;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
@@ -160,8 +160,6 @@ const searchOpenFoodFacts = async (query: string): Promise<MappedOpenFoodFactsFo
         "product_name_en",
         "generic_name",
         "brands",
-        "image_url",
-        "image_front_url",
         "categories",
         "categories_tags",
         "nutriments",
@@ -186,8 +184,6 @@ const getOpenFoodFactsByBarcode = async (barcode: string): Promise<MappedOpenFoo
         "product_name_en",
         "generic_name",
         "brands",
-        "image_url",
-        "image_front_url",
         "categories",
         "categories_tags",
         "nutriments",
@@ -359,7 +355,6 @@ const saveOpenFoodFactsFoodToStorage = async (
             .values({
                 name: openFood.name,
                 brandname: openFood.brandname,
-                img: openFood.img,
                 barcode: openFood.barcode,
                 foodCategory: openFood.foodCategory,
                 source: "admin",
