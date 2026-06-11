@@ -21,6 +21,7 @@ import {
     ChevronRight,
     Cookie,
     Droplets,
+    Flame,
     Heart,
     Layers3,
     Leaf,
@@ -64,9 +65,7 @@ type MacroTile = {
     label: string;
     value: string;
     detail: string;
-    percent: number;
     icon: React.ComponentType<{ color?: string; size?: number }>;
-    fillStyleName: "proteinFill" | "carbsFill" | "fatFill";
     color: string;
     softColor: string;
 };
@@ -126,7 +125,6 @@ const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 const formatQuantity = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
 
-const clampPercent = (value: number) => Math.max(0, Math.min(value, 100));
 
 const getMealCalories = (meals: FoodDiaryMeal[]) =>
     meals.reduce((total, meal) => total + meal.calories, 0);
@@ -214,9 +212,7 @@ const DiaryScreen: React.FC = () => {
             label: "Protein",
             value: `${formatRoundedNumber(proteinGrams)}g`,
             detail: `${formatRoundedNumber(proteinCalories)} kcal`,
-            percent: proteinPercent,
             icon: Leaf,
-            fillStyleName: "proteinFill",
             color: PROTEIN_COLOR,
             softColor: colors.accentSoft,
         },
@@ -225,9 +221,7 @@ const DiaryScreen: React.FC = () => {
             label: "Carbs",
             value: `${formatRoundedNumber(carbsGrams)}g`,
             detail: `${formatRoundedNumber(carbsCalories)} kcal`,
-            percent: carbsPercent,
             icon: Droplets,
-            fillStyleName: "carbsFill",
             color: CARBS_COLOR,
             softColor: "rgba(92, 206, 255, 0.12)",
         },
@@ -236,9 +230,7 @@ const DiaryScreen: React.FC = () => {
             label: "Fats",
             value: `${formatRoundedNumber(fatGrams)}g`,
             detail: `${formatRoundedNumber(fatCalories)} kcal`,
-            percent: fatPercent,
             icon: Heart,
-            fillStyleName: "fatFill",
             color: FAT_COLOR,
             softColor: "rgba(199, 140, 255, 0.12)",
         },
@@ -464,33 +456,18 @@ const DiaryScreen: React.FC = () => {
 
                             return (
                                 <View key={macro.key} style={styles.macroTile}>
-                                    <View style={styles.macroTileHeader}>
-                                        <View
-                                            style={[
-                                                styles.macroIconWrap,
-                                                { backgroundColor: macro.softColor },
-                                            ]}
-                                        >
-                                            <MacroIcon color={macro.color} size={16} />
-                                        </View>
-                                        <Text style={[styles.macroPercent, { color: macro.color }]}>
-                                            {macro.percent}%
-                                        </Text>
+                                    <View
+                                        style={[
+                                            styles.macroIconWrap,
+                                            { backgroundColor: macro.softColor },
+                                        ]}
+                                    >
+                                        <MacroIcon color={macro.color} size={16} />
                                     </View>
 
                                     <Text style={styles.macroValue}>{macro.value}</Text>
                                     <Text style={styles.macroSub}>{macro.label}</Text>
                                     <Text style={styles.macroDetail}>{macro.detail}</Text>
-
-                                    <View style={styles.macroMiniBar}>
-                                        <View
-                                            style={[
-                                                styles.macroMiniFill,
-                                                styles[macro.fillStyleName],
-                                                { width: `${macro.percent}%` },
-                                            ]}
-                                        />
-                                    </View>
                                 </View>
                             );
                         })}
@@ -521,25 +498,17 @@ const DiaryScreen: React.FC = () => {
                             </Text>
                         </View>
 
-                                {sectionMeals.length === 0 ? (
-                                    <Text style={styles.emptyMealText}>No foods logged yet</Text>
-                                ) : (
-                                    sectionMeals.map((food) => (
-                                        <View key={food.id} style={styles.foodRow}>
-                                            <View style={styles.foodCopy}>
-                                                <Text style={styles.foodName} numberOfLines={1}>
-                                                    {food.name}
-                                                </Text>
-                                                <Text
-                                                    style={styles.foodSubtitle}
-                                                    numberOfLines={2}
-                                                >
-                                                    {food.ingredients?.length
-                                                        ? food.ingredients
-                                                            .map((ingredient) => ingredient.name)
-                                                            .join(" + ")
-                                                        : `${formatQuantity(food.quantity)} ${food.unit}`}
-                                                </Text>
+                        {MEAL_SECTIONS.map((section) => {
+                            const sectionMeals = mealsByType[section.type];
+                            const MealIcon = section.icon;
+                            const sectionCalories = getMealCalories(sectionMeals);
+
+                            return (
+                                <View key={section.type} style={styles.mealCard}>
+                                    <View style={styles.mealHeader}>
+                                        <View style={styles.mealTitleRow}>
+                                            <View style={styles.mealIconWrap}>
+                                                <MealIcon color={colors.accent} size={17} />
                                             </View>
                                             <View>
                                                 <Text style={styles.mealTitle}>{section.title}</Text>
@@ -567,11 +536,6 @@ const DiaryScreen: React.FC = () => {
                                             {sectionMeals.map((food) => (
                                                 <View key={food.id} style={styles.foodRow}>
                                                     <View style={styles.foodLeft}>
-                                                        <Image
-                                                            source={{ uri: food.image || FOOD_IMAGE_PLACEHOLDER }}
-                                                            style={styles.foodImage}
-                                                        />
-
                                                         <View style={styles.foodCopy}>
                                                             <Text style={styles.foodName} numberOfLines={1}>
                                                                 {food.name}
@@ -587,8 +551,8 @@ const DiaryScreen: React.FC = () => {
                                                                     : `${formatQuantity(food.quantity)} ${food.unit}`}
                                                             </Text>
                                                             <Text style={styles.foodMacroText} numberOfLines={1}>
-                                                                P {formatRoundedNumber(food.proteinGrams)}g · C{" "}
-                                                                {formatRoundedNumber(food.carbsGrams)}g · F{" "}
+                                                                P {formatRoundedNumber(food.proteinGrams)}g / C{" "}
+                                                                {formatRoundedNumber(food.carbsGrams)}g / F{" "}
                                                                 {formatRoundedNumber(food.fatGrams)}g
                                                             </Text>
                                                         </View>

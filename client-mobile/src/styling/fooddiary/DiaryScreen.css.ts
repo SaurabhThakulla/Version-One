@@ -306,12 +306,6 @@ export default StyleSheet.create({
         gap: 12,
     },
 
-    sectionEyebrow: {
-        color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        textTransform: "uppercase",
-    },
 
     sectionTitle: {
         marginTop: 2,
@@ -462,25 +456,21 @@ export default StyleSheet.create({
     macroGrid: {
         marginTop: 14,
         flexDirection: "row",
-        gap: 8,
+        alignItems: "stretch",
+        gap: 6,
     },
 
     macroTile: {
         flex: 1,
         minWidth: 0,
-        minHeight: 126,
+        minHeight: 112,
         borderRadius: 16,
-        padding: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 11,
+        alignItems: "flex-start",
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
-    },
-
-    macroTileHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 4,
     },
 
     macroIconWrap: {
@@ -492,16 +482,11 @@ export default StyleSheet.create({
         backgroundColor: colors.accentSoft,
     },
 
-    macroPercent: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-    },
-
     macroValue: {
-        marginTop: 12,
+        marginTop: 10,
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: "700",
     },
 
@@ -519,19 +504,6 @@ export default StyleSheet.create({
         fontSize: 8,
     },
 
-    macroMiniBar: {
-        marginTop: 10,
-        height: 4,
-        borderRadius: radii.pill,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-    },
-
-    macroMiniFill: {
-        height: "100%",
-        borderRadius: radii.pill,
-    },
-
     mealsList: {
         marginTop: 14,
         gap: 11,
@@ -543,65 +515,118 @@ export default StyleSheet.create({
         fontSize: 11,
     },
 
-    macroGrid: {
-        marginTop: 12,
-        flexDirection: "row",
-        gap: 9,
-    },
-
-    macroTile: {
-        flex: 1,
-        minHeight: 116,
-        borderRadius: 16,
-        padding: 11,
-        backgroundColor: colors.surface,
+    mealCard: {
+        backgroundColor: colors.card,
+        borderRadius: radii.large,
+        padding: spacing.md,
         borderWidth: 1,
         borderColor: colors.border,
     },
 
-    macroTileHeader: {
+    mealHeader: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
+        gap: 10,
     },
 
-    macroIconWrap: {
-        width: 30,
-        height: 30,
-        borderRadius: 11,
+    mealTitleRow: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+
+    mealIconWrap: {
+        width: 38,
+        height: 38,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
     },
 
-    macroPercent: {
+    mealTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+    },
+
+    mealHelper: {
+        marginTop: 1,
         color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
+        fontFamily: fonts.body,
         fontSize: 10,
     },
 
-    macroValue: {
-        marginTop: 12,
-        color: colors.text,
+    mealKcalPill: {
+        minWidth: 70,
+        alignItems: "flex-end",
+    },
+
+    mealKcal: {
+        color: colors.accent,
         fontFamily: fonts.bodyStrong,
-        fontSize: 16,
+        fontSize: 14,
         fontWeight: "700",
     },
 
-    macroSub: {
-        marginTop: 2,
-        color: colors.textTertiary,
+    kcalSmall: {
+        color: colors.textMuted,
         fontFamily: fonts.body,
         fontSize: 9,
-        lineHeight: 13,
+        fontWeight: "500",
     },
 
-    macroMiniBar: {
+    emptyMealBox: {
         marginTop: 12,
-        height: 4,
-        borderRadius: radii.pill,
-        backgroundColor: colors.border,
+        borderRadius: 16,
+        padding: 14,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderColor: colors.borderStrong,
+    },
+
+    emptyMealTitle: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
+    emptyMealText: {
+        marginTop: 4,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 15,
+    },
+
+    foodList: {
+        marginTop: 12,
+        borderRadius: 16,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
         overflow: "hidden",
+    },
+
+    foodRow: {
+        padding: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 10,
+    },
+
+    foodLeft: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
     },
 
     foodCopy: {
