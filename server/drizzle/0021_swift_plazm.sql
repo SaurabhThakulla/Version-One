@@ -11,7 +11,6 @@ CREATE TABLE "food_serving_options" (
 	"updated_at" timestamp DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "food_storage" ADD COLUMN "img_url" text;--> statement-breakpoint
 ALTER TABLE "food_storage" ADD COLUMN "verification_rewarded_at" timestamp;--> statement-breakpoint
 ALTER TABLE "food_storage" ADD COLUMN "verification_reward_xp" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "custom_meal_items" ADD COLUMN "serving_option_id" uuid;--> statement-breakpoint

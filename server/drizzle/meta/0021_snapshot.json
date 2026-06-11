@@ -1086,12 +1086,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "img_url": {
-          "name": "img_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "barcode": {
           "name": "barcode",
           "type": "text",

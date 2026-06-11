@@ -67,7 +67,6 @@ export type OpenFoodFactsProduct = {
     serving_size?: string;
     product_quantity?: number | string;
     product_quantity_unit?: string;
-    image_url?: string;
 };
 
 export type OpenFoodFactsProductResponse = {
@@ -87,7 +86,6 @@ export type MappedOpenFoodFactsFood = {
     nutrients: Nutrients;
     servingSize: number;
     servingUnit: ServingUnit;
-    img: string | null;
     servingOptions: FoodServingOption[];
 };
 
@@ -106,7 +104,6 @@ export type FoodSearchResult = {
     source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
-    img: string | null;
     foodCategory: FoodCategory;
     servingSize: number;
     servingUnit: ServingUnit;

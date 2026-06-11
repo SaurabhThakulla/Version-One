@@ -256,7 +256,6 @@ const openFoodFactsFields = [
     "serving_size",
     "product_quantity",
     "product_quantity_unit",
-    "image_url",
 ].join(",");
 
 const searchOpenFoodFacts = async (query: string): Promise<MappedOpenFoodFactsFood[]> => {
@@ -421,7 +420,6 @@ const mapStoredFoodSearchResult = (
         source: "food_storage",
         name: food.name,
         brandname: food.brandname,
-        img: food.img,
         foodCategory: food.foodCategory ?? "other",
         servingSize,
         servingUnit,
@@ -466,7 +464,6 @@ const saveOpenFoodFactsFoodToStorage = async (
             .values({
                 name: openFood.name,
                 brandname: openFood.brandname,
-                img: openFood.img,
                 barcode: openFood.barcode,
                 foodCategory: openFood.foodCategory,
                 source: "open_food_facts",

@@ -113,7 +113,6 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
         source: "food_storage",
         name: meal.name,
         brandname: null,
-        img: null,
         foodCategory: "Recently logged",
         servingSize: meal.quantity,
         servingUnit: meal.unit,

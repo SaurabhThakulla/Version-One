@@ -132,7 +132,6 @@ export type FoodDiarySearchResult = {
     source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
-    img: string | null;
     foodCategory: string;
     servingSize: number;
     servingUnit: FoodDiaryServingUnit;
