@@ -1,9 +1,9 @@
-import { pgTable, uuid, text, timestamp, jsonb, pgEnum, numeric, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, jsonb, pgEnum, numeric, date, boolean, integer } from "drizzle-orm/pg-core";
 import { users } from "./schema.js";
 import { index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
-export const source = pgEnum("source", ["admin", "user"]);
+export const source = pgEnum("source", ["admin", "user", "open_food_facts"]);
 export const status = pgEnum("food_status", ["verified", "rejected", "pending"]);
 export const visibility = pgEnum("food_visibility", ["private", "public"]);
 export const servingUnit = pgEnum("serving_unit", ["g", "kg", "oz", "lb", "ml", "l", "fl_oz", "cup", "tbsp", "tsp", "piece", "slice", "serving", "scoop", "packet"]);
@@ -44,6 +44,8 @@ export const FoodStorage = pgTable("food_storage",{
     nutrients: jsonb("nutrients").$type<Nutrients>().notNull(),
     servingUnit: servingUnit("serving_unit").default("g").notNull(),
     servingSize: numeric("serving_size").notNull(),
+    verificationRewardedAt: timestamp("verification_rewarded_at"),
+    verificationRewardXp: integer("verification_reward_xp").default(0).notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),  
 }, (t) => [
@@ -53,14 +55,33 @@ export const FoodStorage = pgTable("food_storage",{
     index("foodstorage_visibility_verification_idx").on(t.visibility, t.verification),
 ]);
 
+export const foodServingOptions = pgTable("food_serving_options", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    foodId: uuid("food_id")
+        .references(() => FoodStorage.id, { onDelete: "cascade" })
+        .notNull(),
+    label: text("label").notNull(),
+    quantity: numeric("quantity").notNull(),
+    unit: servingUnit("unit").notNull(),
+    gramWeight: numeric("gram_weight").notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+    index("foodservingoptions_foodid_idx").on(t.foodId),
+]);
+
 export const foodDiary = pgTable("food_diary", {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     foodId: uuid("food_id").references(() => FoodStorage.id, { onDelete: "set null" }),
+    servingOptionId: uuid("serving_option_id")
+        .references(() => foodServingOptions.id, { onDelete: "set null" }),
     mealType: mealType("meal_type").notNull(),
     diaryDate: date("diary_date").notNull(),
     quantity: numeric("quantity").notNull(),
     unit: servingUnit("unit").notNull(), 
+    calculatedGrams: numeric("calculated_grams"),
     calories: numeric("calories").notNull(),
     protein: numeric("protein").notNull(),
     carbs: numeric("carbs").notNull(),
@@ -90,8 +111,11 @@ export const customMealItems = pgTable("custom_meal_items", {
     id: uuid("id").primaryKey().defaultRandom(),
     mealId: uuid("meal_id").references(() => customMeals.id, { onDelete: "cascade" }).notNull(),
     foodId: uuid("food_id").references(() => FoodStorage.id, { onDelete: "cascade" }).notNull(),
+    servingOptionId: uuid("serving_option_id")
+        .references(() => foodServingOptions.id, { onDelete: "set null" }),
     quantity: numeric("quantity").notNull(),
     unit: servingUnit("unit").notNull(),
+    calculatedGrams: numeric("calculated_grams"),
 }, (t) => [
     index("custommealitems_mealid_idx").on(t.mealId),
 ]);
@@ -107,6 +131,17 @@ export const customMealItemsRelations = relations(customMealItems, ({ one }) => 
     }),
     food: one(FoodStorage, {
         fields: [customMealItems.foodId],
+        references: [FoodStorage.id],
+    }),
+    servingOption: one(foodServingOptions, {
+        fields: [customMealItems.servingOptionId],
+        references: [foodServingOptions.id],
+    }),
+}));
+
+export const foodServingOptionsRelations = relations(foodServingOptions, ({ one }) => ({
+    food: one(FoodStorage, {
+        fields: [foodServingOptions.foodId],
         references: [FoodStorage.id],
     }),
 }));

@@ -1,5 +1,22 @@
 import { z } from "zod";
-const gramsUnitSchema = z.literal("g");
+
+export const servingUnitSchema = z.enum([
+    "g",
+    "kg",
+    "oz",
+    "lb",
+    "ml",
+    "l",
+    "fl_oz",
+    "cup",
+    "tbsp",
+    "tsp",
+    "piece",
+    "slice",
+    "serving",
+    "scoop",
+    "packet",
+]);
 // ----------------------
 // Nutrients (reusable)
 // ----------------------
@@ -28,6 +45,14 @@ const nutrientsSchema = z.object({
     micro: microSchema,
 });
 
+export const servingOptionSchema = z.object({
+    label: z.string().trim().min(1).max(100),
+    quantity: z.number().positive(),
+    unit: servingUnitSchema,
+    gramWeight: z.number().positive(),
+    isDefault: z.boolean().optional(),
+});
+
 // ----------------------
 // FoodStorage
 // ----------------------
@@ -38,8 +63,9 @@ export const insertFoodSchema = z.object({
     foodCategory: z.enum(["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),
     nutrients: nutrientsSchema,
-    servingUnit: gramsUnitSchema.default("g"),
+    servingUnit: servingUnitSchema.default("g"),
     servingSize: z.number().positive(),
+    servingOptions: z.array(servingOptionSchema).max(30).optional(),
 });
 
 export const updateFoodSchema = insertFoodSchema.partial().refine(
@@ -55,7 +81,9 @@ export const insertFoodDiarySchema = z.object({
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date(),
     quantity: z.number().positive(),
-    unit: gramsUnitSchema.default("g"),
+    unit: servingUnitSchema.default("g"),
+    servingOptionId: z.string().uuid().optional(),
+    calculatedGrams: z.number().positive().optional(),
     calories: z.number().min(0),
     protein: z.number().min(0),
     carbs: z.number().min(0),
@@ -87,11 +115,13 @@ export const updateCustomMealSchema = insertCustomMealSchema.partial().refine(
 export const insertCustomMealItemSchema = z.object({
     foodId: z.string().uuid(),
     quantity: z.number().positive(),
-    unit: gramsUnitSchema.default("g"),
+    unit: servingUnitSchema.default("g"),
+    servingOptionId: z.string().uuid().optional(),
+    calculatedGrams: z.number().positive().optional(),
 });
 
 export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().refine(
-    (data) => data.foodId !== undefined || data.quantity !== undefined || data.unit !== undefined,
+    (data) => Object.keys(data).length > 0,
     { message: "At least one field is required" }
 );
 

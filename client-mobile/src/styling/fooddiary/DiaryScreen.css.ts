@@ -634,7 +634,14 @@ export default StyleSheet.create({
         paddingRight: 8,
     },
 
+    foodNameRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+    },
+
     foodName: {
+        flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
@@ -657,6 +664,23 @@ export default StyleSheet.create({
 
     foodRight: {
         alignItems: "flex-end",
+    },
+
+    foodActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    deleteFoodButton: {
+        width: 30,
+        height: 30,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
 
     foodKcal: {

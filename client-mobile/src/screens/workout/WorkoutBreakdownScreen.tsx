@@ -76,21 +76,6 @@ const getStartOfWeek = (date: Date) => {
 const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
     const now = new Date();
 
-    if (timeframe === "Today") {
-        const start = getStartOfDay(now);
-        return Array.from({ length: 4 }, (_, index) => {
-            const from = new Date(start.getTime() + index * 6 * 60 * 60 * 1000);
-            const to = new Date(from.getTime() + 6 * 60 * 60 * 1000);
-            return {
-                label: ["12a", "6a", "12p", "6p"][index] ?? "",
-                sessions: sessions.filter((session) => {
-                    const date = getCompletedAt(session);
-                    return date >= from && date < to;
-                }),
-            };
-        });
-    }
-
     if (timeframe === "Weekly") {
         const start = getStartOfDay(now);
         start.setDate(start.getDate() - 6);
@@ -720,7 +705,7 @@ export default function WorkoutBreakdownScreen() {
                             </View>
                         </View>
 
-                        {timeframe !== "Today" && (
+                                {timeframe !== "Today" && timeframe !== "Weekly" && (
                             <>
                                 <AnimatedBarChart
                                     title="Workout Consistency"
@@ -740,7 +725,21 @@ export default function WorkoutBreakdownScreen() {
                                 />
                                 <VolumeChart buckets={analytics.buckets} />
                             </>
-                        )}
+                                )}
+                                {timeframe == "Weekly" && (  
+                                    <>
+                                <AnimatedBarChart
+                                    title="Calories Burned"
+                                    subtitle="estimated kcal"
+                                    buckets={analytics.buckets}
+                                    valueForBucket={(bucket) =>
+                                        bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
+                                    }
+                                    accent="#FF8C5A"
+                                    />
+                                     <VolumeChart buckets={analytics.buckets} />
+                                    </>
+                                )}
 
                         <Text style={styles.sectionTitle}>Personal Records</Text>
                         <View style={styles.card}>

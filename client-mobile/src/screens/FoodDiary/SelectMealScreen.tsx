@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -15,12 +18,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
     ArrowLeft,
     Barcode,
-    Check,
+    BookOpen,
+    CheckCircle,
+    FilePlus2,
     Mic,
     Plus,
     Search,
     SlidersHorizontal,
     Utensils,
+    X,
 } from "lucide-react-native";
 
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
@@ -29,6 +35,7 @@ import {
     FoodDiaryCustomMeal,
     FoodDiaryMeal,
     FoodDiarySearchResult,
+    FoodDiaryServingOption,
 } from "../../api/foodDiary";
 import {
     useAddSelectedFoodDiaryMealMutation,
@@ -38,6 +45,7 @@ import {
     useFoodDiaryCustomMealsQuery,
     useFoodDiaryFoodSearchQuery,
     useFoodDiaryQuery,
+    useMyFoodDiaryFoodsQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
@@ -70,6 +78,17 @@ const formatQuantity = (value: number) => (
 
 const formatCalories = (value: number) => Math.round(value).toLocaleString();
 
+const getMassGramWeight = (quantity: number, unit: FoodDiaryMeal["unit"]) => {
+    const factors: Partial<Record<FoodDiaryMeal["unit"], number>> = {
+        g: 1,
+        kg: 1000,
+        oz: 28.349523125,
+        lb: 453.59237,
+    };
+    const factor = factors[unit];
+    return factor === undefined ? 0 : quantity * factor;
+};
+
 const getErrorMessage = (error: unknown, fallback: string) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         return error.response?.data?.message ?? fallback;
@@ -94,15 +113,27 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
         source: "food_storage",
         name: meal.name,
         brandname: null,
+        img: null,
         foodCategory: "Recently logged",
         servingSize: meal.quantity,
         servingUnit: meal.unit,
         servingLabel: `${formatQuantity(meal.quantity)} ${meal.unit}`,
-        servingOptions: [],
+        servingOptions: [{
+            id: meal.servingOptionId ?? "",
+            label: `${formatQuantity(meal.quantity)} ${meal.unit}`,
+            quantity: meal.quantity,
+            unit: meal.unit,
+            gramWeight: meal.calculatedGrams
+                ?? getMassGramWeight(meal.quantity, meal.unit),
+            calories: meal.calories,
+            isDefault: true,
+        }],
         calories: meal.calories,
         proteinGrams: meal.proteinGrams,
         carbsGrams: meal.carbsGrams,
         fatGrams: meal.fatGrams,
+        verification: meal.verification ?? "pending",
+        isVerified: meal.isVerified,
     };
 };
 
@@ -113,6 +144,10 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const [debouncedSearchValue, setDebouncedSearchValue] = useState("");
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
+    const [selectedServingOption, setSelectedServingOption] =
+        useState<FoodDiaryServingOption | null>(null);
+    const [quantityInput, setQuantityInput] = useState("");
     const { isFreeUser } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id);
 
@@ -120,6 +155,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const foodSearchQuery = useFoodDiaryFoodSearchQuery(debouncedSearchValue);
     const suggestionsQuery = useFoodDiaryFoodSearchQuery(DEFAULT_SUGGESTION_QUERY);
     const customMealsQuery = useFoodDiaryCustomMealsQuery();
+    const myFoodsQuery = useMyFoodDiaryFoodsQuery();
     const addFoodMutation = useAddSelectedFoodDiaryMealMutation(diaryDate);
     const logMealMutation = useLogFoodDiaryCustomMealMutation(diaryDate);
 
@@ -128,7 +164,16 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const searchResults = foodSearchQuery.data?.foods ?? [];
     const suggestions = suggestionsQuery.data?.foods ?? [];
     const customMeals = customMealsQuery.data?.meals ?? [];
+    const myFoods = myFoodsQuery.data?.foods ?? [];
     const isAdding = addFoodMutation.isPending || logMealMutation.isPending;
+    const selectedQuantity = Number(quantityInput);
+    const selectedCalories = selectedServingOption
+        && Number.isFinite(selectedQuantity)
+        && selectedQuantity > 0
+        ? selectedServingOption.calories
+            * selectedQuantity
+            / selectedServingOption.quantity
+        : 0;
 
     useEffect(() => {
         const normalizedQuery = searchValue.trim();
@@ -174,11 +219,46 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             return storageFoods.length > 0 ? storageFoods : searchResults;
         }
 
-        return recentFoods;
-    }, [normalizedSearchValue.length, recentFoods, searchResults]);
+        return myFoods;
+    }, [myFoods, normalizedSearchValue.length, searchResults]);
 
-    const addFood = async (food: FoodDiarySearchResult) => {
-        if (isAdding) {
+    const getFallbackServingOption = (food: FoodDiarySearchResult): FoodDiaryServingOption => ({
+        id: "",
+        label: food.servingLabel,
+        quantity: food.servingSize,
+        unit: food.servingUnit,
+        gramWeight: getMassGramWeight(food.servingSize, food.servingUnit),
+        calories: food.calories,
+        isDefault: true,
+    });
+
+    const openFoodServingSelector = (food: FoodDiarySearchResult) => {
+        const option = food.servingOptions.find((item) => item.isDefault)
+            ?? food.servingOptions[0]
+            ?? getFallbackServingOption(food);
+
+        setSelectedFood(food);
+        setSelectedServingOption(option);
+        setQuantityInput(formatQuantity(option.quantity));
+        setFeedback("");
+    };
+
+    const closeFoodServingSelector = () => {
+        if (!addFoodMutation.isPending) {
+            setSelectedFood(null);
+            setSelectedServingOption(null);
+            setQuantityInput("");
+        }
+    };
+
+    const addFood = async () => {
+        if (!selectedFood || !selectedServingOption || isAdding) {
+            return;
+        }
+
+        const quantity = Number(quantityInput);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            setFeedback("Enter a valid amount.");
             return;
         }
 
@@ -187,11 +267,14 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         try {
             const response = await addFoodMutation.mutateAsync({
                 food: {
-                    id: food.id,
-                    source: food.source,
+                    id: selectedFood.id,
+                    source: selectedFood.source,
                 },
-                servingSize: food.servingSize,
-                servingUnit: food.servingUnit,
+                quantity,
+                servingUnit: selectedServingOption.unit,
+                ...(selectedServingOption.id
+                    ? { servingOptionId: selectedServingOption.id }
+                    : {}),
                 mealType,
                 diaryDate,
             });
@@ -249,6 +332,17 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         <SlidersHorizontal color={colors.accent} size={15} />
                         <Text style={styles.sortPillText}>Recent</Text>
                     </View>
+                ) : title === "My Foods" ? (
+                    <TouchableOpacity
+                        style={styles.sectionAction}
+                        onPress={() => navigation.navigate("CreateFoodScreen", {
+                            mealType,
+                            diaryDate,
+                        })}
+                    >
+                        <Plus color={colors.accent} size={15} />
+                        <Text style={styles.sectionActionText}>Create</Text>
+                    </TouchableOpacity>
                 ) : null}
             </View>
 
@@ -263,7 +357,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         activeOpacity={0.88}
                         style={styles.foodRow}
                         disabled={isAdding}
-                        onPress={() => void addFood(food)}
+                        onPress={() => openFoodServingSelector(food)}
                     >
                         <View style={styles.foodIcon}>
                             <Utensils color={colors.accent} size={18} />
@@ -272,14 +366,17 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         <View style={styles.foodCopy}>
                             <View style={styles.foodNameRow}>
                                 <Text style={styles.foodName} numberOfLines={1}>{food.name}</Text>
-                                {food.source === "food_storage" ? (
-                                    <View style={styles.verifiedDot}>
-                                        <Check color={colors.background} size={10} strokeWidth={3} />
-                                    </View>
+                                {food.isVerified ? (
+                                    <CheckCircle
+                                        color={colors.accent}
+                                        fill={colors.accentSoft}
+                                        size={15}
+                                        strokeWidth={2.4}
+                                    />
                                 ) : null}
                             </View>
                             <Text style={styles.foodMeta} numberOfLines={1}>
-                                {formatCalories(food.calories)} kcal • {food.servingLabel}
+                                {formatCalories(food.calories)} kcal per {food.servingLabel}
                             </Text>
                         </View>
 
@@ -308,6 +405,16 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     <Text style={styles.sectionEyebrow}>{description}</Text>
                     <Text style={styles.sectionTitle}>{title}</Text>
                 </View>
+                <TouchableOpacity
+                    style={styles.sectionAction}
+                    onPress={() => navigation.navigate("CreateRecipeScreen", {
+                        mealType,
+                        diaryDate,
+                    })}
+                >
+                    <Plus color={colors.accent} size={15} />
+                    <Text style={styles.sectionActionText}>Create</Text>
+                </TouchableOpacity>
             </View>
 
             {customMealsQuery.isLoading ? (
@@ -348,12 +455,9 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         <View style={styles.foodCopy}>
                             <View style={styles.foodNameRow}>
                                 <Text style={styles.foodName} numberOfLines={1}>{meal.name}</Text>
-                                <View style={styles.verifiedDot}>
-                                    <Check color={colors.background} size={10} strokeWidth={3} />
-                                </View>
                             </View>
                             <Text style={styles.foodMeta} numberOfLines={1}>
-                                {formatCalories(meal.calories)} kcal • {meal.items.length} ingredient
+                                {formatCalories(meal.calories)} kcal / {meal.items.length} ingredient
                                 {meal.items.length === 1 ? "" : "s"}
                             </Text>
                             <Text style={styles.foodSubMeta} numberOfLines={1}>
@@ -389,7 +493,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 "My Recipes",
                 "Reusable food combinations",
                 "No recipes yet",
-                "Recipes currently use your saved meal builder data. Save a combined meal first."
+                "Tap Create Recipe above to combine foods and save it for reuse."
             );
         }
 
@@ -399,7 +503,9 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 visibleMyFoods,
                 normalizedSearchValue.length >= 2
                     ? "No matching foods found."
-                    : "Foods you log or add from storage will appear here."
+                    : myFoodsQuery.isLoading
+                        ? "Loading your foods..."
+                        : "Tap Create Food above to add your own nutrition data."
             );
         }
 
@@ -535,12 +641,30 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     <TouchableOpacity
                         style={styles.quickActionCard}
                         activeOpacity={0.88}
-                        onPress={() => setActiveTab("foods")}
+                        onPress={() => navigation.navigate("CreateFoodScreen", {
+                            mealType,
+                            diaryDate,
+                        })}
                     >
-                        <Plus color={colors.accent} size={24} strokeWidth={2.2} />
+                        <FilePlus2 color={colors.accent} size={24} strokeWidth={2.2} />
                         <View>
-                            <Text style={styles.quickActionTitle}>My Foods</Text>
-                            <Text style={styles.quickActionMeta}>Saved foods</Text>
+                            <Text style={styles.quickActionTitle}>Create Food</Text>
+                            <Text style={styles.quickActionMeta}>Add nutrition</Text>
+                        </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.quickActionCard}
+                        activeOpacity={0.88}
+                        onPress={() => navigation.navigate("CreateRecipeScreen", {
+                            mealType,
+                            diaryDate,
+                        })}
+                    >
+                        <BookOpen color={colors.accent} size={24} strokeWidth={2.2} />
+                        <View>
+                            <Text style={styles.quickActionTitle}>Create Recipe</Text>
+                            <Text style={styles.quickActionMeta}>Combine foods</Text>
                         </View>
                     </TouchableOpacity>
                 </ScrollView>
@@ -549,6 +673,143 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
                 {renderTabContent()}
             </ScrollView>
+
+            <Modal
+                visible={selectedFood !== null}
+                transparent
+                animationType="slide"
+                onRequestClose={closeFoodServingSelector}
+            >
+                <KeyboardAvoidingView
+                    style={styles.modalBackdrop}
+                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                >
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <View style={styles.modalTitleCopy}>
+                                <Text style={styles.modalEyebrow}>Add to {MEAL_LABELS[mealType]}</Text>
+                                <View style={styles.modalFoodNameRow}>
+                                    <Text style={styles.modalTitle} numberOfLines={2}>
+                                        {selectedFood?.name}
+                                    </Text>
+                                    {selectedFood?.isVerified ? (
+                                        <CheckCircle
+                                            color={colors.accent}
+                                            fill={colors.accentSoft}
+                                            size={17}
+                                            strokeWidth={2.4}
+                                        />
+                                    ) : null}
+                                </View>
+                            </View>
+
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Close serving selector"
+                                style={styles.modalCloseButton}
+                                disabled={addFoodMutation.isPending}
+                                onPress={closeFoodServingSelector}
+                            >
+                                <X color={colors.textSecondary} size={19} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.inputLabel}>Amount</Text>
+                        <View style={styles.amountRow}>
+                            <TextInput
+                                autoFocus
+                                value={quantityInput}
+                                keyboardType="decimal-pad"
+                                placeholder="1"
+                                placeholderTextColor={colors.textMuted}
+                                style={styles.amountInput}
+                                onChangeText={(value) => {
+                                    setQuantityInput(value.replace(/[^0-9.]/g, ""));
+                                    setFeedback("");
+                                }}
+                            />
+                            <View style={styles.amountUnit}>
+                                <Text style={styles.amountUnitText}>
+                                    {selectedServingOption?.unit ?? "g"}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <Text style={styles.inputLabel}>Serving</Text>
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.servingOptions}
+                        >
+                            {(selectedFood?.servingOptions.length
+                                ? selectedFood.servingOptions
+                                : selectedFood
+                                    ? [getFallbackServingOption(selectedFood)]
+                                    : []
+                            ).map((option) => {
+                                const isSelected = selectedServingOption?.id
+                                    ? selectedServingOption.id === option.id
+                                    : selectedServingOption?.label === option.label;
+
+                                return (
+                                    <TouchableOpacity
+                                        key={option.id || `${option.label}-${option.unit}`}
+                                        activeOpacity={0.86}
+                                        style={[
+                                            styles.servingChip,
+                                            isSelected && styles.servingChipSelected,
+                                        ]}
+                                        onPress={() => {
+                                            setSelectedServingOption(option);
+                                            setQuantityInput(formatQuantity(option.quantity));
+                                            setFeedback("");
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.servingChipText,
+                                                isSelected && styles.servingChipTextSelected,
+                                            ]}
+                                        >
+                                            {option.label}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+
+                        <View style={styles.servingSummary}>
+                            <Text style={styles.servingSummaryLabel}>Estimated calories</Text>
+                            <Text style={styles.servingSummaryValue}>
+                                {formatCalories(selectedCalories)} kcal
+                            </Text>
+                        </View>
+
+                        {feedback ? <Text style={styles.modalErrorText}>{feedback}</Text> : null}
+
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                style={styles.cancelButton}
+                                disabled={addFoodMutation.isPending}
+                                onPress={closeFoodServingSelector}
+                            >
+                                <Text style={styles.cancelButtonText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.confirmButton}
+                                disabled={addFoodMutation.isPending}
+                                onPress={() => void addFood()}
+                            >
+                                {addFoodMutation.isPending ? (
+                                    <ActivityIndicator size="small" color={colors.background} />
+                                ) : (
+                                    <Text style={styles.confirmButtonText}>Add food</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -748,6 +1009,23 @@ const styles = StyleSheet.create({
         fontSize: 11,
         fontWeight: "700",
     },
+    sectionAction: {
+        minHeight: 34,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        paddingHorizontal: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        backgroundColor: colors.accentSoft,
+    },
+    sectionActionText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "700",
+    },
     foodRow: {
         marginBottom: spacing.sm,
         borderRadius: radii.card,
@@ -784,14 +1062,6 @@ const styles = StyleSheet.create({
         fontFamily: fonts.bodyStrong,
         fontSize: 13,
         fontWeight: "700",
-    },
-    verifiedDot: {
-        width: 14,
-        height: 14,
-        borderRadius: 7,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accent,
     },
     foodMeta: {
         marginTop: 3,
@@ -851,6 +1121,174 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
     },
     retryText: {
+        color: colors.background,
+        fontFamily: fonts.button,
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    modalBackdrop: {
+        flex: 1,
+        justifyContent: "center",
+        padding: spacing.lg,
+        backgroundColor: colors.overlay,
+    },
+    modalCard: {
+        borderRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.lg,
+        backgroundColor: colors.card,
+    },
+    modalHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: spacing.md,
+    },
+    modalTitleCopy: {
+        flex: 1,
+    },
+    modalEyebrow: {
+        ...type.label,
+        color: colors.accent,
+        fontSize: 10,
+    },
+    modalFoodNameRow: {
+        marginTop: spacing.xs,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+    },
+    modalTitle: {
+        flexShrink: 1,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 19,
+        lineHeight: 25,
+    },
+    modalCloseButton: {
+        width: 36,
+        height: 36,
+        borderRadius: radii.small,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    inputLabel: {
+        marginTop: spacing.lg,
+        marginBottom: spacing.sm,
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+    amountRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+    },
+    amountInput: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.md,
+        color: colors.text,
+        backgroundColor: colors.surface,
+        fontFamily: fonts.body,
+        fontSize: 14,
+    },
+    amountUnit: {
+        minWidth: 70,
+        minHeight: 48,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    amountUnitText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+    servingOptions: {
+        gap: spacing.sm,
+        paddingRight: spacing.sm,
+    },
+    servingChip: {
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        backgroundColor: colors.surface,
+    },
+    servingChipSelected: {
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+    },
+    servingChipText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+    servingChipTextSelected: {
+        color: colors.accent,
+    },
+    servingSummary: {
+        marginTop: spacing.lg,
+        borderRadius: radii.card,
+        padding: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        backgroundColor: colors.surface,
+    },
+    servingSummaryLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+    servingSummaryValue: {
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+    },
+    modalErrorText: {
+        marginTop: spacing.md,
+        color: colors.danger,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+    modalActions: {
+        marginTop: spacing.lg,
+        flexDirection: "row",
+        justifyContent: "flex-end",
+        gap: spacing.sm,
+    },
+    cancelButton: {
+        minHeight: 44,
+        borderRadius: radii.button,
+        paddingHorizontal: spacing.lg,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    cancelButtonText: {
+        color: colors.text,
+        fontFamily: fonts.button,
+        fontSize: 12,
+    },
+    confirmButton: {
+        minWidth: 110,
+        minHeight: 44,
+        borderRadius: radii.button,
+        paddingHorizontal: spacing.lg,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+    confirmButtonText: {
         color: colors.background,
         fontFamily: fonts.button,
         fontSize: 12,

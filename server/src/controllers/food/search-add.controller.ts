@@ -18,11 +18,16 @@ const servingUnitSchema = z.enum(servingUnits);
 
 const searchAddSchema = z.object({
     query: z.string().trim().min(1).max(100),
-    servingSize: z.number().positive(),
+    quantity: z.number().positive().optional(),
+    servingSize: z.number().positive().optional(),
     servingUnit: servingUnitSchema,
+    servingOptionId: z.string().uuid().optional(),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date().optional(),
-});
+}).refine(
+    (data) => data.quantity !== undefined || data.servingSize !== undefined,
+    { message: "Quantity is required" }
+);
 
 const searchSchema = z.object({
     query: z.string().trim().min(2).max(100),
@@ -43,11 +48,16 @@ const addSelectedSchema = z.object({
             id: z.string().uuid(),
         }),
     ]),
-    servingSize: z.number().positive(),
+    quantity: z.number().positive().optional(),
+    servingSize: z.number().positive().optional(),
     servingUnit: servingUnitSchema,
+    servingOptionId: z.string().uuid().optional(),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
     diaryDate: z.string().date(),
-});
+}).refine(
+    (data) => data.quantity !== undefined || data.servingSize !== undefined,
+    { message: "Quantity is required" }
+);
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 

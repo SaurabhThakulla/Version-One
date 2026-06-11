@@ -23,6 +23,14 @@ export type RootStackParamList = {
         diaryDate: string;
         initialTab?: "all" | "meals" | "recipes" | "foods";
     };
+    CreateFoodScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
+    };
+    CreateRecipeScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
+    };
     Tasks: {
         categoryId: string;
     };

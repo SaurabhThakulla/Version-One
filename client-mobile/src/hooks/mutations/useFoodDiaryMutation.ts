@@ -6,6 +6,8 @@ import {
     addFoodDiaryMeal,
     createFoodDiaryCustomMeal,
     CreateFoodDiaryCustomMealPayload,
+    createCustomFoodDiaryFood,
+    CreateCustomFoodDiaryPayload,
     deleteFoodDiaryMeal,
     FoodDiaryPayload,
     logFoodDiaryCustomMeal,
@@ -95,6 +97,27 @@ export function useCreateFoodDiaryCustomMealMutation() {
         onSuccess: function () {
             void queryClient.invalidateQueries({
                 queryKey: queryKeys.foodDiary.customMeals,
+            });
+        },
+    });
+}
+
+export function useCreateCustomFoodDiaryFoodMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: CreateCustomFoodDiaryPayload) {
+            return createCustomFoodDiaryFood(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.foodDiary.myFoods,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: ["food-diary-search"],
             });
         },
     });

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -17,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
     ArrowLeft,
     CalendarDays,
+    CheckCircle,
     ChevronLeft,
     ChevronRight,
     Cookie,
@@ -31,6 +33,7 @@ import {
     Plus,
     Sun,
     Sunrise,
+    Trash2,
     X,
     Zap,
 } from "lucide-react-native";
@@ -39,7 +42,10 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
 import { FoodDiaryMeal } from "../../api/foodDiary";
-import { useSetCalorieGoalMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import {
+    useDeleteFoodDiaryMealMutation,
+    useSetCalorieGoalMutation,
+} from "../../hooks/mutations/useFoodDiaryMutation";
 import {
     useFoodDiaryQuery,
     useNutritionSummaryQuery,
@@ -125,6 +131,20 @@ const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 const formatQuantity = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
 
+const formatServingAmount = (quantity: number, unit: FoodDiaryMeal["unit"]) => {
+    const pluralUnits = new Set([
+        "piece",
+        "slice",
+        "serving",
+        "scoop",
+        "packet",
+        "cup",
+        "tbsp",
+        "tsp",
+    ]);
+    const suffix = quantity !== 1 && pluralUnits.has(unit) ? "s" : "";
+    return `${formatQuantity(quantity)} ${unit}${suffix}`;
+};
 
 const getMealCalories = (meals: FoodDiaryMeal[]) =>
     meals.reduce((total, meal) => total + meal.calories, 0);
@@ -145,9 +165,11 @@ const DiaryScreen: React.FC = () => {
     const [calorieGoalInput, setCalorieGoalInput] = useState("");
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
+    const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
     const meals = diaryQuery.data?.meals ?? [];
     const nutrition = nutritionQuery.data;
 
@@ -289,6 +311,31 @@ const DiaryScreen: React.FC = () => {
         } catch (error) {
             setCalorieGoalFeedback(getCalorieGoalErrorMessage(error));
         }
+    };
+
+    const handleDeleteFood = (food: FoodDiaryMeal) => {
+        if (deleteFoodMutation.isPending) {
+            return;
+        }
+
+        Alert.alert(
+            "Remove food?",
+            "This will remove the food from your diary.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Remove",
+                    style: "destructive",
+                    onPress: () => {
+                        setDeletingMealId(food.id);
+                        void deleteFoodMutation.mutateAsync(food.id)
+                            .then(() => setToastMsg("Food removed from diary"))
+                            .catch(() => setToastMsg("Could not remove food"))
+                            .finally(() => setDeletingMealId(null));
+                    },
+                },
+            ]
+        );
     };
 
     return (
@@ -537,9 +584,19 @@ const DiaryScreen: React.FC = () => {
                                                 <View key={food.id} style={styles.foodRow}>
                                                     <View style={styles.foodLeft}>
                                                         <View style={styles.foodCopy}>
-                                                            <Text style={styles.foodName} numberOfLines={1}>
-                                                                {food.name}
-                                                            </Text>
+                                                            <View style={styles.foodNameRow}>
+                                                                <Text style={styles.foodName} numberOfLines={1}>
+                                                                    {food.name}
+                                                                </Text>
+                                                                {food.isVerified ? (
+                                                                    <CheckCircle
+                                                                        color={colors.accent}
+                                                                        fill={colors.accentSoft}
+                                                                        size={14}
+                                                                        strokeWidth={2.4}
+                                                                    />
+                                                                ) : null}
+                                                            </View>
                                                             <Text
                                                                 style={styles.foodSubtitle}
                                                                 numberOfLines={1}
@@ -548,7 +605,10 @@ const DiaryScreen: React.FC = () => {
                                                                     ? food.ingredients
                                                                         .map((ingredient) => ingredient.name)
                                                                         .join(" + ")
-                                                                    : `${formatQuantity(food.quantity)} ${food.unit}`}
+                                                                    : formatServingAmount(
+                                                                        food.quantity,
+                                                                        food.unit
+                                                                    )}
                                                             </Text>
                                                             <Text style={styles.foodMacroText} numberOfLines={1}>
                                                                 P {formatRoundedNumber(food.proteinGrams)}g / C{" "}
@@ -558,11 +618,34 @@ const DiaryScreen: React.FC = () => {
                                                         </View>
                                                     </View>
 
-                                                    <View style={styles.foodRight}>
-                                                        <Text style={styles.foodKcal}>
-                                                            {formatRoundedNumber(food.calories)}
-                                                        </Text>
-                                                        <Text style={styles.foodKcalText}>kcal</Text>
+                                                    <View style={styles.foodActions}>
+                                                        <View style={styles.foodRight}>
+                                                            <Text style={styles.foodKcal}>
+                                                                {formatRoundedNumber(food.calories)}
+                                                            </Text>
+                                                            <Text style={styles.foodKcalText}>kcal</Text>
+                                                        </View>
+                                                        <TouchableOpacity
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel={`Remove ${food.name}`}
+                                                            hitSlop={7}
+                                                            style={styles.deleteFoodButton}
+                                                            disabled={deleteFoodMutation.isPending}
+                                                            onPress={() => handleDeleteFood(food)}
+                                                        >
+                                                            {deletingMealId === food.id ? (
+                                                                <ActivityIndicator
+                                                                    size="small"
+                                                                    color={colors.textMuted}
+                                                                />
+                                                            ) : (
+                                                                <Trash2
+                                                                    color={colors.textMuted}
+                                                                    size={15}
+                                                                    strokeWidth={1.9}
+                                                                />
+                                                            )}
+                                                        </TouchableOpacity>
                                                     </View>
                                                 </View>
                                             ))}

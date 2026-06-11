@@ -67,6 +67,7 @@ export type OpenFoodFactsProduct = {
     serving_size?: string;
     product_quantity?: number | string;
     product_quantity_unit?: string;
+    image_url?: string;
 };
 
 export type OpenFoodFactsProductResponse = {
@@ -86,15 +87,18 @@ export type MappedOpenFoodFactsFood = {
     nutrients: Nutrients;
     servingSize: number;
     servingUnit: ServingUnit;
+    img: string | null;
     servingOptions: FoodServingOption[];
 };
 
 export type FoodServingOption = {
     id: string;
     label: string;
-    servingSize: number;
-    servingUnit: ServingUnit;
+    quantity: number;
+    unit: ServingUnit;
+    gramWeight: number;
     calories: number;
+    isDefault: boolean;
 };
 
 export type FoodSearchResult = {
@@ -102,6 +106,7 @@ export type FoodSearchResult = {
     source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
+    img: string | null;
     foodCategory: FoodCategory;
     servingSize: number;
     servingUnit: ServingUnit;
@@ -111,12 +116,16 @@ export type FoodSearchResult = {
     proteinGrams: number;
     carbsGrams: number;
     fatGrams: number;
+    verification: "verified" | "rejected" | "pending";
+    isVerified: boolean;
 };
 
 export type SearchAddInput = {
     query: string;
-    servingSize: number;
+    quantity?: number | undefined;
+    servingSize?: number | undefined;
     servingUnit: ServingUnit;
+    servingOptionId?: string | undefined;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
 };
