@@ -103,7 +103,6 @@ foodRouter.post("/add-food-data", async (req: Request, res: Response) => {
             .values({
                 name: parsed.name,
                 brandname: parsed.brandname ?? null,
-                img: parsed.img ?? null,
                 barcode: parsed.barcode ?? null,
                 foodCategory: parsed.foodCategory,
                 source: isAdmin ? "admin" : "user",
@@ -290,7 +289,6 @@ foodRouter.put("/:foodId", async (req: Request<FoodParams>, res: Response) => {
         };
         if (parsed.name !== undefined) updates.name = parsed.name;
         if (parsed.brandname !== undefined) updates.brandname = parsed.brandname;
-        if (parsed.img !== undefined) updates.img = parsed.img;
         if (parsed.barcode !== undefined) updates.barcode = parsed.barcode;
         if (parsed.foodCategory !== undefined) updates.foodCategory = parsed.foodCategory;
         if (parsed.visibility !== undefined) updates.visibility = parsed.visibility;

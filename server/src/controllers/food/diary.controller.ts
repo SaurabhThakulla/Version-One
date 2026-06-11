@@ -39,7 +39,6 @@ type MealItemParams = MealParams & {
 
 type NutrientSnapshot = {
     name?: string;
-    image?: string;
     macro?: {
         calories?: number;
         protein?: number;
@@ -93,7 +92,6 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
             id: foodDiary.id,
             foodId: foodDiary.foodId,
             foodName: FoodStorage.name,
-            foodImage: FoodStorage.img,
             mealType: foodDiary.mealType,
             diaryDate: foodDiary.diaryDate,
             quantity: foodDiary.quantity,
@@ -118,7 +116,6 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
             id: entry.id,
             foodId: entry.foodId,
             name: entry.foodName ?? snapshot.name ?? "Custom food",
-            image: entry.foodImage ?? snapshot.image ?? null,
             mealType: entry.mealType,
             diaryDate: entry.diaryDate,
             quantity: toNumber(entry.quantity),
