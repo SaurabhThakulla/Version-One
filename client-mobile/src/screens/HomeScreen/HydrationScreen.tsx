@@ -280,35 +280,6 @@ export default function HydrationScreen() {
                         label="Per tap"
                     />
                 </View>
-
-                <View style={styles.rhythmCard}>
-                    <View style={styles.rhythmHeader}>
-                        <Text style={styles.rhythmTitle}>Cup Rhythm</Text>
-                        <Text style={styles.rhythmMeta}>{cupsDone}/8</Text>
-                    </View>
-
-                    <View style={styles.cupRow}>
-                        {Array.from({ length: 8 }).map((_, index) => {
-                            const isActive = index < cupsDone;
-
-                            return (
-                                <View
-                                    key={index}
-                                    style={[styles.cup, isActive && styles.cupActive]}
-                                >
-                                    <Ionicons
-                                        name={isActive ? "water" : "water-outline"}
-                                        size={20}
-                                        color={isActive ? colors.accent : colors.textTertiary}
-                                    />
-                                    <Text style={[styles.cupText, isActive && styles.cupTextActive]}>
-                                        {index + 1}
-                                    </Text>
-                                </View>
-                            );
-                        })}
-                    </View>
-                </View>
             </SmoothScrollView>
         </SafeAreaView>
     );

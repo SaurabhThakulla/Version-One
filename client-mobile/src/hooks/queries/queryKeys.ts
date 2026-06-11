@@ -23,6 +23,7 @@ export const queryKeys = {
     foodDiary: {
         all: ["food-diary"] as const,
         customMeals: ["food-diary-custom-meals"] as const,
+        myFoods: ["food-diary-my-foods"] as const,
         nutritionSummaries: ["nutrition-summary"] as const,
         byDate: function (date?: string | null) {
             return ["food-diary", date ?? "today"] as const;

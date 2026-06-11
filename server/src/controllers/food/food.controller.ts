@@ -3,10 +3,12 @@ import type { Request, Response } from "express";
 import { and, desc, eq, ilike, isNull, ne, or } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { insertFoodSchema, updateFoodSchema } from "../../utils/food.validation.js";
-import { FoodStorage } from "../../db/food.schema.js";
+import { FoodStorage, foodServingOptions } from "../../db/food.schema.js";
 import { db } from "../../db/index.js";
 import { users } from "../../db/schema.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
+import { normalizeServingOptions } from "./serving-options.js";
+import { mapStoredFoods } from "./search-add.service.js";
 
 export const foodRouter = express.Router();
 
@@ -85,6 +87,19 @@ foodRouter.post("/add-food-data", async (req: Request, res: Response) => {
         }
 
         const isAdmin = role === "admin";
+        let servingOptions: ReturnType<typeof normalizeServingOptions> | undefined;
+        try {
+            servingOptions = normalizeServingOptions(
+                parsed.servingSize,
+                parsed.servingUnit,
+                parsed.servingOptions
+            );
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: error instanceof Error ? error.message : "Invalid serving options",
+            });
+        }
         const existing = await findDuplicateFood(userId, {
             name: parsed.name,
             brandname: parsed.brandname ?? null,
@@ -98,26 +113,48 @@ foodRouter.post("/add-food-data", async (req: Request, res: Response) => {
             });
         }
 
-        const [food] = await db
-            .insert(FoodStorage)
-            .values({
-                name: parsed.name,
-                brandname: parsed.brandname ?? null,
-                img: parsed.img ?? null,
-                barcode: parsed.barcode ?? null,
-                foodCategory: parsed.foodCategory,
-                source: isAdmin ? "admin" : "user",
-                verification: isAdmin ? "verified" : "pending",
-                createdBy: userId,
-                visibility: parsed.visibility,
-                nutrients: parsed.nutrients,
-                servingUnit: parsed.servingUnit,
-                servingSize: parsed.servingSize.toString(),
-            })
-            .onConflictDoNothing()
-            .returning();
+        const result = await db.transaction(async (tx) => {
+            const [createdFood] = await tx
+                .insert(FoodStorage)
+                .values({
+                    name: parsed.name,
+                    brandname: parsed.brandname ?? null,
+                    barcode: parsed.barcode ?? null,
+                    foodCategory: parsed.foodCategory,
+                    source: isAdmin ? "admin" : "user",
+                    verification: isAdmin ? "verified" : "pending",
+                    createdBy: userId,
+                    visibility: parsed.visibility,
+                    nutrients: parsed.nutrients,
+                    servingUnit: parsed.servingUnit,
+                    servingSize: parsed.servingSize.toString(),
+                })
+                .onConflictDoNothing()
+                .returning();
 
-        if (!food) {
+            if (!createdFood) {
+                return null;
+            }
+
+            const createdServingOptions = await tx
+                .insert(foodServingOptions)
+                .values(servingOptions.map((option) => ({
+                    foodId: createdFood.id,
+                    label: option.label,
+                    quantity: option.quantity.toString(),
+                    unit: option.unit,
+                    gramWeight: option.gramWeight.toString(),
+                    isDefault: option.isDefault ?? false,
+                })))
+                .returning();
+
+            return {
+                food: createdFood,
+                servingOptions: createdServingOptions,
+            };
+        });
+
+        if (!result) {
             return res.status(409).json({
                 success: false,
                 message: "Food already exists",
@@ -129,7 +166,18 @@ foodRouter.post("/add-food-data", async (req: Request, res: Response) => {
             message: isAdmin
                 ? "Food has been created and verified"
                 : "Food has been submitted for verification",
-            food,
+            food: {
+                ...result.food,
+                isVerified: result.food.verification === "verified",
+            },
+            servingOptions: result.servingOptions.map((option) => ({
+                id: option.id,
+                label: option.label,
+                quantity: Number(option.quantity),
+                unit: option.unit,
+                gramWeight: Number(option.gramWeight),
+                isDefault: option.isDefault,
+            })),
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -174,7 +222,10 @@ foodRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched foods",
-            foods,
+            foods: foods.map((food) => ({
+                ...food,
+                isVerified: food.verification === "verified",
+            })),
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -194,11 +245,17 @@ foodRouter.get("/my-submissions", async (req: Request, res: Response) => {
             .from(FoodStorage)
             .where(eq(FoodStorage.createdBy, userId))
             .orderBy(desc(FoodStorage.createdAt));
+        const searchFoods = await mapStoredFoods(foods);
+        const searchFoodById = new Map(searchFoods.map((food) => [food.id, food]));
 
         return res.status(200).json({
             success: true,
             message: "Fetched food submissions",
-            foods,
+            foods: foods.map((food) => ({
+                ...food,
+                isVerified: food.verification === "verified",
+                searchResult: searchFoodById.get(food.id),
+            })),
         });
     } catch (error) {
         console.error("Failed to fetch food submissions:", error);
@@ -236,7 +293,14 @@ foodRouter.get("/:foodId", async (req: Request<FoodParams>, res: Response) => {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
-        return res.status(200).json({ success: true, message: "Fetched food", food });
+        return res.status(200).json({
+            success: true,
+            message: "Fetched food",
+            food: {
+                ...food,
+                isVerified: food.verification === "verified",
+            },
+        });
     } catch (error) {
         console.error("Failed to fetch food:", error);
         return res.status(500).json({ success: false, message: "Failed to fetch food" });
@@ -290,7 +354,6 @@ foodRouter.put("/:foodId", async (req: Request<FoodParams>, res: Response) => {
         };
         if (parsed.name !== undefined) updates.name = parsed.name;
         if (parsed.brandname !== undefined) updates.brandname = parsed.brandname;
-        if (parsed.img !== undefined) updates.img = parsed.img;
         if (parsed.barcode !== undefined) updates.barcode = parsed.barcode;
         if (parsed.foodCategory !== undefined) updates.foodCategory = parsed.foodCategory;
         if (parsed.visibility !== undefined) updates.visibility = parsed.visibility;
@@ -299,18 +362,55 @@ foodRouter.put("/:foodId", async (req: Request<FoodParams>, res: Response) => {
         if (parsed.servingSize !== undefined) updates.servingSize = parsed.servingSize.toString();
         if (!isAdmin) updates.verification = "pending";
 
-        const [food] = await db
-            .update(FoodStorage)
-            .set(updates)
-            .where(eq(FoodStorage.id, foodId))
-            .returning();
+        let servingOptions: ReturnType<typeof normalizeServingOptions> | undefined;
+        if (parsed.servingOptions !== undefined) {
+            try {
+                servingOptions = normalizeServingOptions(
+                    parsed.servingSize ?? Number(existingFood.servingSize),
+                    parsed.servingUnit ?? existingFood.servingUnit,
+                    parsed.servingOptions
+                );
+            } catch (error) {
+                return res.status(400).json({
+                    success: false,
+                    message: error instanceof Error ? error.message : "Invalid serving options",
+                });
+            }
+        }
+
+        const food = await db.transaction(async (tx) => {
+            const [updatedFood] = await tx
+                .update(FoodStorage)
+                .set(updates)
+                .where(eq(FoodStorage.id, foodId))
+                .returning();
+
+            if (servingOptions) {
+                await tx
+                    .delete(foodServingOptions)
+                    .where(eq(foodServingOptions.foodId, foodId));
+                await tx.insert(foodServingOptions).values(servingOptions.map((option) => ({
+                    foodId,
+                    label: option.label,
+                    quantity: option.quantity.toString(),
+                    unit: option.unit,
+                    gramWeight: option.gramWeight.toString(),
+                    isDefault: option.isDefault ?? false,
+                })));
+            }
+
+            return updatedFood!;
+        });
 
         return res.status(200).json({
             success: true,
             message: isAdmin
                 ? "Food has been updated"
                 : "Food update has been submitted for verification",
-            food,
+            food: {
+                ...food,
+                isVerified: food.verification === "verified",
+            },
         });
     } catch (error) {
         if (error instanceof ZodError) {

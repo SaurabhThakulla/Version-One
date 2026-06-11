@@ -1,10 +1,12 @@
 import type {
     FoodCategory,
+    FoodServingOption,
     MappedOpenFoodFactsFood,
     Nutrients,
     OpenFoodFactsProduct,
     ServingUnit,
 } from "./search-add.types.js";
+import { convertMassToGrams } from "./serving-options.js";
 
 export const mapFoodCategory = (category?: string | string[]): FoodCategory => {
     const categoryName = Array.isArray(category) ? category.join(" ") : category;
@@ -23,68 +25,98 @@ export const mapFoodCategory = (category?: string | string[]): FoodCategory => {
     return "other";
 };
 
-const toPositiveNumber = (value: unknown) => {
+const toNonNegativeNumber = (value: unknown) => {
     const numberValue = Number(value);
     return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : undefined;
 };
 
-const getNutrient = (
-    product: OpenFoodFactsProduct,
-    servingKey: string,
-    hundredGramKey: string,
-    ratio: number
-) => {
-    const nutriments = product.nutriments ?? {};
-    const servingValue = toPositiveNumber(nutriments[servingKey]);
-    if (servingValue !== undefined) return servingValue;
+const getHundredGramNutrient = (product: OpenFoodFactsProduct, key: string) =>
+    toNonNegativeNumber(product.nutriments?.[key]);
 
-    const hundredGramValue = toPositiveNumber(nutriments[hundredGramKey]);
-    return hundredGramValue === undefined ? undefined : hundredGramValue * ratio;
-};
-
-const normalizeServingUnit = (unit?: string): ServingUnit => {
+const normalizeServingUnit = (unit?: string): ServingUnit | null => {
     const normalized = unit?.trim().toLowerCase();
 
-    if (!normalized || normalized === "gr" || normalized === "gram" || normalized === "grams") return "g";
-    if (normalized === "kg" || normalized === "kilogram" || normalized === "kilograms") return "kg";
-    if (normalized === "ml" || normalized === "milliliter" || normalized === "milliliters") return "ml";
-    if (normalized === "l" || normalized === "liter" || normalized === "liters") return "l";
-    if (normalized === "oz" || normalized === "ounce" || normalized === "ounces") return "oz";
-    if (normalized === "lb" || normalized === "pound" || normalized === "pounds") return "lb";
-    if (normalized === "cup" || normalized === "cups") return "cup";
-    if (normalized === "tbsp" || normalized === "tablespoon" || normalized === "tablespoons") return "tbsp";
-    if (normalized === "tsp" || normalized === "teaspoon" || normalized === "teaspoons") return "tsp";
+    if (!normalized || ["gr", "g", "gram", "grams"].includes(normalized)) return "g";
+    if (["kg", "kilogram", "kilograms"].includes(normalized)) return "kg";
+    if (["ml", "milliliter", "milliliters"].includes(normalized)) return "ml";
+    if (["l", "liter", "liters"].includes(normalized)) return "l";
+    if (["fl oz", "fl_oz", "fluid ounce", "fluid ounces"].includes(normalized)) return "fl_oz";
+    if (["oz", "ounce", "ounces"].includes(normalized)) return "oz";
+    if (["lb", "pound", "pounds"].includes(normalized)) return "lb";
+    if (["cup", "cups"].includes(normalized)) return "cup";
+    if (["tbsp", "tablespoon", "tablespoons"].includes(normalized)) return "tbsp";
+    if (["tsp", "teaspoon", "teaspoons"].includes(normalized)) return "tsp";
     if (["piece", "pieces", "pc", "pcs"].includes(normalized)) return "piece";
-    if (normalized === "slice" || normalized === "slices") return "slice";
-    if (normalized === "serving" || normalized === "servings") return "serving";
-    if (normalized === "scoop" || normalized === "scoops") return "scoop";
-    if (normalized === "packet" || normalized === "packets" || normalized === "pack") return "packet";
+    if (["slice", "slices"].includes(normalized)) return "slice";
+    if (["serving", "servings"].includes(normalized)) return "serving";
+    if (["scoop", "scoops"].includes(normalized)) return "scoop";
+    if (["packet", "packets", "pack"].includes(normalized)) return "packet";
 
-    return "g";
+    return null;
 };
 
-const getServingSize = (product: OpenFoodFactsProduct) => {
-    const servingQuantity = toPositiveNumber(product.serving_quantity);
-    if (servingQuantity !== undefined && servingQuantity > 0) return servingQuantity;
+const inferHouseholdUnit = (label: string): ServingUnit => {
+    const normalized = label.toLowerCase();
+    const candidates: Array<[ServingUnit, string[]]> = [
+        ["slice", ["slice"]],
+        ["cup", ["cup"]],
+        ["tbsp", ["tbsp", "tablespoon"]],
+        ["tsp", ["tsp", "teaspoon"]],
+        ["scoop", ["scoop"]],
+        ["packet", ["packet", "pack"]],
+        ["serving", ["serving"]],
+        ["piece", ["piece", "medium", "small", "large"]],
+    ];
 
-    const servingSizeMatch = product.serving_size?.match(/([0-9]+(?:\.[0-9]+)?)/);
-    const servingSize = servingSizeMatch ? toPositiveNumber(servingSizeMatch[1]) : undefined;
-    if (servingSize !== undefined && servingSize > 0) return servingSize;
-
-    return 100;
+    return candidates.find(([, names]) => names.some((name) => normalized.includes(name)))?.[0]
+        ?? "piece";
 };
 
-const getServingUnit = (product: OpenFoodFactsProduct) => {
-    if (product.serving_quantity_unit) {
-        return normalizeServingUnit(product.serving_quantity_unit);
+const parseServingOption = (
+    product: OpenFoodFactsProduct,
+    caloriesPerHundredGrams: number
+): FoodServingOption | null => {
+    const label = product.serving_size?.trim();
+    if (!label || label.length > 100) {
+        return null;
     }
 
-    const servingUnitMatch = product.serving_size?.match(/[0-9]+(?:\.[0-9]+)?\s*([a-zA-Z_]+)/);
-    return normalizeServingUnit(servingUnitMatch?.[1]);
-};
+    const gramMatch = label.match(/(\d+(?:[.,]\d+)?)\s*(kg|g|grams?|kilograms?)\b/i);
+    if (!gramMatch) {
+        return null;
+    }
 
-const getServingLabel = (product: OpenFoodFactsProduct, servingSize: number, servingUnit: ServingUnit) =>
-    product.serving_size?.trim() || `${servingSize}${servingUnit}`;
+    const massQuantity = Number(gramMatch[1]?.replace(",", "."));
+    const massUnit = normalizeServingUnit(gramMatch[2]);
+    const gramWeight = massUnit ? convertMassToGrams(massQuantity, massUnit) : null;
+    if (!gramWeight || gramWeight <= 0) {
+        return null;
+    }
+
+    const leadingMatch = label.match(/^\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Z_ ]+?)(?:\s*\(|\s+\d)/);
+    const directMassOnly = /^\s*\d+(?:[.,]\d+)?\s*(kg|g|grams?|kilograms?)\s*$/i.test(label);
+    const quantity = directMassOnly
+        ? massQuantity
+        : Number(leadingMatch?.[1]?.replace(",", ".") ?? product.serving_quantity ?? 1);
+    const unit = directMassOnly
+        ? massUnit
+        : normalizeServingUnit(product.serving_quantity_unit)
+            ?? inferHouseholdUnit(leadingMatch?.[2] ?? label);
+
+    if (!unit || !Number.isFinite(quantity) || quantity <= 0) {
+        return null;
+    }
+
+    return {
+        id: "",
+        label,
+        quantity,
+        unit,
+        gramWeight,
+        calories: caloriesPerHundredGrams * gramWeight / 100,
+        isDefault: false,
+    };
+};
 
 export const mapOpenFoodFactsProduct = (
     product: OpenFoodFactsProduct
@@ -98,27 +130,23 @@ export const mapOpenFoodFactsProduct = (
         return null;
     }
 
-    const servingSize = getServingSize(product);
-    const servingUnit = getServingUnit(product);
-    const servingRatio = servingUnit === "g" || servingUnit === "ml" ? servingSize / 100 : 1;
-    const calories = getNutrient(product, "energy-kcal_serving", "energy-kcal_100g", servingRatio) ?? 0;
-    const fiber = getNutrient(product, "fiber_serving", "fiber_100g", servingRatio);
-    const sugar = getNutrient(product, "sugars_serving", "sugars_100g", servingRatio);
-    const sodiumGrams = getNutrient(product, "sodium_serving", "sodium_100g", servingRatio);
-    const potassium = getNutrient(product, "potassium_serving", "potassium_100g", servingRatio);
-    const calcium = getNutrient(product, "calcium_serving", "calcium_100g", servingRatio);
-    const iron = getNutrient(product, "iron_serving", "iron_100g", servingRatio);
-    const vitaminA = getNutrient(product, "vitamin-a_serving", "vitamin-a_100g", servingRatio);
-    const vitaminC = getNutrient(product, "vitamin-c_serving", "vitamin-c_100g", servingRatio);
-    const vitaminD = getNutrient(product, "vitamin-d_serving", "vitamin-d_100g", servingRatio);
-    const vitaminB12 = getNutrient(product, "vitamin-b12_serving", "vitamin-b12_100g", servingRatio);
-
+    const calories = getHundredGramNutrient(product, "energy-kcal_100g") ?? 0;
+    const fiber = getHundredGramNutrient(product, "fiber_100g");
+    const sugar = getHundredGramNutrient(product, "sugars_100g");
+    const sodiumGrams = getHundredGramNutrient(product, "sodium_100g");
+    const potassium = getHundredGramNutrient(product, "potassium_100g");
+    const calcium = getHundredGramNutrient(product, "calcium_100g");
+    const iron = getHundredGramNutrient(product, "iron_100g");
+    const vitaminA = getHundredGramNutrient(product, "vitamin-a_100g");
+    const vitaminC = getHundredGramNutrient(product, "vitamin-c_100g");
+    const vitaminD = getHundredGramNutrient(product, "vitamin-d_100g");
+    const vitaminB12 = getHundredGramNutrient(product, "vitamin-b12_100g");
     const nutrients: Nutrients = {
         macro: {
             calories,
-            protein: getNutrient(product, "proteins_serving", "proteins_100g", servingRatio) ?? 0,
-            carbs: getNutrient(product, "carbohydrates_serving", "carbohydrates_100g", servingRatio) ?? 0,
-            fat: getNutrient(product, "fat_serving", "fat_100g", servingRatio) ?? 0,
+            protein: getHundredGramNutrient(product, "proteins_100g") ?? 0,
+            carbs: getHundredGramNutrient(product, "carbohydrates_100g") ?? 0,
+            fat: getHundredGramNutrient(product, "fat_100g") ?? 0,
             ...(fiber === undefined ? {} : { fiber }),
             ...(sugar === undefined ? {} : { sugar }),
         },
@@ -133,23 +161,29 @@ export const mapOpenFoodFactsProduct = (
             ...(vitaminB12 === undefined ? {} : { vitaminB12 }),
         },
     };
-    const servingLabel = getServingLabel(product, servingSize, servingUnit);
+    const defaultOption: FoodServingOption = {
+        id: "",
+        label: "100 g",
+        quantity: 100,
+        unit: "g",
+        gramWeight: 100,
+        calories,
+        isDefault: true,
+    };
+    const parsedServingOption = parseServingOption(product, calories);
+    const servingOptions = parsedServingOption
+        && !(parsedServingOption.unit === "g" && parsedServingOption.quantity === 100)
+        ? [defaultOption, parsedServingOption]
+        : [defaultOption];
 
     return {
         barcode,
         name,
         brandname: product.brands?.trim() || null,
-        img: product.image_url || product.image_front_url || null,
         foodCategory: mapFoodCategory(product.categories_tags?.length ? product.categories_tags : product.categories),
         nutrients,
-        servingSize,
-        servingUnit,
-        servingOptions: [{
-            id: servingUnit,
-            label: servingLabel,
-            servingSize,
-            servingUnit,
-            calories,
-        }],
+        servingSize: 100,
+        servingUnit: "g",
+        servingOptions,
     };
 };
