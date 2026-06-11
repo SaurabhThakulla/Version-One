@@ -9,6 +9,7 @@ import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
+import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
@@ -49,6 +50,11 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="DiaryScreen"
                 component={DiaryScreen}
+                options={overlayStackScreenOptions}
+            />
+            <Stack.Screen
+                name="SelectMealScreen"
+                component={SelectMealScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen

@@ -15,161 +15,137 @@ export default StyleSheet.create({
     },
 
     header: {
-        paddingVertical: 8,
+        paddingTop: 6,
+        paddingBottom: 12,
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
+        gap: 10,
     },
 
-    backBtn: {
-        height: 36,
-        borderRadius: radii.small,
-        paddingHorizontal: 9,
-        flexDirection: "row",
-        gap: 4,
+    headerIconButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 13,
+        alignItems: "center",
+        justifyContent: "center",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        justifyContent: "center",
-        alignItems: "center",
     },
 
-    backBtnText: {
-        color: colors.text,
+    headerCopy: {
+        flex: 1,
+    },
+
+    headerEyebrow: {
+        color: colors.textMuted,
         fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        fontWeight: "700",
+        fontSize: 10,
+        letterSpacing: 0.8,
+        textTransform: "uppercase",
     },
 
     title: {
-        flex: 1,
-        marginLeft: 9,
+        marginTop: 2,
         color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 20,
+        fontFamily: fonts.display,
+        fontSize: 24,
+        lineHeight: 30,
     },
 
     headerRight: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 9,
+        gap: 7,
     },
 
     streakBox: {
+        height: 38,
+        minWidth: 47,
+        borderRadius: 13,
+        paddingHorizontal: 10,
         flexDirection: "row",
         alignItems: "center",
-        gap: 2,
-    },
-
-    streakIcon: {
-        fontSize: 10,
+        justifyContent: "center",
+        gap: 4,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
     },
 
     streakText: {
         color: colors.accent,
+        fontFamily: fonts.labelStrong,
         fontSize: 12,
         fontWeight: "700",
     },
 
     dateSelector: {
-        marginTop: 13,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,
-        padding: 4,
+        padding: 6,
     },
 
     dateArrow: {
-        width: 24,
-        height: 24,
-        borderRadius: 8,
+        width: 40,
+        height: 40,
+        borderRadius: 14,
         justifyContent: "center",
         alignItems: "center",
         backgroundColor: colors.elevated,
     },
 
     todayBox: {
+        flex: 1,
+        marginHorizontal: 10,
+        minHeight: 42,
+        borderRadius: 15,
         flexDirection: "row",
         alignItems: "center",
-        gap: 5,
+        justifyContent: "center",
+        gap: 9,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
 
     todayText: {
         color: colors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 13,
-        fontWeight: "600",
-    },
-
-    premiumCard: {
-        marginTop: 12,
-        borderRadius: 15,
-        padding: 12,
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        backgroundColor: "#08101f",
-        borderWidth: 1,
-        borderColor: "rgba(111,133,255,0.25)",
-    },
-
-    premiumSmall: {
-        color: "#d1d5db",
-        fontSize: 9,
-    },
-
-    premiumTitle: {
-        marginTop: 4,
-        color: "#3b82f6",
-        fontSize: 21,
         fontWeight: "700",
     },
 
-    premiumDesc: {
-        marginTop: 4,
-        color: "#d1d5db",
-        fontSize: 9,
-    },
-
-    crownSection: {
-        alignItems: "center",
-        gap: 9,
-    },
-
-    crown: {
-        fontSize: 21,
-    },
-
-    premiumBtn: {
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 10,
-        backgroundColor: colors.accent,
-    },
-
-    premiumBtnText: {
-        color: "#fff",
-        fontSize: 9,
-        fontWeight: "700",
+    todaySubText: {
+        marginTop: 1,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
     },
 
     calorieCard: {
-        marginTop: 12,
+        marginTop: 14,
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
         padding: spacing.lg,
+        overflow: "hidden",
     },
 
-    calorieHeading: {
-        ...type.label,
-        color: colors.textTertiary,
-        fontSize: 11,
+    calorieCardGlow: {
+        position: "absolute",
+        right: -54,
+        top: -62,
+        width: 160,
+        height: 160,
+        borderRadius: 80,
+        backgroundColor: colors.accentSoft,
     },
 
     calorieHeaderRow: {
@@ -179,32 +155,54 @@ export default StyleSheet.create({
         gap: 12,
     },
 
+    sectionEyebrow: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        letterSpacing: 0.8,
+        textTransform: "uppercase",
+    },
+
+    calorieHeading: {
+        marginTop: 3,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        lineHeight: 24,
+    },
+
     calorieGoalBtn: {
-        borderRadius: 999,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
+        borderRadius: radii.pill,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
         backgroundColor: colors.accentSoft,
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },
 
     calorieGoalBtnText: {
-        fontSize: 9,
+        fontSize: 10,
         color: colors.accent,
         fontFamily: fonts.labelStrong,
     },
 
     calorieTop: {
-        marginTop: 9,
+        marginTop: 18,
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
+        gap: 14,
+    },
+
+    calorieCopy: {
+        flex: 1,
     },
 
     calorieBig: {
         color: colors.text,
         fontFamily: fonts.display,
-        fontSize: 36,
+        fontSize: 44,
+        lineHeight: 50,
         fontWeight: "700",
     },
 
@@ -212,12 +210,13 @@ export default StyleSheet.create({
         marginTop: 4,
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 10,
+        fontSize: 12,
+        lineHeight: 17,
     },
 
     circleWrap: {
-        width: 65,
-        height: 65,
+        width: 74,
+        height: 74,
         justifyContent: "center",
         alignItems: "center",
     },
@@ -231,39 +230,62 @@ export default StyleSheet.create({
     circleText: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: "700",
     },
 
-    progressLabels: {
-        marginTop: 14,
-        flexDirection: "row",
-        justifyContent: "space-between",
+    circleLabel: {
+        marginTop: -2,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
     },
 
-    progressText: {
-        color: colors.textTertiary,
+    calorieStatsRow: {
+        marginTop: 18,
+        flexDirection: "row",
+        gap: 10,
+    },
+
+    calorieStatPill: {
+        flex: 1,
+        borderRadius: 15,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    statValue: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+    },
+
+    statLabel: {
+        marginTop: 2,
+        color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 8,
+        fontSize: 10,
     },
 
     progressBg: {
-        marginTop: 6,
-        height: 5,
-        borderRadius: 10,
+        marginTop: 14,
+        height: 7,
+        borderRadius: radii.pill,
         backgroundColor: colors.border,
         overflow: "hidden",
     },
 
     progressFill: {
-        width: "24%",
         height: "100%",
         backgroundColor: colors.accent,
-        borderRadius: 10,
+        borderRadius: radii.pill,
     },
 
     macrosCard: {
-        marginTop: 11,
+        marginTop: 12,
         backgroundColor: colors.card,
         borderRadius: 22,
         padding: 18,
@@ -307,7 +329,8 @@ export default StyleSheet.create({
     macroItem: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 5,
+        justifyContent: "space-between",
+        gap: 12,
     },
 
     kcalBadge: {
@@ -420,7 +443,7 @@ export default StyleSheet.create({
         width: "100%",
         height: "100%",
         flexDirection: "row",
-        borderRadius: 10,
+        borderRadius: radii.pill,
         overflow: "hidden",
     },
 
@@ -520,59 +543,65 @@ export default StyleSheet.create({
         fontSize: 11,
     },
 
-    mealCard: {
-        marginTop: 11,
-        backgroundColor: colors.card,
-        borderRadius: radii.card,
-        padding: spacing.md,
+    macroGrid: {
+        marginTop: 12,
+        flexDirection: "row",
+        gap: 9,
+    },
+
+    macroTile: {
+        flex: 1,
+        minHeight: 116,
+        borderRadius: 16,
+        padding: 11,
+        backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
     },
 
-    mealHeader: {
+    macroTileHeader: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
     },
 
-    mealTitleRow: {
-        flexDirection: "row",
+    macroIconWrap: {
+        width: 30,
+        height: 30,
+        borderRadius: 11,
         alignItems: "center",
-        gap: 5,
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
     },
 
-    mealEmoji: {
-        fontSize: 14,
+    macroPercent: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
     },
 
-    mealTitle: {
-        ...type.label,
-        color: colors.textTertiary,
-        fontSize: 12,
-    },
-
-    mealKcal: {
-        color: colors.accent,
+    macroValue: {
+        marginTop: 12,
+        color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 11,
+        fontSize: 16,
         fontWeight: "700",
     },
 
-    kcalSmall: {
+    macroSub: {
+        marginTop: 2,
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 8,
-        fontWeight: "500",
+        fontSize: 9,
+        lineHeight: 13,
     },
 
-    foodRow: {
-        marginTop: 11,
-        paddingTop: 9,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
+    macroMiniBar: {
+        marginTop: 12,
+        height: 4,
+        borderRadius: radii.pill,
+        backgroundColor: colors.border,
+        overflow: "hidden",
     },
 
     foodCopy: {
@@ -583,15 +612,22 @@ export default StyleSheet.create({
     foodName: {
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 10,
-        fontWeight: "600",
+        fontSize: 12,
+        fontWeight: "700",
     },
 
     foodSubtitle: {
         marginTop: 2,
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 8,
+        fontSize: 9,
+    },
+
+    foodMacroText: {
+        marginTop: 4,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
     },
 
     foodRight: {
@@ -601,14 +637,14 @@ export default StyleSheet.create({
     foodKcal: {
         color: colors.accent,
         fontFamily: fonts.bodyStrong,
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: "700",
     },
 
     foodKcalText: {
-        color: colors.textTertiary,
+        color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 8,
+        fontSize: 9,
     },
 
     mealActionRow: {
@@ -619,53 +655,46 @@ export default StyleSheet.create({
 
     addFoodBtn: {
         flex: 1,
-        minHeight: 42,
-        borderRadius: radii.button,
+        minHeight: 44,
+        borderRadius: 14,
         justifyContent: "center",
         alignItems: "center",
         flexDirection: "row",
-        gap: 5,
+        gap: 6,
         backgroundColor: colors.accent,
     },
 
     addMealBtn: {
         flex: 1,
-        minHeight: 42,
+        minHeight: 44,
         borderWidth: 1,
         borderColor: colors.accentBorder,
-        borderRadius: radii.button,
+        borderRadius: 14,
         justifyContent: "center",
         alignItems: "center",
         flexDirection: "row",
-        gap: 5,
+        gap: 6,
         backgroundColor: colors.accentSoft,
     },
 
     addFoodText: {
         color: colors.background,
         fontFamily: fonts.labelStrong,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: "700",
     },
 
     addMealText: {
         color: colors.accent,
         fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        fontWeight: "600",
-    },
-
-    emptyMealText: {
-        marginTop: 12,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 10,
+        fontSize: 12,
+        fontWeight: "700",
     },
 
     loadingCard: {
-        marginTop: 11,
-        minHeight: 90,
-        borderRadius: radii.card,
+        marginTop: 14,
+        minHeight: 110,
+        borderRadius: radii.large,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -677,25 +706,25 @@ export default StyleSheet.create({
     loadingText: {
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 11,
+        fontSize: 12,
     },
 
     errorText: {
         color: "#ff9b9b",
-        fontSize: 11,
+        fontSize: 12,
     },
 
     retryBtn: {
-        borderRadius: 8,
+        borderRadius: 10,
         backgroundColor: colors.accent,
-        paddingHorizontal: 13,
-        paddingVertical: 7,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
     },
 
     retryText: {
         color: colors.background,
         fontFamily: fonts.button,
-        fontSize: 10,
+        fontSize: 11,
         fontWeight: "700",
     },
 
@@ -767,133 +796,10 @@ export default StyleSheet.create({
         fontSize: 13,
     },
 
-    searchInputWrap: {
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    searchInput: {
-        flex: 1,
-        paddingRight: 42,
-    },
-
-    searchIconWrap: {
-        position: "absolute",
-        right: 0,
-        width: 42,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    searchResultsFrame: {
-        minHeight: 72,
-        maxHeight: 244,
-        borderRadius: radii.input,
-        padding: 8,
-        justifyContent: "center",
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    searchResultsList: {
-        flexGrow: 0,
-    },
-
-    searchHintText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        textAlign: "center",
-    },
-
-    searchResultCard: {
-        marginBottom: 7,
-        borderRadius: 9,
-        padding: 9,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: "transparent",
-    },
-
-    searchResultCardSelected: {
-        borderColor: colors.accent,
-        backgroundColor: colors.accentSoft,
-    },
-
-    searchResultCopy: {
-        flex: 1,
-    },
-
-    searchResultName: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 11,
-        fontWeight: "700",
-    },
-
-    searchResultBrand: {
-        marginTop: 3,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 9,
-    },
-
-    searchResultNutrition: {
-        marginTop: 4,
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        fontWeight: "600",
-    },
-
-    selectFoodText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-        fontWeight: "700",
-    },
-
-    selectFoodTextSelected: {
-        color: colors.accent,
-    },
-
     servingRow: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-    },
-
-    servingOptionRow: {
-        gap: 7,
-    },
-
-    servingOptionBtn: {
-        borderRadius: 9,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: "transparent",
-    },
-
-    servingOptionBtnSelected: {
-        borderColor: "#89f0c7",
-        backgroundColor: "#14283a",
-    },
-
-    servingOptionText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        fontWeight: "700",
-    },
-
-    servingOptionTextSelected: {
-        color: "#89f0c7",
     },
 
     servingInput: {
@@ -963,456 +869,4 @@ export default StyleSheet.create({
         fontSize: 12,
         fontWeight: "700",
     },
-
-    addFoodSheet: {
-        width: "100%",
-        maxHeight: "94%",
-        borderRadius: radii.large,
-        paddingTop: 8,
-        paddingHorizontal: spacing.lg,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
-        overflow: "hidden",
-    },
-
-    sheetBackdrop: {
-        justifyContent: "flex-end",
-    },
-
-    sheetHandle: {
-        width: 42,
-        height: 4,
-        marginBottom: 10,
-        borderRadius: radii.pill,
-        alignSelf: "center",
-        backgroundColor: colors.borderStrong,
-    },
-
-    sheetTitleCopy: {
-        flex: 1,
-        paddingRight: 12,
-    },
-
-    addModeTabs: {
-        marginTop: 16,
-        padding: 4,
-        borderRadius: radii.input,
-        flexDirection: "row",
-        gap: 4,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    addModeTab: {
-        flex: 1,
-        minHeight: 42,
-        borderRadius: 9,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-    },
-
-    addModeTabActive: {
-        backgroundColor: colors.accent,
-    },
-
-    addModeTabText: {
-        color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    addModeTabTextActive: {
-        color: colors.background,
-    },
-
-    sheetBody: {
-        flexGrow: 0,
-        flexShrink: 1,
-        marginTop: 14,
-    },
-
-    sheetBodyContent: {
-        paddingBottom: 14,
-    },
-
-    sheetSectionTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 17,
-    },
-
-    sheetSectionDescription: {
-        marginTop: 4,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        lineHeight: 17,
-    },
-
-    resultActionCircle: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-
-    resultActionCircleSelected: {
-        backgroundColor: colors.accent,
-        borderColor: colors.accent,
-    },
-
-    selectedFoodPanel: {
-        marginTop: 12,
-        borderRadius: radii.card,
-        padding: spacing.md,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-
-    selectedFoodHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-    },
-
-    selectedFoodLabel: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 8,
-        letterSpacing: 0.7,
-    },
-
-    selectedFoodName: {
-        marginTop: 3,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 13,
-    },
-
-    selectedFoodCalories: {
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 12,
-    },
-
-    quickServingRow: {
-        flexDirection: "row",
-        gap: 7,
-    },
-
-    quickServingButton: {
-        flex: 1,
-        minHeight: 38,
-        borderRadius: 9,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    quickServingButtonActive: {
-        backgroundColor: colors.accent,
-        borderColor: colors.accent,
-    },
-
-    quickServingText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    quickServingTextActive: {
-        color: colors.background,
-    },
-
-    savedMealsIntro: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-    },
-
-    savedMealsIntroCopy: {
-        flex: 1,
-    },
-
-    buildMealShortcut: {
-        minHeight: 38,
-        paddingHorizontal: 12,
-        borderRadius: 10,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        backgroundColor: colors.accent,
-    },
-
-    buildMealShortcutText: {
-        color: colors.background,
-        fontFamily: fonts.button,
-        fontSize: 10,
-    },
-
-    sheetLoadingState: {
-        minHeight: 160,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 10,
-    },
-
-    emptySavedMeals: {
-        minHeight: 180,
-        marginTop: 16,
-        padding: 24,
-        borderRadius: radii.card,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderStyle: "dashed",
-        borderColor: colors.accentBorder,
-    },
-
-    emptySavedMealsTitle: {
-        marginTop: 10,
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 15,
-    },
-
-    emptySavedMealsText: {
-        marginTop: 6,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        lineHeight: 17,
-        textAlign: "center",
-    },
-
-    savedMealCard: {
-        marginTop: 12,
-        padding: spacing.md,
-        borderRadius: radii.card,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    savedMealTopRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-    },
-
-    savedMealIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: 11,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-    },
-
-    savedMealCopy: {
-        flex: 1,
-    },
-
-    savedMealName: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 13,
-    },
-
-    savedMealIngredients: {
-        marginTop: 3,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-        lineHeight: 14,
-    },
-
-    savedMealNutrition: {
-        alignItems: "flex-end",
-    },
-
-    savedMealCalories: {
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 14,
-    },
-
-    savedMealKcal: {
-        color: colors.textMuted,
-        fontFamily: fonts.body,
-        fontSize: 9,
-    },
-
-    savedMealFooter: {
-        marginTop: 12,
-        paddingTop: 10,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-    },
-
-    savedMealMeta: {
-        color: colors.textMuted,
-        fontFamily: fonts.body,
-        fontSize: 9,
-    },
-
-    addSavedMealButton: {
-        minWidth: 112,
-        minHeight: 36,
-        paddingHorizontal: 12,
-        borderRadius: 9,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        backgroundColor: colors.accent,
-    },
-
-    addSavedMealButtonText: {
-        color: colors.background,
-        fontFamily: fonts.button,
-        fontSize: 10,
-    },
-
-    builderSummaryRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-
-    builderCalories: {
-        marginTop: 15,
-        marginBottom: 6,
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 11,
-    },
-
-    emptyBuilderBasket: {
-        minHeight: 82,
-        borderRadius: radii.input,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderStyle: "dashed",
-        borderColor: colors.borderStrong,
-    },
-
-    builderItemCard: {
-        marginBottom: 8,
-        padding: 10,
-        borderRadius: radii.input,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    builderItemTop: {
-        marginBottom: 8,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-
-    builderItemName: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 11,
-    },
-
-    builderItemCalories: {
-        marginTop: 2,
-        color: colors.accent,
-        fontFamily: fonts.body,
-        fontSize: 9,
-    },
-
-    removeBuilderItem: {
-        width: 32,
-        height: 32,
-        borderRadius: 9,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "rgba(255, 69, 58, 0.10)",
-    },
-
-    builderQuantityInput: {
-        flex: 1,
-        minHeight: 42,
-    },
-
-    sheetFeedback: {
-        marginHorizontal: 2,
-        marginBottom: 8,
-        color: "#ff9b9b",
-        fontFamily: fonts.body,
-        fontSize: 11,
-    },
-
-    sheetFooter: {
-        paddingTop: 10,
-        paddingBottom: 14,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        flexDirection: "row",
-        justifyContent: "flex-end",
-        gap: 9,
-        backgroundColor: colors.card,
-    },
-
-    sheetPrimaryButton: {
-        flex: 1,
-        minHeight: 46,
-        borderRadius: 11,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        backgroundColor: colors.accent,
-    },
-
-    sheetPrimaryButtonText: {
-        color: colors.background,
-        fontFamily: fonts.button,
-        fontSize: 12,
-    },
-
-    saveMealOnlyButton: {
-        minHeight: 46,
-        paddingHorizontal: 16,
-        borderRadius: 11,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
-    },
-
-    saveMealOnlyButtonText: {
-        color: colors.text,
-        fontFamily: fonts.button,
-        fontSize: 11,
-    },
-
 });
