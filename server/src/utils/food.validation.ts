@@ -34,6 +34,7 @@ const nutrientsSchema = z.object({
 export const insertFoodSchema = z.object({
     name: z.string().trim().min(1).max(100),
     brandname: z.string().trim().max(100).optional(),
+    img: z.string().url().optional(),
     barcode: z.string().trim().min(1).max(50).optional(),
     foodCategory: z.enum(["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),

@@ -35,6 +35,7 @@ export const FoodStorage = pgTable("food_storage",{
     id: uuid("food_id").primaryKey().defaultRandom(),
     name: text("food_name").notNull(),
     brandname: text("brand_name"),
+    img: text("img_url"),
     barcode: text("barcode").unique(),
     foodCategory: foodCategory("food_category").default("other"),
     source: source("source").default("admin").notNull(),
