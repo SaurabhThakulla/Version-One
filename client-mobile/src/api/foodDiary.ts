@@ -21,7 +21,6 @@ export type FoodDiaryMeal = {
     id: string;
     foodId: string | null;
     name: string;
-    image: string | null;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
     quantity: number;
@@ -133,7 +132,6 @@ export type FoodDiaryCustomMealItem = {
     id: string;
     foodId: string;
     foodName: string;
-    foodImage: string | null;
     quantity: number;
     unit: FoodDiaryServingUnit;
     calories: number;

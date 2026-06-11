@@ -139,7 +139,6 @@ export const mapOpenFoodFactsProduct = (
         barcode,
         name,
         brandname: product.brands?.trim() || null,
-        img: product.image_url || product.image_front_url || null,
         foodCategory: mapFoodCategory(product.categories_tags?.length ? product.categories_tags : product.categories),
         nutrients,
         servingSize,

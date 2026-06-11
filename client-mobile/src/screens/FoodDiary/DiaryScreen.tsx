@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -21,7 +20,6 @@ import {
     ChevronRight,
     Cookie,
     Droplets,
-    Flame,
     Heart,
     Layers3,
     Leaf,
@@ -61,10 +59,23 @@ type MealSection = {
     icon: React.ComponentType<{ color?: string; size?: number }>;
 };
 
-const FOOD_IMAGE_PLACEHOLDER =
-    "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=300";
-const CALORIE_RING_SIZE = 65;
-const CALORIE_RING_STROKE = 3;
+type MacroTile = {
+    key: "protein" | "carbs" | "fat";
+    label: string;
+    value: string;
+    detail: string;
+    percent: number;
+    icon: React.ComponentType<{ color?: string; size?: number }>;
+    fillStyleName: "proteinFill" | "carbsFill" | "fatFill";
+    color: string;
+    softColor: string;
+};
+
+const CALORIE_RING_SIZE = 74;
+const CALORIE_RING_STROKE = 4;
+const PROTEIN_COLOR = colors.accent;
+const CARBS_COLOR = "#5CCEFF";
+const FAT_COLOR = "#C78CFF";
 
 const MEAL_SECTIONS: MealSection[] = [
     { type: "breakfast", title: "Breakfast", icon: Sunrise },
@@ -102,6 +113,8 @@ const formatDateLabel = (dateKey: string) => {
 };
 
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
+
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 const formatQuantity = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -176,27 +189,57 @@ const DiaryScreen: React.FC = () => {
     const carbsCalories = carbsGrams * 4;
     const fatCalories = fatGrams * 9;
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
-    const macroBarCalories = Math.max(caloriesConsumed, macroCalories);
-    const getMacroBarPercent = (calories: number) =>
-        macroBarCalories > 0 ? (calories / macroBarCalories) * 100 : 0;
-    const proteinBarPercent = getMacroBarPercent(proteinCalories);
-    const carbsBarPercent = getMacroBarPercent(carbsCalories);
-    const fatBarPercent = getMacroBarPercent(fatCalories);
+    const getMacroSplitPercent = (calories: number) =>
+        macroCalories > 0 ? clampPercent((calories / macroCalories) * 100) : 0;
+    const proteinBarPercent = getMacroSplitPercent(proteinCalories);
+    const carbsBarPercent = getMacroSplitPercent(carbsCalories);
+    const fatBarPercent = getMacroSplitPercent(fatCalories);
     const proteinPercent = Math.round(proteinBarPercent);
     const carbsPercent = Math.round(carbsBarPercent);
     const fatPercent = Math.round(fatBarPercent);
-    const macroTrackedBarPercent = proteinBarPercent + carbsBarPercent + fatBarPercent;
-    const untrackedCaloriesPercent = Math.max(100 - macroTrackedBarPercent, 0);
-    const macroBarProgress = calorieGoal > 0
-        ? calorieProgressPercent
-        : caloriesConsumed > 0
-            ? 100
-            : 0;
-    const macroBarAccessibilityLabel = calorieGoal > 0
-        ? `${calorieProgress}% of calorie goal consumed`
-        : `${formatRoundedNumber(caloriesConsumed)} calories consumed; no calorie goal set`;
+    const macroBarAccessibilityLabel = macroCalories > 0
+        ? `${proteinPercent}% protein, ` +
+            `${carbsPercent}% carbohydrates, and ` +
+            `${fatPercent}% fats`
+        : "No macronutrients logged";
     const isLoading = diaryQuery.isLoading || nutritionQuery.isLoading;
     const hasError = diaryQuery.isError || nutritionQuery.isError;
+
+    const macroTiles: MacroTile[] = [
+        {
+            key: "protein",
+            label: "Protein",
+            value: `${formatRoundedNumber(proteinGrams)}g`,
+            detail: `${formatRoundedNumber(proteinCalories)} kcal`,
+            percent: proteinPercent,
+            icon: Leaf,
+            fillStyleName: "proteinFill",
+            color: PROTEIN_COLOR,
+            softColor: colors.accentSoft,
+        },
+        {
+            key: "carbs",
+            label: "Carbs",
+            value: `${formatRoundedNumber(carbsGrams)}g`,
+            detail: `${formatRoundedNumber(carbsCalories)} kcal`,
+            percent: carbsPercent,
+            icon: Droplets,
+            fillStyleName: "carbsFill",
+            color: CARBS_COLOR,
+            softColor: "rgba(92, 206, 255, 0.12)",
+        },
+        {
+            key: "fat",
+            label: "Fats",
+            value: `${formatRoundedNumber(fatGrams)}g`,
+            detail: `${formatRoundedNumber(fatCalories)} kcal`,
+            percent: fatPercent,
+            icon: Heart,
+            fillStyleName: "fatFill",
+            color: FAT_COLOR,
+            softColor: "rgba(199, 140, 255, 0.12)",
+        },
+    ];
 
     const handleRetry = () => {
         void diaryQuery.refetch();
@@ -368,38 +411,10 @@ const DiaryScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.macrosCard}>
-                    <View style={styles.macroRow}>
-                        <View style={styles.macroItem}>
-                            <Flame color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>
-                                    {formatRoundedNumber(caloriesConsumed)}
-                                </Text>
-                                <Text style={styles.macroLabel}>kcal</Text>
-                                <Text style={styles.macroSub}>Consumed</Text>
-                            </View>
-                        </View>
-
-                        <View style={styles.verticalLine} />
-
-                        <View style={styles.macroItem}>
-                            <Leaf color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>{formatRoundedNumber(proteinGrams)}g</Text>
-                                <Text style={styles.macroSub}>Protein</Text>
-                                <Text style={styles.macroPercent}>{proteinPercent}%</Text>
-                            </View>
-                        </View>
-
-                        <View style={styles.verticalLine} />
-
-                        <View style={styles.macroItem}>
-                            <Droplets color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>{formatRoundedNumber(carbsGrams)}g</Text>
-                                <Text style={styles.macroSub}>Carbs</Text>
-                                <Text style={styles.macroPercent}>{carbsPercent}%</Text>
-                            </View>
+                    <View style={styles.sectionHeader}>
+                        <View>
+                            <Text style={styles.sectionEyebrow}>Daily nutrition</Text>
+                            <Text style={styles.sectionTitle}>Today's fuel</Text>
                         </View>
 
                         <View style={styles.verticalLine} />
@@ -413,22 +428,62 @@ const DiaryScreen: React.FC = () => {
                             </View>
                         </View>
                     </View>
+                    <View style={styles.macroBarHeader}>
+                        <Text style={styles.macroBarTitle}>Macro balance</Text>
+                        <Text style={styles.macroBarMeta}>
+                            {macroCalories > 0
+                                ? `${formatRoundedNumber(macroCalories)} macro kcal`
+                                : "No macros logged"}
+                        </Text>
+                    </View>
 
                     <View
                         accessibilityLabel={macroBarAccessibilityLabel}
                         style={styles.macroBar}
                     >
-                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}>
-                            <View style={[styles.bluePart, { width: `${proteinBarPercent}%` }]} />
-                            <View style={[styles.yellowPart, { width: `${carbsBarPercent}%` }]} />
-                            <View style={[styles.purplePart, { width: `${fatBarPercent}%` }]} />
-                            <View
-                                style={[
-                                    styles.untrackedCaloriesPart,
-                                    { width: `${untrackedCaloriesPercent}%` },
-                                ]}
-                            />
+                        <View style={styles.macroBarFill}>
+                            <View style={[styles.proteinFill, { width: `${proteinBarPercent}%` }]} />
+                            <View style={[styles.carbsFill, { width: `${carbsBarPercent}%` }]} />
+                            <View style={[styles.fatFill, { width: `${fatBarPercent}%` }]} />
                         </View>
+                    </View>
+
+                    <View style={styles.macroGrid}>
+                        {macroTiles.map((macro) => {
+                            const MacroIcon = macro.icon;
+
+                            return (
+                                <View key={macro.key} style={styles.macroTile}>
+                                    <View style={styles.macroTileHeader}>
+                                        <View
+                                            style={[
+                                                styles.macroIconWrap,
+                                                { backgroundColor: macro.softColor },
+                                            ]}
+                                        >
+                                            <MacroIcon color={macro.color} size={16} />
+                                        </View>
+                                        <Text style={[styles.macroPercent, { color: macro.color }]}>
+                                            {macro.percent}%
+                                        </Text>
+                                    </View>
+
+                                    <Text style={styles.macroValue}>{macro.value}</Text>
+                                    <Text style={styles.macroSub}>{macro.label}</Text>
+                                    <Text style={styles.macroDetail}>{macro.detail}</Text>
+
+                                    <View style={styles.macroMiniBar}>
+                                        <View
+                                            style={[
+                                                styles.macroMiniFill,
+                                                styles[macro.fillStyleName],
+                                                { width: `${macro.percent}%` },
+                                            ]}
+                                        />
+                                    </View>
+                                </View>
+                            );
+                        })}
                     </View>
                 </View>
 
@@ -468,27 +523,20 @@ const DiaryScreen: React.FC = () => {
                                 ) : (
                                     sectionMeals.map((food) => (
                                         <View key={food.id} style={styles.foodRow}>
-                                            <View style={styles.foodLeft}>
-                                                <Image
-                                                    source={{ uri: food.image || FOOD_IMAGE_PLACEHOLDER }}
-                                                    style={styles.foodImage}
-                                                />
-
-                                                <View style={styles.foodCopy}>
-                                                    <Text style={styles.foodName} numberOfLines={1}>
-                                                        {food.name}
-                                                    </Text>
-                                                    <Text
-                                                        style={styles.foodSubtitle}
-                                                        numberOfLines={2}
-                                                    >
-                                                        {food.ingredients?.length
-                                                            ? food.ingredients
-                                                                .map((ingredient) => ingredient.name)
-                                                                .join(" + ")
-                                                            : `${formatQuantity(food.quantity)} ${food.unit}`}
-                                                    </Text>
-                                                </View>
+                                            <View style={styles.foodCopy}>
+                                                <Text style={styles.foodName} numberOfLines={1}>
+                                                    {food.name}
+                                                </Text>
+                                                <Text
+                                                    style={styles.foodSubtitle}
+                                                    numberOfLines={2}
+                                                >
+                                                    {food.ingredients?.length
+                                                        ? food.ingredients
+                                                            .map((ingredient) => ingredient.name)
+                                                            .join(" + ")
+                                                        : `${formatQuantity(food.quantity)} ${food.unit}`}
+                                                </Text>
                                             </View>
 
                                             <View style={styles.foodRight}>
