@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, ilike } from "drizzle-orm";
+import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -51,25 +51,75 @@ const updateVerification = async (
         }
 
         const nextVerification = verification ?? verificationSchema.parse(req.body).verification;
-        const [food] = await db
-            .update(FoodStorage)
-            .set({
-                verification: nextVerification,
-                updatedAt: new Date(),
-            })
-            .where(eq(FoodStorage.id, foodId))
-            .returning();
+        const result = await db.transaction(async (tx) => {
+            const [existingFood] = await tx
+                .select()
+                .from(FoodStorage)
+                .where(eq(FoodStorage.id, foodId))
+                .limit(1)
+                .for("update");
 
-        if (!food) {
+            if (!existingFood) {
+                return null;
+            }
+
+            const shouldReward = nextVerification === "verified"
+                && existingFood.verification !== "verified"
+                && existingFood.verificationRewardedAt === null
+                && Boolean(existingFood.createdBy);
+            let xpAwarded = 0;
+
+            if (shouldReward) {
+                const rewardedUsers = await tx
+                    .update(users)
+                    .set({
+                        xp: sql`CASE WHEN ${users.xp} + 15 >= ${users.level} * 100
+                                     THEN (${users.xp} + 15) - (${users.level} * 100)
+                                     ELSE ${users.xp} + 15 END`,
+                        level: sql`CASE WHEN ${users.xp} + 15 >= ${users.level} * 100
+                                        THEN ${users.level} + 1
+                                        ELSE ${users.level} END`,
+                    })
+                    .where(eq(users.id, existingFood.createdBy))
+                    .returning({ id: users.id });
+
+                if (rewardedUsers.length > 0) {
+                    xpAwarded = 15;
+                }
+            }
+
+            const [food] = await tx
+                .update(FoodStorage)
+                .set({
+                    verification: nextVerification,
+                    ...(xpAwarded > 0
+                        ? {
+                            verificationRewardedAt: new Date(),
+                            verificationRewardXp: xpAwarded,
+                        }
+                        : {}),
+                    updatedAt: new Date(),
+                })
+                .where(eq(FoodStorage.id, foodId))
+                .returning();
+
+            return {
+                food: food!,
+                xpAwarded,
+            };
+        });
+
+        if (!result) {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
         return res.status(200).json({
             success: true,
-            message: nextVerification === "verified"
-                ? "Food has been verified"
-                : "Food has been rejected",
-            food,
+            message: result.xpAwarded > 0
+                ? "Food verified and creator rewarded 15 XP"
+                : "Food verification updated",
+            xpAwarded: result.xpAwarded,
+            food: result.food,
         });
     } catch (error) {
         if (error instanceof ZodError) {

@@ -17,20 +17,54 @@ export type FoodDiaryServingUnit =
     | "scoop"
     | "packet";
 
+export type FoodDiaryCategory =
+    | "fruits"
+    | "vegetables"
+    | "meat"
+    | "dairy"
+    | "grains"
+    | "beverages"
+    | "snacks"
+    | "sweets"
+    | "fast_food"
+    | "other";
+
+export type FoodDiaryNutrients = {
+    macro: {
+        calories: number;
+        protein: number;
+        carbs: number;
+        fat: number;
+        fiber?: number;
+        sugar?: number;
+    };
+    micro: {
+        sodium?: number;
+    };
+};
+
 export type FoodDiaryMeal = {
     id: string;
     foodId: string | null;
     name: string;
-    image: string | null;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     diaryDate: string;
     quantity: number;
     unit: FoodDiaryServingUnit;
+    servingOptionId: string | null;
+    calculatedGrams: number | null;
     calories: number;
     proteinGrams: number;
     carbsGrams: number;
     fatGrams: number;
+    ingredients?: Array<{
+        name: string;
+        quantity: number;
+        unit: FoodDiaryServingUnit;
+    }>;
     nutrientsSnapshot: unknown;
+    verification: "verified" | "rejected" | "pending" | null;
+    isVerified: boolean;
     createdAt: string;
     updatedAt: string;
 };
@@ -75,8 +109,10 @@ export type FoodDiaryPayload = {
 
 export type SearchAddFoodDiaryPayload = {
     query: string;
-    servingSize: number;
-    servingUnit: "g";
+    quantity?: number;
+    servingSize?: number;
+    servingUnit: FoodDiaryServingUnit;
+    servingOptionId?: string;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
 };
@@ -84,25 +120,29 @@ export type SearchAddFoodDiaryPayload = {
 export type FoodDiaryServingOption = {
     id: string;
     label: string;
-    servingSize: number;
-    servingUnit: "g";
+    quantity: number;
+    unit: FoodDiaryServingUnit;
+    gramWeight: number;
     calories: number;
+    isDefault: boolean;
 };
 
 export type FoodDiarySearchResult = {
     id: string;
-    source: "usda" | "food_storage";
+    source: "open_food_facts" | "food_storage";
     name: string;
     brandname: string | null;
     foodCategory: string;
     servingSize: number;
-    servingUnit: "g";
+    servingUnit: FoodDiaryServingUnit;
     servingLabel: string;
     servingOptions: FoodDiaryServingOption[];
     calories: number;
     proteinGrams: number;
     carbsGrams: number;
     fatGrams: number;
+    verification: "verified" | "rejected" | "pending";
+    isVerified: boolean;
 };
 
 export type SearchFoodDiaryResponse = {
@@ -111,10 +151,48 @@ export type SearchFoodDiaryResponse = {
     foods: FoodDiarySearchResult[];
 };
 
+export type CreateCustomFoodDiaryPayload = {
+    name: string;
+    brandname?: string;
+    foodCategory: FoodDiaryCategory;
+    visibility: "private" | "public";
+    nutrients: FoodDiaryNutrients;
+    servingSize: number;
+    servingUnit: FoodDiaryServingUnit;
+    servingOptions?: Array<{
+        label: string;
+        quantity: number;
+        unit: FoodDiaryServingUnit;
+        gramWeight: number;
+        isDefault?: boolean;
+    }>;
+};
+
+export type CreateCustomFoodDiaryResponse = {
+    success: boolean;
+    message: string;
+    food: {
+        id: string;
+        name: string;
+        verification: "verified" | "rejected" | "pending";
+        isVerified: boolean;
+    };
+    servingOptions: Array<{
+        id: string;
+        label: string;
+        quantity: number;
+        unit: FoodDiaryServingUnit;
+        gramWeight: number;
+        isDefault: boolean;
+    }>;
+};
+
 export type AddSelectedFoodDiaryPayload = {
     food: Pick<FoodDiarySearchResult, "id" | "source">;
-    servingSize: number;
-    servingUnit: "g";
+    quantity?: number;
+    servingSize?: number;
+    servingUnit: FoodDiaryServingUnit;
+    servingOptionId?: string;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
 };
@@ -122,6 +200,72 @@ export type AddSelectedFoodDiaryPayload = {
 export type SearchAddFoodDiaryResponse = {
     success: boolean;
     message: string;
+};
+
+export type FoodDiaryCustomMealItem = {
+    id: string;
+    foodId: string;
+    foodName: string;
+    quantity: number;
+    unit: FoodDiaryServingUnit;
+    servingOptionId: string | null;
+    calculatedGrams: number | null;
+    calories: number;
+    proteinGrams: number;
+    carbsGrams: number;
+    fatGrams: number;
+};
+
+export type FoodDiaryCustomMeal = {
+    id: string;
+    userId: string;
+    name: string;
+    description: string | null;
+    items: FoodDiaryCustomMealItem[];
+    calories: number;
+    proteinGrams: number;
+    carbsGrams: number;
+    fatGrams: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type FoodDiaryCustomMealsResponse = {
+    success: boolean;
+    message: string;
+    meals: FoodDiaryCustomMeal[];
+};
+
+export type CreateFoodDiaryCustomMealPayload = {
+    name: string;
+    description?: string;
+    items: Array<{
+        food: Pick<FoodDiarySearchResult, "id" | "source">;
+        quantity: number;
+        unit: FoodDiaryServingUnit;
+        servingOptionId?: string;
+    }>;
+};
+
+export type CreateFoodDiaryCustomMealResponse = {
+    success: boolean;
+    message: string;
+    meal: FoodDiaryCustomMeal;
+};
+
+export type LogFoodDiaryCustomMealPayload = {
+    mealId: string;
+    mealType: FoodDiaryMeal["mealType"];
+    diaryDate: string;
+};
+
+export type BarcodeFoodDiaryResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        source: "open_food_facts" | "food_storage";
+        food: unknown;
+    };
 };
 
 export async function getFoodDiary(token: string, date?: string): Promise<FoodDiaryResponse> {
@@ -190,6 +334,50 @@ export async function searchFoodDiaryFoods(
     return response.data;
 }
 
+export async function getMyFoodDiaryFoods(
+    token: string
+): Promise<SearchFoodDiaryResponse> {
+    const response = await api.get<{
+        success: boolean;
+        message: string;
+        foods: Array<{
+            searchResult?: FoodDiarySearchResult;
+        }>;
+    }>("/foods/my-submissions", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return {
+        success: response.data.success,
+        message: response.data.message,
+        foods: response.data.foods
+            .map((food) => food.searchResult)
+            .filter((food): food is FoodDiarySearchResult => food !== undefined),
+    };
+}
+
+export async function createCustomFoodDiaryFood(
+    token: string,
+    payload: CreateCustomFoodDiaryPayload
+): Promise<CreateCustomFoodDiaryResponse> {
+    const response = await api.post("/foods/add-food-data", payload, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function getFoodDiaryFoodByBarcode(
+    token: string,
+    barcode: string
+): Promise<BarcodeFoodDiaryResponse> {
+    const response = await api.get(`/food/barcode/${barcode}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
 export async function addSelectedFoodDiaryMeal(
     token: string,
     payload: AddSelectedFoodDiaryPayload
@@ -197,6 +385,43 @@ export async function addSelectedFoodDiaryMeal(
     const response = await api.post("/food/diary/add-selected", payload, {
         headers: { Authorization: `Bearer ${token}` },
     });
+
+    return response.data;
+}
+
+export async function getFoodDiaryCustomMeals(
+    token: string
+): Promise<FoodDiaryCustomMealsResponse> {
+    const response = await api.get("/foods/custom-meals", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function createFoodDiaryCustomMeal(
+    token: string,
+    payload: CreateFoodDiaryCustomMealPayload
+): Promise<CreateFoodDiaryCustomMealResponse> {
+    const response = await api.post("/foods/custom-meals", payload, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function logFoodDiaryCustomMeal(
+    token: string,
+    payload: LogFoodDiaryCustomMealPayload
+): Promise<FoodDiaryResponse> {
+    const response = await api.post(
+        `/foods/custom-meals/${payload.mealId}/log`,
+        {
+            mealType: payload.mealType,
+            diaryDate: payload.diaryDate,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
 
     return response.data;
 }

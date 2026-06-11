@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import {
+    getFoodDiaryCustomMeals,
     getFoodDiary,
+    getMyFoodDiaryFoods,
     getNutritionSummary,
     searchFoodDiaryFoods,
 } from "../../api/foodDiary";
@@ -22,6 +24,42 @@ export function useFoodDiaryQuery(date?: string) {
             }
 
             return getFoodDiary(token, date);
+        },
+    });
+}
+
+export function useFoodDiaryCustomMealsQuery() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+
+    return useQuery({
+        queryKey: queryKeys.foodDiary.customMeals,
+        enabled: Boolean(token),
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getFoodDiaryCustomMeals(token);
+        },
+    });
+}
+
+export function useMyFoodDiaryFoodsQuery() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+
+    return useQuery({
+        queryKey: queryKeys.foodDiary.myFoods,
+        enabled: Boolean(token),
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getMyFoodDiaryFoods(token);
         },
     });
 }

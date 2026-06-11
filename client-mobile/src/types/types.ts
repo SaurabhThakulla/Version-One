@@ -1,5 +1,7 @@
 declare module "*.css";
 
+import { FoodDiaryMeal } from "../api/foodDiary";
+
 export type MainTabKey =
     | "Home"
     | "Category"
@@ -16,6 +18,19 @@ export type RootStackParamList = {
     StepCounterScreen: undefined;
     HydrationScreen: undefined;
     DiaryScreen: undefined;
+    SelectMealScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
+        initialTab?: "all" | "meals" | "recipes" | "foods";
+    };
+    CreateFoodScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
+    };
+    CreateRecipeScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
+    };
     Tasks: {
         categoryId: string;
     };

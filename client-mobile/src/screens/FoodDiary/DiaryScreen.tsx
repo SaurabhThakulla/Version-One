@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Image,
+    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
-    ScrollView,
     StatusBar,
     Text,
     TextInput,
@@ -14,70 +13,80 @@ import {
 } from "react-native";
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
     ArrowLeft,
     CalendarDays,
+    CheckCircle,
     ChevronLeft,
     ChevronRight,
     Cookie,
-    Crown,
     Droplets,
     Flame,
     Heart,
+    Layers3,
     Leaf,
     Moon,
     MoreVertical,
     PieChart,
     Plus,
-    Search,
     Sun,
     Sunrise,
+    Trash2,
     X,
     Zap,
 } from "lucide-react-native";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
+import { FoodDiaryMeal } from "../../api/foodDiary";
 import {
-    FoodDiaryMeal,
-    FoodDiarySearchResult,
-} from "../../api/foodDiary";
-import {
-    useAddSelectedFoodDiaryMealMutation,
+    useDeleteFoodDiaryMealMutation,
     useSetCalorieGoalMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import {
-    useFoodDiaryFoodSearchQuery,
     useFoodDiaryQuery,
     useNutritionSummaryQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
+import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors } from "../../styling/theme";
 
 type MealType = FoodDiaryMeal["mealType"];
+type DiaryNavigation = NativeStackNavigationProp<RootStackParamList, "DiaryScreen">;
 
 type MealSection = {
     type: MealType;
     title: string;
+    helper: string;
     icon: React.ComponentType<{ color?: string; size?: number }>;
 };
 
-const FOOD_IMAGE_PLACEHOLDER =
-    "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?q=80&w=300";
-const CALORIE_RING_SIZE = 65;
-const CALORIE_RING_STROKE = 3;
+type MacroTile = {
+    key: "protein" | "carbs" | "fat";
+    label: string;
+    value: string;
+    detail: string;
+    icon: React.ComponentType<{ color?: string; size?: number }>;
+    color: string;
+    softColor: string;
+};
+
+const CALORIE_RING_SIZE = 74;
+const CALORIE_RING_STROKE = 4;
+const PROTEIN_COLOR = colors.accent;
+const CARBS_COLOR = "#5CCEFF";
+const FAT_COLOR = "#C78CFF";
 
 const MEAL_SECTIONS: MealSection[] = [
-    { type: "breakfast", title: "Breakfast", icon: Sunrise },
-    { type: "lunch", title: "Lunch", icon: Sun },
-    { type: "dinner", title: "Dinner", icon: Moon },
-    { type: "snack", title: "Snacks", icon: Cookie },
+    { type: "breakfast", title: "Breakfast", helper: "Start with clean fuel", icon: Sunrise },
+    { type: "lunch", title: "Lunch", helper: "Keep the energy stable", icon: Sun },
+    { type: "dinner", title: "Dinner", helper: "Finish the day balanced", icon: Moon },
+    { type: "snack", title: "Snacks", helper: "Small bites count too", icon: Cookie },
 ];
 
 const padDatePart = (value: number) => String(value).padStart(2, "0");
@@ -108,21 +117,37 @@ const formatDateLabel = (dateKey: string) => {
     });
 };
 
+const formatDateSubLabel = (dateKey: string) =>
+    parseDateKey(dateKey).toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+    });
+
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
+
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 const formatQuantity = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
 
+const formatServingAmount = (quantity: number, unit: FoodDiaryMeal["unit"]) => {
+    const pluralUnits = new Set([
+        "piece",
+        "slice",
+        "serving",
+        "scoop",
+        "packet",
+        "cup",
+        "tbsp",
+        "tsp",
+    ]);
+    const suffix = quantity !== 1 && pluralUnits.has(unit) ? "s" : "";
+    return `${formatQuantity(quantity)} ${unit}${suffix}`;
+};
+
 const getMealCalories = (meals: FoodDiaryMeal[]) =>
     meals.reduce((total, meal) => total + meal.calories, 0);
-
-const getAddFoodErrorMessage = (error: unknown) => {
-    if (axios.isAxiosError<{ message?: string }>(error)) {
-        return error.response?.data?.message ?? "Could not add this food.";
-    }
-
-    return "Could not add this food.";
-};
 
 const getCalorieGoalErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
@@ -133,47 +158,23 @@ const getCalorieGoalErrorMessage = (error: unknown) => {
 };
 
 const DiaryScreen: React.FC = () => {
-    const navigation = useNavigation();
+    const navigation = useNavigation<DiaryNavigation>();
     const token = useAuthStore((state) => state.token);
-    const userId = useAuthStore(function getUserId(state) {
-        return state.user?.id;
-    });
-    const { isFreeUser } = useAdEligibility();
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
-    const [addFoodMealType, setAddFoodMealType] = useState<MealType | null>(null);
-    const [foodSearchQuery, setFoodSearchQuery] = useState("");
-    const [debouncedFoodSearchQuery, setDebouncedFoodSearchQuery] = useState("");
-    const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
-    const [servingSizeInput, setServingSizeInput] = useState("");
-    const [addFoodFeedback, setAddFoodFeedback] = useState("");
     const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
     const [calorieGoalInput, setCalorieGoalInput] = useState("");
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
-    const foodSearchQueryResult = useFoodDiaryFoodSearchQuery(debouncedFoodSearchQuery);
-    const addSelectedFoodMutation = useAddSelectedFoodDiaryMealMutation(selectedDate);
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
+    const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
     const meals = diaryQuery.data?.meals ?? [];
     const nutrition = nutritionQuery.data;
 
     useRefreshOnFocus(diaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(nutritionQuery.refetch, Boolean(token));
-
-    useEffect(() => {
-        const normalizedQuery = foodSearchQuery.trim();
-        if (normalizedQuery.length < 2) {
-            setDebouncedFoodSearchQuery("");
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            setDebouncedFoodSearchQuery(normalizedQuery);
-        }, 450);
-
-        return () => clearTimeout(timeout);
-    }, [foodSearchQuery]);
 
     const mealsByType = useMemo(() => {
         const groupedMeals: Record<MealType, FoodDiaryMeal[]> = {
@@ -201,7 +202,7 @@ const DiaryScreen: React.FC = () => {
     const calorieGoal = nutrition?.calorieGoal ?? 0;
     const caloriesRemaining = Math.max(calorieGoal - caloriesConsumed, 0);
     const calorieProgressPercent = calorieGoal > 0
-        ? Math.min((caloriesConsumed / calorieGoal) * 100, 100)
+        ? clampPercent((caloriesConsumed / calorieGoal) * 100)
         : 0;
     const calorieProgress = Math.round(calorieProgressPercent);
     const proteinGrams = nutrition?.proteinGrams ?? mealNutrition.protein;
@@ -211,40 +212,66 @@ const DiaryScreen: React.FC = () => {
     const carbsCalories = carbsGrams * 4;
     const fatCalories = fatGrams * 9;
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
-    const macroBarCalories = Math.max(caloriesConsumed, macroCalories);
-    const getMacroBarPercent = (calories: number) =>
-        macroBarCalories > 0 ? (calories / macroBarCalories) * 100 : 0;
-    const proteinBarPercent = getMacroBarPercent(proteinCalories);
-    const carbsBarPercent = getMacroBarPercent(carbsCalories);
-    const fatBarPercent = getMacroBarPercent(fatCalories);
+    const getMacroSplitPercent = (calories: number) =>
+        macroCalories > 0 ? clampPercent((calories / macroCalories) * 100) : 0;
+    const proteinBarPercent = getMacroSplitPercent(proteinCalories);
+    const carbsBarPercent = getMacroSplitPercent(carbsCalories);
+    const fatBarPercent = getMacroSplitPercent(fatCalories);
     const proteinPercent = Math.round(proteinBarPercent);
     const carbsPercent = Math.round(carbsBarPercent);
     const fatPercent = Math.round(fatBarPercent);
-    const macroTrackedBarPercent = proteinBarPercent + carbsBarPercent + fatBarPercent;
-    const untrackedCaloriesPercent = Math.max(100 - macroTrackedBarPercent, 0);
-    const macroBarProgress = calorieGoal > 0
-        ? calorieProgressPercent
-        : caloriesConsumed > 0
-            ? 100
-            : 0;
-    const macroBarAccessibilityLabel = calorieGoal > 0
-        ? `${calorieProgress}% of calorie goal consumed`
-        : `${formatRoundedNumber(caloriesConsumed)} calories consumed; no calorie goal set`;
+    const macroBarAccessibilityLabel = macroCalories > 0
+        ? `${proteinPercent}% protein, ` +
+            `${carbsPercent}% carbohydrates, and ` +
+            `${fatPercent}% fats`
+        : "No macronutrients logged";
     const isLoading = diaryQuery.isLoading || nutritionQuery.isLoading;
     const hasError = diaryQuery.isError || nutritionQuery.isError;
+
+    const macroTiles: MacroTile[] = [
+        {
+            key: "protein",
+            label: "Protein",
+            value: `${formatRoundedNumber(proteinGrams)}g`,
+            detail: `${formatRoundedNumber(proteinCalories)} kcal`,
+            icon: Leaf,
+            color: PROTEIN_COLOR,
+            softColor: colors.accentSoft,
+        },
+        {
+            key: "carbs",
+            label: "Carbs",
+            value: `${formatRoundedNumber(carbsGrams)}g`,
+            detail: `${formatRoundedNumber(carbsCalories)} kcal`,
+            icon: Droplets,
+            color: CARBS_COLOR,
+            softColor: "rgba(92, 206, 255, 0.12)",
+        },
+        {
+            key: "fat",
+            label: "Fats",
+            value: `${formatRoundedNumber(fatGrams)}g`,
+            detail: `${formatRoundedNumber(fatCalories)} kcal`,
+            icon: Heart,
+            color: FAT_COLOR,
+            softColor: "rgba(199, 140, 255, 0.12)",
+        },
+    ];
 
     const handleRetry = () => {
         void diaryQuery.refetch();
         void nutritionQuery.refetch();
     };
 
-    const handleOpenAddFood = (mealType: MealType) => {
-        setAddFoodMealType(mealType);
-        setFoodSearchQuery("");
-        setDebouncedFoodSearchQuery("");
-        setSelectedFood(null);
-        setServingSizeInput("");
-        setAddFoodFeedback("");
+    const handleOpenAddFood = (
+        mealType: MealType,
+        initialTab: "all" | "meals" | "recipes" | "foods" = "all"
+    ) => {
+        navigation.navigate("SelectMealScreen", {
+            mealType,
+            diaryDate: selectedDate,
+            initialTab,
+        });
     };
 
     const handleOpenCalorieGoal = () => {
@@ -286,69 +313,30 @@ const DiaryScreen: React.FC = () => {
         }
     };
 
-    const handleCloseAddFood = () => {
-        if (!addSelectedFoodMutation.isPending) {
-            setAddFoodMealType(null);
-        }
-    };
-
-    const handleSelectFood = (food: FoodDiarySearchResult) => {
-        setSelectedFood(food);
-        setServingSizeInput(formatQuantity(food.servingSize));
-        setAddFoodFeedback("");
-    };
-
-    const handleAddFood = async () => {
-        const servingSize = Number(servingSizeInput);
-
-        if (!addFoodMealType || !token) {
+    const handleDeleteFood = (food: FoodDiaryMeal) => {
+        if (deleteFoodMutation.isPending) {
             return;
         }
 
-        if (!selectedFood) {
-            setAddFoodFeedback("Pick a food from the search results.");
-            return;
-        }
-
-        if (!Number.isFinite(servingSize) || servingSize <= 0) {
-            setAddFoodFeedback("Enter a valid amount in grams.");
-            return;
-        }
-
-        setAddFoodFeedback("");
-
-        try {
-            const response = await addSelectedFoodMutation.mutateAsync({
-                food: {
-                    id: selectedFood.id,
-                    source: selectedFood.source,
+        Alert.alert(
+            "Remove food?",
+            "This will remove the food from your diary.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Remove",
+                    style: "destructive",
+                    onPress: () => {
+                        setDeletingMealId(food.id);
+                        void deleteFoodMutation.mutateAsync(food.id)
+                            .then(() => setToastMsg("Food removed from diary"))
+                            .catch(() => setToastMsg("Could not remove food"))
+                            .finally(() => setDeletingMealId(null));
+                    },
                 },
-                servingSize,
-                servingUnit: "g",
-                mealType: addFoodMealType,
-                diaryDate: selectedDate,
-            });
-
-            setAddFoodMealType(null);
-            setToastMsg(response.message);
-
-            if (response.success) {
-                await InterstitialAdManager.showAfterCompletion(
-                    "food",
-                    isFreeUser,
-                    userId
-                );
-            }
-        } catch (error) {
-            setAddFoodFeedback(getAddFoodErrorMessage(error));
-        }
+            ]
+        );
     };
-
-    const activeMealTitle = MEAL_SECTIONS.find(
-        (section) => section.type === addFoodMealType
-    )?.title;
-    const searchResults = foodSearchQueryResult.data?.foods ?? [];
-    const normalizedFoodSearchQuery = foodSearchQuery.trim();
 
     return (
         <SafeAreaView style={styles.container}>
@@ -360,49 +348,68 @@ const DiaryScreen: React.FC = () => {
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     hitSlop={8}
-                    style={styles.backBtn}
+                    style={styles.headerIconButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <ArrowLeft color="#fff" size={19} />
+                    <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>
 
-                <Text style={styles.title}>Diary</Text>
+                <View style={styles.headerCopy}>
+                    <Text style={styles.headerEyebrow}>Nutrition log</Text>
+                    <Text style={styles.title}>Diary</Text>
+                </View>
 
                 <View style={styles.headerRight}>
                     <View style={styles.streakBox}>
-                        <Zap color="#ffbe3b" size={13} fill="#ffbe3b" />
+                        <Zap color={colors.accent} size={13} fill={colors.accent} />
                         <Text style={styles.streakText}>11</Text>
                     </View>
-                    <PieChart color="#bfc7d5" size={24} strokeWidth={2} />
-                    <MoreVertical color="#bfc7d5" size={24} />
+                    <TouchableOpacity accessibilityRole="button" style={styles.headerIconButton}>
+                        <PieChart color={colors.textSecondary} size={19} strokeWidth={2} />
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" style={styles.headerIconButton}>
+                        <MoreVertical color={colors.textSecondary} size={19} />
+                    </TouchableOpacity>
                 </View>
             </View>
 
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.dateSelector}>
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Previous day"
                         style={styles.dateArrow}
                         onPress={() => setSelectedDate((date) => shiftDate(date, -1))}
                     >
-                        <ChevronLeft color="#fff" size={24} />
+                        <ChevronLeft color={colors.text} size={20} />
                     </TouchableOpacity>
 
                     <View style={styles.todayBox}>
-                        <Text style={styles.todayText}>{formatDateLabel(selectedDate)}</Text>
-                        <CalendarDays color="#fff" size={20} />
+                        <CalendarDays color={colors.accent} size={16} />
+                        <View>
+                            <Text style={styles.todayText}>{formatDateLabel(selectedDate)}</Text>
+                            <Text style={styles.todaySubText}>{formatDateSubLabel(selectedDate)}</Text>
+                        </View>
                     </View>
 
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Next day"
                         style={styles.dateArrow}
                         onPress={() => setSelectedDate((date) => shiftDate(date, 1))}
                     >
-                        <ChevronRight color="#fff" size={24} />
+                        <ChevronRight color={colors.text} size={20} />
                     </TouchableOpacity>
                 </View>
 
                 <View style={styles.calorieCard}>
+                    <View style={styles.calorieCardGlow} />
+
                     <View style={styles.calorieHeaderRow}>
-                        <Text style={styles.calorieHeading}>CALORIES REMAINING</Text>
+                        <View>
+                            <Text style={styles.sectionEyebrow}>Daily target</Text>
+                            <Text style={styles.calorieHeading}>Calories remaining</Text>
+                        </View>
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityLabel="Edit calorie goal"
@@ -417,14 +424,14 @@ const DiaryScreen: React.FC = () => {
                     </View>
 
                     <View style={styles.calorieTop}>
-                        <View>
+                        <View style={styles.calorieCopy}>
                             <Text style={styles.calorieBig}>
                                 {formatRoundedNumber(caloriesRemaining)}
                             </Text>
                             <Text style={styles.goalText}>
                                 {calorieGoal > 0
-                                    ? `of ${formatRoundedNumber(calorieGoal)} kcal goal`
-                                    : "No calorie goal set"}
+                                    ? `left from ${formatRoundedNumber(calorieGoal)} kcal`
+                                    : "Set a goal to track remaining calories"}
                             </Text>
                         </View>
 
@@ -436,18 +443,20 @@ const DiaryScreen: React.FC = () => {
                             />
                             <View style={styles.circleCenter}>
                                 <Text style={styles.circleText}>{calorieProgress}%</Text>
+                                <Text style={styles.circleLabel}>done</Text>
                             </View>
                         </View>
                     </View>
 
-                    <View style={styles.progressLabels}>
-                        <Text style={styles.progressText}>0</Text>
-                        <Text style={styles.progressText}>
-                            {formatRoundedNumber(caloriesConsumed)} consumed
-                        </Text>
-                        <Text style={styles.progressText}>
-                            {formatRoundedNumber(calorieGoal)}
-                        </Text>
+                    <View style={styles.calorieStatsRow}>
+                        <View style={styles.calorieStatPill}>
+                            <Text style={styles.statValue}>{formatRoundedNumber(caloriesConsumed)}</Text>
+                            <Text style={styles.statLabel}>Consumed</Text>
+                        </View>
+                        <View style={styles.calorieStatPill}>
+                            <Text style={styles.statValue}>{formatRoundedNumber(calorieGoal)}</Text>
+                            <Text style={styles.statLabel}>Goal</Text>
+                        </View>
                     </View>
 
                     <View style={styles.progressBg}>
@@ -456,67 +465,59 @@ const DiaryScreen: React.FC = () => {
                 </View>
 
                 <View style={styles.macrosCard}>
-                    <View style={styles.macroRow}>
-                        <View style={styles.macroItem}>
-                            <Flame color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>
-                                    {formatRoundedNumber(caloriesConsumed)}
-                                </Text>
-                                <Text style={styles.macroLabel}>kcal</Text>
-                                <Text style={styles.macroSub}>Consumed</Text>
-                            </View>
+                    <View style={styles.sectionHeader}>
+                        <View>
+                            <Text style={styles.sectionEyebrow}>Daily nutrition</Text>
+                            <Text style={styles.sectionTitle}>Today's fuel</Text>
                         </View>
-
-                        <View style={styles.verticalLine} />
-
-                        <View style={styles.macroItem}>
-                            <Leaf color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>{formatRoundedNumber(proteinGrams)}g</Text>
-                                <Text style={styles.macroSub}>Protein</Text>
-                                <Text style={styles.macroPercent}>{proteinPercent}%</Text>
-                            </View>
+                        <View style={styles.kcalBadge}>
+                            <Flame color={colors.accent} size={14} />
+                            <Text style={styles.kcalBadgeText}>
+                                {formatRoundedNumber(caloriesConsumed)} kcal
+                            </Text>
                         </View>
-
-                        <View style={styles.verticalLine} />
-
-                        <View style={styles.macroItem}>
-                            <Droplets color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>{formatRoundedNumber(carbsGrams)}g</Text>
-                                <Text style={styles.macroSub}>Carbs</Text>
-                                <Text style={styles.macroPercent}>{carbsPercent}%</Text>
-                            </View>
-                        </View>
-
-                        <View style={styles.verticalLine} />
-
-                        <View style={styles.macroItem}>
-                            <Heart color={colors.accent} size={28} />
-                            <View>
-                                <Text style={styles.macroValue}>{formatRoundedNumber(fatGrams)}g</Text>
-                                <Text style={styles.macroSub}>Fats</Text>
-                                <Text style={styles.macroPercent}>{fatPercent}%</Text>
-                            </View>
-                        </View>
+                    </View>
+                    <View style={styles.macroBarHeader}>
+                        <Text style={styles.macroBarTitle}>Macro balance</Text>
+                        <Text style={styles.macroBarMeta}>
+                            {macroCalories > 0
+                                ? `${formatRoundedNumber(macroCalories)} macro kcal`
+                                : "No macros logged"}
+                        </Text>
                     </View>
 
                     <View
                         accessibilityLabel={macroBarAccessibilityLabel}
                         style={styles.macroBar}
                     >
-                        <View style={[styles.macroBarFill, { width: `${macroBarProgress}%` }]}>
-                            <View style={[styles.bluePart, { width: `${proteinBarPercent}%` }]} />
-                            <View style={[styles.yellowPart, { width: `${carbsBarPercent}%` }]} />
-                            <View style={[styles.purplePart, { width: `${fatBarPercent}%` }]} />
-                            <View
-                                style={[
-                                    styles.untrackedCaloriesPart,
-                                    { width: `${untrackedCaloriesPercent}%` },
-                                ]}
-                            />
+                        <View style={styles.macroBarFill}>
+                            <View style={[styles.proteinFill, { width: `${proteinBarPercent}%` }]} />
+                            <View style={[styles.carbsFill, { width: `${carbsBarPercent}%` }]} />
+                            <View style={[styles.fatFill, { width: `${fatBarPercent}%` }]} />
                         </View>
+                    </View>
+
+                    <View style={styles.macroGrid}>
+                        {macroTiles.map((macro) => {
+                            const MacroIcon = macro.icon;
+
+                            return (
+                                <View key={macro.key} style={styles.macroTile}>
+                                    <View
+                                        style={[
+                                            styles.macroIconWrap,
+                                            { backgroundColor: macro.softColor },
+                                        ]}
+                                    >
+                                        <MacroIcon color={macro.color} size={16} />
+                                    </View>
+
+                                    <Text style={styles.macroValue}>{macro.value}</Text>
+                                    <Text style={styles.macroSub}>{macro.label}</Text>
+                                    <Text style={styles.macroDetail}>{macro.detail}</Text>
+                                </View>
+                            );
+                        })}
                     </View>
                 </View>
 
@@ -533,65 +534,146 @@ const DiaryScreen: React.FC = () => {
                         </TouchableOpacity>
                     </View>
                 ) : (
-                    MEAL_SECTIONS.map((section) => {
-                        const sectionMeals = mealsByType[section.type];
-                        const MealIcon = section.icon;
+                    <View style={styles.mealsList}>
+                        <View style={styles.sectionHeader}>
+                            <View>
+                                <Text style={styles.sectionEyebrow}>Meal timeline</Text>
+                                <Text style={styles.sectionTitle}>Log your meals</Text>
+                            </View>
+                            <Text style={styles.mealCountText}>
+                                {meals.length} item{meals.length === 1 ? "" : "s"}
+                            </Text>
+                        </View>
 
-                        return (
-                            <View key={section.type} style={styles.mealCard}>
-                                <View style={styles.mealHeader}>
-                                    <View style={styles.mealTitleRow}>
-                                        <MealIcon color={colors.accent} size={16} />
-                                        <Text style={styles.mealTitle}>{section.title}</Text>
-                                    </View>
+                        {MEAL_SECTIONS.map((section) => {
+                            const sectionMeals = mealsByType[section.type];
+                            const MealIcon = section.icon;
+                            const sectionCalories = getMealCalories(sectionMeals);
 
-                                    <Text style={styles.mealKcal}>
-                                        {formatRoundedNumber(getMealCalories(sectionMeals))}{" "}
-                                        <Text style={styles.kcalSmall}>kcal</Text>
-                                    </Text>
-                                </View>
-
-                                {sectionMeals.length === 0 ? (
-                                    <Text style={styles.emptyMealText}>No foods logged yet</Text>
-                                ) : (
-                                    sectionMeals.map((food) => (
-                                        <View key={food.id} style={styles.foodRow}>
-                                            <View style={styles.foodLeft}>
-                                                <Image
-                                                    source={{ uri: food.image || FOOD_IMAGE_PLACEHOLDER }}
-                                                    style={styles.foodImage}
-                                                />
-
-                                                <View style={styles.foodCopy}>
-                                                    <Text style={styles.foodName} numberOfLines={1}>
-                                                        {food.name}
-                                                    </Text>
-                                                    <Text style={styles.foodSubtitle}>
-                                                        {formatQuantity(food.quantity)} {food.unit}
-                                                    </Text>
-                                                </View>
+                            return (
+                                <View key={section.type} style={styles.mealCard}>
+                                    <View style={styles.mealHeader}>
+                                        <View style={styles.mealTitleRow}>
+                                            <View style={styles.mealIconWrap}>
+                                                <MealIcon color={colors.accent} size={17} />
                                             </View>
-
-                                            <View style={styles.foodRight}>
-                                                <Text style={styles.foodKcal}>
-                                                    {formatRoundedNumber(food.calories)}
-                                                </Text>
-                                                <Text style={styles.foodKcalText}>kcal</Text>
+                                            <View>
+                                                <Text style={styles.mealTitle}>{section.title}</Text>
+                                                <Text style={styles.mealHelper}>{section.helper}</Text>
                                             </View>
                                         </View>
-                                    ))
-                                )}
 
-                                <TouchableOpacity
-                                    style={styles.addFoodBtn}
-                                    onPress={() => handleOpenAddFood(section.type)}
-                                >
-                                    <Plus color={colors.accent} size={22} />
-                                    <Text style={styles.addFoodText}>Add Food</Text>
-                                </TouchableOpacity>
-                            </View>
-                        );
-                    })
+                                        <View style={styles.mealKcalPill}>
+                                            <Text style={styles.mealKcal}>
+                                                {formatRoundedNumber(sectionCalories)}
+                                            </Text>
+                                            <Text style={styles.kcalSmall}>kcal</Text>
+                                        </View>
+                                    </View>
+
+                                    {sectionMeals.length === 0 ? (
+                                        <View style={styles.emptyMealBox}>
+                                            <Text style={styles.emptyMealTitle}>No food logged</Text>
+                                            <Text style={styles.emptyMealText}>
+                                                Add food or reuse a saved meal for this slot.
+                                            </Text>
+                                        </View>
+                                    ) : (
+                                        <View style={styles.foodList}>
+                                            {sectionMeals.map((food) => (
+                                                <View key={food.id} style={styles.foodRow}>
+                                                    <View style={styles.foodLeft}>
+                                                        <View style={styles.foodCopy}>
+                                                            <View style={styles.foodNameRow}>
+                                                                <Text style={styles.foodName} numberOfLines={1}>
+                                                                    {food.name}
+                                                                </Text>
+                                                                {food.isVerified ? (
+                                                                    <CheckCircle
+                                                                        color={colors.accent}
+                                                                        fill={colors.accentSoft}
+                                                                        size={14}
+                                                                        strokeWidth={2.4}
+                                                                    />
+                                                                ) : null}
+                                                            </View>
+                                                            <Text
+                                                                style={styles.foodSubtitle}
+                                                                numberOfLines={1}
+                                                            >
+                                                                {food.ingredients?.length
+                                                                    ? food.ingredients
+                                                                        .map((ingredient) => ingredient.name)
+                                                                        .join(" + ")
+                                                                    : formatServingAmount(
+                                                                        food.quantity,
+                                                                        food.unit
+                                                                    )}
+                                                            </Text>
+                                                            <Text style={styles.foodMacroText} numberOfLines={1}>
+                                                                P {formatRoundedNumber(food.proteinGrams)}g / C{" "}
+                                                                {formatRoundedNumber(food.carbsGrams)}g / F{" "}
+                                                                {formatRoundedNumber(food.fatGrams)}g
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+
+                                                    <View style={styles.foodActions}>
+                                                        <View style={styles.foodRight}>
+                                                            <Text style={styles.foodKcal}>
+                                                                {formatRoundedNumber(food.calories)}
+                                                            </Text>
+                                                            <Text style={styles.foodKcalText}>kcal</Text>
+                                                        </View>
+                                                        <TouchableOpacity
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel={`Remove ${food.name}`}
+                                                            hitSlop={7}
+                                                            style={styles.deleteFoodButton}
+                                                            disabled={deleteFoodMutation.isPending}
+                                                            onPress={() => handleDeleteFood(food)}
+                                                        >
+                                                            {deletingMealId === food.id ? (
+                                                                <ActivityIndicator
+                                                                    size="small"
+                                                                    color={colors.textMuted}
+                                                                />
+                                                            ) : (
+                                                                <Trash2
+                                                                    color={colors.textMuted}
+                                                                    size={15}
+                                                                    strokeWidth={1.9}
+                                                                />
+                                                            )}
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+
+                                    <View style={styles.mealActionRow}>
+                                        <TouchableOpacity
+                                            style={styles.addFoodBtn}
+                                            activeOpacity={0.88}
+                                            onPress={() => handleOpenAddFood(section.type, "all")}
+                                        >
+                                            <Plus color={colors.background} size={18} strokeWidth={3} />
+                                            <Text style={styles.addFoodText}>Add food</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={styles.addMealBtn}
+                                            activeOpacity={0.88}
+                                            onPress={() => handleOpenAddFood(section.type, "meals")}
+                                        >
+                                            <Layers3 color={colors.accent} size={17} />
+                                            <Text style={styles.addMealText}>My meals</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </View>
                 )}
             </SmoothScrollView>
 
@@ -619,7 +701,7 @@ const DiaryScreen: React.FC = () => {
                                 disabled={setCalorieGoalMutation.isPending}
                                 onPress={handleCloseCalorieGoal}
                             >
-                                <X color="#d1d5db" size={19} />
+                                <X color={colors.textSecondary} size={19} />
                             </TouchableOpacity>
                         </View>
 
@@ -638,6 +720,7 @@ const DiaryScreen: React.FC = () => {
                                 }}
                                 keyboardType="number-pad"
                                 placeholder="2000"
+                                placeholderTextColor={colors.textMuted}
                                 style={[styles.modalInput, styles.servingInput]}
                             />
                             <View style={styles.unitPill}>
@@ -670,189 +753,6 @@ const DiaryScreen: React.FC = () => {
                                     <ActivityIndicator size="small" />
                                 ) : (
                                     <Text style={styles.saveFoodBtnText}>Save Goal</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
-
-            <Modal
-                visible={addFoodMealType !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={handleCloseAddFood}
-            >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
-                        <View style={styles.modalHeader}>
-                            <View>
-                                <Text style={styles.modalEyebrow}>
-                                    {formatDateLabel(selectedDate)}
-                                </Text>
-                                <Text style={styles.modalTitle}>
-                                    Add {activeMealTitle ?? "Food"}
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity
-                                style={styles.modalCloseBtn}
-                                disabled={addSelectedFoodMutation.isPending}
-                                onPress={handleCloseAddFood}
-                            >
-                                <X color="#d1d5db" size={19} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <Text style={styles.modalDescription}>
-                            Search for a food and log the amount you ate.
-                        </Text>
-
-                        <Text style={styles.inputLabel}>Search food</Text>
-                        <View style={styles.searchInputWrap}>
-                            <TextInput
-                                autoFocus
-                                value={foodSearchQuery}
-                                onChangeText={(value) => {
-                                    setFoodSearchQuery(value);
-                                    setSelectedFood(null);
-                                    setServingSizeInput("");
-                                    setAddFoodFeedback("");
-                                }}
-                                placeholder="Example: banana"
-                                style={[styles.modalInput, styles.searchInput]}
-                            />
-                            <View style={styles.searchIconWrap}>
-                                {foodSearchQueryResult.isFetching ? (
-                                    <ActivityIndicator size="small" color={colors.accent} />
-                                ) : (
-                                    <Search color={colors.accent} size={18} />
-                                )}
-                            </View>
-                        </View>
-
-                        <Text style={styles.inputLabel}>Related foods</Text>
-                        <View style={styles.searchResultsFrame}>
-                            {normalizedFoodSearchQuery.length < 2 ? (
-                                <Text style={styles.searchHintText}>
-                                    Type at least 2 letters to search.
-                                </Text>
-                            ) : foodSearchQueryResult.isError ? (
-                                <Text style={styles.modalErrorText}>
-                                    Could not search foods right now.
-                                </Text>
-                            ) : foodSearchQueryResult.isFetching && searchResults.length === 0 ? (
-                                <ActivityIndicator color={colors.accent} />
-                            ) : searchResults.length === 0 ? (
-                                <Text style={styles.searchHintText}>
-                                    No matching foods found.
-                                </Text>
-                            ) : (
-                                <ScrollView
-                                    style={styles.searchResultsList}
-                                    keyboardShouldPersistTaps="handled"
-                                    nestedScrollEnabled
-                                >
-                                    {searchResults.map((food) => {
-                                        const isSelected =
-                                            selectedFood?.id === food.id &&
-                                            selectedFood.source === food.source;
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={`${food.source}-${food.id}`}
-                                                style={[
-                                                    styles.searchResultCard,
-                                                    isSelected && styles.searchResultCardSelected,
-                                                ]}
-                                                activeOpacity={0.86}
-                                                onPress={() => handleSelectFood(food)}
-                                            >
-                                                <View style={styles.searchResultCopy}>
-                                                    <Text
-                                                        style={styles.searchResultName}
-                                                        numberOfLines={2}
-                                                    >
-                                                        {food.name}
-                                                    </Text>
-                                                    <Text
-                                                        style={styles.searchResultBrand}
-                                                        numberOfLines={1}
-                                                    >
-                                                        {food.brandname || "USDA food database"}
-                                                    </Text>
-                                                    <Text style={styles.searchResultNutrition}>
-                                                        {formatRoundedNumber(food.calories)} kcal per{" "}
-                                                        {formatQuantity(food.servingSize)} g
-                                                    </Text>
-                                                </View>
-                                                <Text
-                                                    style={[
-                                                        styles.selectFoodText,
-                                                        isSelected && styles.selectFoodTextSelected,
-                                                    ]}
-                                                >
-                                                    {isSelected ? "Selected" : "Pick"}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </ScrollView>
-                            )}
-                        </View>
-
-                        {selectedFood ? (
-                            <>
-                                <Text style={styles.inputLabel}>Amount to log in grams</Text>
-                                <View style={styles.servingRow}>
-                                    <TextInput
-                                        value={servingSizeInput}
-                                        onChangeText={(value) => {
-                                            setServingSizeInput(value.replace(/[^0-9.]/g, ""));
-                                        }}
-                                        keyboardType="decimal-pad"
-                                        placeholder={formatQuantity(selectedFood.servingSize)}
-                                        style={[styles.modalInput, styles.servingInput]}
-                                    />
-                                    <View style={styles.unitPill}>
-                                        <Text style={styles.unitText}>g</Text>
-                                    </View>
-                                </View>
-                            </>
-                        ) : null}
-
-                        {addFoodFeedback ? (
-                            <Text style={styles.modalErrorText}>{addFoodFeedback}</Text>
-                        ) : null}
-
-                        <View style={styles.modalActions}>
-                            <TouchableOpacity
-                                style={styles.cancelBtn}
-                                disabled={addSelectedFoodMutation.isPending}
-                                onPress={handleCloseAddFood}
-                            >
-                                <Text style={styles.cancelBtnText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[
-                                    styles.saveFoodBtn,
-                                    (!selectedFood ||
-                                        addSelectedFoodMutation.isPending) &&
-                                        styles.saveFoodBtnDisabled,
-                                ]}
-                                disabled={
-                                    !selectedFood ||
-                                    addSelectedFoodMutation.isPending
-                                }
-                                onPress={handleAddFood}
-                            >
-                                {addSelectedFoodMutation.isPending ? (
-                                    <ActivityIndicator size="small" />
-                                ) : (
-                                    <Text style={styles.saveFoodBtnText}>Add Food</Text>
                                 )}
                             </TouchableOpacity>
                         </View>
