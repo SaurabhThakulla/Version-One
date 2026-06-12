@@ -40,6 +40,13 @@ export type FoodDiaryNutrients = {
     };
     micro: {
         sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
     };
 };
 

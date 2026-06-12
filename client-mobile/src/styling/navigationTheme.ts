@@ -18,6 +18,7 @@ export const navigationTheme: Theme = {
 
 export const stackScreenOptions: NativeStackNavigationOptions = {
     animation: "slide_from_right" as const,
+    presentation: "card",
     contentStyle: {
         backgroundColor: colors.background,
     },
@@ -25,6 +26,17 @@ export const stackScreenOptions: NativeStackNavigationOptions = {
     navigationBarColor: colors.background,
     statusBarBackgroundColor: colors.background,
     statusBarStyle: "light",
+};
+
+export const foodStackScreenOptions: NativeStackNavigationOptions = {
+    ...stackScreenOptions,
+    animation: "slide_from_right",
+    freezeOnBlur: false,
+};
+
+export const foodEntryStackScreenOptions: NativeStackNavigationOptions = {
+    ...foodStackScreenOptions,
+    presentation: "card",
 };
 
 export const overlayStackScreenOptions: NativeStackNavigationOptions = {

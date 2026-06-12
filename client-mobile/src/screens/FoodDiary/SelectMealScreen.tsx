@@ -282,7 +282,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
             if (response.success) {
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
-                navigation.goBack();
+                navigation.popTo("DiaryScreen");
             }
         } catch (error) {
             setFeedback(getErrorMessage(error, "Could not add this food."));
@@ -307,7 +307,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
             if (response.success) {
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
-                navigation.goBack();
+                navigation.popTo("DiaryScreen");
             }
         } catch (error) {
             setFeedback(getErrorMessage(error, "Could not add this meal."));
@@ -535,7 +535,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     accessibilityLabel="Go back"
                     hitSlop={8}
                     style={styles.backButton}
-                    onPress={() => navigation.goBack()}
+                    onPress={() => navigation.popTo("DiaryScreen")}
                 >
                     <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>

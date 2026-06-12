@@ -17,6 +17,8 @@ import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import { RootStackParamList } from "../types/types";
 import {
+    foodEntryStackScreenOptions,
+    foodStackScreenOptions,
     overlayStackScreenOptions,
     stackScreenOptions,
 } from "../styling/navigationTheme";
@@ -52,22 +54,22 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="DiaryScreen"
                 component={DiaryScreen}
-                options={overlayStackScreenOptions}
+                options={foodStackScreenOptions}
             />
             <Stack.Screen
                 name="SelectMealScreen"
                 component={SelectMealScreen}
-                options={overlayStackScreenOptions}
+                options={foodStackScreenOptions}
             />
             <Stack.Screen
                 name="CreateFoodScreen"
                 component={CreateFoodScreen}
-                options={overlayStackScreenOptions}
+                options={foodEntryStackScreenOptions}
             />
             <Stack.Screen
                 name="CreateRecipeScreen"
                 component={CreateRecipeScreen}
-                options={overlayStackScreenOptions}
+                options={foodEntryStackScreenOptions}
             />
             <Stack.Screen
                 name="StepCounterScreen"

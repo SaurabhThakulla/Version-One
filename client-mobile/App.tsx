@@ -165,18 +165,20 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <NavigationContainer
-        ref={navigationRef}
-        theme={navigationTheme}
-        onReady={() => {
-          if (pendingReminderAction.current) {
-            void handleAuraReminderAction(pendingReminderAction.current);
-          }
-        }}
-      >
-        <AppNavigator token={token} />
-        <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
-      </NavigationContainer>
+      <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
+        <NavigationContainer
+          ref={navigationRef}
+          theme={navigationTheme}
+          onReady={() => {
+            if (pendingReminderAction.current) {
+              void handleAuraReminderAction(pendingReminderAction.current);
+            }
+          }}
+        >
+          <AppNavigator token={token} />
+          <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
+        </NavigationContainer>
+      </View>
     </QueryClientProvider>
   );
 }

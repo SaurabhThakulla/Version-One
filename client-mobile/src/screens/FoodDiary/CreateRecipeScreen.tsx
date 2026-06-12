@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -59,6 +60,11 @@ const getErrorMessage = (error: unknown) => {
     }
 
     return "Could not save this recipe.";
+};
+
+const runAfterKeyboardDismiss = (navigate: () => void) => {
+    Keyboard.dismiss();
+    requestAnimationFrame(navigate);
 };
 
 export default function CreateRecipeScreen({ navigation, route }: Props) {
@@ -186,10 +192,14 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                 mealType,
                 diaryDate,
             });
-            navigation.pop(2);
+            runAfterKeyboardDismiss(() => navigation.pop(2));
         } catch {
             setFeedback("Recipe was saved, but could not be added. Tap below to retry.");
         }
+    };
+
+    const handleGoBack = () => {
+        runAfterKeyboardDismiss(() => navigation.goBack());
     };
 
     return (
@@ -200,7 +210,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     style={styles.backButton}
-                    onPress={() => navigation.goBack()}
+                    onPress={handleGoBack}
                 >
                     <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>
