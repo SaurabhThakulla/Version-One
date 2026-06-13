@@ -2,7 +2,7 @@ import {
   createNavigationContainerRef,
   NavigationContainer,
 } from "@react-navigation/native";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -25,7 +25,8 @@ import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
 import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
 import { initializeGoogleMobileAds } from "./src/lib/googleMobileAds";
-import { navigationTheme } from "./src/styling/navigationTheme";
+import { getNavigationTheme } from "./src/styling/navigationTheme";
+import { useThemeStore } from "./src/store/themeStore";
 import {
   addAuraReminderActionListener,
   type AuraReminderAction,
@@ -54,7 +55,11 @@ export default function App() {
   const token = useAuthStore((state) => state.token);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const hydrateToken = useAuthStore((state) => state.hydrateToken);
+  const colorScheme = useThemeStore((state) => state.scheme);
+  const isThemeHydrated = useThemeStore((state) => state.isHydrated);
+  const hydrateTheme = useThemeStore((state) => state.hydrateTheme);
   const pendingReminderAction = useRef<AuraReminderAction | null>(null);
+  const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
     if (!token || !navigationRef.isReady()) {
@@ -87,6 +92,7 @@ export default function App() {
   useEffect(() => {
     setupQueryFocusListener();
     hydrateToken();
+    void hydrateTheme();
   }, []);
 
   useEffect(() => {
@@ -155,7 +161,12 @@ export default function App() {
     }
   }, [isReady, pendingToastMessage]);
 
-  if (!isReady || !soraLoaded || !dmSansLoaded) {
+  if (
+    !isReady ||
+    !isThemeHydrated ||
+    !soraLoaded ||
+    !dmSansLoaded
+  ) {
     return (
       <View style={{ flex: 1 }}>
         <SplashScreen />

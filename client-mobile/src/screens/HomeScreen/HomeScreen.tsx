@@ -68,6 +68,7 @@ function ActionButton({
 
     const textStyles = [
         styles.actionButtonText,
+        variant === "dark" && styles.actionButtonDarkText,
         variant === "accent" && styles.actionButtonAccentText,
     ];
 
@@ -333,13 +334,13 @@ export default function HomeScreen() {
                         style={[styles.featureCard, styles.workoutFeatureCard, responsiveCardStyle]}
                     >
                         <View style={styles.featureBadgeDark}>
-                            <Ionicons name="barbell-outline" size={14} color="#15210C" />
+                            <Ionicons name="barbell-outline" size={14} color={colors.inverseText} />
                             <Text style={styles.featureBadgeDarkText}>Workout</Text>
                         </View>
 
                         <View style={styles.workoutFeatureBody}>
                             <Text style={styles.workoutFeatureSubtitle}>Choose your training focus</Text>
-                            <Ionicons name="barbell-outline" size={54} color="#15210C" />
+                            <Ionicons name="barbell-outline" size={54} color={colors.onAccent} />
                         </View>
 
                         <ActionButton
@@ -414,7 +415,7 @@ export default function HomeScreen() {
 
                         <View style={styles.activityFooter}>
                             <Text style={styles.activityMeta}>42% of goal</Text>
-                            <Ionicons name="chevron-forward" size={16} color="#73809B" />
+                            <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
                         </View>
                     </TouchableOpacity>
 

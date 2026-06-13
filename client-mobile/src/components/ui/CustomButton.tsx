@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import {
     Text,
     TouchableOpacity,
@@ -45,7 +46,7 @@ export default function CustomButton({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     button: {
         height: 52,
         minWidth: 120,
@@ -57,8 +58,8 @@ const styles = StyleSheet.create({
     },
 
     text: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
     },
-});
+}));

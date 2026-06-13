@@ -26,6 +26,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 import { colors } from "../../styling/theme";
+import { useThemeStore } from "../../store/themeStore";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -366,6 +367,7 @@ function MuscleDistribution({
 }
 
 const ExerciseCard = memo(function ExerciseCard({ exercise }: { exercise: WorkoutExercise }) {
+    useThemeStore((state) => state.scheme);
     const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
     const reps = exercise.sets.reduce((sum, set) => sum + set.reps, 0);
     const maxWeight = Math.max(...exercise.sets.map((set) => set.weight), 0);
@@ -573,7 +575,7 @@ export default function WorkoutBreakdownScreen() {
             <View style={styles.backgroundGlowBottom} />
             <View style={styles.header}>
                 <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()}>
-                    <Ionicons name="arrow-back" size={20} color="#F4F7FF" />
+                    <Ionicons name="arrow-back" size={20} color={colors.text} />
                 </TouchableOpacity>
                 <View>
                     <Text style={styles.headerTitle}>Workout Breakdown</Text>
@@ -661,11 +663,11 @@ export default function WorkoutBreakdownScreen() {
                             )}
                             <View style={styles.actionRow}>
                                 <TouchableOpacity style={styles.primaryAction} onPress={() => void handleShare()}>
-                                    <Ionicons name="share-social-outline" size={16} color="#08110A" />
+                                    <Ionicons name="share-social-outline" size={16} color={colors.onAccent} />
                                     <Text style={styles.primaryActionText}>Share Workout</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity style={styles.secondaryAction} onPress={() => void handleSaveToHistory()}>
-                                    <Ionicons name="bookmark-outline" size={16} color="#F5F7FF" />
+                                    <Ionicons name="bookmark-outline" size={16} color={colors.text} />
                                     <Text style={styles.secondaryActionText}>Save History</Text>
                                 </TouchableOpacity>
                             </View>
@@ -694,12 +696,12 @@ export default function WorkoutBreakdownScreen() {
 
                         <View style={styles.miniStatsRow}>
                             <View style={styles.miniStatCard}>
-                                <Ionicons name="flame-outline" size={20} color="#FF8C5A" />
+                                <Ionicons name="flame-outline" size={20} color={colors.danger} />
                                 <Text style={styles.miniStatValue}>{analytics.streak}</Text>
                                 <Text style={styles.miniStatLabel}>Weekly Workout Streak</Text>
                             </View>
                             <View style={styles.miniStatCard}>
-                                <Ionicons name="heart-outline" size={20} color="#64C6FF" />
+                                <Ionicons name="heart-outline" size={20} color={colors.accent} />
                                 <Text style={styles.miniStatValue}>{analytics.recoveryScore}%</Text>
                                 <Text style={styles.miniStatLabel}>Recovery Score</Text>
                             </View>
@@ -721,7 +723,7 @@ export default function WorkoutBreakdownScreen() {
                                     valueForBucket={(bucket) =>
                                         bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
                                     }
-                                    accent="#FF8C5A"
+                                    accent={colors.danger}
                                 />
                                 <VolumeChart buckets={analytics.buckets} />
                             </>
@@ -735,7 +737,7 @@ export default function WorkoutBreakdownScreen() {
                                     valueForBucket={(bucket) =>
                                         bucket.sessions.reduce((sum, session) => sum + session.caloriesBurned, 0)
                                     }
-                                    accent="#FF8C5A"
+                                    accent={colors.danger}
                                     />
                                      <VolumeChart buckets={analytics.buckets} />
                                     </>

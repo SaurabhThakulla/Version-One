@@ -21,6 +21,7 @@ import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import { useAuthStore } from "../../store/authStore";
+import { useThemeStore } from "../../store/themeStore";
 import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
 import { Profile } from "../../api/profile";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -184,7 +185,7 @@ function DetailChartCard({
                                 key={scale}
                                 points={points}
                                 fill="transparent"
-                                stroke="rgba(255,255,255,0.08)"
+                                stroke={colors.borderSoft}
                                 strokeWidth={1}
                             />
                         );
@@ -200,11 +201,11 @@ function DetailChartCard({
 
                         return (
                             <React.Fragment key={metric.label}>
-                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke="rgba(255,255,255,0.10)" strokeWidth={1} />
+                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderSoft} strokeWidth={1} />
                                 <SvgText
                                     x={label.x}
                                     y={label.y + 4}
-                                    fill="#F0F4FF"
+                                    fill={colors.text}
                                     fontSize={isExpanded ? "9" : "12"}
                                     fontWeight="500"
                                     textAnchor={anchor}
@@ -306,6 +307,8 @@ export default function ProfileScreen() {
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
     const clearToken = useAuthStore((state) => state.clearToken);
+    const colorScheme = useThemeStore((state) => state.scheme);
+    const setColorScheme = useThemeStore((state) => state.setScheme);
     const profileQuery = useProfileQuery();
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
@@ -418,6 +421,10 @@ export default function ProfileScreen() {
 
     const handleEditProfile = () => {
         closeSettings(() => setToastMsg("Edit profile is coming soon."));
+    };
+
+    const handleThemeToggle = (useDarkTheme: boolean) => {
+        void setColorScheme(useDarkTheme ? "dark" : "light");
     };
 
     const handleRequestLogout = () => {
@@ -579,7 +586,7 @@ export default function ProfileScreen() {
                 style={[styles.container, { alignItems: "center", justifyContent: "center", padding: 20 }]}
                 edges={["left", "right"]}
             >
-                <Text style={{ color: "#FF8A8A", textAlign: "center" }}>
+                <Text style={{ color: colors.danger, textAlign: "center" }}>
                     Could not load profile right now.
                 </Text>
             </SafeAreaView>
@@ -771,7 +778,7 @@ export default function ProfileScreen() {
                         <Text style={styles.postsCount}>{profile?.posts.length ?? 0} posts</Text>
                     </View>
                     {profile?.posts.length === 0 && (
-                        <Text style={{ color: "#7383A6", textAlign: "center", paddingVertical: 20 }}>
+                        <Text style={{ color: colors.textSecondary, textAlign: "center", paddingVertical: 20 }}>
                             No posts yet
                         </Text>
                     )}
@@ -835,14 +842,14 @@ export default function ProfileScreen() {
                             value={editTitle}
                             onChangeText={setEditTitle}
                             placeholder="Post title"
-                            placeholderTextColor="#7383A6"
+                            placeholderTextColor={colors.textSecondary}
                             style={styles.editInput}
                         />
                         <TextInput
                             value={editDescription}
                             onChangeText={setEditDescription}
                             placeholder="Post description"
-                            placeholderTextColor="#7383A6"
+                            placeholderTextColor={colors.textSecondary}
                             style={[styles.editInput, styles.editTextArea]}
                             multiline
                             textAlignVertical="top"
@@ -941,8 +948,41 @@ export default function ProfileScreen() {
                                     Update your personal details
                                 </Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="#7383A6" />
+                            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
                         </TouchableOpacity>
+
+                        <View style={styles.settingsAction}>
+                            <View style={styles.settingsActionIcon}>
+                                <Ionicons
+                                    name={colorScheme === "dark" ? "moon-outline" : "sunny-outline"}
+                                    size={18}
+                                    color={colors.accent}
+                                />
+                            </View>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={styles.settingsActionTitle}>Dark theme</Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    {colorScheme === "dark"
+                                        ? "Dark appearance is enabled"
+                                        : "Light appearance is enabled"}
+                                </Text>
+                            </View>
+                            <Switch
+                                accessibilityLabel="Dark theme"
+                                value={colorScheme === "dark"}
+                                onValueChange={handleThemeToggle}
+                                trackColor={{
+                                    false: colors.inactive,
+                                    true: colors.accentBorder,
+                                }}
+                                thumbColor={
+                                    colorScheme === "dark"
+                                        ? colors.accent
+                                        : colors.textMuted
+                                }
+                                ios_backgroundColor={colors.inactive}
+                            />
+                        </View>
 
                         <View style={styles.settingsAction}>
                             <View style={styles.settingsActionIcon}>
@@ -1002,7 +1042,7 @@ export default function ProfileScreen() {
                             onPress={handleRequestLogout}
                         >
                             <View style={[styles.settingsActionIcon, styles.logoutActionIcon]}>
-                                <Ionicons name="log-out-outline" size={18} color="#FF8A8A" />
+                                <Ionicons name="log-out-outline" size={18} color={colors.danger} />
                             </View>
                             <View style={styles.settingsActionCopy}>
                                 <Text style={[styles.settingsActionTitle, styles.logoutActionTitle]}>
@@ -1012,7 +1052,7 @@ export default function ProfileScreen() {
                                     Sign out from this device
                                 </Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="#7383A6" />
+                            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
                         </TouchableOpacity>
                     </Animated.View>
                 </Animated.View>

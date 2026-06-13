@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -43,7 +44,7 @@ export const styles = StyleSheet.create({
         paddingVertical: 14,
         marginBottom: 4,
         borderBottomWidth: 1,
-        borderBottomColor: "rgba(255,255,255,0.05)",
+        borderBottomColor: colors.borderSoft,
     },
 
     headerLeft: {
@@ -57,7 +58,7 @@ export const styles = StyleSheet.create({
         height: 42,
         borderRadius: 15,
 
-        backgroundColor: "#C8F53B",
+        backgroundColor: colors.accent,
 
         alignItems: "center",
         justifyContent: "center",
@@ -70,7 +71,7 @@ export const styles = StyleSheet.create({
     },
 
     communityText: {
-        color: "#8C8CA1",
+        color: colors.textSecondary,
         textTransform: "uppercase",
         letterSpacing: 1.3,
         fontSize: 7,
@@ -181,9 +182,9 @@ export const styles = StyleSheet.create({
     voteRow: {
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
+        borderColor: colors.border,
         borderRadius: 10,
         overflow: "hidden",
     },
@@ -204,7 +205,7 @@ export const styles = StyleSheet.create({
         textAlignVertical: "center",
         borderLeftWidth: 1,
         borderRightWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
+        borderColor: colors.border,
     },
 
     postBottom: {
@@ -228,12 +229,12 @@ export const styles = StyleSheet.create({
         paddingVertical: 5,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
-        backgroundColor: "rgba(255,255,255,0.03)",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
     },
 
     bottomActionText: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 11,
     },
 
@@ -253,7 +254,7 @@ export const styles = StyleSheet.create({
     },
 
     avatarText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.bodyStrong,
         fontSize: 13,
     },
@@ -291,4 +292,4 @@ export const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 18,
     },
-});
+}));

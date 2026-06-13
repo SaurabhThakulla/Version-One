@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
 
     container: {
         flex: 1,
@@ -14,9 +15,9 @@ export const styles = StyleSheet.create({
     },
 
     heroCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
+        borderColor: colors.border,
         borderRadius: radii.card,
         padding: 10,
         marginBottom: 12,
@@ -82,7 +83,7 @@ export const styles = StyleSheet.create({
     },
 
     avatarText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.heading,
         fontSize: 20,
         fontWeight: "800",
@@ -129,7 +130,7 @@ export const styles = StyleSheet.create({
     },
 
     tasksDone: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 11,
     },
 
@@ -144,7 +145,7 @@ export const styles = StyleSheet.create({
     },
 
     xpText: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 10,
     },
 
@@ -184,7 +185,7 @@ export const styles = StyleSheet.create({
     },
 
     cardLabel: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 9,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -192,7 +193,7 @@ export const styles = StyleSheet.create({
     },
 
     cardValue: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 32,
         fontWeight: "800",
         marginBottom: 10,
@@ -202,7 +203,7 @@ export const styles = StyleSheet.create({
         height: 4,
         borderRadius: 999,
         overflow: "hidden",
-        backgroundColor: "rgba(255,255,255,0.06)",
+        backgroundColor: colors.borderSoft,
         marginBottom: 6,
     },
 
@@ -213,7 +214,7 @@ export const styles = StyleSheet.create({
     },
 
     subText: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 10,
     },
 
@@ -236,13 +237,13 @@ export const styles = StyleSheet.create({
     },
 
     detailTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 16,
         fontWeight: "800",
     },
 
     detailSubtitle: {
-        color: "#8C97B2",
+        color: colors.textSecondary,
         fontSize: 11,
         marginTop: 3,
     },
@@ -252,7 +253,7 @@ export const styles = StyleSheet.create({
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 4,
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surfaceMuted,
     },
 
     detailBadgeText: {
@@ -369,14 +370,14 @@ export const styles = StyleSheet.create({
         width: "48%",
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        backgroundColor: "rgba(5,10,20,0.38)",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
         paddingHorizontal: 10,
         paddingVertical: 9,
     },
 
     metricLabel: {
-        color: "#8C97B2",
+        color: colors.textSecondary,
         fontSize: 10,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -424,13 +425,13 @@ export const styles = StyleSheet.create({
     },
 
     chartTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "700",
     },
 
     chartSub: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 11,
     },
 
@@ -451,7 +452,7 @@ export const styles = StyleSheet.create({
     barTrack: {
         flex: 1,
         width: "100%",
-        backgroundColor: "rgba(255,255,255,0.05)",
+        backgroundColor: colors.borderSoft,
         borderRadius: 6,
         justifyContent: "flex-end",
         overflow: "hidden",
@@ -474,7 +475,7 @@ export const styles = StyleSheet.create({
     },
 
     barDay: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 9,
     },
 
@@ -497,20 +498,20 @@ export const styles = StyleSheet.create({
     },
 
     postsTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "700",
     },
 
     postsCount: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 11,
     },
 
     postItem: {
         paddingVertical: 12,
         borderTopWidth: 1,
-        borderTopColor: "rgba(255,255,255,0.05)",
+        borderTopColor: colors.borderSoft,
     },
 
     postTopRow: {
@@ -527,9 +528,9 @@ export const styles = StyleSheet.create({
     },
 
     postTag: {
-        backgroundColor: "rgba(200,245,59,0.08)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(200,245,59,0.15)",
+        borderColor: colors.accentStrong,
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 3,
@@ -544,9 +545,9 @@ export const styles = StyleSheet.create({
     },
 
     editedTag: {
-        backgroundColor: "rgba(121,168,255,0.10)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(121,168,255,0.20)",
+        borderColor: colors.accentStrong,
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 3,
@@ -560,21 +561,21 @@ export const styles = StyleSheet.create({
     },
 
     dietTag: {
-        backgroundColor: "rgba(80,140,255,0.08)",
-        borderColor: "rgba(80,140,255,0.15)",
+        backgroundColor: colors.accentSoft,
+        borderColor: colors.accentStrong,
     },
 
     dietTagText: {
-        color: "#6B9FFF",
+        color: colors.accent,
     },
 
     postTime: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 10,
     },
 
     postTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 13,
         fontWeight: "600",
         lineHeight: 20,
@@ -582,7 +583,7 @@ export const styles = StyleSheet.create({
     },
 
     postDescription: {
-        color: "#A8B4CE",
+        color: colors.textSecondary,
         fontSize: 11,
         lineHeight: 17,
         marginBottom: 8,
@@ -604,8 +605,8 @@ export const styles = StyleSheet.create({
     postActionButton: {
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.18)",
-        backgroundColor: "rgba(200,255,77,0.08)",
+        borderColor: colors.accentStrong,
+        backgroundColor: colors.accentSoft,
         paddingHorizontal: 10,
         paddingVertical: 5,
     },
@@ -617,12 +618,12 @@ export const styles = StyleSheet.create({
     },
 
     deletePostButton: {
-        borderColor: "rgba(255,107,107,0.22)",
-        backgroundColor: "rgba(255,107,107,0.08)",
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
     },
 
     deletePostText: {
-        color: "#FF8A8A",
+        color: colors.danger,
     },
 
     votes: {
@@ -638,21 +639,21 @@ export const styles = StyleSheet.create({
 
     modalBackdrop: {
         flex: 1,
-        backgroundColor: "rgba(5,10,20,0.74)",
+        backgroundColor: colors.overlay,
         justifyContent: "center",
         padding: spacing.lg,
     },
 
     editModalCard: {
-        backgroundColor: "#0A0F1B",
+        backgroundColor: colors.card,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.10)",
+        borderColor: colors.border,
         padding: 18,
     },
 
     editModalTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "800",
         marginBottom: 14,
@@ -661,9 +662,9 @@ export const styles = StyleSheet.create({
     editInput: {
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.10)",
-        backgroundColor: "rgba(255,255,255,0.04)",
-        color: "#F5F7FF",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        color: colors.text,
         paddingHorizontal: 12,
         paddingVertical: 11,
         fontSize: 13,
@@ -684,13 +685,13 @@ export const styles = StyleSheet.create({
 
     cancelEditButton: {
         borderRadius: 12,
-        backgroundColor: "#152033",
+        backgroundColor: colors.card,
         paddingHorizontal: 14,
         paddingVertical: 10,
     },
 
     cancelEditText: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontWeight: "700",
     },
 
@@ -702,22 +703,22 @@ export const styles = StyleSheet.create({
     },
 
     saveEditText: {
-        color: "#08110A",
+        color: colors.onAccent,
         fontWeight: "800",
     },
 
     deleteConfirmText: {
-        color: "#A8B4CE",
+        color: colors.textSecondary,
         fontSize: 13,
         lineHeight: 20,
         marginBottom: 12,
     },
 
     deleteConfirmTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 14,
         fontWeight: "800",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.surfaceMuted,
         borderRadius: 12,
         paddingHorizontal: 12,
         paddingVertical: 10,
@@ -726,20 +727,20 @@ export const styles = StyleSheet.create({
 
     confirmDeleteButton: {
         borderRadius: 12,
-        backgroundColor: "#FF6B6B",
+        backgroundColor: colors.danger,
         paddingHorizontal: 16,
         paddingVertical: 10,
     },
 
     confirmDeleteText: {
-        color: "#260707",
+        color: colors.onDanger,
         fontWeight: "800",
     },
 
     settingsModalRoot: {
         flex: 1,
         justifyContent: "flex-end",
-        backgroundColor: "rgba(2,6,14,0.58)",
+        backgroundColor: colors.overlaySoft,
     },
 
     settingsBackdropPressable: {
@@ -766,7 +767,7 @@ export const styles = StyleSheet.create({
         width: 44,
         height: 4,
         borderRadius: 999,
-        backgroundColor: "rgba(174,184,208,0.42)",
+        backgroundColor: colors.textSecondary,
         marginBottom: 16,
     },
 
@@ -836,16 +837,16 @@ export const styles = StyleSheet.create({
     },
 
     logoutAction: {
-        borderColor: "rgba(255,138,138,0.16)",
-        backgroundColor: "rgba(255,138,138,0.06)",
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
     },
 
     logoutActionIcon: {
-        backgroundColor: "rgba(255,138,138,0.12)",
+        backgroundColor: colors.dangerSoft,
     },
 
     logoutActionTitle: {
-        color: "#FF8A8A",
+        color: colors.danger,
     },
 
-});
+}));

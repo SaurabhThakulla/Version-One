@@ -18,6 +18,7 @@ import { login } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import TopToast from "../../components/TopToast";
 import axios from "axios";
+import { colors } from "../../styling/theme";
 
 const logo = require("../../../assets/logo.png");
 import {
@@ -157,7 +158,7 @@ export default function LoginScreen() {
                         <FontAwesome
                             name="google"
                             size={20}
-                            color="#EA4335"
+                            color={colors.danger}
                         />
 
                         <Text style={styles.socialText}>
@@ -181,7 +182,7 @@ export default function LoginScreen() {
                         <Ionicons
                             name="logo-facebook"
                             size={20}
-                            color="#1877F2"
+                            color={colors.accent}
                         />
 
                         <Text style={styles.socialText}>

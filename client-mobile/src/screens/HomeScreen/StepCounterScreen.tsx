@@ -367,11 +367,11 @@ export default function StepCounterScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, marginBottom: 8 }}>
                     <TouchableOpacity
                         onPress={() => navigation.goBack()}
-                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#0F1620" }}
+                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
                     >
-                        <Ionicons name="arrow-back" size={20} color="#F5F7FF" />
+                        <Ionicons name="arrow-back" size={20} color={colors.text} />
                     </TouchableOpacity>
-                    <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
                         Steps Details
                     </Text>
                 </View>
@@ -412,7 +412,7 @@ export default function StepCounterScreen() {
                             />
                         </View>
                         <TouchableOpacity onPress={saveGoal} style={{ height: 42, marginTop: 18, paddingHorizontal: spacing.lg, borderRadius: radii.input, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}>
-                            <Text style={{ color: colors.background, fontFamily: fonts.labelStrong, fontSize: 13 }}>Save</Text>
+                            <Text style={{ color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13 }}>Save</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -534,7 +534,7 @@ function WalkingRecordRow({ record }: { record: WeekStepRecord }) {
         <View style={styles.walkingRecordRow}>
             <View style={styles.recordTopRow}>
                 <View style={styles.recordStepsWrap}>
-                    <MaterialCommunityIcons name="walk" size={27} color="#6B688E" />
+                    <MaterialCommunityIcons name="walk" size={27} color={colors.textSecondary} />
                     <Text style={styles.recordSteps}>{formatNumber(record.steps)}</Text>
                     <Text style={styles.recordStepsUnit}>steps</Text>
                 </View>

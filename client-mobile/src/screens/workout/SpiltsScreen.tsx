@@ -159,7 +159,7 @@ export default function WorkoutScreen() {
                 <View style={styles.sectionHeader}>
                     <View style={styles.headerTitleRow}>
                         <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
-                            <Ionicons name="arrow-back-outline" size={21} color="#F5F7FF" />
+                            <Ionicons name="arrow-back-outline" size={21} color={colors.text} />
                         </TouchableOpacity>
                         <Text style={styles.sectionTitle}>Your Splits</Text>
                     </View>
@@ -181,7 +181,7 @@ export default function WorkoutScreen() {
                     style={styles.breakdownButton}
                     onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
                 >
-                    <Ionicons name="analytics-outline" size={18} color={colors.background} />
+                    <Ionicons name="analytics-outline" size={18} color={colors.onAccent} />
                     <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
                 </TouchableOpacity>
 
@@ -287,7 +287,7 @@ export default function WorkoutScreen() {
 
                                         <View style={styles.routineButton}>
                                             <Text style={styles.routineButtonText}>Start Split</Text>
-                                            <Ionicons name="arrow-forward-outline" size={17} color="#08110A" />
+                                            <Ionicons name="arrow-forward-outline" size={17} color={colors.onAccent} />
                                         </View>
                                     </TouchableOpacity>
 
@@ -296,7 +296,7 @@ export default function WorkoutScreen() {
                                         style={styles.moreButton}
                                         disabled={mutatingSplitId === split.id}
                                     >
-                                        <Ionicons name="trash" size={18} color="#FF6B6B" />
+                                        <Ionicons name="trash" size={18} color={colors.danger} />
                                     </TouchableOpacity>
                                 </View>
                             );
@@ -309,24 +309,24 @@ export default function WorkoutScreen() {
                     animationType="fade"
                     onRequestClose={() => setPendingDeleteSplit(null)}
                 >
-                    <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                        <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                            <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Split</Text>
-                            <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Split</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                                 Delete "{pendingDeleteSplit?.title}"?
                             </Text>
                             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                                 <TouchableOpacity
                                     onPress={() => setPendingDeleteSplit(null)}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                                 >
-                                    <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                                    <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={handleDeleteSplit}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                                 >
-                                    <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                                    <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>

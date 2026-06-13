@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React, {
     useState,
     useCallback,
@@ -103,7 +104,7 @@ const REGULAR_SCREENS: TabScreenConfig[] = [
 const TAB_TRANSITION_DURATION = 260;
 const TAB_ORDER: MainTabKey[] = [...BOTTOM_NAV_TAB_ORDER, "Shop"];
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -132,7 +133,7 @@ const styles = StyleSheet.create({
     screenContainerInactive: {
         display: "none",
     },
-});
+}));
 
 export default function MainShell() {
     const route = useRoute<MainRouteProp>();

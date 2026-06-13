@@ -32,6 +32,7 @@ import scheduleNotificationAsync from "expo-notifications/build/scheduleNotifica
 import setNotificationCategoryAsync from "expo-notifications/build/setNotificationCategoryAsync";
 import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
 import { Platform } from "react-native";
+import { colors } from "../../styling/theme";
 
 export const AURA_REMINDER_STORAGE_KEY = "aura_reminder_enabled";
 export const REMINDER_INTERVAL_SECONDS = 15 * 60;
@@ -102,7 +103,7 @@ function getAuraReminderContent(isTest = false): NotificationContentInput {
         categoryIdentifier: AURA_REMINDER_CATEGORY_ID,
         sound: false,
         priority: AndroidNotificationPriority.HIGH,
-        color: "#C8FF00",
+        color: colors.accent,
         autoDismiss: true,
         sticky: false,
     };

@@ -25,8 +25,6 @@ import { colors } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
-const COLORS = [colors.accent];
-
 type UICategory = Category & {
     short: string;
     description: string;
@@ -45,7 +43,7 @@ const toUICategory = (cat: Category, index: number): UICategory => ({
     tasks: "0 tasks",
     completed: 0,
     left: 0,
-    color: COLORS[index % COLORS.length],
+    color: colors.accent,
     progress: "0%",
     kind: "custom",
 });
@@ -61,7 +59,9 @@ const BUILT_IN_CATEGORIES: UICategory[] = [
         tasks: "Workout plans",
         completed: 0,
         left: 0,
-        color: colors.accent,
+        get color() {
+            return colors.accent;
+        },
         progress: "0%",
         kind: "workout",
     },
@@ -75,7 +75,9 @@ const BUILT_IN_CATEGORIES: UICategory[] = [
         tasks: "Nutrition diary",
         completed: 0,
         left: 0,
-        color: colors.accent,
+        get color() {
+            return colors.accent;
+        },
         progress: "0%",
         kind: "nutrition",
     },
@@ -299,24 +301,24 @@ export default function CategoriesScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingDelete(null)}
             >
-                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Category</Text>
-                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Category</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                             Delete "{pendingDelete?.title}"?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                             <TouchableOpacity
                                 onPress={() => setPendingDelete(null)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDeleteCategory}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>

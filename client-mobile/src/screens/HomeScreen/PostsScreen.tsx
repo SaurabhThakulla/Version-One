@@ -262,10 +262,10 @@ export default function FeedScreen() {
             >
                 <View style={styles.searchWrapper}>
                     <View style={styles.searchBox}>
-                        <Ionicons name="search" size={18} color="#8C8CA1" />
+                        <Ionicons name="search" size={18} color={colors.textSecondary} />
                         <TextInput
                             placeholder="Search workouts, diets, discussions..."
-                            placeholderTextColor="#8C8CA1"
+                            placeholderTextColor={colors.textSecondary}
                             style={styles.searchInput}
                         />
                     </View>
@@ -302,7 +302,7 @@ export default function FeedScreen() {
                 <View style={styles.postsWrapper}>
                     {fetchedPosts.length === 0 && !fetching ? (
                         <View style={{ alignItems: "center", paddingVertical: 40 }}>
-                            <Text style={{ color: "#8C97B2", fontSize: 14 }}>
+                            <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
                                 No posts yet. Be the first to share!
                             </Text>
                         </View>
@@ -337,11 +337,11 @@ export default function FeedScreen() {
                                             <View style={[
                                                 styles.tagBadge,
                                                 {
-                                                    backgroundColor: "rgba(200,245,59,0.08)",
-                                                    borderColor: "rgba(200,245,59,0.15)",
+                                                    backgroundColor: colors.accentSoft,
+                                                    borderColor: colors.accentBorder,
                                                 }
                                             ]}>
-                                                <Text style={{ color: "#C8F53B" }}>Post</Text>
+                                                <Text style={{ color: colors.accent }}>Post</Text>
                                             </View>
                                         </View>
 
@@ -366,11 +366,11 @@ export default function FeedScreen() {
 
                                             <View style={styles.actionsRight}>
                                                 <TouchableOpacity style={styles.actionBtn}>
-                                                    <Ionicons name="chatbubble-outline" size={12} color="#555870" />
+                                                    <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
                                                     <Text style={styles.bottomActionText}>0</Text>
                                                 </TouchableOpacity>
                                                 <TouchableOpacity style={styles.actionBtn}>
-                                                    <Ionicons name="arrow-redo-outline" size={12} color="#555870" />
+                                                    <Ionicons name="arrow-redo-outline" size={12} color={colors.textSecondary} />
                                                     <Text style={styles.bottomActionText}>Share</Text>
                                                 </TouchableOpacity>
                                             </View>
@@ -395,7 +395,7 @@ export default function FeedScreen() {
                 {/* End of feed message */}
                 {!hasNextPage && fetchedPosts.length > 0 && (
                     <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <Text style={{ color: "#8C97B2", fontSize: 12 }}>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
                             You're all caught up!
                         </Text>
                     </View>

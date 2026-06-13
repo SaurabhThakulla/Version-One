@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -47,7 +48,7 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     card: {
         marginTop: 14,
         paddingTop: 8,
@@ -73,4 +74,4 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         overflow: "hidden",
     },
-});
+}));

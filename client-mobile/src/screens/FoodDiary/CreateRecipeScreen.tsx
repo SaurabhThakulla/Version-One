@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -37,7 +38,7 @@ import {
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useFoodDiaryFoodSearchQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateRecipeScreen">;
 
@@ -204,7 +205,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -365,10 +366,10 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                         onPress={() => void saveRecipe()}
                     >
                         {isSaving ? (
-                            <ActivityIndicator color={colors.background} />
+                            <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <>
-                                <Save color={colors.background} size={18} />
+                                <Save color={colors.onAccent} size={18} />
                                 <Text style={styles.saveButtonText}>
                                     {savedRecipeId ? "Retry Add to Diary" : "Save Recipe & Add"}
                                 </Text>
@@ -447,7 +448,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                             style={styles.addIngredientButton}
                             onPress={addIngredient}
                         >
-                            <Plus color={colors.background} size={18} />
+                            <Plus color={colors.onAccent} size={18} />
                             <Text style={styles.addIngredientText}>Add Ingredient</Text>
                         </TouchableOpacity>
                     </View>
@@ -457,7 +458,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg },
     flex: { flex: 1 },
     header: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: spacing.md },
@@ -550,7 +551,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     saveButtonText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
     },
     disabled: { opacity: 0.65 },
     modalBackdrop: {
@@ -586,6 +587,6 @@ const styles = StyleSheet.create({
         gap: spacing.sm, backgroundColor: colors.accent,
     },
     addIngredientText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 12, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 12, fontWeight: "700",
     },
-});
+}));

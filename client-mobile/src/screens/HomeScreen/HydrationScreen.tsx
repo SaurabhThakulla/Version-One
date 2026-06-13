@@ -132,7 +132,7 @@ export default function HydrationScreen() {
                         style={styles.backButton}
                         onPress={() => navigation.goBack()}
                     >
-                        <Ionicons name="arrow-back" size={20} color="#F5F7FF" />
+                        <Ionicons name="arrow-back" size={20} color={colors.text} />
                     </TouchableOpacity>
 
                     <View style={styles.headerCopy}>
@@ -190,7 +190,7 @@ export default function HydrationScreen() {
                             style={[styles.adjustButton, styles.minusButton]}
                             onPress={() => handleAdjustWater("decrement")}
                         >
-                            <Ionicons name="remove" size={20} color="#FFAD91" />
+                            <Ionicons name="remove" size={20} color={colors.danger} />
                             <Text style={styles.adjustText}>200 ml</Text>
                         </TouchableOpacity>
 
@@ -228,7 +228,7 @@ export default function HydrationScreen() {
                                 onChangeText={handleGoalChange}
                                 keyboardType="number-pad"
                                 placeholder="2500"
-                                placeholderTextColor="#52637E"
+                                placeholderTextColor={colors.textSecondary}
                                 style={styles.goalInput}
                             />
                             <Text style={styles.goalUnit}>ml</Text>
@@ -244,7 +244,7 @@ export default function HydrationScreen() {
                             onPress={handleSaveGoal}
                         >
                             {saving ? (
-                                <ActivityIndicator size="small" color="#07111F" />
+                                <ActivityIndicator size="small" color={colors.onAccent} />
                             ) : (
                                 <Text style={styles.saveGoalText}>Save</Text>
                             )}

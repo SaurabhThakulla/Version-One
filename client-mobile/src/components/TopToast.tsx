@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
@@ -111,7 +112,7 @@ export default function TopToast({ message, duration = 3000, onHide, actions }: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
   container: {
     position: "absolute",
     left: 12,
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.danger,
   },
   actionText: {
-    color: colors.background,
+    color: colors.onAccent,
     fontFamily: fonts.button,
     fontSize: 12,
     fontWeight: "800",
@@ -164,6 +165,6 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   dangerActionText: {
-    color: "#260707",
+    color: colors.onDanger,
   },
-});
+}));

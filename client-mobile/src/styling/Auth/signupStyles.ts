@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     scrollContainer: {
         flexGrow: 1,
         marginTop: 40,
@@ -60,7 +61,7 @@ export const styles = StyleSheet.create({
     
 
     label: {
-        color: "#FFFFFF",
+        color: colors.text,
         fontSize: 14,
         fontWeight: "600",
         marginBottom: 8,
@@ -68,12 +69,12 @@ export const styles = StyleSheet.create({
 
     input: {
         height: 56,
-        backgroundColor: "#e4e5e7",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "#ffffff",
+        borderColor: colors.border,
         borderRadius: 14,
         paddingHorizontal: 16,
-        color: "#E8EDF3",
+        color: colors.text,
         fontSize: 14,
     },
     inputFocused: {
@@ -131,7 +132,7 @@ export const styles = StyleSheet.create({
     },
 
     primaryButtonText: {
-        color: "#0D1117",
+        color: colors.onAccent,
         fontSize: 16,
         fontWeight: "700",
     },
@@ -201,7 +202,7 @@ export const styles = StyleSheet.create({
         marginLeft: 6,
     },
     
-});
+}));
 
 
 

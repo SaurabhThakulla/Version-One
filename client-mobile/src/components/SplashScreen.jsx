@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React, { useEffect, useRef } from "react";
 import {
     ImageBackground,
@@ -6,6 +7,7 @@ import {
     Animated,
     Easing,
 } from "react-native";
+import { colors } from "../styling/theme";
 
 export default function SplashScreen() {
     const logo = require("../../assets/splash-icon.png");
@@ -80,12 +82,12 @@ export default function SplashScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     root: {
         flex: 1,
         alignItems: "center",
         justifyContent:"center",
-        backgroundColor: "#020617",
+        backgroundColor: colors.background,
     },
 
     image: {
@@ -93,4 +95,4 @@ const styles = StyleSheet.create({
         width: "100%",
         height: "90%",
     },
-});
+}));

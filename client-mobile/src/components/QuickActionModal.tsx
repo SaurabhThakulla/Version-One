@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
     Animated,
@@ -280,7 +281,7 @@ export default function QuickActionModal({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     modalRoot: {
         flex: 1,
         justifyContent: "flex-end",
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.05)",
+        borderColor: colors.border,
     },
 
     primaryCopy: {
@@ -419,7 +420,7 @@ const styles = StyleSheet.create({
         height: 10,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "rgba(142, 155, 185, 0.36)",
-        backgroundColor: "rgba(142, 155, 185, 0.08)",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
     },
-});
+}));

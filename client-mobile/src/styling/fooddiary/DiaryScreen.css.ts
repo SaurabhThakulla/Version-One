@@ -1,9 +1,10 @@
+import { createThemedStyles } from "../theme";
 /* DiaryScreen.css */
 
 import { StyleSheet } from "react-native";
 import { colors, fonts, inputStyle, radii, spacing, type } from "../theme";
 
-export default StyleSheet.create({
+export default createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -68,7 +69,7 @@ export default StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         gap: 4,
-        backgroundColor: colors.accentSoft,
+        backgroundColor: colors.accentStrong,
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },
@@ -109,7 +110,7 @@ export default StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         gap: 9,
-        backgroundColor: colors.surface,
+        backgroundColor: colors.background,
         borderWidth: 1,
         borderColor: colors.border,
     },
@@ -133,7 +134,7 @@ export default StyleSheet.create({
         backgroundColor: colors.card,
         borderRadius: 24,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.accentBorder,
         padding: spacing.lg,
         overflow: "hidden",
     },
@@ -145,7 +146,7 @@ export default StyleSheet.create({
         width: 160,
         height: 160,
         borderRadius: 80,
-        backgroundColor: colors.accentSoft,
+        backgroundColor: colors.accentStrong,
     },
 
     calorieHeaderRow: {
@@ -156,7 +157,7 @@ export default StyleSheet.create({
     },
 
     sectionEyebrow: {
-        color: colors.accent,
+        color: colors.accentSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         letterSpacing: 0.8,
@@ -175,14 +176,14 @@ export default StyleSheet.create({
         borderRadius: radii.pill,
         paddingHorizontal: 12,
         paddingVertical: 8,
-        backgroundColor: colors.accentSoft,
+        backgroundColor: colors.accentStrong,
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },
 
     calorieGoalBtnText: {
         fontSize: 10,
-        color: colors.accent,
+        color: colors.accentSecondary,
         fontFamily: fonts.labelStrong,
     },
 
@@ -252,7 +253,7 @@ export default StyleSheet.create({
         borderRadius: 15,
         paddingVertical: 10,
         paddingHorizontal: 12,
-        backgroundColor: colors.surface,
+        backgroundColor: colors.background,
         borderWidth: 1,
         borderColor: colors.border,
     },
@@ -341,7 +342,7 @@ export default StyleSheet.create({
         borderRadius: 21,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
+        backgroundColor: colors.accentStrong,
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },
@@ -375,7 +376,7 @@ export default StyleSheet.create({
     },
 
     mealLoggedText: {
-        color: colors.accent,
+        color: colors.accentSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 9,
     },
@@ -392,7 +393,7 @@ export default StyleSheet.create({
     },
 
     foodList: {
-        backgroundColor: colors.surface,
+        backgroundColor: colors.background,
         borderTopWidth: 1,
         borderTopColor: colors.border,
     },
@@ -499,7 +500,7 @@ export default StyleSheet.create({
     },
 
     errorText: {
-        color: "#ff9b9b",
+        color: colors.danger,
         fontSize: 12,
     },
 
@@ -511,7 +512,7 @@ export default StyleSheet.create({
     },
 
     retryText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 11,
         fontWeight: "700",
@@ -580,6 +581,8 @@ export default StyleSheet.create({
         minHeight: 48,
         borderRadius: radii.input,
         paddingHorizontal: 12,
+        backgroundColor: colors.background,
+        borderColor: colors.border,
         color: colors.text,
         fontFamily: fonts.body,
         fontSize: 13,
@@ -613,7 +616,7 @@ export default StyleSheet.create({
 
     modalErrorText: {
         marginTop: 11,
-        color: "#ff9b9b",
+        color: colors.danger,
         fontSize: 11,
     },
 
@@ -653,9 +656,9 @@ export default StyleSheet.create({
     },
 
     saveFoodBtnText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
     },
-});
+}));

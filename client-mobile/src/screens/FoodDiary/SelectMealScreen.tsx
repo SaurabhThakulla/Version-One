@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -50,7 +51,7 @@ import {
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "SelectMealScreen">;
 type MealType = FoodDiaryMeal["mealType"];
@@ -383,7 +384,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             {isAdding ? (
                                 <ActivityIndicator size="small" color={colors.accent} />
                             ) : (
-                                <Plus color={colors.background} size={19} strokeWidth={3} />
+                                <Plus color={colors.onAccent} size={19} strokeWidth={3} />
                             )}
                         </View>
                     </TouchableOpacity>
@@ -468,7 +469,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             {isAdding ? (
                                 <ActivityIndicator size="small" color={colors.accent} />
                             ) : (
-                                <Plus color={colors.background} size={19} strokeWidth={3} />
+                                <Plus color={colors.onAccent} size={19} strokeWidth={3} />
                             )}
                         </View>
                     </TouchableOpacity>
@@ -526,7 +527,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
@@ -560,7 +561,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         <Text style={styles.mealContextTitle}>{MEAL_LABELS[mealType]}</Text>
                     </View>
                     <View style={styles.mealContextIcon}>
-                        <Utensils color={colors.background} size={18} />
+                        <Utensils color={colors.onAccent} size={18} />
                     </View>
                 </View>
 
@@ -800,7 +801,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                                 onPress={() => void addFood()}
                             >
                                 {addFoodMutation.isPending ? (
-                                    <ActivityIndicator size="small" color={colors.background} />
+                                    <ActivityIndicator size="small" color={colors.onAccent} />
                                 ) : (
                                     <Text style={styles.confirmButtonText}>Add food</Text>
                                 )}
@@ -813,7 +814,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -933,7 +934,7 @@ const styles = StyleSheet.create({
         fontWeight: "700",
     },
     tabTextActive: {
-        color: colors.background,
+        color: colors.onAccent,
     },
     quickActionRow: {
         paddingTop: 12,
@@ -1120,7 +1121,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
     },
     retryText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
@@ -1288,9 +1289,9 @@ const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     confirmButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
     },
-});
+}));

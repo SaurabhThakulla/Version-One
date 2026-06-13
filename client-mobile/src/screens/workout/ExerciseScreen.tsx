@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     View,
@@ -706,7 +707,7 @@ export default function WorkoutLogScreen() {
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <View style={styles.header}>
                 <TouchableOpacity style={styles.headerIconBtn} onPress={promptStopWorkout}>
-                    <Ionicons name="arrow-back-outline" size={24} color="#F5F7FF" />
+                    <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Log Workout</Text>
                 <TouchableOpacity
@@ -826,7 +827,7 @@ export default function WorkoutLogScreen() {
                                                 onPress={() => void toggleSetChecked(set)}
                                                 disabled={saving}
                                             >
-                                                <Ionicons name="checkmark" size={16} color="#FFF" />
+                                                <Ionicons name="checkmark" size={16} color={colors.text} />
                                             </TouchableOpacity>
                                         </View>
                                     </View>
@@ -867,7 +868,7 @@ export default function WorkoutLogScreen() {
                                                 onPress={() => handleSaveDraftSet(exercise, draftIndex)}
                                                 disabled={saving}
                                             >
-                                                <Ionicons name="checkmark" size={16} color="#FFF" />
+                                                <Ionicons name="checkmark" size={16} color={colors.text} />
                                             </TouchableOpacity>
                                         </View>
                                     </View>
@@ -927,7 +928,7 @@ export default function WorkoutLogScreen() {
                                                 {exerciseName}
                                             </Text>
                                             {isSelected && (
-                                                <Ionicons name="checkmark" size={18} color="#08110A" />
+                                                <Ionicons name="checkmark" size={18} color={colors.onAccent} />
                                             )}
                                         </TouchableOpacity>
                                     );
@@ -952,24 +953,24 @@ export default function WorkoutLogScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingDeleteSet(null)}
             >
-                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Set</Text>
-                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Set</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                             Delete set {pendingDeleteSet?.setNumber}?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                             <TouchableOpacity
                                 onPress={() => setPendingDeleteSet(null)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={handleDeleteSet}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -982,24 +983,24 @@ export default function WorkoutLogScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingEndSession(false)}
             >
-                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Finish Workout</Text>
-                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Finish Workout</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                             Are you sure you want to finish?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                             <TouchableOpacity
                                 onPress={() => setPendingEndSession(false)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Wait</Text>
+                                <Text style={{ color: colors.text, fontWeight: "600" }}>Wait</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmFinishSession}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Finish</Text>
+                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Finish</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -1010,7 +1011,7 @@ export default function WorkoutLogScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -1047,7 +1048,7 @@ const styles = StyleSheet.create({
         borderRadius: radii.button,
     },
     finishBtnText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
     },
@@ -1140,14 +1141,14 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     exerciseAvatarText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontWeight: "900",
     },
     exerciseSelectButton: {
         borderRadius: 14,
-        backgroundColor: "#151B24",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.35)",
+        borderColor: colors.accentBorder,
         paddingHorizontal: 14,
         paddingVertical: 14,
         flexDirection: "row",
@@ -1155,12 +1156,12 @@ const styles = StyleSheet.create({
         justifyContent: "space-between",
     },
     exerciseSelectLabel: {
-        color: "#8DA0C7",
+        color: colors.textSecondary,
         fontSize: 12,
         marginBottom: 4,
     },
     exerciseSelectValue: {
-        color: "#FFFFFF",
+        color: colors.text,
         fontSize: 16,
         fontWeight: "700",
     },
@@ -1186,7 +1187,7 @@ const styles = StyleSheet.create({
         marginBottom: 16,
     },
     restText: {
-        color: "#F1F1F1",
+        color: colors.text,
         fontSize: 16,
     },
     setHeaderRow: {
@@ -1203,7 +1204,7 @@ const styles = StyleSheet.create({
         textAlign: "center",
     },
     setHeaderCheck: {
-        color: "#F1F1F1",
+        color: colors.text,
         width: "100%",
         textAlign: "center",
         fontWeight: "800",
@@ -1216,10 +1217,10 @@ const styles = StyleSheet.create({
         borderTopColor: colors.border,
     },
     setRowAlt: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surfaceMuted,
     },
     setRowDraft: {
-        backgroundColor: "rgba(200,255,77,0.04)",
+        backgroundColor: colors.accentSoft,
     },
     setCell: {
         color: colors.text,
@@ -1310,7 +1311,7 @@ const styles = StyleSheet.create({
         paddingVertical: 14,
     },
     addExerciseButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
     },
@@ -1336,11 +1337,11 @@ const styles = StyleSheet.create({
         fontWeight: "700",
     },
     pickerItemTextSelected: {
-        color: colors.background,
+        color: colors.onAccent,
     },
     errorText: {
-        color: "#FF8A8A",
+        color: colors.danger,
         marginHorizontal: 16,
         marginTop: 10,
     },
-});
+}));

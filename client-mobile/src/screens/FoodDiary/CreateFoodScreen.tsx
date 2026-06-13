@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
@@ -30,7 +31,7 @@ import {
     useCreateCustomFoodDiaryFoodMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateFoodScreen">;
 
@@ -295,7 +296,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -527,10 +528,10 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                         onPress={() => void handleSave()}
                     >
                         {isSaving ? (
-                            <ActivityIndicator color={colors.background} />
+                            <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <>
-                                <Save color={colors.background} size={18} />
+                                <Save color={colors.onAccent} size={18} />
                                 <Text style={styles.saveButtonText}>
                                     {savedFood ? "Retry Add to Diary" : "Save & Add"}
                                 </Text>
@@ -543,7 +544,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg },
     flex: { flex: 1 },
     header: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: spacing.md },
@@ -601,7 +602,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     saveButtonText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
     },
     disabled: { opacity: 0.65 },
-});
+}));

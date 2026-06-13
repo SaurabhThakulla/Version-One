@@ -1,23 +1,117 @@
-export const colors = {
-    background: "#0A0A0A",
-    card: "#111111",
-    elevated: "#1A1A1A",
-    surface: "#1C1C1E",
-    border: "#2C2C2E",
-    borderStrong: "#3A3A3C",
-    text: "#FFFFFF",
-    textSecondary: "#EBEBF5CC",
-    textTertiary: "#EBEBF599",
-    textMuted: "#8E8E93",
-    inactive: "#48484A",
-    accent: "#C8FF00",
-    accentSoft: "rgba(200, 255, 0, 0.10)",
-    accentBorder: "rgba(200, 255, 0, 0.26)",
-    success: "#30D158",
-    warning: "#FFD60A",
-    danger: "#FF453A",
-    overlay: "rgba(0, 0, 0, 0.72)",
+import { StyleSheet } from "react-native";
+import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
+
+const dark = {
+    background: "#0F120D",
+    card: "#171B12",
+    elevated: "#1E2318",
+    surface: "#171B12",
+    surfaceMuted: "#20251A",
+    border: "#2A311F",
+    borderStrong: "#3A4429",
+    text: "#F5F7EF",
+    textSecondary: "#A8B09A",
+    textTertiary: "#7A8470",
+    textMuted: "#5C6452",
+    inactive: "#2A311F",
+    accent: "#A7D129",
+    accentSecondary: "#D6F36A",
+    onAccent: "#11150D",
+    onAccentMuted: "rgba(17, 21, 13, 0.72)",
+    onAccentSoft: "rgba(17, 21, 13, 0.14)",
+    inverseSurface: "#11150D",
+    inverseText: "#F5F7EF",
+    accentSoft: "rgba(167, 209, 41, 0.10)",
+    accentStrong: "rgba(167, 209, 41, 0.16)",
+    accentBorder: "#3A4A1A",
+    success: "#80D65F",
+    successSoft: "rgba(128, 214, 95, 0.10)",
+    successBorder: "rgba(128, 214, 95, 0.32)",
+    warning: "#F6B44B",
+    warningSoft: "rgba(246, 180, 75, 0.10)",
+    warningBorder: "rgba(246, 180, 75, 0.32)",
+    danger: "#FF6E6C",
+    onDanger: "#171B12",
+    dangerSoft: "rgba(255, 110, 108, 0.10)",
+    dangerBorder: "rgba(255, 110, 108, 0.28)",
+    borderSoft: "rgba(42, 49, 31, 0.64)",
+    textSoft: "rgba(168, 176, 154, 0.78)",
+    overlay: "rgba(15, 18, 13, 0.82)",
+    overlaySoft: "rgba(15, 18, 13, 0.58)",
 } as const;
+
+const light = {
+    background: "#F4F1EA",
+    card: "#FFFDF8",
+    elevated: "#FFFFFF",
+    surface: "#FFFDF8",
+    surfaceMuted: "#ECE8DF",
+    border: "#DDD8CC",
+    borderStrong: "#C8C2B4",
+    text: "#1A1C16",
+    textSecondary: "#5A5E50",
+    textTertiary: "#7A7E70",
+    textMuted: "#9A9E90",
+    inactive: "#C8C2B4",
+    accent: "#6E9A0F",
+    accentSecondary: "#8DC214",
+    onAccent: "#17200C",
+    onAccentMuted: "rgba(23, 32, 12, 0.72)",
+    onAccentSoft: "rgba(23, 32, 12, 0.12)",
+    inverseSurface: "#171B12",
+    inverseText: "#F5F7EF",
+    accentSoft: "rgba(110, 154, 15, 0.10)",
+    accentStrong: "rgba(110, 154, 15, 0.14)",
+    accentBorder: "#C4D9A0",
+    success: "#3D8C28",
+    successSoft: "rgba(61, 140, 40, 0.10)",
+    successBorder: "rgba(61, 140, 40, 0.28)",
+    warning: "#B87820",
+    warningSoft: "rgba(184, 120, 32, 0.10)",
+    warningBorder: "rgba(184, 120, 32, 0.28)",
+    danger: "#C94040",
+    onDanger: "#FFFDF8",
+    dangerSoft: "rgba(201, 64, 64, 0.10)",
+    dangerBorder: "rgba(201, 64, 64, 0.24)",
+    borderSoft: "rgba(180, 174, 160, 0.50)",
+    textSoft: "rgba(90, 94, 80, 0.72)",
+    overlay: "rgba(26, 28, 22, 0.72)",
+    overlaySoft: "rgba(26, 28, 22, 0.44)",
+} as const;
+
+export const themes = { dark, light } as const;
+
+export type ColorScheme = keyof typeof themes;
+export type AppColors = {
+    [Key in keyof typeof dark]: string;
+};
+
+type NamedStyles<T> = {
+    [Key in keyof T]: ViewStyle | TextStyle | ImageStyle;
+};
+
+let activeColorScheme: ColorScheme = "dark";
+
+export const getColors = (scheme: ColorScheme): AppColors => themes[scheme];
+
+export const getActiveColorScheme = () => activeColorScheme;
+
+export const setActiveColorScheme = (scheme: ColorScheme) => {
+    activeColorScheme = scheme;
+};
+
+export const getStatusBarStyle = () =>
+    activeColorScheme === "dark" ? "light-content" as const : "dark-content" as const;
+
+export const colors = new Proxy({} as AppColors, {
+    get: (_target, property: keyof AppColors) =>
+        getColors(activeColorScheme)[property],
+    ownKeys: () => Reflect.ownKeys(getColors(activeColorScheme)),
+    getOwnPropertyDescriptor: () => ({
+        enumerable: true,
+        configurable: true,
+    }),
+});
 
 export const spacing = {
     xs: 4,
@@ -81,27 +175,67 @@ export const type = {
 } as const;
 
 export const cardStyle = {
-    backgroundColor: colors.card,
+    get backgroundColor() {
+        return colors.card;
+    },
     borderWidth: 1,
-    borderColor: colors.border,
+    get borderColor() {
+        return colors.border;
+    },
     borderRadius: radii.card,
-} as const;
+};
 
 export const inputStyle = {
     minHeight: 48,
     borderRadius: radii.input,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    color: colors.text,
-} as const;
+    get borderColor() {
+        return colors.border;
+    },
+    get backgroundColor() {
+        return colors.surface;
+    },
+    get color() {
+        return colors.text;
+    },
+};
 
-export const theme = {
-    colors,
+export const createThemedStyles = <
+    T extends NamedStyles<T>,
+>(
+    createStyles: (activeColors: AppColors) => T
+): T => {
+    const cache = new Map<ColorScheme, T>();
+
+    const getStyles = () => {
+        const scheme = getActiveColorScheme();
+        const cachedStyles = cache.get(scheme);
+
+        if (cachedStyles) {
+            return cachedStyles;
+        }
+
+        const nextStyles = StyleSheet.create(createStyles(getColors(scheme))) as T;
+        cache.set(scheme, nextStyles);
+        return nextStyles;
+    };
+
+    return new Proxy({} as T, {
+        get: (_target, property) => getStyles()[property as keyof T],
+        ownKeys: () => Reflect.ownKeys(getStyles()),
+        getOwnPropertyDescriptor: () => ({
+            enumerable: true,
+            configurable: true,
+        }),
+    });
+};
+
+export const getTheme = (scheme = getActiveColorScheme()) => ({
+    colors: getColors(scheme),
     spacing,
     radii,
     fonts,
     type,
-} as const;
+});
 
-export type AppTheme = typeof theme;
+export type AppTheme = ReturnType<typeof getTheme>;

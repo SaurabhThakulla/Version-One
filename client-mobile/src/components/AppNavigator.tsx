@@ -1,5 +1,6 @@
 import { createNativeStackNavigator }
     from "@react-navigation/native-stack";
+import type { ComponentType } from "react";
 
 import MainShell from "./MainShell";
 import PreSignupScreen from "../screens/PublicScreens/PreSignupScreen";
@@ -17,19 +18,47 @@ import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import { RootStackParamList } from "../types/types";
 import {
-    foodEntryStackScreenOptions,
-    foodStackScreenOptions,
-    overlayStackScreenOptions,
-    stackScreenOptions,
+    getFoodEntryStackScreenOptions,
+    getFoodStackScreenOptions,
+    getOverlayStackScreenOptions,
+    getStackScreenOptions,
 } from "../styling/navigationTheme";
+import { useThemeStore } from "../store/themeStore";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+const withThemeRefresh = <Props extends object>(
+    ScreenComponent: ComponentType<Props>
+) => function ThemeAwareScreen(props: Props) {
+    useThemeStore((state) => state.scheme);
+    return <ScreenComponent {...props} />;
+};
+
+const ThemeAwareMainShell = withThemeRefresh(MainShell);
+const ThemeAwarePreSignupScreen = withThemeRefresh(PreSignupScreen);
+const ThemeAwareLoginScreen = withThemeRefresh(LoginScreen);
+const ThemeAwareSignupScreen = withThemeRefresh(SignupScreen);
+const ThemeAwareWorkoutScreen = withThemeRefresh(WorkoutScreen);
+const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
+const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
+const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
+const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
+const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
+const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
+const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
+const ThemeAwareHydrationScreen = withThemeRefresh(HydrationScreen);
+const ThemeAwareTaskScreen = withThemeRefresh(TaskScreen);
 
 type AppNavigatorProps = {
     token: string | null;
 };
 
 export default function AppNavigator({ token }: AppNavigatorProps) {
+    const stackScreenOptions = getStackScreenOptions();
+    const foodStackScreenOptions = getFoodStackScreenOptions();
+    const foodEntryStackScreenOptions = getFoodEntryStackScreenOptions();
+    const overlayStackScreenOptions = getOverlayStackScreenOptions();
+
     return (
         <Stack.Navigator
             key={token ? "authenticated" : "guest"}
@@ -38,58 +67,58 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
         >
             <Stack.Screen
                 name="WorkoutScreen"
-                component={WorkoutScreen}
+                component={ThemeAwareWorkoutScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="WorkoutBreakdownScreen"
-                component={WorkoutBreakdownScreen}
+                component={ThemeAwareWorkoutBreakdownScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="WorkoutLogScreen"
-                component={WorkoutLogScreen}
+                component={ThemeAwareWorkoutLogScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="DiaryScreen"
-                component={DiaryScreen}
+                component={ThemeAwareDiaryScreen}
                 options={foodStackScreenOptions}
             />
             <Stack.Screen
                 name="SelectMealScreen"
-                component={SelectMealScreen}
+                component={ThemeAwareSelectMealScreen}
                 options={foodStackScreenOptions}
             />
             <Stack.Screen
                 name="CreateFoodScreen"
-                component={CreateFoodScreen}
+                component={ThemeAwareCreateFoodScreen}
                 options={foodEntryStackScreenOptions}
             />
             <Stack.Screen
                 name="CreateRecipeScreen"
-                component={CreateRecipeScreen}
+                component={ThemeAwareCreateRecipeScreen}
                 options={foodEntryStackScreenOptions}
             />
             <Stack.Screen
                 name="StepCounterScreen"
-                component={StepCounterScreen}
+                component={ThemeAwareStepCounterScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="HydrationScreen"
-                component={HydrationScreen}
+                component={ThemeAwareHydrationScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen
                 name="Tasks"
-                component={TaskScreen}
+                component={ThemeAwareTaskScreen}
                 options={overlayStackScreenOptions}
             />
             {token ? (
                 <Stack.Screen
                     name="Main"
-                    component={MainShell}
+                    component={ThemeAwareMainShell}
                     options={{
                         sheetResizeAnimationEnabled: false,
                     }}
@@ -98,18 +127,18 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                 <>
                     <Stack.Screen
                         name="PreSignup"
-                        component={PreSignupScreen}
+                        component={ThemeAwarePreSignupScreen}
                         options={{
                             sheetResizeAnimationEnabled: false,
                         }}
                     />
                     <Stack.Screen
                         name="Login"
-                        component={LoginScreen}
+                        component={ThemeAwareLoginScreen}
                     />
                     <Stack.Screen
                         name="Signup"
-                        component={SignupScreen}
+                        component={ThemeAwareSignupScreen}
                     />
                 </>
             )}

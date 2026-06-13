@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -280,7 +281,7 @@ export default function RewardedAdButton({
                 disabled={isButtonDisabled}
             >
                 {isBusy ? (
-                    <ActivityIndicator size="small" color={colors.background} />
+                    <ActivityIndicator size="small" color={colors.onAccent} />
                 ) : null}
                 <Text style={styles.buttonText}>{buttonText}</Text>
             </TouchableOpacity>
@@ -288,7 +289,7 @@ export default function RewardedAdButton({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     wrapper: {
         alignItems: "flex-end",
     },
@@ -306,9 +307,9 @@ const styles = StyleSheet.create({
         opacity: 0.55,
     },
     buttonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "900",
     },
-});
+}));

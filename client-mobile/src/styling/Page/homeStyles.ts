@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -19,7 +20,7 @@ export const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(30, 70, 126, 0.28)",
+        backgroundColor: colors.accentSoft,
     },
 
     backgroundGlowLeft: {
@@ -29,7 +30,7 @@ export const styles = StyleSheet.create({
         width: 260,
         height: 260,
         borderRadius: 999,
-        backgroundColor: "rgba(184, 248, 79, 0.10)",
+        backgroundColor: colors.accentSoft,
     },
 
     backgroundGlowRight: {
@@ -39,7 +40,7 @@ export const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(96, 160, 255, 0.12)",
+        backgroundColor: colors.accentSoft,
     },
 
     greetingBlock: {
@@ -179,8 +180,8 @@ export const styles = StyleSheet.create({
         padding: 11,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: "rgba(97, 123, 170, 0.20)",
-        backgroundColor: "#0D1527",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
         justifyContent: "space-between",
     },
 
@@ -197,13 +198,13 @@ export const styles = StyleSheet.create({
     },
 
     quickActionTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 12,
         fontWeight: "800",
     },
 
     quickActionSubtitle: {
-        color: "#8F9DB9",
+        color: colors.textSecondary,
         fontSize: 9,
         marginTop: 2,
         lineHeight: 12,
@@ -265,7 +266,7 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 9,
         paddingVertical: 6,
         borderRadius: 999,
-        backgroundColor: "rgba(255,255,255,0.06)",
+        backgroundColor: colors.surfaceMuted,
     },
 
     featureBadgeText: {
@@ -283,11 +284,11 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 9,
         paddingVertical: 6,
         borderRadius: 999,
-        backgroundColor: "rgba(11, 20, 8, 0.14)",
+        backgroundColor: colors.overlaySoft,
     },
 
     featureBadgeDarkText: {
-        color: "#15210C",
+        color: colors.inverseText,
         fontSize: 11,
         fontWeight: "900",
     },
@@ -300,14 +301,14 @@ export const styles = StyleSheet.create({
     },
 
     workoutFeatureTitle: {
-        color: "#111A09",
+        color: colors.onAccent,
         fontSize: 21,
         fontWeight: "900",
         textAlign: "center",
     },
 
     workoutFeatureSubtitle: {
-        color: "rgba(16, 23, 10, 0.78)",
+        color: colors.onAccent,
         fontSize: 12,
         textAlign: "center",
         lineHeight: 16,
@@ -473,7 +474,7 @@ export const styles = StyleSheet.create({
         width: 9,
         height: 48,
         borderRadius: 999,
-        backgroundColor: "rgba(255,255,255,0.18)",
+        backgroundColor: colors.borderSoft,
     },
 
     waterCopy: {
@@ -535,8 +536,8 @@ export const styles = StyleSheet.create({
         paddingBottom: 18,
         borderRadius: 24,
         borderWidth: 1,
-        borderColor: "rgba(97, 123, 170, 0.28)",
-        backgroundColor: "#0D1527",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
         overflow: "hidden",
     },
 
@@ -547,11 +548,11 @@ export const styles = StyleSheet.create({
         width: 230,
         height: 150,
         borderRadius: 999,
-        backgroundColor: "rgba(184, 248, 79, 0.16)",
+        backgroundColor: colors.accentStrong,
     },
 
     cardTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "500",
     },
@@ -565,26 +566,26 @@ export const styles = StyleSheet.create({
         padding: 3,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "#2B3A59",
-        backgroundColor: "#101C35",
+        borderColor: colors.border,
+        backgroundColor: colors.card,
     },
 
     rangeTabActive: {
         paddingHorizontal: 12,
         paddingVertical: 5,
         borderRadius: 999,
-        backgroundColor: "#B8F84F",
+        backgroundColor: colors.accent,
     },
 
     rangeTabActiveText: {
-        color: "#0F1808",
+        color: colors.onAccent,
         fontSize: 11,
         fontWeight: "700",
     },
 
     rangeTabText: {
         paddingHorizontal: 10,
-        color: "#94A5C8",
+        color: colors.textSecondary,
         fontSize: 11,
         fontWeight: "500",
     },
@@ -608,7 +609,7 @@ export const styles = StyleSheet.create({
     },
 
     metricValue: {
-        color: "#B8F84F",
+        color: colors.accent,
         fontSize: 54,
         lineHeight: 60,
         fontWeight: "800",
@@ -616,7 +617,7 @@ export const styles = StyleSheet.create({
 
     metricLabel: {
         marginBottom: 10,
-        color: "#97A4BF",
+        color: colors.textSecondary,
         fontSize: 12,
     },
 
@@ -627,7 +628,7 @@ export const styles = StyleSheet.create({
     },
 
     progressPercentText: {
-        color: "#EDF5FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "700",
     },
@@ -637,7 +638,7 @@ export const styles = StyleSheet.create({
         height: 11,
         marginTop: 16,
         borderRadius: 999,
-        backgroundColor: "#27344E",
+        backgroundColor: colors.border,
         overflow: "hidden",
     },
 
@@ -645,7 +646,7 @@ export const styles = StyleSheet.create({
         width: "82%",
         height: "100%",
         borderRadius: 999,
-        backgroundColor: "#B8F84F",
+        backgroundColor: colors.accent,
     },
 
     cardsRow: {
@@ -670,14 +671,14 @@ export const styles = StyleSheet.create({
     },
 
     workoutTitle: {
-        color: "#121A09",
+        color: colors.onAccent,
         fontSize: 17,
         fontWeight: "700",
         marginBottom: 2,
     },
 
     workoutSubtitle: {
-        color: "rgba(16, 23, 10, 0.88)",
+        color: colors.onAccent,
         fontSize: 12,
     },
 
@@ -693,8 +694,8 @@ export const styles = StyleSheet.create({
         padding: 16,
         borderRadius: 26,
         borderWidth: 1,
-        borderColor: "rgba(97, 123, 170, 0.22)",
-        backgroundColor: "#0D1527",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
         justifyContent: "space-between",
     },
 
@@ -710,7 +711,7 @@ export const styles = StyleSheet.create({
     },
 
     cardLabelText: {
-        color: "#A5B3D0",
+        color: colors.textSecondary,
         fontSize: 13,
     },
 
@@ -729,13 +730,13 @@ export const styles = StyleSheet.create({
     },
 
     stepsValue: {
-        color: "#FFFFFF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "700",
     },
 
     stepsGoal: {
-        color: "#A1AECB",
+        color: colors.textSecondary,
         fontSize: 10,
         marginTop: 2,
     },
@@ -754,7 +755,7 @@ export const styles = StyleSheet.create({
         borderTopRightRadius: 6,
         borderWidth: 2,
         borderBottomWidth: 0,
-        borderColor: "#00AAFF",
+        borderColor: colors.accent,
     },
 
     bottleShell: {
@@ -763,8 +764,8 @@ export const styles = StyleSheet.create({
         padding: 4,
         borderRadius: 14,
         borderWidth: 2,
-        borderColor: "#00AAFF",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
         justifyContent: "flex-end",
         overflow: "hidden",
     },
@@ -772,7 +773,7 @@ export const styles = StyleSheet.create({
     bottleFill: {
         height: "50%",
         borderRadius: 10,
-        backgroundColor: "#2FAEFF",
+        backgroundColor: colors.accent,
     },
 
     bottleShine: {
@@ -782,7 +783,7 @@ export const styles = StyleSheet.create({
         width: 12,
         height: 72,
         borderRadius: 999,
-        backgroundColor: "rgba(255,255,255,0.18)",
+        backgroundColor: colors.borderSoft,
     },
 
     waterMetaRow: {
@@ -793,23 +794,23 @@ export const styles = StyleSheet.create({
     },
 
     waterMetaLabel: {
-        color: "#94A8C9",
+        color: colors.textSecondary,
         fontSize: 10,
     },
 
     waterMetaCurrent: {
-        color: "#00CCFF",
+        color: colors.accent,
         fontSize: 11,
         fontWeight: "700",
     },
 
     waterMetaDivider: {
-        color: "#7B88A8",
+        color: colors.textSecondary,
         fontSize: 10,
     },
 
     waterMetaGoal: {
-        color: "#B7C3DE",
+        color: colors.textSecondary,
         fontSize: 10,
     },
 
@@ -828,7 +829,7 @@ export const styles = StyleSheet.create({
     },
 
     nutritionTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "700",
         marginBottom: 4,
@@ -855,7 +856,7 @@ export const styles = StyleSheet.create({
         height: 10,
         borderTopLeftRadius: 10,
         borderBottomRightRadius: 10,
-        backgroundColor: "#7BE053",
+        backgroundColor: colors.success,
         transform: [{ rotate: "-32deg" }],
     },
 
@@ -863,7 +864,7 @@ export const styles = StyleSheet.create({
         width: 48,
         height: 58,
         borderRadius: 28,
-        backgroundColor: "#7DE65A",
+        backgroundColor: colors.success,
         alignItems: "center",
         justifyContent: "center",
         transform: [{ rotate: "35deg" }],
@@ -873,7 +874,7 @@ export const styles = StyleSheet.create({
         width: 34,
         height: 42,
         borderRadius: 22,
-        backgroundColor: "#C7F86A",
+        backgroundColor: colors.accentSecondary,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -882,7 +883,7 @@ export const styles = StyleSheet.create({
         width: 14,
         height: 14,
         borderRadius: 999,
-        backgroundColor: "#8B5A32",
+        backgroundColor: colors.warning,
     },
 
     qrCard: {
@@ -945,7 +946,7 @@ export const styles = StyleSheet.create({
     },
 
     actionButtonDark: {
-        backgroundColor: colors.background,
+        backgroundColor: colors.inverseSurface,
     },
 
     actionButtonOutline: {
@@ -968,6 +969,10 @@ export const styles = StyleSheet.create({
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "500",
+    },
+
+    actionButtonDarkText: {
+        color: colors.inverseText,
     },
 
     actionButtonAccentText: {
@@ -1018,7 +1023,7 @@ export const styles = StyleSheet.create({
     },
 
     chartTabActiveText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
         fontWeight: "700",
@@ -1057,4 +1062,4 @@ export const styles = StyleSheet.create({
         fontWeight: "700",
         textAlign: "center",
     },
-});
+}));

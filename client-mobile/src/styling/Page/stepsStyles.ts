@@ -1,8 +1,9 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -347,12 +348,12 @@ export const styles = StyleSheet.create({
     },
     slowPaceFill: {
         height: "100%",
-        backgroundColor: "#FFC1B7",
+        backgroundColor: colors.danger,
     },
     briskPaceFill: {
         flex: 1,
         height: "100%",
-        backgroundColor: "#FF806C",
+        backgroundColor: colors.danger,
     },
     paceLabelsRow: {
         flexDirection: "row",
@@ -420,4 +421,4 @@ export const styles = StyleSheet.create({
         fontStyle: "italic",
         lineHeight: 20,
     },
-});
+}));

@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors } from "../theme";
 
@@ -5,16 +6,16 @@ const BjpBg = require("../../../assets/bannners/Bjp.png");
 const SunsetBg = require("../../../assets/bannners/sunset.png");
 const VintageBg = require("../../../assets/bannners/vintage_city.png");
 
-export const LEVEL_THEMES = {
+const createLevelThemes = () => ({
     1: {
         border: colors.border,
         glow: colors.accentSoft,
         accent: colors.accent,
         shine: colors.accentSoft,
         gradientColors: [
-            "rgba(255,255,255,0.06)",
-            "rgba(200,210,230,0.03)",
-            "rgba(255,255,255,0.06)"
+            colors.borderSoft,
+            colors.borderSoft,
+            colors.borderSoft
         ] as string[],
 
         gradientStart: { x: 0, y: 0 },
@@ -27,9 +28,9 @@ export const LEVEL_THEMES = {
         accent: colors.accent,
         shine: colors.accentSoft,
         gradientColors: [
-            "rgba(255,255,255,0.06)",
-            "rgba(200,210,230,0.03)",
-            "rgba(255,255,255,0.06)"
+            colors.borderSoft,
+            colors.borderSoft,
+            colors.borderSoft
         ] as string[],
 
         gradientStart: { x: 0, y: 0 },
@@ -43,9 +44,9 @@ export const LEVEL_THEMES = {
         accent: colors.accent,
         shine: colors.accentSoft,
         gradientColors: [
-            "rgba(180,20,0,0.45)",
-            "rgba(255,80,0,0.28)",
-            "rgba(255,140,0,0.08)"
+            colors.dangerBorder,
+            colors.dangerSoft,
+            colors.dangerSoft
         ] as string[],
 
         gradientStart: { x: 0.5, y: 1 },
@@ -60,21 +61,18 @@ export const LEVEL_THEMES = {
         shine: colors.accentSoft,
 
         gradientColors: [
-            "rgba(30,60,140,0.35)",
-            "rgba(80,140,255,0.18)",
-            "rgba(180,220,255,0.08)"
+            colors.accentStrong,
+            colors.accentStrong,
+            colors.accentSoft
         ] as string[],
         gradientStart: { x: 0, y: 0 },
         gradientEnd: { x: 1, y: 1 },
     },
-};
+});
 
 export const DEFAULT_LEVEL = 5;
 
-const LEVEL_KEYS = Object.keys(LEVEL_THEMES)
-    .map((key) => Number(key))
-    .filter((key) => Number.isFinite(key))
-    .sort((left, right) => left - right) as Array<keyof typeof LEVEL_THEMES>;
+const LEVEL_KEYS = [1, 2, 3, 4] as const;
 
 export const normalizeLevel = (level = DEFAULT_LEVEL) => {
     const parsedLevel = Math.floor(Number(level));
@@ -94,7 +92,7 @@ const getThemeLevelKey = (level = DEFAULT_LEVEL) => {
 };
 
 export const getLevelBanner = (level = DEFAULT_LEVEL) => {
-    const theme = LEVEL_THEMES[getThemeLevelKey(level)];
+    const theme = createLevelThemes()[getThemeLevelKey(level)];
 
     return "banner" in theme ? theme.banner : VintageBg;
 };
@@ -102,7 +100,7 @@ export const getLevelBanner = (level = DEFAULT_LEVEL) => {
 export const createLevelStyles = function (level = DEFAULT_LEVEL) {
     normalizeLevel(level);
 
-    return StyleSheet.create({
+    return createThemedStyles((colors) => ({
 
         levelHeroCard: {
             borderWidth: 1,
@@ -135,11 +133,11 @@ export const createLevelStyles = function (level = DEFAULT_LEVEL) {
         levelBadgeDot: {
             backgroundColor: colors.accent,
         },
-    });
+    }));
 };
 
 export const getLevelGradient = (level = DEFAULT_LEVEL) => {
-    const t = LEVEL_THEMES[getThemeLevelKey(level)];
+    const t = createLevelThemes()[getThemeLevelKey(level)];
 
     return {
         colors: t.gradientColors,

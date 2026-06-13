@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { ReactNode } from "react";
 import {
     StyleSheet,
@@ -7,6 +8,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "./SmoothScrollView";
+import { colors } from "../../styling/theme";
 
 type InsightCard = {
     icon: ReactNode;
@@ -162,10 +164,10 @@ export default function AppSectionScreen({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
-        backgroundColor: "#050A14",
+        backgroundColor: colors.card,
     },
 
     glowTop: {
@@ -175,7 +177,7 @@ const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(54, 90, 168, 0.20)",
+        backgroundColor: colors.accentSoft,
     },
 
     glowLeft: {
@@ -185,7 +187,7 @@ const styles = StyleSheet.create({
         width: 260,
         height: 260,
         borderRadius: 999,
-        backgroundColor: "rgba(184,248,79,0.10)",
+        backgroundColor: colors.accentSoft,
     },
 
     glowRight: {
@@ -195,7 +197,7 @@ const styles = StyleSheet.create({
         width: 220,
         height: 220,
         borderRadius: 999,
-        backgroundColor: "rgba(86,132,255,0.12)",
+        backgroundColor: colors.accentSoft,
     },
 
     scrollContent: {
@@ -205,7 +207,7 @@ const styles = StyleSheet.create({
     },
 
     eyebrow: {
-        color: "#8FA0C2",
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: "600",
         letterSpacing: 1.3,
@@ -214,14 +216,14 @@ const styles = StyleSheet.create({
 
     title: {
         marginTop: 8,
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 30,
         fontWeight: "800",
     },
 
     description: {
         marginTop: 8,
-        color: "#9AA8C7",
+        color: colors.textSecondary,
         fontSize: 14,
         lineHeight: 21,
     },
@@ -244,14 +246,14 @@ const styles = StyleSheet.create({
     },
 
     heroTitle: {
-        color: "#081008",
+        color: colors.onAccent,
         fontSize: 22,
         fontWeight: "800",
     },
 
     heroDescription: {
         marginTop: 8,
-        color: "rgba(7,16,8,0.74)",
+        color: colors.onAccentMuted,
         fontSize: 13,
         lineHeight: 19,
     },
@@ -262,7 +264,7 @@ const styles = StyleSheet.create({
         borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(255,255,255,0.28)",
+        backgroundColor: colors.onAccentSoft,
     },
 
     heroButton: {
@@ -273,11 +275,11 @@ const styles = StyleSheet.create({
         borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(8,14,9,0.76)",
+        backgroundColor: colors.inverseSurface,
     },
 
     heroButtonText: {
-        color: "#F2F9DD",
+        color: colors.inverseText,
         fontSize: 12,
         fontWeight: "600",
     },
@@ -294,8 +296,8 @@ const styles = StyleSheet.create({
         minHeight: 148,
         borderRadius: 24,
         borderWidth: 1,
-        borderColor: "rgba(92,112,155,0.24)",
-        backgroundColor: "#0D1527",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
     },
 
     insightIconWrap: {
@@ -308,14 +310,14 @@ const styles = StyleSheet.create({
 
     insightLabel: {
         marginTop: 14,
-        color: "#A5B3D0",
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: "600",
     },
 
     insightValue: {
         marginTop: 10,
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 22,
         fontWeight: "800",
     },
@@ -331,8 +333,8 @@ const styles = StyleSheet.create({
         padding: 18,
         borderRadius: 26,
         borderWidth: 1,
-        borderColor: "rgba(92,112,155,0.24)",
-        backgroundColor: "#101B31",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
     },
 
     summaryHeader: {
@@ -347,14 +349,14 @@ const styles = StyleSheet.create({
     },
 
     summaryTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "700",
     },
 
     summaryDescription: {
         marginTop: 8,
-        color: "#95A6C7",
+        color: colors.textSecondary,
         fontSize: 13,
         lineHeight: 20,
     },
@@ -365,7 +367,7 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(120,183,255,0.10)",
+        backgroundColor: colors.accentSoft,
     },
 
     summaryButton: {
@@ -377,13 +379,13 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
-        borderColor: "rgba(250,253,255,0.18)",
-        backgroundColor: "rgba(7,13,26,0.45)",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
     },
 
     summaryButtonText: {
-        color: "#EDF2FF",
+        color: colors.text,
         fontSize: 12,
         fontWeight: "600",
     },
-});
+}));

@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -134,7 +135,7 @@ export const styles = StyleSheet.create({
     },
 
     categoryIconText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.labelStrong,
         fontSize: 13,
     },
@@ -193,4 +194,4 @@ export const styles = StyleSheet.create({
         fontFamily: fonts.body,
         fontSize: 10,
     },
-});
+}));

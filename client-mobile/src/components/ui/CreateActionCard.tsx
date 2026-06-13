@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import {
     View,
@@ -132,7 +133,7 @@ export default function CreateActionCard({
                         {image ? (
                             <Image source={image} style={styles.image} resizeMode="contain" />
                         ) : (
-                            <MaterialCommunityIcons name={iconName} size={30} color="#051008" />
+                            <MaterialCommunityIcons name={iconName} size={30} color={colors.onAccent} />
                         )}
                     </View>
 
@@ -156,7 +157,7 @@ export default function CreateActionCard({
                         onPress={() => setShowModal(true)}
                         activeOpacity={0.75}
                     >
-                        <Ionicons name="add" size={18} color="#041007" />
+                        <Ionicons name="add" size={18} color={colors.onAccent} />
                         <Text style={styles.buttonText}>{buttonText}</Text>
                     </TouchableOpacity>
                 </View>
@@ -194,7 +195,7 @@ export default function CreateActionCard({
                                 {/* Header */}
                                 <View style={modalStyles.header}>
                                     <View style={[modalStyles.headerIcon, { backgroundColor: accentColor }]}>
-                                        <MaterialCommunityIcons name={iconName} size={20} color="#051008" />
+                                        <MaterialCommunityIcons name={iconName} size={20} color={colors.onAccent} />
                                     </View>
                                     <Text style={modalStyles.headerTitle}>
                                         {modalTitle ?? ` ${title}`}
@@ -205,7 +206,7 @@ export default function CreateActionCard({
                                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                         style={modalStyles.closeBtn}
                                     >
-                                        <Ionicons name="close" size={22} color="#8EA0BF" />
+                                        <Ionicons name="close" size={22} color={colors.textSecondary} />
                                     </TouchableOpacity>
                                 </View>
 
@@ -276,7 +277,7 @@ export default function CreateActionCard({
                                         activeOpacity={0.8}
                                     >
                                         {loading ? (
-                                            <ActivityIndicator color="#051008" size="small" />
+                                            <ActivityIndicator color={colors.onAccent} size="small" />
                                         ) : (
                                             <Text style={modalStyles.submitText}>{submitText}</Text>
                                         )}
@@ -291,7 +292,7 @@ export default function CreateActionCard({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     card: {
         backgroundColor: colors.card,
         borderRadius: radii.card,
@@ -407,13 +408,13 @@ const styles = StyleSheet.create({
         marginLeft: 5,
         fontFamily: fonts.button,
         fontSize: 12,
-        color: colors.background,
+        color: colors.onAccent,
     },
-});
+}));
 
 // ─── Modal Styles ─────────────────────────────────────────────────────────────
 
-const modalStyles = StyleSheet.create({
+const modalStyles = createThemedStyles((colors) => ({
     keyboardAvoid: {
         flex: 1,
     },
@@ -527,6 +528,6 @@ const modalStyles = StyleSheet.create({
     submitText: {
         fontFamily: fonts.button,
         fontSize: 15,
-        color: colors.background,
+        color: colors.onAccent,
     },
-});
+}));

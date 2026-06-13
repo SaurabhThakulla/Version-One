@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import {
     Modal,
@@ -121,7 +122,7 @@ export default function FoodDiaryOptionPicker<Value extends string>({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     label: {
         marginTop: spacing.md,
         marginBottom: 6,
@@ -224,4 +225,4 @@ const styles = StyleSheet.create({
         color: colors.accent,
         fontFamily: fonts.labelStrong,
     },
-});
+}));

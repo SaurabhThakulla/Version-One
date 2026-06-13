@@ -48,7 +48,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
-import { colors } from "../../styling/theme";
+import { colors, getStatusBarStyle } from "../../styling/theme";
 
 type MealType = FoodDiaryMeal["mealType"];
 type DiaryNavigation = NativeStackNavigationProp<RootStackParamList, "DiaryScreen">;
@@ -270,7 +270,7 @@ const DiaryScreen: React.FC = () => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
@@ -338,31 +338,6 @@ const DiaryScreen: React.FC = () => {
                                 {calorieGoal > 0 ? "Edit goal" : "Set goal"}
                             </Text>
                         </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.calorieTop}>
-                        <View style={styles.calorieCopy}>
-                            <Text style={styles.calorieBig}>
-                                {formatRoundedNumber(caloriesRemaining)}
-                            </Text>
-                            <Text style={styles.goalText}>
-                                {calorieGoal > 0
-                                    ? `left from ${formatRoundedNumber(calorieGoal)} kcal`
-                                    : "Set a goal to track remaining calories"}
-                            </Text>
-                        </View>
-
-                        <View style={styles.circleWrap}>
-                            <AnimatedProgressRing
-                                progress={calorieProgressPercent}
-                                size={CALORIE_RING_SIZE}
-                                strokeWidth={CALORIE_RING_STROKE}
-                            />
-                            <View style={styles.circleCenter}>
-                                <Text style={styles.circleText}>{calorieProgress}%</Text>
-                                <Text style={styles.circleLabel}>done</Text>
-                            </View>
-                        </View>
                     </View>
 
                     <View style={styles.calorieStatsRow}>

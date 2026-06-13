@@ -25,6 +25,7 @@ import { RootStackParamList }
     from "../../types/types";
 import { signup } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
+import { colors } from "../../styling/theme";
 
 export default function SignupScreen() {
     const [isAgreed, setIsAgreed] = useState(false);
@@ -151,7 +152,7 @@ export default function SignupScreen() {
                                 <Ionicons
                                     name="checkmark"
                                     size={12}
-                                    color="#0D1117"
+                                    color={colors.onAccent}
                                 />
                             )}
                         </View>
@@ -186,7 +187,7 @@ export default function SignupScreen() {
                         <FontAwesome
                             name="google"
                             size={16}
-                            color="#EA4335"
+                            color={colors.danger}
                         />
 
                         <Text style={styles.socialText}>
@@ -210,7 +211,7 @@ export default function SignupScreen() {
                         <Ionicons
                             name="logo-facebook"
                             size={18}
-                            color="#1877F2"
+                            color={colors.accent}
                         />
 
                         <Text style={styles.socialText}>

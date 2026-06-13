@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
 
     container: {
         flex: 1,
@@ -37,17 +38,17 @@ export const styles = StyleSheet.create({
     composer: {
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "#0F172A",
+        backgroundColor: colors.card,
         padding: 10,
         borderRadius: 22,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
+        borderColor: colors.border,
 
     },
 
     input: {
         flex: 1,
-        color: "#FFFFFF",
+        color: colors.text,
         fontSize: 15,
         paddingHorizontal: 10,
         fontWeight: "500",
@@ -57,7 +58,7 @@ export const styles = StyleSheet.create({
         width: 52,
         height: 52,
         borderRadius: 18,
-        backgroundColor: "#B8F84F",
+        backgroundColor: colors.accent,
         justifyContent: "center",
         alignItems: "center",
 
@@ -66,7 +67,7 @@ export const styles = StyleSheet.create({
     addButtonText: {
         fontSize: 28,
         fontWeight: "800",
-        color: "#000000",
+        color: colors.onAccent,
         marginTop: -2,
     },
 
@@ -121,7 +122,7 @@ export const styles = StyleSheet.create({
     },
 
     checkText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontSize: 13,
         fontWeight: "800",
     },
@@ -150,4 +151,4 @@ export const styles = StyleSheet.create({
         overflow: "hidden",
     },
 
-});
+}));

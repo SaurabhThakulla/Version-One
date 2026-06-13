@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React from "react";
 import {
     View,
@@ -52,7 +53,7 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     topNavbar: {
         width: "100%",
         alignSelf: "stretch",
@@ -106,9 +107,9 @@ const styles = StyleSheet.create({
         width: 20,
         height: 20,
         borderRadius: 10,
-        backgroundColor: "#FFD45A",
+        backgroundColor: colors.warning,
         borderWidth: 1,
-        borderColor: "#D1A43A",
+        borderColor: colors.warning,
         transform: [{ translateX: -4 }, { translateY: -4 }],
     },
     smallCoinOverlap: {
@@ -116,9 +117,9 @@ const styles = StyleSheet.create({
         width: 20,
         height: 20,
         borderRadius: 10,
-        backgroundColor: "#FFD45A",
+        backgroundColor: colors.warning,
         borderWidth: 1,
-        borderColor: "#D1A43A",
+        borderColor: colors.warning,
         transform: [{ translateX: 4 }, { translateY: 4 }],
         opacity: 0.95,
     },
@@ -127,4 +128,4 @@ const styles = StyleSheet.create({
         marginLeft: spacing.sm,
         fontFamily: fonts.labelStrong,
     },
-});
+}));
