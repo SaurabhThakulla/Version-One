@@ -5,7 +5,6 @@ import {
     Easing,
     Modal,
     Pressable,
-    StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
@@ -75,6 +74,7 @@ const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
 ];
 
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
+const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
 
 const EXERCISE_METRICS: ProfileMetric[] = [
     { label: "Back", value: 74 },
@@ -111,34 +111,6 @@ const MICRONUTRIENT_METRICS: ProfileMetric[] = [
     { label: "Magnesium", value: 72 },
     { label: "Potassium", value: 79 },
 ];
-
-const premiumTimeframeStyles = StyleSheet.create({
-    optionLocked: {
-        opacity: 0.72,
-    },
-    optionRight: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    premiumPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-    premiumPillText: {
-        color: colors.accent,
-        fontSize: 9,
-        fontWeight: "900",
-        textTransform: "uppercase",
-    },
-});
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
@@ -177,7 +149,7 @@ function DetailChartCard({
         })
         .join(" ");
     const [selectedTimeframe, setSelectedTimeframe] =
-        useState<DetailTimeframe>(FREE_DETAIL_TIMEFRAME);
+        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
 
     useEffect(() => {
@@ -320,7 +292,7 @@ function DetailChartCard({
                                     style={[
                                         styles.timeframeOption,
                                         isSelected && styles.timeframeOptionSelected,
-                                        isPremiumOnly && premiumTimeframeStyles.optionLocked,
+                                        isPremiumOnly && styles.premiumTimeframeOptionLocked,
                                     ]}
                                     onPress={() => {
                                         if (isPremiumOnly) {
@@ -341,15 +313,15 @@ function DetailChartCard({
                                     >
                                         {timeframe}
                                     </Text>
-                                    <View style={premiumTimeframeStyles.optionRight}>
+                                    <View style={styles.premiumTimeframeOptionRight}>
                                         {isPremiumOnly ? (
-                                            <View style={premiumTimeframeStyles.premiumPill}>
+                                            <View style={styles.premiumTimeframePill}>
                                                 <Ionicons
                                                     name="lock-closed-outline"
                                                     size={10}
                                                     color={colors.accent}
                                                 />
-                                                <Text style={premiumTimeframeStyles.premiumPillText}>
+                                                <Text style={styles.premiumTimeframePillText}>
                                                     Premium
                                                 </Text>
                                             </View>
