@@ -360,6 +360,35 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.bodyStrong,
     },
 
+    premiumTimeframeOptionLocked: {
+        opacity: 0.72,
+    },
+
+    premiumTimeframeOptionRight: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    premiumTimeframePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    premiumTimeframePillText: {
+        color: colors.accent,
+        fontSize: 9,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
+
     metricGrid: {
         flexDirection: "row",
         flexWrap: "wrap",

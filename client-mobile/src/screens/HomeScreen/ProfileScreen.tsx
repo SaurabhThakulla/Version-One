@@ -32,6 +32,7 @@ import {
 } from "../../hooks/mutations/useProfileMutation";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
+import type { MainTabKey } from "../../types/types";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -57,6 +58,12 @@ type DetailChartCardProps = {
     expandedMetrics: ProfileMetric[];
     isExpanded: boolean;
     onToggleExpanded: () => void;
+    isFreemium?: boolean;
+    onUpgradePress?: () => void;
+};
+
+type ProfileScreenProps = {
+    onTabPress?: (tab: MainTabKey) => void;
 };
 
 const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
@@ -65,6 +72,9 @@ const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
     "Last 3 months",
     "Last year",
 ];
+
+const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
+const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
 
 const EXERCISE_METRICS: ProfileMetric[] = [
     { label: "Back", value: 74 },
@@ -122,6 +132,8 @@ function DetailChartCard({
     expandedMetrics,
     isExpanded,
     onToggleExpanded,
+    isFreemium = false,
+    onUpgradePress,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
@@ -137,8 +149,14 @@ function DetailChartCard({
         })
         .join(" ");
     const [selectedTimeframe, setSelectedTimeframe] =
-        useState<DetailTimeframe>("Last month");
+        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
+
+    useEffect(() => {
+        if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
+            setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
+        }
+    }, [isFreemium, selectedTimeframe]);
 
     return (
         <View style={styles.detailCard}>
@@ -262,17 +280,27 @@ function DetailChartCard({
                         <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
                         {DETAIL_TIMEFRAMES.map((timeframe) => {
                             const isSelected = timeframe === selectedTimeframe;
+                            const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
 
                             return (
                                 <TouchableOpacity
                                     key={timeframe}
                                     accessibilityRole="button"
+                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, Premium only` : timeframe}
+                                    accessibilityHint={isPremiumOnly ? "Opens the Shop screen to view premium pass options." : undefined}
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
                                         isSelected && styles.timeframeOptionSelected,
+                                        isPremiumOnly && styles.premiumTimeframeOptionLocked,
                                     ]}
                                     onPress={() => {
+                                        if (isPremiumOnly) {
+                                            setIsTimeframePickerOpen(false);
+                                            onUpgradePress?.();
+                                            return;
+                                        }
+
                                         setSelectedTimeframe(timeframe);
                                         setIsTimeframePickerOpen(false);
                                     }}
@@ -285,13 +313,27 @@ function DetailChartCard({
                                     >
                                         {timeframe}
                                     </Text>
-                                    {isSelected ? (
-                                        <Ionicons
-                                            name="checkmark-circle"
-                                            size={20}
-                                            color={colors.accent}
-                                        />
-                                    ) : null}
+                                    <View style={styles.premiumTimeframeOptionRight}>
+                                        {isPremiumOnly ? (
+                                            <View style={styles.premiumTimeframePill}>
+                                                <Ionicons
+                                                    name="lock-closed-outline"
+                                                    size={10}
+                                                    color={colors.accent}
+                                                />
+                                                <Text style={styles.premiumTimeframePillText}>
+                                                    Premium
+                                                </Text>
+                                            </View>
+                                        ) : null}
+                                        {isSelected ? (
+                                            <Ionicons
+                                                name="checkmark-circle"
+                                                size={20}
+                                                color={colors.accent}
+                                            />
+                                        ) : null}
+                                    </View>
                                 </TouchableOpacity>
                             );
                         })}
@@ -302,7 +344,7 @@ function DetailChartCard({
     );
 }
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -608,6 +650,16 @@ export default function ProfileScreen() {
     const currentStreakDays = profile?.currentStreak ?? 0;
     const weeklyStreak = Math.floor(currentStreakDays / 7);
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
+    const isFreemiumUser = profile?.role === "freemium";
+
+    const handleUpgradePress = () => {
+        if (onTabPress) {
+            onTabPress("Shop");
+            return;
+        }
+
+        setToastMsg("Upgrade to premium to unlock longer profile detail history.");
+    };
 
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
     return (
@@ -734,6 +786,8 @@ export default function ProfileScreen() {
                     expandedMetrics={ADDITIONAL_MUSCLE_METRICS}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
+                    isFreemium={isFreemiumUser}
+                    onUpgradePress={handleUpgradePress}
                 />
 
                 <DetailChartCard
@@ -745,6 +799,8 @@ export default function ProfileScreen() {
                     expandedMetrics={MICRONUTRIENT_METRICS}
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
+                    isFreemium={isFreemiumUser}
+                    onUpgradePress={handleUpgradePress}
                 />
 
                 {/* WEEKLY CHART */}
