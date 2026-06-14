@@ -5,7 +5,6 @@ import {
     Easing,
     Modal,
     Pressable,
-    StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
@@ -33,7 +32,6 @@ import {
 } from "../../hooks/mutations/useProfileMutation";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
-import type { MainTabKey } from "../../types/types";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -59,12 +57,6 @@ type DetailChartCardProps = {
     expandedMetrics: ProfileMetric[];
     isExpanded: boolean;
     onToggleExpanded: () => void;
-    locked?: boolean;
-    onUpgradePress?: () => void;
-};
-
-type ProfileScreenProps = {
-    onTabPress?: (tab: MainTabKey) => void;
 };
 
 const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
@@ -110,58 +102,6 @@ const MICRONUTRIENT_METRICS: ProfileMetric[] = [
     { label: "Potassium", value: 79 },
 ];
 
-const lockedDetailStyles = StyleSheet.create({
-    lockedContent: {
-        opacity: 0.22,
-    },
-    lockedOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 24,
-        backgroundColor: "rgba(5,10,20,0.80)",
-    },
-    lockedIcon: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-    lockedTitle: {
-        color: colors.text,
-        fontSize: 18,
-        fontWeight: "900",
-        textAlign: "center",
-    },
-    lockedText: {
-        maxWidth: 240,
-        marginTop: 6,
-        color: colors.textSecondary,
-        fontSize: 12,
-        lineHeight: 18,
-        textAlign: "center",
-    },
-    lockedButton: {
-        minHeight: 38,
-        marginTop: 14,
-        paddingHorizontal: 18,
-        borderRadius: 999,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accent,
-    },
-    lockedButtonText: {
-        color: colors.background,
-        fontSize: 12,
-        fontWeight: "900",
-    },
-});
-
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 function getChartPoint(index: number, total: number, radius: number, center: number) {
@@ -182,8 +122,6 @@ function DetailChartCard({
     expandedMetrics,
     isExpanded,
     onToggleExpanded,
-    locked = false,
-    onUpgradePress,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
@@ -204,198 +142,167 @@ function DetailChartCard({
 
     return (
         <View style={styles.detailCard}>
-            <View
-                pointerEvents={locked ? "none" : "auto"}
-                accessibilityElementsHidden={locked}
-                importantForAccessibility={locked ? "no-hide-descendants" : "auto"}
-                style={locked ? lockedDetailStyles.lockedContent : undefined}
-            >
-                <View style={styles.detailHeader}>
-                    <View>
-                        <Text style={styles.detailTitle}>{title}</Text>
-                        <Text style={styles.detailSubtitle}>{subtitle}</Text>
-                    </View>
-                    <View style={[styles.detailBadge, { borderColor: tint }]}> 
-                        <Text style={[styles.detailBadgeText, { color: tint }]}>{locked ? "Premium" : "Live"}</Text>
-                    </View>
+            <View style={styles.detailHeader}>
+                <View>
+                    <Text style={styles.detailTitle}>{title}</Text>
+                    <Text style={styles.detailSubtitle}>{subtitle}</Text>
                 </View>
-
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: isTimeframePickerOpen }}
-                    activeOpacity={0.84}
-                    style={styles.detailDateSelector}
-                    onPress={() => setIsTimeframePickerOpen(true)}
-                >
-                    <Ionicons name="time-outline" size={17} color={colors.text} />
-                    <Text style={styles.detailDateSelectorText}>
-                        {selectedTimeframe}
-                    </Text>
-                    <Ionicons
-                        name="chevron-down"
-                        size={18}
-                        color={colors.text}
-                    />
-                </TouchableOpacity>
-
-                <View style={styles.detailChartWrap}>
-                    <Svg width={size} height={size}>
-                        {[0.17, 0.33, 0.5, 0.67, 0.83, 1].map((scale) => {
-                            const points = graphMetrics
-                                .map((_, index) => {
-                                    const point = getChartPoint(index, total, radius * scale, center);
-                                    return `${point.x},${point.y}`;
-                                })
-                                .join(" ");
-
-                            return (
-                                <Polygon
-                                    key={scale}
-                                    points={points}
-                                    fill="transparent"
-                                    stroke={colors.borderSoft}
-                                    strokeWidth={1}
-                                />
-                            );
-                        })}
-                        {graphMetrics.map((metric, index) => {
-                            const edge = getChartPoint(index, total, radius, center);
-                            const label = getChartPoint(index, total, labelRadius, center);
-                            const anchor = label.x < center - 56
-                                ? "start"
-                                : label.x > center + 56
-                                    ? "end"
-                                    : "middle";
-
-                            return (
-                                <React.Fragment key={metric.label}>
-                                    <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderSoft} strokeWidth={1} />
-                                    <SvgText
-                                        x={label.x}
-                                        y={label.y + 4}
-                                        fill={colors.text}
-                                        fontSize={isExpanded ? "9" : "12"}
-                                        fontWeight="500"
-                                        textAnchor={anchor}
-                                    >
-                                        {metric.label}
-                                    </SvgText>
-                                </React.Fragment>
-                            );
-                        })}
-                        <Polygon points={shapePoints} fill={fill} stroke={tint} strokeWidth={2} />
-                        <Circle cx={center} cy={center} r={4} fill={tint} />
-                    </Svg>
+                <View style={[styles.detailBadge, { borderColor: tint }]}>
+                    <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
                 </View>
-
-                <View style={styles.metricGrid}>
-                    {visibleTileMetrics.map((metric) => (
-                        <View key={metric.label} style={styles.metricPill}>
-                            <Text style={styles.metricLabel}>{metric.label}</Text>
-                            <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
-                        </View>
-                    ))}
-                </View>
-
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: isExpanded }}
-                    activeOpacity={0.82}
-                    style={styles.moreDetailsButton}
-                    onPress={onToggleExpanded}
-                >
-                    <Text style={styles.moreDetailsButtonText}>
-                        {isExpanded ? "Show less" : "More details"}
-                    </Text>
-                    <Ionicons
-                        name={isExpanded ? "chevron-up" : "chevron-down"}
-                        size={16}
-                        color={tint}
-                    />
-                </TouchableOpacity>
             </View>
 
-            {locked ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Upgrade to see ${title}`}
-                    accessibilityHint="Opens the Shop screen to view premium pass options."
-                    activeOpacity={0.9}
-                    style={lockedDetailStyles.lockedOverlay}
-                    onPress={onUpgradePress}
-                >
-                    <View style={lockedDetailStyles.lockedIcon}>
-                        <Ionicons name="lock-closed-outline" size={20} color={colors.accent} />
-                    </View>
-                    <Text style={lockedDetailStyles.lockedTitle}>Upgrade to see</Text>
-                    <Text style={lockedDetailStyles.lockedText}>
-                        Unlock {title.toLowerCase()} with AURA Premium.
-                    </Text>
-                    <View style={lockedDetailStyles.lockedButton}>
-                        <Text style={lockedDetailStyles.lockedButtonText}>Upgrade</Text>
-                    </View>
-                </TouchableOpacity>
-            ) : null}
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isTimeframePickerOpen }}
+                activeOpacity={0.84}
+                style={styles.detailDateSelector}
+                onPress={() => setIsTimeframePickerOpen(true)}
+            >
+                <Ionicons name="time-outline" size={17} color={colors.text} />
+                <Text style={styles.detailDateSelectorText}>
+                    {selectedTimeframe}
+                </Text>
+                <Ionicons
+                    name="chevron-down"
+                    size={18}
+                    color={colors.text}
+                />
+            </TouchableOpacity>
 
-            {!locked ? (
-                <Modal
-                    visible={isTimeframePickerOpen}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setIsTimeframePickerOpen(false)}
-                >
-                    <View style={styles.timeframeModalRoot}>
-                        <Pressable
-                            style={styles.timeframeBackdrop}
-                            onPress={() => setIsTimeframePickerOpen(false)}
-                        />
-                        <View style={styles.timeframeSheet}>
-                            <View style={styles.timeframeHandle} />
-                            <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
-                            {DETAIL_TIMEFRAMES.map((timeframe) => {
-                                const isSelected = timeframe === selectedTimeframe;
+            <View style={styles.detailChartWrap}>
+                <Svg width={size} height={size}>
+                    {[0.17, 0.33, 0.5, 0.67, 0.83, 1].map((scale) => {
+                        const points = graphMetrics
+                            .map((_, index) => {
+                                const point = getChartPoint(index, total, radius * scale, center);
+                                return `${point.x},${point.y}`;
+                            })
+                            .join(" ");
 
-                                return (
-                                    <TouchableOpacity
-                                        key={timeframe}
-                                        accessibilityRole="button"
-                                        activeOpacity={0.82}
+                        return (
+                            <Polygon
+                                key={scale}
+                                points={points}
+                                fill="transparent"
+                                stroke={colors.borderSoft}
+                                strokeWidth={1}
+                            />
+                        );
+                    })}
+                    {graphMetrics.map((metric, index) => {
+                        const edge = getChartPoint(index, total, radius, center);
+                        const label = getChartPoint(index, total, labelRadius, center);
+                        const anchor = label.x < center - 56
+                            ? "start"
+                            : label.x > center + 56
+                                ? "end"
+                                : "middle";
+
+                        return (
+                            <React.Fragment key={metric.label}>
+                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderSoft} strokeWidth={1} />
+                                <SvgText
+                                    x={label.x}
+                                    y={label.y + 4}
+                                    fill={colors.text}
+                                    fontSize={isExpanded ? "9" : "12"}
+                                    fontWeight="500"
+                                    textAnchor={anchor}
+                                >
+                                    {metric.label}
+                                </SvgText>
+                            </React.Fragment>
+                        );
+                    })}
+                    <Polygon points={shapePoints} fill={fill} stroke={tint} strokeWidth={2} />
+                    <Circle cx={center} cy={center} r={4} fill={tint} />
+                </Svg>
+            </View>
+
+            <View style={styles.metricGrid}>
+                {visibleTileMetrics.map((metric) => (
+                    <View key={metric.label} style={styles.metricPill}>
+                        <Text style={styles.metricLabel}>{metric.label}</Text>
+                        <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
+                    </View>
+                ))}
+            </View>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isExpanded }}
+                activeOpacity={0.82}
+                style={styles.moreDetailsButton}
+                onPress={onToggleExpanded}
+            >
+                <Text style={styles.moreDetailsButtonText}>
+                    {isExpanded ? "Show less" : "More details"}
+                </Text>
+                <Ionicons
+                    name={isExpanded ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={tint}
+                />
+            </TouchableOpacity>
+
+            <Modal
+                visible={isTimeframePickerOpen}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setIsTimeframePickerOpen(false)}
+            >
+                <View style={styles.timeframeModalRoot}>
+                    <Pressable
+                        style={styles.timeframeBackdrop}
+                        onPress={() => setIsTimeframePickerOpen(false)}
+                    />
+                    <View style={styles.timeframeSheet}>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
+                        {DETAIL_TIMEFRAMES.map((timeframe) => {
+                            const isSelected = timeframe === selectedTimeframe;
+
+                            return (
+                                <TouchableOpacity
+                                    key={timeframe}
+                                    accessibilityRole="button"
+                                    activeOpacity={0.82}
+                                    style={[
+                                        styles.timeframeOption,
+                                        isSelected && styles.timeframeOptionSelected,
+                                    ]}
+                                    onPress={() => {
+                                        setSelectedTimeframe(timeframe);
+                                        setIsTimeframePickerOpen(false);
+                                    }}
+                                >
+                                    <Text
                                         style={[
-                                            styles.timeframeOption,
-                                            isSelected && styles.timeframeOptionSelected,
+                                            styles.timeframeOptionText,
+                                            isSelected && styles.timeframeOptionTextSelected,
                                         ]}
-                                        onPress={() => {
-                                            setSelectedTimeframe(timeframe);
-                                            setIsTimeframePickerOpen(false);
-                                        }}
                                     >
-                                        <Text
-                                            style={[
-                                                styles.timeframeOptionText,
-                                                isSelected && styles.timeframeOptionTextSelected,
-                                            ]}
-                                        >
-                                            {timeframe}
-                                        </Text>
-                                        {isSelected ? (
-                                            <Ionicons
-                                                name="checkmark-circle"
-                                                size={20}
-                                                color={colors.accent}
-                                            />
-                                        ) : null}
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
+                                        {timeframe}
+                                    </Text>
+                                    {isSelected ? (
+                                        <Ionicons
+                                            name="checkmark-circle"
+                                            size={20}
+                                            color={colors.accent}
+                                        />
+                                    ) : null}
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
-                </Modal>
-            ) : null}
+                </View>
+            </Modal>
         </View>
     );
 }
 
-export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
+export default function ProfileScreen() {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -701,16 +608,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const currentStreakDays = profile?.currentStreak ?? 0;
     const weeklyStreak = Math.floor(currentStreakDays / 7);
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
-    const isFreemiumUser = profile?.role === "freemium";
-
-    const handleUpgradePress = () => {
-        if (onTabPress) {
-            onTabPress("Shop");
-            return;
-        }
-
-        setToastMsg("Upgrade to premium to unlock Exercise and Diet details.");
-    };
 
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
     return (
@@ -837,8 +734,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     expandedMetrics={ADDITIONAL_MUSCLE_METRICS}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                    locked={isFreemiumUser}
-                    onUpgradePress={handleUpgradePress}
                 />
 
                 <DetailChartCard
@@ -850,8 +745,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     expandedMetrics={MICRONUTRIENT_METRICS}
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
-                    locked={isFreemiumUser}
-                    onUpgradePress={handleUpgradePress}
                 />
 
                 {/* WEEKLY CHART */}
