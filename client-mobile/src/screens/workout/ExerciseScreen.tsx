@@ -21,6 +21,7 @@ import { useWorkoutStore } from "../../store/workoutStore";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
+    useWorkoutHistoryQuery,
     useWorkoutSessionsQuery,
     useWorkoutSplitQuery,
 } from "../../hooks/queries/useWorkoutQuery";
@@ -37,6 +38,7 @@ import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 type RouteParams = {
     splitId: string;
     splitTitle: string;
+    mode?: "active" | "view";
 };
 
 type SetDraft = {
@@ -72,6 +74,7 @@ export default function WorkoutLogScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
     const params = route.params as RouteParams;
+    const isReadOnly = params.mode === "view";
     const token = useAuthStore((state) => state.token);
     const userId = useAuthStore(function getUserId(state) {
         return state.user?.id;
@@ -95,6 +98,7 @@ export default function WorkoutLogScreen() {
 
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const sessionsQuery = useWorkoutSessionsQuery(false);
+    const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const createSetMutation = useCreateWorkoutSetMutation();
     const updateSetMutation = useUpdateWorkoutSetMutation();
@@ -114,7 +118,7 @@ export default function WorkoutLogScreen() {
     const [selectedExercise, setSelectedExercise] = useState<string | null>(exerciseOptions[0] ?? null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
-    const loading = splitQuery.isLoading;
+    const loading = splitQuery.isLoading || (isReadOnly && historyQuery.isLoading);
 
     const patchSplit = useCallback((updater: (current: WorkoutSplit) => WorkoutSplit) => {
         setSplit((current) => (current ? updater(current) : current));
@@ -144,13 +148,13 @@ export default function WorkoutLogScreen() {
     }, []);
 
     const promptStopWorkout = useCallback(() => {
-        if (!activeWorkout.sessionId || pendingEndSession || isFinishingSession) {
+        if (isReadOnly || !activeWorkout.sessionId || pendingEndSession || isFinishingSession) {
             navigation.goBack();
             return;
         }
 
         setPendingEndSession(true);
-    }, [activeWorkout.sessionId, isFinishingSession, navigation, pendingEndSession]);
+    }, [activeWorkout.sessionId, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
 
     const getSetEditDraft = useCallback((setId: string, fallback: SetDraft) => {
         return setEditDrafts[setId] ?? fallback;
@@ -197,7 +201,7 @@ export default function WorkoutLogScreen() {
 
     useEffect(() => {
         const unsubscribe = navigation.addListener("beforeRemove", (event: any) => {
-            if (!activeWorkout.sessionId || pendingEndSession || isFinishingSession) {
+            if (isReadOnly || !activeWorkout.sessionId || pendingEndSession || isFinishingSession) {
                 return;
             }
 
@@ -206,9 +210,14 @@ export default function WorkoutLogScreen() {
         });
 
         return unsubscribe;
-    }, [activeWorkout.sessionId, isFinishingSession, navigation, pendingEndSession]);
+    }, [activeWorkout.sessionId, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
 
     useEffect(() => {
+        if (isReadOnly) {
+            setSecondsElapsed(0);
+            return;
+        }
+
         const startedAt = activeWorkout.startedAt;
         if (!startedAt) {
             setSecondsElapsed(0);
@@ -223,10 +232,10 @@ export default function WorkoutLogScreen() {
         updateElapsed();
         const timer = setInterval(updateElapsed, 1000);
         return () => clearInterval(timer);
-    }, [activeWorkout.startedAt]);
+    }, [activeWorkout.startedAt, isReadOnly]);
 
     const handleAddExercise = async () => {
-        if (!token || !split || !selectedExercise) {
+        if (isReadOnly || !token || !split || !selectedExercise) {
             return;
         }
 
@@ -295,7 +304,7 @@ export default function WorkoutLogScreen() {
         exercise: WorkoutSplit["exercises"][number],
         draftIndex: number
     ) => {
-        if (!token) {
+        if (isReadOnly || !token) {
             return;
         }
 
@@ -375,7 +384,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteSet = async () => {
-        if (!token || !pendingDeleteSet) {
+        if (isReadOnly || !token || !pendingDeleteSet) {
             return;
         }
 
@@ -444,7 +453,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleSaveSet = async (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        if (!token) {
+        if (isReadOnly || !token) {
             return;
         }
 
@@ -547,7 +556,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteExercise = async (exercise: WorkoutSplit["exercises"][number]) => {
-        if (!token || mutatingExerciseId === exercise.id) {
+        if (isReadOnly || !token || mutatingExerciseId === exercise.id) {
             return;
         }
 
@@ -676,7 +685,20 @@ export default function WorkoutLogScreen() {
     };
 
     const totalSets = split?.exercises.reduce((count, exercise) => count + exercise.sets.length, 0) ?? 0;
-    const totalVolume = split?.exercises.reduce((volume, exercise) => {
+    const totalExercises = split?.exercises.length ?? 0;
+    const latestCompletedSession = historyQuery.data?.sessions.find(
+        (session) => session.splitId === params.splitId
+    ) ?? null;
+    const completedSetIds = new Set(
+        latestCompletedSession?.snapshot?.exercises.flatMap((exercise) =>
+            exercise.sets.map((set) => set.id)
+        ) ?? []
+    );
+    const completedSets = split?.exercises.reduce(
+        (count, exercise) => count + exercise.sets.filter((set) => completedSetIds.has(set.id)).length,
+        0
+    ) ?? 0;
+    const activeVolume = split?.exercises.reduce((volume, exercise) => {
         return (
             volume +
             exercise.sets.reduce((setVolume, set) => {
@@ -701,6 +723,7 @@ export default function WorkoutLogScreen() {
             }, 0)
         );
     }, 0) ?? 0;
+    const totalVolume = isReadOnly ? latestCompletedSession?.totalVolume ?? 0 : activeVolume;
 
     return (
         <SafeAreaView style={styles.container}>
@@ -709,28 +732,34 @@ export default function WorkoutLogScreen() {
                 <TouchableOpacity style={styles.headerIconBtn} onPress={promptStopWorkout}>
                     <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Log Workout</Text>
-                <TouchableOpacity
-                    style={[styles.finishBtn, saving && { opacity: 0.75 }]}
-                    onPress={promptStopWorkout}
-                    disabled={saving}
-                >
-                    <Text style={styles.finishBtnText}>Finish</Text>
-                </TouchableOpacity>
+                <Text style={styles.headerTitle}>{isReadOnly ? "Split Details" : "Log Workout"}</Text>
+                {!isReadOnly && (
+                    <TouchableOpacity
+                        style={[styles.finishBtn, saving && { opacity: 0.75 }]}
+                        onPress={promptStopWorkout}
+                        disabled={saving}
+                    >
+                        <Text style={styles.finishBtnText}>Finish</Text>
+                    </TouchableOpacity>
+                )}
             </View>
 
             <View style={styles.statsRow}>
                 <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>Duration</Text>
-                    <Text style={styles.statValue}>{formatDuration(secondsElapsed)}</Text>
+                    <Text style={styles.statLabel}>{isReadOnly ? "Exercises" : "Duration"}</Text>
+                    <Text style={styles.statValue}>
+                        {isReadOnly ? totalExercises : formatDuration(secondsElapsed)}
+                    </Text>
                 </View>
                 <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>Volume</Text>
+                    <Text style={styles.statLabel}>{isReadOnly ? "Last Volume" : "Volume"}</Text>
                     <Text style={styles.statValue}>{totalVolume} kg</Text>
                 </View>
                 <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>Sets</Text>
-                    <Text style={styles.statValue}>{totalSets}</Text>
+                    <Text style={styles.statLabel}>{isReadOnly ? "Completed" : "Sets"}</Text>
+                    <Text style={styles.statValue}>
+                        {isReadOnly ? `${completedSets}/${totalSets}` : totalSets}
+                    </Text>
                 </View>
             </View>
 
@@ -741,10 +770,23 @@ export default function WorkoutLogScreen() {
             ) : (
                 <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
                     <View style={styles.activeBadge}>
-                        <Text style={styles.activeBadgeLabel}>Active Split</Text>
+                        <Text style={styles.activeBadgeLabel}>
+                            {isReadOnly ? "Split Overview" : "Active Split"}
+                        </Text>
                         <Text style={styles.activeBadgeTitle}>{split?.title ?? params.splitTitle}</Text>
-                        <Text style={styles.activeBadgeSubtitle}>{split?.description ?? "Workout in progress"}</Text>
+                        <Text style={styles.activeBadgeSubtitle}>
+                            {split?.description ?? (isReadOnly ? "Saved workout plan" : "Workout in progress")}
+                        </Text>
                     </View>
+
+                    {isReadOnly && split?.exercises.length === 0 && (
+                        <View style={styles.addExerciseCard}>
+                            <Text style={styles.addExerciseTitle}>No exercises in this split</Text>
+                            <Text style={styles.addExercisepara}>
+                                Start the split to add exercises and sets.
+                            </Text>
+                        </View>
+                    )}
 
                     {split?.exercises.map((exercise) => (
                         <View key={exercise.id} style={styles.exerciseCard}>
@@ -758,13 +800,15 @@ export default function WorkoutLogScreen() {
                                         {exercise.sets.length > 0 ? `${exercise.sets.length} sets logged` : "No sets yet"}
                                     </Text>
                                 </View>
-                                <TouchableOpacity
-                                    style={styles.menuBtn}
-                                    onPress={() => void handleDeleteExercise(exercise)}
-                                    disabled={mutatingExerciseId === exercise.id}
-                                >
-                                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                                </TouchableOpacity>
+                                {!isReadOnly && (
+                                    <TouchableOpacity
+                                        style={styles.menuBtn}
+                                        onPress={() => void handleDeleteExercise(exercise)}
+                                        disabled={mutatingExerciseId === exercise.id}
+                                    >
+                                        <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                                    </TouchableOpacity>
+                                )}
                             </View>
 
 
@@ -774,7 +818,7 @@ export default function WorkoutLogScreen() {
                                 <Text style={styles.setHeaderCell}>WEIGHT</Text>
                                 <Text style={styles.setHeaderCell}>REPS</Text>
                                 <View style={styles.setCheckWrap}>
-                                    <Text style={styles.setHeaderCheck}>✓</Text>
+                                    <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
                                 </View>
                             </View>
 
@@ -788,53 +832,74 @@ export default function WorkoutLogScreen() {
 
                                 return (
                                     <View key={set.id} style={[styles.setRow, index % 2 === 1 && styles.setRowAlt]}>
-                                        <TouchableOpacity
-                                            style={styles.setCellButton}
-                                            activeOpacity={0.7}
-                                            onPress={() => confirmDeleteSet(set.id, set.setNumber)}
-                                            disabled={saving}
-                                        >
+                                        {isReadOnly ? (
                                             <Text style={styles.setCell}>{set.setNumber}</Text>
-                                        </TouchableOpacity>
+                                        ) : (
+                                            <TouchableOpacity
+                                                style={styles.setCellButton}
+                                                activeOpacity={0.7}
+                                                onPress={() => confirmDeleteSet(set.id, set.setNumber)}
+                                                disabled={saving}
+                                            >
+                                                <Text style={styles.setCell}>{set.setNumber}</Text>
+                                            </TouchableOpacity>
+                                        )}
                                         <Text style={styles.setCell}>
                                             {(draft.previousReps ?? String(set.reps))} x {draft.previousWeight ?? String(set.weight)}
                                         </Text>
-                                        <View style={styles.setCellInputWrap}>
-                                            <TextInput
-                                                value={draft.weight}
-                                                onChangeText={(text) => handleUpdateSetField(set.id, "weight", text)}
-                                                keyboardType="numeric"
-                                                selectTextOnFocus
-                                                style={styles.setCellInput}
-                                            />
-                                        </View>
-                                        <View style={styles.setCellInputWrap}>
-                                            <TextInput
-                                                value={draft.reps}
-                                                onChangeText={(text) => handleUpdateSetField(set.id, "reps", text)}
-                                                keyboardType="numeric"
-                                                selectTextOnFocus
-                                                style={styles.setCellInput}
-                                            />
-                                        </View>
+                                        {isReadOnly ? (
+                                            <>
+                                                <Text style={styles.setCell}>{set.weight}</Text>
+                                                <Text style={styles.setCell}>{set.reps}</Text>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <View style={styles.setCellInputWrap}>
+                                                    <TextInput
+                                                        value={draft.weight}
+                                                        onChangeText={(text) => handleUpdateSetField(set.id, "weight", text)}
+                                                        keyboardType="numeric"
+                                                        selectTextOnFocus
+                                                        style={styles.setCellInput}
+                                                    />
+                                                </View>
+                                                <View style={styles.setCellInputWrap}>
+                                                    <TextInput
+                                                        value={draft.reps}
+                                                        onChangeText={(text) => handleUpdateSetField(set.id, "reps", text)}
+                                                        keyboardType="numeric"
+                                                        selectTextOnFocus
+                                                        style={styles.setCellInput}
+                                                    />
+                                                </View>
+                                            </>
+                                        )}
                                         <View style={styles.setCheckWrap}>
-                                            <TouchableOpacity
-                                                activeOpacity={0.86}
-                                                style={[
-                                                    styles.checkCircle,
-                                                    checkedSets[set.id] && styles.checkCircleChecked,
-                                                ]}
-                                                onPress={() => void toggleSetChecked(set)}
-                                                disabled={saving}
-                                            >
-                                                <Ionicons name="checkmark" size={16} color={colors.text} />
-                                            </TouchableOpacity>
+                                            {isReadOnly ? (
+                                                <Ionicons
+                                                    name={completedSetIds.has(set.id) ? "checkmark-circle" : "ellipse-outline"}
+                                                    size={22}
+                                                    color={completedSetIds.has(set.id) ? colors.accent : colors.textTertiary}
+                                                />
+                                            ) : (
+                                                <TouchableOpacity
+                                                    activeOpacity={0.86}
+                                                    style={[
+                                                        styles.checkCircle,
+                                                        checkedSets[set.id] && styles.checkCircleChecked,
+                                                    ]}
+                                                    onPress={() => void toggleSetChecked(set)}
+                                                    disabled={saving}
+                                                >
+                                                    <Ionicons name="checkmark" size={16} color={colors.text} />
+                                                </TouchableOpacity>
+                                            )}
                                         </View>
                                     </View>
                                 );
                             })}
 
-                            {getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
+                            {!isReadOnly && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
                                 const setNumber = exercise.sets.length + draftIndex + 1;
                                 return (
                                     <View
@@ -875,18 +940,20 @@ export default function WorkoutLogScreen() {
                                 );
                             })}
 
-                            <TouchableOpacity
-                                activeOpacity={0.86}
-                                style={styles.addSetButton}
-                                onPress={() => handleAddSet(exercise)}
-                                disabled={saving}
-                            >
-                                <Text style={styles.addSetButtonText}>+ Add Set</Text>
-                            </TouchableOpacity>
+                            {!isReadOnly && (
+                                <TouchableOpacity
+                                    activeOpacity={0.86}
+                                    style={styles.addSetButton}
+                                    onPress={() => handleAddSet(exercise)}
+                                    disabled={saving}
+                                >
+                                    <Text style={styles.addSetButtonText}>+ Add Set</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     ))}
 
-                    <View style={styles.addExerciseCard}>
+                    {!isReadOnly && <View style={styles.addExerciseCard}>
                         <Text style={styles.addExerciseTitle}>Add Exercise</Text>
                         <TouchableOpacity
                             activeOpacity={0.86}
@@ -943,12 +1010,12 @@ export default function WorkoutLogScreen() {
                         >
                             <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
                         </TouchableOpacity>
-                    </View>
+                    </View>}
                 </ScrollView>
             )}
 
             <Modal
-                visible={!!pendingDeleteSet}
+                visible={!isReadOnly && !!pendingDeleteSet}
                 transparent
                 animationType="fade"
                 onRequestClose={() => setPendingDeleteSet(null)}
@@ -978,7 +1045,7 @@ export default function WorkoutLogScreen() {
             </Modal>
 
             <Modal
-                visible={pendingEndSession}
+                visible={!isReadOnly && pendingEndSession}
                 transparent
                 animationType="fade"
                 onRequestClose={() => setPendingEndSession(false)}
@@ -1205,9 +1272,10 @@ const styles = createThemedStyles((colors) => ({
     },
     setHeaderCheck: {
         color: colors.text,
-        width: "100%",
+        width: "60%",
+        fontSize: 11,
         textAlign: "center",
-        fontWeight: "800",
+        fontWeight: "400",
     },
     setRow: {
         flexDirection: "row",

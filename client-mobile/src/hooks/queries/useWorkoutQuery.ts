@@ -63,14 +63,14 @@ export function useWorkoutSessionsQuery(enabled = true) {
     });
 }
 
-export function useWorkoutHistoryQuery() {
+export function useWorkoutHistoryQuery(enabled = true) {
     const token = useAuthStore(function (state) {
         return state.token;
     });
 
     return useQuery({
         queryKey: queryKeys.workouts.history,
-        enabled: Boolean(token),
+        enabled: Boolean(enabled && token),
         queryFn: function () {
             if (!token) {
                 throw new Error("Missing auth token");

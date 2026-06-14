@@ -90,6 +90,14 @@ export default function WorkoutScreen() {
         return false;
     };
 
+    const handleViewRoutine = (split: WorkoutSplit) => {
+        navigation.navigate("WorkoutLogScreen", {
+            splitId: split.id,
+            splitTitle: split.title,
+            mode: "view",
+        });
+    };
+
     const handleCreateSplit = async (title: string, description: string) => {
         if (!token) {
             return;
@@ -226,70 +234,81 @@ export default function WorkoutScreen() {
 
                             return (
                                 <View key={split.id} style={styles.routineCardWrap}>
-                                    <TouchableOpacity
-                                        activeOpacity={0.82}
-                                        style={styles.routineCard}
-                                        disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
-                                        onPress={async () => {
-                                            const started = await handleStartRoutine(split);
-                                            if (started) {
-                                                navigation.navigate("WorkoutLogScreen", {
-                                                    splitId: split.id,
-                                                    splitTitle: split.title,
-                                                });
-                                            }
-                                        }}
-                                    >
+                                    <View style={styles.routineCard}>
                                         <View style={[styles.cardAccent, { backgroundColor: `${splitColor}26` }]} />
 
-                                        <View style={styles.routineTopRow}>
-                                            <View style={[styles.routineIcon, { backgroundColor: splitColor }]}>
-                                                <Text style={styles.routineIconText}>
-                                                    {split.title.substring(0, 2).toUpperCase()}
-                                                </Text>
+                                        <TouchableOpacity
+                                            activeOpacity={0.82}
+                                            disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
+                                            onPress={() => handleViewRoutine(split)}
+                                        >
+                                            <View style={styles.routineTopRow}>
+                                                <View style={[styles.routineIcon, { backgroundColor: splitColor }]}>
+                                                    <Text style={styles.routineIconText}>
+                                                        {split.title.substring(0, 2).toUpperCase()}
+                                                    </Text>
+                                                </View>
+
+                                                <View style={styles.routineCopy}>
+                                                    <Text style={styles.routineTitle}>{split.title}</Text>
+                                                    <Text style={styles.routineDescription}>
+                                                        {split.description?.trim() || "Tap to view exercises and sets"}
+                                                    </Text>
+                                                </View>
                                             </View>
 
-                                            <View style={styles.routineCopy}>
-                                                <Text style={styles.routineTitle}>{split.title}</Text>
-                                                <Text style={styles.routineDescription}>
-                                                    {split.description?.trim() || "Tap to start and add exercises"}
-                                                </Text>
+                                            <View style={styles.progressBar}>
+                                                <View
+                                                    style={[
+                                                        styles.progressFill,
+                                                        {
+                                                            width: `${progress}%` as `${number}%`,
+                                                            backgroundColor: splitColor,
+                                                        },
+                                                    ]}
+                                                />
                                             </View>
-                                        </View>
 
-                                        <View style={styles.progressBar}>
-                                            <View
-                                                style={[
-                                                    styles.progressFill,
-                                                    {
-                                                        width: `${progress}%` as `${number}%`,
-                                                        backgroundColor: splitColor,
-                                                    },
-                                                ]}
-                                            />
-                                        </View>
-
-                                        <View style={styles.progressBottom}>
-                                            <Text style={styles.progressText}>{split.exercises.length} exercises</Text>
-                                            <Text style={[styles.progressText, { color: splitColor }]}>{progress}%</Text>
-                                            <Text style={styles.progressText}>{setCount} sets</Text>
-                                        </View>
-
-                                        {split.exercises.length > 0 && (
-                                            <View style={styles.previewChipsRow}>
-                                                {split.exercises.slice(0, 3).map((exercise) => (
-                                                    <View key={exercise.id} style={styles.previewChip}>
-                                                        <Text style={styles.previewChipText}>{exercise.title}</Text>
-                                                    </View>
-                                                ))}
+                                            <View style={styles.progressBottom}>
+                                                <Text style={styles.progressText}>{split.exercises.length} exercises</Text>
+                                                <Text style={[styles.progressText, { color: splitColor }]}>{progress}%</Text>
+                                                <Text style={styles.progressText}>{setCount} sets</Text>
                                             </View>
-                                        )}
 
-                                        <View style={styles.routineButton}>
+                                            {split.exercises.length > 0 && (
+                                                <View style={styles.previewChipsRow}>
+                                                    {split.exercises.slice(0, 3).map((exercise) => (
+                                                        <View key={exercise.id} style={styles.previewChip}>
+                                                            <Text style={styles.previewChipText}>{exercise.title}</Text>
+                                                        </View>
+                                                    ))}
+                                                </View>
+                                            )}
+                                        </TouchableOpacity>
+
+                                        <TouchableOpacity
+                                            activeOpacity={0.86}
+                                            style={styles.routineButton}
+                                            disabled={
+                                                split.id.startsWith("temp-") ||
+                                                mutatingSplitId === split.id ||
+                                                startSessionMutation.isPending
+                                            }
+                                            onPress={async () => {
+                                                const started = await handleStartRoutine(split);
+                                                if (started) {
+                                                    navigation.navigate("WorkoutLogScreen", {
+                                                        splitId: split.id,
+                                                        splitTitle: split.title,
+                                                        mode: "active",
+                                                    });
+                                                }
+                                            }}
+                                        >
                                             <Text style={styles.routineButtonText}>Start Split</Text>
                                             <Ionicons name="arrow-forward-outline" size={17} color={colors.onAccent} />
-                                        </View>
-                                    </TouchableOpacity>
+                                        </TouchableOpacity>
+                                    </View>
 
                                     <TouchableOpacity
                                         onPress={() => setPendingDeleteSplit(split)}

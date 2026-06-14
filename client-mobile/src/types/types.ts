@@ -37,6 +37,7 @@ export type RootStackParamList = {
     WorkoutLogScreen: {
         splitId: string;
         splitTitle: string;
+        mode?: "active" | "view";
     };
     Main:
     | {
