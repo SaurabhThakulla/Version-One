@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
 
 const dark = {
@@ -9,7 +9,7 @@ const dark = {
     surfaceMuted: "#20251A",
     border: "#2A311F",
     borderStrong: "#3A4429",
-    text: "#F5F7EF",
+    text: "#E4E8D8",
     textSecondary: "#A8B09A",
     textTertiary: "#7A8470",
     textMuted: "#5C6452",
@@ -20,7 +20,7 @@ const dark = {
     onAccentMuted: "rgba(17, 21, 13, 0.72)",
     onAccentSoft: "rgba(17, 21, 13, 0.14)",
     inverseSurface: "#11150D",
-    inverseText: "#F5F7EF",
+    inverseText: "#E4E8D8",
     accentSoft: "rgba(167, 209, 41, 0.10)",
     accentStrong: "rgba(167, 209, 41, 0.16)",
     accentBorder: "#3A4A1A",
@@ -144,16 +144,28 @@ export const fonts = {
     bodyStrong: "DMSans_700Bold",
 } as const;
 
+export const textRenderingFix: TextStyle = Platform.select<TextStyle>({
+    android: {
+        textShadowColor: "transparent",
+        textShadowOffset: { width: 0, height: 0 },
+        textShadowRadius: 0,
+        includeFontPadding: false,
+    },
+    default: {},
+});
+
 export const type = {
     display: {
         fontFamily: fonts.display,
         fontSize: 28,
         lineHeight: 36,
+        ...textRenderingFix,
     },
     heading: {
         fontFamily: fonts.heading,
         fontSize: 20,
         lineHeight: 28,
+        ...textRenderingFix,
     },
     label: {
         fontFamily: fonts.labelStrong,
@@ -161,16 +173,19 @@ export const type = {
         lineHeight: 18,
         letterSpacing: 0.6,
         textTransform: "uppercase" as const,
+        ...textRenderingFix,
     },
     body: {
         fontFamily: fonts.body,
         fontSize: 15,
         lineHeight: 22,
+        ...textRenderingFix,
     },
     caption: {
         fontFamily: fonts.body,
         fontSize: 12,
         lineHeight: 16,
+        ...textRenderingFix,
     },
 } as const;
 
