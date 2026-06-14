@@ -533,31 +533,6 @@ export default function ShopScreen() {
                                 </View>
                             ))}
                         </View>
-
-                        <Text
-                            style={[styles.sectionTitle, styles.premiumTitle]}
-                        >
-                            Why Go Premium?
-                        </Text>
-                        <View style={styles.premiumBenefits}>
-                            {premiumBenefits.map((benefit) => (
-                                <View
-                                    key={benefit.label}
-                                    style={styles.premiumBenefit}
-                                >
-                                    <View style={styles.premiumBenefitIcon}>
-                                        <Ionicons
-                                            name={benefit.icon}
-                                            size={21}
-                                            color={colors.accent}
-                                        />
-                                    </View>
-                                    <Text style={styles.premiumBenefitText}>
-                                        {benefit.label}
-                                    </Text>
-                                </View>
-                            ))}
-                        </View>
                     </>
                 ) : null}
             </SmoothScrollView>
