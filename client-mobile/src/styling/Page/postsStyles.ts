@@ -78,7 +78,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     appTitle: {
-        color: "white",
+        color: colors.textTertiary,
         fontSize: 24,
         fontWeight: "700",
     },
@@ -102,7 +102,7 @@ export const styles = createThemedStyles((colors) => ({
 
     searchInput: {
         flex: 1,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 15,
     },
@@ -197,7 +197,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     voteCount: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
         paddingHorizontal: 10,
@@ -260,7 +260,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     authorName: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 13,
     },
@@ -279,7 +279,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     postTitle: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 15,
         lineHeight: 21,
