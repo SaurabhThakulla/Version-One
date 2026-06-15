@@ -249,19 +249,41 @@ function DetailChartCard({
 
             <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityState={{ expanded: isExpanded }}
+                accessibilityState={{ expanded: !isFreemium && isExpanded }}
+                accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
+                accessibilityHint={isFreemium ? "Opens the Shop screen to view premium pass options." : undefined}
                 activeOpacity={0.82}
                 style={styles.moreDetailsButton}
-                onPress={onToggleExpanded}
+                onPress={() => {
+                    if (isFreemium) {
+                        onUpgradePress?.();
+                        return;
+                    }
+
+                    onToggleExpanded();
+                }}
             >
                 <Text style={styles.moreDetailsButtonText}>
-                    {isExpanded ? "Show less" : "More details"}
+                    {!isFreemium && isExpanded ? "Show less" : "More details"}
                 </Text>
-                <Ionicons
-                    name={isExpanded ? "chevron-up" : "chevron-down"}
-                    size={16}
-                    color={tint}
-                />
+                {isFreemium ? (
+                    <View style={styles.moreDetailsPremiumPill}>
+                        <Ionicons
+                            name="lock-closed-outline"
+                            size={10}
+                            color={colors.accent}
+                        />
+                        <Text style={styles.moreDetailsPremiumPillText}>
+                            Premium
+                        </Text>
+                    </View>
+                ) : (
+                    <Ionicons
+                        name={isExpanded ? "chevron-up" : "chevron-down"}
+                        size={16}
+                        color={tint}
+                    />
+                )}
             </TouchableOpacity>
 
             <Modal

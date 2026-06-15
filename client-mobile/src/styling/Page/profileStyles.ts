@@ -288,7 +288,24 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 14,
         textAlign: "center",
     },
+    moreDetailsPremiumPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
 
+    moreDetailsPremiumPillText: {
+        color: colors.accent,
+        fontSize: 9,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
     timeframeModalRoot: {
         flex: 1,
         justifyContent: "flex-end",
