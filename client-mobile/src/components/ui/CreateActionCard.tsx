@@ -21,6 +21,8 @@ import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/t
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+type ActionCardVariant = "standard" | "post";
+
 type Props = {
     // Card content
     title: string;
@@ -29,6 +31,7 @@ type Props = {
     helperText?: string;
     image?: ImageSourcePropType;
     iconName?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+    variant?: ActionCardVariant;
 
     // Modal content
     modalTitle?: string;
@@ -60,6 +63,7 @@ export default function CreateActionCard({
     helperText = "Reusable shortcut",
     image,
     iconName = "shape-plus-outline",
+    variant,
 
     modalTitle,
     titleLabel = "Title",
@@ -81,6 +85,7 @@ export default function CreateActionCard({
     const [descriptionValue, setDescriptionValue] = useState("");
     const [loading, setLoading] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -93,6 +98,10 @@ export default function CreateActionCard({
         if (loading) return;
         resetForm();
         setShowModal(false);
+    };
+
+    const openModal = () => {
+        setShowModal(true);
     };
 
     const handleCreate = async () => {
@@ -117,50 +126,93 @@ export default function CreateActionCard({
         }
     };
 
+    const renderIcon = (size: number, color: string, imageStyle = standardStyles.image) => (
+        image ? (
+            <Image source={image} style={imageStyle} resizeMode="contain" />
+        ) : (
+            <MaterialCommunityIcons name={iconName} size={size} color={color} />
+        )
+    );
+
+    const renderPostCard = () => (
+        <View style={[styles.card, style]}>
+            <View style={styles.backgroundGlowGreen} />
+            <View style={styles.backgroundGlowBlue} />
+
+            <View style={styles.topRow}>
+                <View style={[styles.graphicWrap, { backgroundColor: accentColor }]}>
+                    {renderIcon(30, "#051008", styles.image)}
+                </View>
+
+                <View style={styles.copyWrap}>
+                    <Text style={styles.eyebrow}>{eyebrow}</Text>
+                    <Text style={styles.title}>{title}</Text>
+                    <Text style={styles.description}>{description}</Text>
+                </View>
+            </View>
+
+            <View style={styles.footer}>
+                <View style={styles.helperChip}>
+                    <Ionicons name="flash" size={14} color={accentColor} />
+                    <Text style={[styles.helperText, { color: accentColor }]}> 
+                        {helperText}
+                    </Text>
+                </View>
+
+                <TouchableOpacity
+                    style={[styles.button, { backgroundColor: accentColor }]}
+                    onPress={openModal}
+                    activeOpacity={0.75}
+                >
+                    <Ionicons name="add" size={18} color="#041007" />
+                    <Text style={styles.buttonText}>{buttonText}</Text>
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+
+    const renderStandardCard = () => (
+        <TouchableOpacity
+            style={[standardStyles.card, style]}
+            onPress={openModal}
+            activeOpacity={0.86}
+        >
+            <View style={[standardStyles.accentRail, { backgroundColor: accentColor }]} />
+
+            <View style={standardStyles.contentRow}>
+                <View style={standardStyles.iconWrap}>
+                    {renderIcon(24, accentColor)}
+                </View>
+
+                <View style={standardStyles.copyWrap}>
+                    <Text style={standardStyles.eyebrow}>{eyebrow}</Text>
+                    <Text style={standardStyles.title}>{title}</Text>
+                    <Text style={standardStyles.description}>{description}</Text>
+                </View>
+            </View>
+
+            <View style={standardStyles.footerRow}>
+                <View style={standardStyles.helperPill}>
+                    <Ionicons name="flash-outline" size={13} color={accentColor} />
+                    <Text style={standardStyles.helperText} numberOfLines={1}>
+                        {helperText}
+                    </Text>
+                </View>
+
+                <View style={[standardStyles.button, { backgroundColor: accentColor }]}>
+                    <Text style={standardStyles.buttonText}>{buttonText}</Text>
+                    <Ionicons name="arrow-forward" size={15} color={colors.background} />
+                </View>
+            </View>
+        </TouchableOpacity>
+    );
+
     // ── Render ────────────────────────────────────────────────────────────────
 
     return (
         <>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            {/* ── Card ── */}
-            <View style={[styles.card, style]}>
-                <View style={styles.backgroundGlowGreen} />
-                <View style={styles.backgroundGlowBlue} />
-
-                <View style={styles.topRow}>
-                    <View style={[styles.graphicWrap, { backgroundColor: accentColor }]}>
-                        {image ? (
-                            <Image source={image} style={styles.image} resizeMode="contain" />
-                        ) : (
-                            <MaterialCommunityIcons name={iconName} size={30} color="#051008" />
-                        )}
-                    </View>
-
-                    <View style={styles.copyWrap}>
-                        <Text style={styles.eyebrow}>{eyebrow}</Text>
-                        <Text style={styles.title}>{title}</Text>
-                        <Text style={styles.description}>{description}</Text>
-                    </View>
-                </View>
-
-                <View style={styles.footer}>
-                    <View style={styles.helperChip}>
-                        <Ionicons name="flash" size={14} color={accentColor} />
-                        <Text style={[styles.helperText, { color: accentColor }]}>
-                            {helperText}
-                        </Text>
-                    </View>
-
-                    <TouchableOpacity
-                        style={[styles.button, { backgroundColor: accentColor }]}
-                        onPress={() => setShowModal(true)}
-                        activeOpacity={0.75}
-                    >
-                        <Ionicons name="add" size={18} color="#041007" />
-                        <Text style={styles.buttonText}>{buttonText}</Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
+            {isPostCard ? renderPostCard() : renderStandardCard()}
 
             {/* ── Modal ── */}
             <Modal
@@ -169,9 +221,7 @@ export default function CreateActionCard({
                 animationType="slide"
                 onRequestClose={closeModal}
                 statusBarTranslucent
-            ><View style={styles.backgroundGlowGreen} />
-                <View style={styles.backgroundGlowBlue} />
-
+            >
                 <KeyboardAvoidingView
                     style={modalStyles.keyboardAvoid}
                     behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -224,7 +274,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={modalStyles.input}
                                             placeholder={titlePlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
+                                            placeholderTextColor={colors.textTertiary}
                                             value={titleValue}
                                             onChangeText={setTitleValue}
                                             editable={!loading}
@@ -245,7 +295,7 @@ export default function CreateActionCard({
                                         <TextInput
                                             style={[modalStyles.input, modalStyles.descriptionInput]}
                                             placeholder={descriptionPlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
+                                            placeholderTextColor={colors.textTertiary}
                                             value={descriptionValue}
                                             onChangeText={setDescriptionValue}
                                             editable={!loading}
@@ -290,6 +340,108 @@ export default function CreateActionCard({
         </>
     );
 }
+
+const standardStyles = StyleSheet.create({
+    card: {
+        position: "relative",
+        overflow: "hidden",
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.md,
+        marginBottom: spacing.lg,
+    },
+    accentRail: {
+        position: "absolute",
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: 4,
+    },
+    contentRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        paddingLeft: 4,
+    },
+    iconWrap: {
+        width: 46,
+        height: 46,
+        borderRadius: radii.input,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    image: {
+        width: 28,
+        height: 28,
+    },
+    copyWrap: {
+        flex: 1,
+    },
+    eyebrow: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
+        marginBottom: 4,
+    },
+    title: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        marginBottom: 4,
+    },
+    description: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 17,
+    },
+    footerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.sm,
+        marginTop: spacing.md,
+        paddingLeft: 4,
+    },
+    helperPill: {
+        flex: 1,
+        minHeight: 34,
+        borderRadius: radii.small,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    helperText: {
+        flex: 1,
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+    },
+    button: {
+        height: 36,
+        minWidth: 104,
+        paddingHorizontal: 12,
+        borderRadius: radii.button,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+    },
+    buttonText: {
+        color: colors.background,
+        fontFamily: fonts.button,
+        fontSize: 12,
+    },
+});
 
 const styles = StyleSheet.create({
     card: {
@@ -419,7 +571,7 @@ const modalStyles = StyleSheet.create({
     },
     overlay: {
         flex: 1,
-        marginTop:30,
+        marginTop: 30,
         backgroundColor: colors.overlay,
         justifyContent: "flex-end",
     },
