@@ -3,7 +3,6 @@ import React, { useState } from "react";
 import {
     View,
     Text,
-    StyleSheet,
     TouchableOpacity,
     Image,
     ImageSourcePropType,
@@ -20,10 +19,9 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopToast from "../TopToast";
 import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/theme";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const EMOJI_OPTIONS = ["😀", "🔥", "🎉", "👍", "❤️", "💡", "✅", "⭐"];
 
 type Props = {
-    // Card content
     title: string;
     description: string;
     eyebrow?: string;
@@ -31,7 +29,6 @@ type Props = {
     image?: ImageSourcePropType;
     iconName?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 
-    // Modal content
     modalTitle?: string;
     titleLabel?: string;
     titlePlaceholder?: string;
@@ -41,18 +38,14 @@ type Props = {
     descriptionMaxLength?: number;
     submitText?: string;
 
-    // Theming
     accentColor?: string;
     buttonText?: string;
+    enableImageAttachment?: boolean;
 
-    // Callbacks
-    onCreate?: (title: string, description: string) => void | Promise<void>;
+    onCreate?: (title: string, description: string, imageUri?: string | null) => void | Promise<void>;
 
-    // Layout
     style?: StyleProp<ViewStyle>;
 };
-
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function CreateActionCard({
     title,
@@ -73,6 +66,7 @@ export default function CreateActionCard({
 
     accentColor = colors.accent,
     buttonText = "Create",
+    enableImageAttachment = false,
 
     onCreate,
     style,
@@ -82,12 +76,40 @@ export default function CreateActionCard({
     const [descriptionValue, setDescriptionValue] = useState("");
     const [loading, setLoading] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    const [attachedImage, setAttachedImage] = useState<string | null>(null);
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
     const resetForm = () => {
         setTitleValue("");
         setDescriptionValue("");
+        setAttachedImage(null);
+        setShowEmojiPicker(false);
+    };
+
+    const handlePickImage = async () => {
+        const ImagePicker = await import("expo-image-picker");
+
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+            setToastMsg("Please allow photo library access to add an image.");
+            return;
+        }
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.8,
+        });
+
+        if (!result.canceled && result.assets?.[0]?.uri) {
+            setAttachedImage(result.assets[0].uri);
+        }
+    };
+
+    const handleEmojiPress = (emoji: string) => {
+        setDescriptionValue((prev) => {
+            const next = `${prev}${emoji}`;
+            return next.length > descriptionMaxLength ? prev : next;
+        });
     };
 
     const closeModal = () => {
@@ -104,7 +126,7 @@ export default function CreateActionCard({
 
         try {
             setLoading(true);
-            await onCreate?.(titleValue.trim(), descriptionValue.trim());
+            await onCreate?.(titleValue.trim(), descriptionValue.trim(), attachedImage);
             resetForm();
             setShowModal(false);
         } catch (error) {
@@ -118,174 +140,237 @@ export default function CreateActionCard({
         }
     };
 
-    // ── Render ────────────────────────────────────────────────────────────────
+    const canSubmit = titleValue.trim().length > 0;
 
     return (
         <>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            {/* ── Card ── */}
-            <View style={[styles.card, style]}>
-                <View style={styles.backgroundGlowGreen} />
-                <View style={styles.backgroundGlowBlue} />
 
-                <View style={styles.topRow}>
-                    <View style={[styles.graphicWrap, { backgroundColor: accentColor }]}>
+            {/* ── Composer bar (FB "What's on your mind?" style) ── */}
+            <View style={[styles.card, style]}>
+                <View style={styles.composerRow}>
+                    <View style={[styles.avatar, { backgroundColor: accentColor }]}>
                         {image ? (
-                            <Image source={image} style={styles.image} resizeMode="contain" />
+                            <Image source={image} style={styles.avatarImage} resizeMode="contain" />
                         ) : (
-                            <MaterialCommunityIcons name={iconName} size={30} color={colors.onAccent} />
+                            <MaterialCommunityIcons name={iconName} size={22} color={colors.onAccent} />
                         )}
                     </View>
 
-                    <View style={styles.copyWrap}>
-                        <Text style={styles.eyebrow}>{eyebrow}</Text>
-                        <Text style={styles.title}>{title}</Text>
-                        <Text style={styles.description}>{description}</Text>
-                    </View>
+                    <TouchableOpacity
+                        style={styles.composerInput}
+                        onPress={() => setShowModal(true)}
+                        activeOpacity={0.7}
+                    >
+                        <Text style={styles.composerPlaceholder}>{title}</Text>
+                    </TouchableOpacity>
                 </View>
 
-                <View style={styles.footer}>
-                    <View style={styles.helperChip}>
-                        <Ionicons name="flash" size={14} color={accentColor} />
-                        <Text style={[styles.helperText, { color: accentColor }]}>
+                <View style={styles.divider} />
+
+                <View style={styles.quickActionsRow}>
+                    <View style={styles.quickActionInfo}>
+                        <Ionicons name="flash" size={16} color={accentColor} />
+                        <Text style={styles.quickActionText} numberOfLines={1}>
                             {helperText}
                         </Text>
                     </View>
 
                     <TouchableOpacity
-                        style={[styles.button, { backgroundColor: accentColor }]}
+                        style={styles.quickActionBtn}
                         onPress={() => setShowModal(true)}
-                        activeOpacity={0.75}
+                        activeOpacity={0.7}
                     >
-                        <Ionicons name="add" size={18} color={colors.onAccent} />
-                        <Text style={styles.buttonText}>{buttonText}</Text>
+                        <Ionicons name="add-circle" size={20} color={accentColor} />
+                        <Text style={[styles.quickActionBtnText, { color: accentColor }]}>
+                            {buttonText}
+                        </Text>
                     </TouchableOpacity>
                 </View>
             </View>
 
-            {/* ── Modal ── */}
+            {/* ── Composer modal (FB "Create post" style) ── */}
             <Modal
                 visible={showModal}
                 transparent
                 animationType="slide"
                 onRequestClose={closeModal}
                 statusBarTranslucent
-            ><View style={styles.backgroundGlowGreen} />
-                <View style={styles.backgroundGlowBlue} />
-
+            >
                 <KeyboardAvoidingView
                     style={modalStyles.keyboardAvoid}
                     behavior={Platform.OS === "ios" ? "padding" : "height"}
                 >
-                    <TouchableOpacity
-                        style={modalStyles.overlay}
-                        activeOpacity={1}
-                        onPress={closeModal}
-                    >
-                        <TouchableOpacity
-                            activeOpacity={1}
-                            style={modalStyles.container}
-                            onPress={(e) => e.stopPropagation()}
-                        >
-                            <ScrollView
-                                showsVerticalScrollIndicator={false}
-                                bounces={false}
-                                keyboardShouldPersistTaps="handled"
+                    <View style={modalStyles.sheet}>
+                        {/* Header */}
+                        <View style={modalStyles.header}>
+                            <TouchableOpacity
+                                onPress={closeModal}
+                                disabled={loading}
+                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                style={modalStyles.headerSideBtn}
                             >
-                                {/* Header */}
-                                <View style={modalStyles.header}>
-                                    <View style={[modalStyles.headerIcon, { backgroundColor: accentColor }]}>
+                                <Ionicons name="close" size={26} color={colors.text} />
+                            </TouchableOpacity>
+
+                            <Text style={modalStyles.headerTitle} numberOfLines={1}>
+                                {modalTitle ?? title}
+                            </Text>
+
+                            <TouchableOpacity
+                                style={[
+                                    modalStyles.postBtn,
+                                    { backgroundColor: accentColor },
+                                    (!canSubmit || loading) && modalStyles.postBtnDisabled,
+                                ]}
+                                onPress={handleCreate}
+                                disabled={!canSubmit || loading}
+                                activeOpacity={0.8}
+                            >
+                                {loading ? (
+                                    <ActivityIndicator color={colors.onAccent} size="small" />
+                                ) : (
+                                    <Text style={modalStyles.postBtnText}>{submitText}</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={modalStyles.headerDivider} />
+
+                        <ScrollView
+                            style={modalStyles.body}
+                            contentContainerStyle={modalStyles.bodyContent}
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                        >
+                            {/* Identity row, like FB shows the poster + audience */}
+                            <View style={modalStyles.identityRow}>
+                                <View style={[modalStyles.identityAvatar, { backgroundColor: accentColor }]}>
+                                    {image ? (
+                                        <Image source={image} style={modalStyles.identityImage} resizeMode="contain" />
+                                    ) : (
                                         <MaterialCommunityIcons name={iconName} size={20} color={colors.onAccent} />
+                                    )}
+                                </View>
+                                <View>
+                                    <Text style={modalStyles.identityName}>{title}</Text>
+                                    <View style={modalStyles.identityMeta}>
+                                        <Ionicons name="pricetag" size={11} color={colors.textTertiary} />
+                                        <Text style={modalStyles.identityMetaText}>{eyebrow}</Text>
                                     </View>
-                                    <Text style={modalStyles.headerTitle}>
-                                        {modalTitle ?? ` ${title}`}
+                                </View>
+                            </View>
+
+                            {/* Title field — boxed with leading icon */}
+                            <View style={modalStyles.fieldBox}>
+                                <View style={modalStyles.fieldHeader}>
+                                    <View style={modalStyles.fieldIconWrap}>
+                                        <Ionicons name="text" size={14} color={accentColor} />
+                                    </View>
+                                    <Text style={modalStyles.fieldLabel}>{titleLabel}</Text>
+                                    <Text style={modalStyles.charCount}>
+                                        {titleValue.length}/{titleMaxLength}
                                     </Text>
+                                </View>
+                                <TextInput
+                                    style={modalStyles.titleInput}
+                                    placeholder={titlePlaceholder}
+                                    placeholderTextColor={colors.textTertiary}
+                                    value={titleValue}
+                                    onChangeText={setTitleValue}
+                                    editable={!loading}
+                                    maxLength={titleMaxLength}
+                                    autoFocus
+                                />
+                            </View>
+
+                            {/* Description field — boxed with leading icon */}
+                            <View style={modalStyles.fieldBox}>
+                                <View style={modalStyles.fieldHeader}>
+                                    <View style={modalStyles.fieldIconWrap}>
+                                        <Ionicons name="document-text" size={14} color={accentColor} />
+                                    </View>
+                                    <Text style={modalStyles.fieldLabel}>{descriptionLabel}</Text>
+                                    <Text style={modalStyles.charCount}>
+                                        {descriptionValue.length}/{descriptionMaxLength}
+                                    </Text>
+                                </View>
+                                <TextInput
+                                    style={modalStyles.descriptionInput}
+                                    placeholder={descriptionPlaceholder}
+                                    placeholderTextColor={colors.textTertiary}
+                                    value={descriptionValue}
+                                    onChangeText={setDescriptionValue}
+                                    editable={!loading}
+                                    maxLength={descriptionMaxLength}
+                                    multiline
+                                    textAlignVertical="top"
+                                />
+                            </View>
+
+                            {/* Image preview, if one is attached */}
+                            {attachedImage && (
+                                <View style={modalStyles.imagePreviewWrap}>
+                                    <Image
+                                        source={{ uri: attachedImage }}
+                                        style={modalStyles.imagePreview}
+                                        resizeMode="cover"
+                                    />
                                     <TouchableOpacity
-                                        onPress={closeModal}
-                                        disabled={loading}
-                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                        style={modalStyles.closeBtn}
+                                        style={modalStyles.imageRemoveBtn}
+                                        onPress={() => setAttachedImage(null)}
+                                        activeOpacity={0.8}
                                     >
-                                        <Ionicons name="close" size={22} color={colors.textSecondary} />
+                                        <Ionicons name="close" size={16} color={colors.onAccent} />
                                     </TouchableOpacity>
                                 </View>
+                            )}
 
-                                <View style={modalStyles.divider} />
-
-                                {/* Form */}
-                                <View style={modalStyles.form}>
-                                    {/* Title field */}
-                                    <View style={modalStyles.formGroup}>
-                                        <View style={modalStyles.labelRow}>
-                                            <Text style={modalStyles.label}>{titleLabel}</Text>
-                                            <Text style={modalStyles.charCount}>
-                                                {titleValue.length}/{titleMaxLength}
-                                            </Text>
-                                        </View>
-                                        <TextInput
-                                            style={modalStyles.input}
-                                            placeholder={titlePlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
-                                            value={titleValue}
-                                            onChangeText={setTitleValue}
-                                            editable={!loading}
-                                            maxLength={titleMaxLength}
-                                            returnKeyType="next"
-                                            autoFocus
-                                        />
-                                    </View>
-
-                                    {/* Description field */}
-                                    <View style={modalStyles.formGroup}>
-                                        <View style={modalStyles.labelRow}>
-                                            <Text style={modalStyles.label}>{descriptionLabel}</Text>
-                                            <Text style={modalStyles.charCount}>
-                                                {descriptionValue.length}/{descriptionMaxLength}
-                                            </Text>
-                                        </View>
-                                        <TextInput
-                                            style={[modalStyles.input, modalStyles.descriptionInput]}
-                                            placeholder={descriptionPlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
-                                            value={descriptionValue}
-                                            onChangeText={setDescriptionValue}
-                                            editable={!loading}
-                                            maxLength={descriptionMaxLength}
-                                            multiline
-                                            textAlignVertical="top"
-                                            returnKeyType="done"
-                                            blurOnSubmit
-                                        />
-                                    </View>
+                            {/* Emoji picker strip */}
+                            {showEmojiPicker && (
+                                <View style={modalStyles.emojiPicker}>
+                                    {EMOJI_OPTIONS.map((emoji) => (
+                                        <TouchableOpacity
+                                            key={emoji}
+                                            style={modalStyles.emojiOption}
+                                            onPress={() => handleEmojiPress(emoji)}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Text style={modalStyles.emojiOptionText}>{emoji}</Text>
+                                        </TouchableOpacity>
+                                    ))}
                                 </View>
+                            )}
+                        </ScrollView>
 
-                                {/* Actions */}
-                                <View style={modalStyles.buttonGroup}>
+                        {/* Attach bar — image & emoji, like FB's add-to-post row */}
+                        <View style={modalStyles.attachBar}>
+                            <Text style={modalStyles.attachLabel}>Add to your action</Text>
+                            <View style={modalStyles.attachActions}>
+                                {enableImageAttachment && (
                                     <TouchableOpacity
-                                        style={modalStyles.cancelBtn}
-                                        onPress={closeModal}
+                                        style={modalStyles.attachBtn}
+                                        onPress={handlePickImage}
                                         disabled={loading}
                                         activeOpacity={0.7}
                                     >
-                                        <Text style={modalStyles.cancelText}>Cancel</Text>
+                                        <Ionicons name="image" size={22} color="#45BD62" />
                                     </TouchableOpacity>
-
-                                    <TouchableOpacity
-                                        style={[modalStyles.submitBtn, { backgroundColor: accentColor }]}
-                                        onPress={handleCreate}
-                                        disabled={loading}
-                                        activeOpacity={0.8}
-                                    >
-                                        {loading ? (
-                                            <ActivityIndicator color={colors.onAccent} size="small" />
-                                        ) : (
-                                            <Text style={modalStyles.submitText}>{submitText}</Text>
-                                        )}
-                                    </TouchableOpacity>
-                                </View>
-                            </ScrollView>
-                        </TouchableOpacity>
-                    </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                    style={[
+                                        modalStyles.attachBtn,
+                                        showEmojiPicker && modalStyles.attachBtnActive,
+                                    ]}
+                                    onPress={() => setShowEmojiPicker((prev) => !prev)}
+                                    disabled={loading}
+                                    activeOpacity={0.7}
+                                >
+                                    <Ionicons name="happy" size={22} color="#F7B928" />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
                 </KeyboardAvoidingView>
             </Modal>
         </>
@@ -296,164 +381,113 @@ const styles = createThemedStyles((colors) => ({
     card: {
         backgroundColor: colors.card,
         borderRadius: radii.card,
-        padding: spacing.lg,
+        padding: spacing.md,
         borderWidth: 1,
         borderColor: colors.border,
         marginBottom: spacing.lg,
     },
-    backgroundGlowGreen: {
-        position: "absolute",
-        left: -80,
-        top: 240,
-        width: 180,
-        height: 180,
-        borderRadius: 999,
-        backgroundColor: colors.accentSoft,
-        opacity: 0,
-        transform: [{ scale: 1.2 }],
-    },
 
-    backgroundGlowBlue: {
-        position: "absolute",
-        right: -60,
-        bottom: 120,
-        width: 160,
-        height: 160,
-        borderRadius: 999,
-        backgroundColor: colors.accentSoft,
-        opacity: 0,
-        transform: [{ scale: 1.2 }],
-    },
-    topRow: {
+    composerRow: {
         flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-        marginBottom: spacing.lg,
-    },
-
-    graphicWrap: {
-        width: 50,
-        height: 50,
-        borderRadius: radii.input,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    image: {
-        width: 32,
-        height: 32,
-    },
-
-    copyWrap: {
-        flex: 1,
-    },
-
-    eyebrow: {
-        ...type.label,
-        color: colors.textTertiary,
-        fontSize: 11,
-        marginBottom: 4,
-    },
-
-    title: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 18,
-        marginBottom: 4,
-    },
-
-    description: {
-        fontFamily: fonts.body,
-        fontSize: 12,
-        color: colors.textTertiary,
-        lineHeight: 16,
-    },
-
-    footer: {
-        flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
         gap: spacing.sm,
     },
 
-    helperChip: {
-        flex: 1,
-        minHeight: 32,
-        borderRadius: radii.small,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingHorizontal: 10,
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    helperText: {
-        marginLeft: 5,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    button: {
+    avatar: {
+        width: 40,
         height: 40,
-        minWidth: 76,
-        paddingHorizontal: 12,
-        borderRadius: radii.button,
-        flexDirection: "row",
+        borderRadius: 999,
         alignItems: "center",
         justifyContent: "center",
     },
 
-    buttonText: {
-        marginLeft: 5,
+    avatarImage: {
+        width: 24,
+        height: 24,
+    },
+
+    composerInput: {
+        flex: 1,
+        height: 40,
+        borderRadius: 999,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.md,
+        justifyContent: "center",
+    },
+
+    composerPlaceholder: {
+        fontFamily: fonts.body,
+        fontSize: 14,
+        color: colors.textTertiary,
+    },
+
+    divider: {
+        height: 1,
+        backgroundColor: colors.border,
+        marginVertical: spacing.sm,
+    },
+
+    quickActionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.sm,
+    },
+
+    quickActionInfo: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+
+    quickActionText: {
+        flex: 1,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        color: colors.textTertiary,
+    },
+
+    quickActionBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: radii.small,
+    },
+
+    quickActionBtnText: {
         fontFamily: fonts.button,
-        fontSize: 12,
-        color: colors.onAccent,
+        fontSize: 13,
     },
 }));
-
-// ─── Modal Styles ─────────────────────────────────────────────────────────────
 
 const modalStyles = createThemedStyles((colors) => ({
     keyboardAvoid: {
         flex: 1,
-    },
-    overlay: {
-        flex: 1,
-        marginTop:30,
-        backgroundColor: colors.overlay,
         justifyContent: "flex-end",
     },
-    container: {
+    sheet: {
         backgroundColor: colors.card,
         borderTopLeftRadius: radii.large,
         borderTopRightRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,
-        paddingHorizontal: spacing.xxl,
-        paddingTop: spacing.xl,
-        paddingBottom: spacing.huge,
-        maxHeight: "90%",
+        maxHeight: "92%",
+        paddingTop: spacing.md,
+        flexDirection: "column",
     },
     header: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
-        marginBottom: 20,
+        justifyContent: "space-between",
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.sm,
     },
-    headerIcon: {
-        width: 36,
-        height: 36,
-        borderRadius: 10,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    headerTitle: {
-        flex: 1,
-        ...type.heading,
-        color: colors.text,
-    },
-    closeBtn: {
+    headerSideBtn: {
         width: 36,
         height: 36,
         borderRadius: radii.button,
@@ -461,73 +495,204 @@ const modalStyles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "center",
     },
-    divider: {
+    headerTitle: {
+        flex: 1,
+        textAlign: "center",
+        ...type.heading,
+        fontSize: 16,
+        color: colors.text,
+        marginHorizontal: spacing.sm,
+    },
+    postBtn: {
+        height: 36,
+        minWidth: 76,
+        paddingHorizontal: 16,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    postBtnDisabled: {
+        opacity: 0.4,
+    },
+    postBtnText: {
+        fontFamily: fonts.button,
+        fontSize: 13,
+        color: colors.onAccent,
+    },
+    headerDivider: {
         height: 1,
         backgroundColor: colors.border,
-        marginBottom: 24,
+        marginBottom: spacing.md,
     },
-    form: {
-        gap: 20,
-        marginBottom: 28,
+    body: {
+        paddingHorizontal: spacing.lg,
     },
-    formGroup: {
-        gap: 8,
+    bodyContent: {
+        paddingBottom: spacing.lg,
     },
-    labelRow: {
+    identityRow: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
+        gap: spacing.sm,
+        marginBottom: spacing.md,
     },
-    label: {
+    identityAvatar: {
+        width: 44,
+        height: 44,
+        borderRadius: 999,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    identityImage: {
+        width: 26,
+        height: 26,
+    },
+    identityName: {
+        ...type.heading,
+        fontSize: 15,
+        color: colors.text,
+        marginBottom: 2,
+    },
+    identityMeta: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        backgroundColor: colors.elevated,
+        borderRadius: radii.small,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        alignSelf: "flex-start",
+    },
+    identityMetaText: {
+        fontSize: 11,
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+    },
+    fieldBox: {
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radii.input,
+        backgroundColor: colors.elevated,
+        padding: spacing.sm,
+        marginBottom: spacing.md,
+    },
+    fieldHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        marginBottom: 8,
+    },
+    fieldIconWrap: {
+        width: 22,
+        height: 22,
+        borderRadius: 999,
+        backgroundColor: colors.card,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    fieldLabel: {
+        flex: 1,
         ...type.label,
         color: colors.textTertiary,
     },
-    charCount: {
-        fontSize: 12,
-        color: colors.textTertiary,
-    },
-    input: {
+    titleInput: {
         ...inputStyle,
-        height: 50,
-        paddingHorizontal: 16,
-        fontFamily: fonts.body,
-        fontSize: 15,
-    },
-    descriptionInput: {
-        height: undefined,
-        minHeight: 100,
-        paddingTop: 14,
-        paddingBottom: 14,
-    },
-    buttonGroup: {
-        flexDirection: "row",
-        gap: 12,
-    },
-    cancelBtn: {
-        flex: 1,
-        height: 50,
-        borderRadius: radii.button,
-        justifyContent: "center",
-        alignItems: "center",
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
-        backgroundColor: "transparent",
-    },
-    submitBtn: {
-        flex: 1,
-        height: 50,
-        borderRadius: radii.button,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    cancelText: {
-        fontFamily: fonts.button,
-        fontSize: 15,
+        backgroundColor: colors.card,
+        height: 48,
+        paddingHorizontal: 14,
+        fontFamily: fonts.heading,
+        fontSize: 16,
         color: colors.text,
     },
-    submitText: {
-        fontFamily: fonts.button,
-        fontSize: 15,
-        color: colors.onAccent,
+    descriptionInput: {
+        ...inputStyle,
+        backgroundColor: colors.card,
+        minHeight: 90,
+        paddingHorizontal: 14,
+        paddingTop: 12,
+        paddingBottom: 12,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        color: colors.text,
+        textAlignVertical: "top",
+    },
+    charCount: {
+        fontSize: 11,
+        color: colors.textTertiary,
+    },
+    imagePreviewWrap: {
+        position: "relative",
+        borderRadius: radii.input,
+        overflow: "hidden",
+        marginBottom: spacing.md,
+    },
+    imagePreview: {
+        width: "100%",
+        height: 160,
+        backgroundColor: colors.elevated,
+    },
+    imageRemoveBtn: {
+        position: "absolute",
+        top: 8,
+        right: 8,
+        width: 28,
+        height: 28,
+        borderRadius: 999,
+        backgroundColor: "rgba(0,0,0,0.55)",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    emojiPicker: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radii.input,
+        backgroundColor: colors.elevated,
+        padding: spacing.sm,
+        marginBottom: spacing.md,
+    },
+    emojiOption: {
+        width: 38,
+        height: 38,
+        borderRadius: radii.small,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.card,
+    },
+    emojiOptionText: {
+        fontSize: 18,
+    },
+    attachBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        borderTopWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.lg,
+    },
+    attachLabel: {
+        ...type.label,
+        color: colors.textTertiary,
+    },
+    attachActions: {
+        flexDirection: "row",
+        gap: spacing.sm,
+    },
+    attachBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    attachBtnActive: {
+        borderColor: colors.accent,
     },
 }));

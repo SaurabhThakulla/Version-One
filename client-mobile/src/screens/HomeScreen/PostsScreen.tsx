@@ -281,6 +281,7 @@ export default function FeedScreen() {
                         helperText="Photos, progress, questions"
                         accentColor={colors.accent}
                         onCreate={handleCreatePost}
+                        enableImageAttachment={true}
                     />
                 </View>
 

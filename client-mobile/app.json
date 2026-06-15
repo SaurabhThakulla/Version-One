@@ -41,6 +41,12 @@
       "expo-font",
       "expo-notifications",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos."
+        }
+      ],
+      [
         "expo-sensors",
         {
           "motionPermission": "AURA uses motion data to count your steps and show daily activity progress."
