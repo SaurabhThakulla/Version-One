@@ -48,7 +48,7 @@ export default createThemedStyles((colors) => ({
 
     title: {
         marginTop: 2,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.display,
         fontSize: 24,
         lineHeight: 30,
@@ -116,7 +116,7 @@ export default createThemedStyles((colors) => ({
     },
 
     todayText: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.labelStrong,
         fontSize: 13,
         fontWeight: "700",
@@ -166,7 +166,7 @@ export default createThemedStyles((colors) => ({
 
     calorieHeading: {
         marginTop: 3,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 18,
         lineHeight: 24,
@@ -200,7 +200,7 @@ export default createThemedStyles((colors) => ({
     },
 
     calorieBig: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.display,
         fontSize: 44,
         lineHeight: 50,
@@ -229,7 +229,7 @@ export default createThemedStyles((colors) => ({
     },
 
     circleText: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 17,
         fontWeight: "700",
@@ -259,7 +259,7 @@ export default createThemedStyles((colors) => ({
     },
 
     statValue: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 15,
     },
@@ -295,7 +295,7 @@ export default createThemedStyles((colors) => ({
 
     sectionTitle: {
         marginTop: 2,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 18,
     },
@@ -348,7 +348,7 @@ export default createThemedStyles((colors) => ({
     },
 
     mealTitle: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 14,
     },
@@ -427,7 +427,7 @@ export default createThemedStyles((colors) => ({
 
     foodName: {
         flexShrink: 1,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
         fontWeight: "700",
@@ -549,7 +549,7 @@ export default createThemedStyles((colors) => ({
     modalTitle: {
         marginTop: 4,
         ...type.heading,
-        color: colors.text,
+        color: colors.textTertiary,
     },
 
     modalCloseBtn: {
@@ -583,7 +583,7 @@ export default createThemedStyles((colors) => ({
         paddingHorizontal: 12,
         backgroundColor: colors.background,
         borderColor: colors.border,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 13,
     },
@@ -635,7 +635,7 @@ export default createThemedStyles((colors) => ({
     },
 
     cancelBtnText: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "700",
