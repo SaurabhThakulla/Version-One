@@ -21,6 +21,8 @@ import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/t
 
 const EMOJI_OPTIONS = ["😀", "🔥", "🎉", "👍", "❤️", "💡", "✅", "⭐"];
 
+type ActionCardVariant = "standard" | "post";
+
 type Props = {
     title: string;
     description: string;
@@ -28,6 +30,7 @@ type Props = {
     helperText?: string;
     image?: ImageSourcePropType;
     iconName?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+    variant?: ActionCardVariant;
 
     modalTitle?: string;
     titleLabel?: string;
@@ -54,6 +57,7 @@ export default function CreateActionCard({
     helperText = "Reusable shortcut",
     image,
     iconName = "shape-plus-outline",
+    variant,
 
     modalTitle,
     titleLabel = "Title",
@@ -78,12 +82,17 @@ export default function CreateActionCard({
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [attachedImage, setAttachedImage] = useState<string | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
 
     const resetForm = () => {
         setTitleValue("");
         setDescriptionValue("");
         setAttachedImage(null);
         setShowEmojiPicker(false);
+    };
+
+    const openModal = () => {
+        setShowModal(true);
     };
 
     const handlePickImage = async () => {
@@ -142,52 +151,95 @@ export default function CreateActionCard({
 
     const canSubmit = titleValue.trim().length > 0;
 
+    const renderActionIcon = (size: number, color: string, imageStyle = standardStyles.image) => (
+        image ? (
+            <Image source={image} style={imageStyle} resizeMode="contain" />
+        ) : (
+            <MaterialCommunityIcons name={iconName} size={size} color={color} />
+        )
+    );
+
+    const renderPostComposerCard = () => (
+        <View style={[styles.card, style]}>
+            <View style={styles.composerRow}>
+                <View style={[styles.avatar, { backgroundColor: accentColor }]}> 
+                    {renderActionIcon(22, colors.onAccent, styles.avatarImage)}
+                </View>
+
+                <TouchableOpacity
+                    style={styles.composerInput}
+                    onPress={openModal}
+                    activeOpacity={0.7}
+                >
+                    <Text style={styles.composerPlaceholder}>{title}</Text>
+                </TouchableOpacity>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.quickActionsRow}>
+                <View style={styles.quickActionInfo}>
+                    <Ionicons name="flash" size={16} color={accentColor} />
+                    <Text style={styles.quickActionText} numberOfLines={1}>
+                        {helperText}
+                    </Text>
+                </View>
+
+                <TouchableOpacity
+                    style={styles.quickActionBtn}
+                    onPress={openModal}
+                    activeOpacity={0.7}
+                >
+                    <Ionicons name="add-circle" size={20} color={accentColor} />
+                    <Text style={[styles.quickActionBtnText, { color: accentColor }]}> 
+                        {buttonText}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+
+    const renderStandardActionCard = () => (
+        <TouchableOpacity
+            style={[standardStyles.card, style]}
+            onPress={openModal}
+            activeOpacity={0.86}
+        >
+            <View style={[standardStyles.accentRail, { backgroundColor: accentColor }]} />
+
+            <View style={standardStyles.contentRow}>
+                <View style={standardStyles.iconWrap}>
+                    {renderActionIcon(24, accentColor)}
+                </View>
+
+                <View style={standardStyles.copyWrap}>
+                    <Text style={standardStyles.eyebrow}>{eyebrow}</Text>
+                    <Text style={standardStyles.title}>{title}</Text>
+                    <Text style={standardStyles.description}>{description}</Text>
+                </View>
+            </View>
+
+            <View style={standardStyles.footerRow}>
+                <View style={standardStyles.helperPill}>
+                    <Ionicons name="flash-outline" size={13} color={accentColor} />
+                    <Text style={standardStyles.helperText} numberOfLines={1}>
+                        {helperText}
+                    </Text>
+                </View>
+
+                <View style={[standardStyles.button, { backgroundColor: accentColor }]}>
+                    <Text style={standardStyles.buttonText}>{buttonText}</Text>
+                    <Ionicons name="arrow-forward" size={15} color={colors.onAccent} />
+                </View>
+            </View>
+        </TouchableOpacity>
+    );
+
     return (
         <>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
-            {/* ── Composer bar (FB "What's on your mind?" style) ── */}
-            <View style={[styles.card, style]}>
-                <View style={styles.composerRow}>
-                    <View style={[styles.avatar, { backgroundColor: accentColor }]}>
-                        {image ? (
-                            <Image source={image} style={styles.avatarImage} resizeMode="contain" />
-                        ) : (
-                            <MaterialCommunityIcons name={iconName} size={22} color={colors.onAccent} />
-                        )}
-                    </View>
-
-                    <TouchableOpacity
-                        style={styles.composerInput}
-                        onPress={() => setShowModal(true)}
-                        activeOpacity={0.7}
-                    >
-                        <Text style={styles.composerPlaceholder}>{title}</Text>
-                    </TouchableOpacity>
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.quickActionsRow}>
-                    <View style={styles.quickActionInfo}>
-                        <Ionicons name="flash" size={16} color={accentColor} />
-                        <Text style={styles.quickActionText} numberOfLines={1}>
-                            {helperText}
-                        </Text>
-                    </View>
-
-                    <TouchableOpacity
-                        style={styles.quickActionBtn}
-                        onPress={() => setShowModal(true)}
-                        activeOpacity={0.7}
-                    >
-                        <Ionicons name="add-circle" size={20} color={accentColor} />
-                        <Text style={[styles.quickActionBtnText, { color: accentColor }]}>
-                            {buttonText}
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
+            {isPostCard ? renderPostComposerCard() : renderStandardActionCard()}
 
             {/* ── Composer modal (FB "Create post" style) ── */}
             <Modal
@@ -245,12 +297,8 @@ export default function CreateActionCard({
                         >
                             {/* Identity row, like FB shows the poster + audience */}
                             <View style={modalStyles.identityRow}>
-                                <View style={[modalStyles.identityAvatar, { backgroundColor: accentColor }]}>
-                                    {image ? (
-                                        <Image source={image} style={modalStyles.identityImage} resizeMode="contain" />
-                                    ) : (
-                                        <MaterialCommunityIcons name={iconName} size={20} color={colors.onAccent} />
-                                    )}
+                                <View style={[modalStyles.identityAvatar, { backgroundColor: accentColor }]}> 
+                                    {renderActionIcon(20, colors.onAccent, modalStyles.identityImage)}
                                 </View>
                                 <View>
                                     <Text style={modalStyles.identityName}>{title}</Text>
@@ -376,6 +424,108 @@ export default function CreateActionCard({
         </>
     );
 }
+
+const standardStyles = createThemedStyles((colors) => ({
+    card: {
+        position: "relative",
+        overflow: "hidden",
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.md,
+        marginBottom: spacing.lg,
+    },
+    accentRail: {
+        position: "absolute",
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: 4,
+    },
+    contentRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        paddingLeft: 4,
+    },
+    iconWrap: {
+        width: 46,
+        height: 46,
+        borderRadius: radii.input,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    image: {
+        width: 28,
+        height: 28,
+    },
+    copyWrap: {
+        flex: 1,
+    },
+    eyebrow: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
+        marginBottom: 4,
+    },
+    title: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        marginBottom: 4,
+    },
+    description: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 17,
+    },
+    footerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.sm,
+        marginTop: spacing.md,
+        paddingLeft: 4,
+    },
+    helperPill: {
+        flex: 1,
+        minHeight: 34,
+        borderRadius: radii.small,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    helperText: {
+        flex: 1,
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+    },
+    button: {
+        height: 36,
+        minWidth: 104,
+        paddingHorizontal: 12,
+        borderRadius: radii.button,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+    },
+    buttonText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 12,
+    },
+}));
 
 const styles = createThemedStyles((colors) => ({
     card: {
