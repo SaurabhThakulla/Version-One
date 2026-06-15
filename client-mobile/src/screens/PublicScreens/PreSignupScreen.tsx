@@ -586,7 +586,7 @@ const styles = createThemedStyles((colors) => ({
         ...type.display,
         fontSize: 33,
         fontFamily: fonts.display,
-        color: colors.text,
+        color: colors.textTertiary,
         lineHeight: 40,
         letterSpacing: -1,
         marginBottom: 10,
@@ -650,7 +650,7 @@ const styles = createThemedStyles((colors) => ({
     choiceText: {
         fontSize: 15.5,
         fontFamily: fonts.heading,
-        color: colors.text,
+        color: colors.textTertiary,
         letterSpacing: -0.2,
     },
     choiceTextSelected: {
@@ -703,7 +703,7 @@ const styles = createThemedStyles((colors) => ({
     planName: {
         fontFamily: fonts.heading,
         fontSize: 16,
-        color: colors.text,
+        color: colors.textTertiary,
         letterSpacing: -0.2,
     },
     planNameSelected: {
@@ -713,7 +713,7 @@ const styles = createThemedStyles((colors) => ({
         marginTop: 4,
         fontFamily: fonts.display,
         fontSize: 22,
-        color: colors.text,
+        color: colors.textTertiary,
         letterSpacing: -0.6,
     },
     planPriceSelected: {

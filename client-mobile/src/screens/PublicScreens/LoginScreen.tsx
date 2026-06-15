@@ -76,7 +76,7 @@ export default function LoginScreen() {
             const message = axios.isAxiosError<{ message?: string }>(error)
                 ? error.response?.data?.message ??
                 (error.message.includes("Network Error")
-                    ? "Cannot reach server. Check EXPO_PUBLIC_API_URL and ensure backend is running on port 4000."
+                    ? "Server didnt respond try again"
                     : "Please check your details and try again.")
                 : "Please check your details and try again.";
             setToastMsg(message);

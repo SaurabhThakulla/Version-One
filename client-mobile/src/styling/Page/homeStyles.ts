@@ -308,7 +308,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     workoutFeatureSubtitle: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontSize: 12,
         textAlign: "center",
         lineHeight: 16,
