@@ -107,16 +107,14 @@ export const workoutSetSchema = z.object({
     setNumber: z.number().int().min(1),
     reps: z.number().int().min(0),
     weight: numericWorkoutValueSchema.optional().default(0),
-    completed: z.boolean().optional(),
 });
 
 export const workoutSetUpdateSchema = z.object({
     setNumber: z.number().int().min(1).optional(),
     reps: z.number().int().min(0).optional(),
     weight: numericWorkoutValueSchema.optional(),
-    completed: z.boolean().optional(),
 }).refine(
-    hasAtLeastOneField(["setNumber", "reps", "weight", "completed"]),
+    hasAtLeastOneField(["setNumber", "reps", "weight"]),
     {
         message: "At least one set field is required",
     }
