@@ -1,25 +1,103 @@
 import { z } from "zod";
 
+const slugSchema = z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+const numericWorkoutValueSchema = z.preprocess(
+    (value) => {
+        if (typeof value === "string") {
+            return Number(value.trim());
+        }
+
+        return value;
+    },
+    z.number().finite().min(0)
+);
+
+const percentageSchema = z.number().int().min(1).max(100);
+
+const hasAtLeastOneField = (fields: string[]) => (data: Record<string, unknown>) =>
+    fields.some((field) => data[field] !== undefined);
+
+export const workoutRangeQuerySchema = z.object({
+    range: z.enum(["week", "month", "year"]).optional().default("week"),
+});
+
+export const muscleGroupSchema = z.object({
+    name: z.string().trim().min(1).max(80),
+    slug: slugSchema,
+    parentSlug: slugSchema.nullable().optional(),
+    level: z.enum(["group", "muscle"]).optional().default("group"),
+});
+
+export const exerciseCatalogSchema = z.object({
+    name: z.string().trim().min(2).max(120),
+    slug: slugSchema,
+    equipment: z.string().trim().max(80).optional().default(""),
+});
+
+export const exerciseCatalogUpdateSchema = z.object({
+    name: z.string().trim().min(2).max(120).optional(),
+    slug: slugSchema.optional(),
+    equipment: z.string().trim().max(80).optional(),
+}).refine(
+    hasAtLeastOneField(["name", "slug", "equipment"]),
+    {
+        message: "At least one catalog exercise field is required",
+    }
+);
+
+export const exerciseMuscleTargetsSchema = z.object({
+    targets: z
+        .array(z.object({
+            muscleGroupId: z.string().uuid(),
+            percentage: percentageSchema,
+        }))
+        .min(1)
+        .max(20)
+        .refine(
+            (targets) => new Set(targets.map((target) => target.muscleGroupId)).size === targets.length,
+            { message: "Muscle targets must be unique" }
+        )
+        .refine(
+            (targets) => targets.reduce((sum, target) => sum + target.percentage, 0) === 100,
+            { message: "Muscle target percentages must total 100" }
+        ),
+});
+
 export const workoutSplitSchema = z.object({
     title: z.string().trim().min(2).max(60),
     description: z.string().trim().max(160).optional().default(""),
 });
 
-export const workoutSplitUpdateSchema = workoutSplitSchema.partial().refine(
-    (data) => data.title !== undefined || data.description !== undefined,
+export const workoutSplitUpdateSchema = z.object({
+    title: z.string().trim().min(2).max(60).optional(),
+    description: z.string().trim().max(160).optional(),
+}).refine(
+    hasAtLeastOneField(["title", "description"]),
     {
         message: "At least one split field is required",
     }
 );
 
 export const workoutExerciseSchema = z.object({
+    exerciseCatalogId: z.string().uuid().nullable().optional(),
     title: z.string().trim().min(2).max(80),
     targetMuscle: z.string().trim().max(60).optional().default(""),
     orderIndex: z.number().int().min(0).optional().default(0),
 });
 
-export const workoutExerciseUpdateSchema = workoutExerciseSchema.partial().refine(
-    (data) => data.title !== undefined || data.targetMuscle !== undefined || data.orderIndex !== undefined,
+export const workoutExerciseUpdateSchema = z.object({
+    exerciseCatalogId: z.string().uuid().nullable().optional(),
+    title: z.string().trim().min(2).max(80).optional(),
+    targetMuscle: z.string().trim().max(60).optional(),
+    orderIndex: z.number().int().min(0).optional(),
+}).refine(
+    hasAtLeastOneField(["exerciseCatalogId", "title", "targetMuscle", "orderIndex"]),
     {
         message: "At least one exercise field is required",
     }
@@ -28,16 +106,17 @@ export const workoutExerciseUpdateSchema = workoutExerciseSchema.partial().refin
 export const workoutSetSchema = z.object({
     setNumber: z.number().int().min(1),
     reps: z.number().int().min(0),
-    weight: z.number().int().min(0).optional().default(0),
-    completed: z.boolean().optional().default(false),
+    weight: numericWorkoutValueSchema.optional().default(0),
+    completed: z.boolean().optional(),
 });
 
-export const workoutSetUpdateSchema = workoutSetSchema.partial().refine(
-    (data) =>
-        data.setNumber !== undefined ||
-        data.reps !== undefined ||
-        data.weight !== undefined ||
-        data.completed !== undefined,
+export const workoutSetUpdateSchema = z.object({
+    setNumber: z.number().int().min(1).optional(),
+    reps: z.number().int().min(0).optional(),
+    weight: numericWorkoutValueSchema.optional(),
+    completed: z.boolean().optional(),
+}).refine(
+    hasAtLeastOneField(["setNumber", "reps", "weight", "completed"]),
     {
         message: "At least one set field is required",
     }
@@ -49,13 +128,30 @@ export const workoutSessionStartSchema = z.object({
 });
 
 export const workoutSessionUpdateSchema = z.object({
-    status: z.string().trim().min(1).optional(),
+    status: z.enum(["active", "completed", "cancelled"]).optional(),
     notes: z.string().trim().max(160).optional(),
     durationMinutes: z.number().int().min(0).optional(),
 });
 
+const workoutSessionSetFinishSchema = z.object({
+    setNumber: z.number().int().min(1),
+    reps: z.number().int().min(0),
+    weight: numericWorkoutValueSchema.optional().default(0),
+    isCompleted: z.boolean().optional().default(true),
+});
+
+const workoutSessionExerciseFinishSchema = z.object({
+    workoutExerciseId: z.string().uuid().nullable().optional(),
+    exerciseCatalogId: z.string().uuid().nullable().optional(),
+    nameSnapshot: z.string().trim().min(1).max(120),
+    orderIndex: z.number().int().min(0).optional().default(0),
+    sets: z.array(workoutSessionSetFinishSchema).max(50).optional().default([]),
+});
+
 export const workoutSessionFinishSchema = z.object({
     durationMinutes: z.number().int().min(0).optional().default(0),
-    notes: z.string().trim().max(160).optional().default(""),
+    caloriesBurned: numericWorkoutValueSchema.optional(),
+    notes: z.string().trim().max(500).optional().default(""),
     completedSetIds: z.array(z.string().uuid()).max(300).optional(),
+    exercises: z.array(workoutSessionExerciseFinishSchema).max(80).optional(),
 });
