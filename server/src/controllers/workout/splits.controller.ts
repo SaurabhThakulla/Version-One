@@ -1,0 +1,501 @@
+import express from "express";
+import type { Request, Response } from "express";
+import { and, asc, eq } from "drizzle-orm";
+import { ZodError } from "zod";
+
+import { db } from "../../db/index.js";
+import { workoutExercises, workoutSets, workoutSplits } from "../../db/workout.schema.js";
+import {
+    workoutExerciseSchema,
+    workoutExerciseUpdateSchema,
+    workoutSetSchema,
+    workoutSetUpdateSchema,
+    workoutSplitSchema,
+    workoutSplitUpdateSchema,
+} from "../../utils/workout.zod.js";
+import { parseUuidParam } from "../../utils/params.zod.js";
+import {
+    getCatalogExercise,
+    getOwnedExercise,
+    getOwnedSet,
+    getOwnedSplit,
+    getUserId,
+    getWorkoutSplitDetails,
+    serializePlannedSet,
+} from "./workout.service.js";
+
+export const workoutSplitsRouter = express.Router();
+
+type SplitParams = {
+    splitId: string;
+};
+
+type ExerciseParams = {
+    exerciseId: string;
+};
+
+type SetParams = {
+    setId: string;
+};
+
+workoutSplitsRouter.get("/splits", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const splits = await getWorkoutSplitDetails(userId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout splits",
+            splits,
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout splits:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout splits" });
+    }
+});
+
+workoutSplitsRouter.get("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const split = await getOwnedSplit(userId, splitId);
+        if (!split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
+        }
+
+        const details = await getWorkoutSplitDetails(userId);
+        const selectedSplit = details.find((item) => item.id === split.id);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout split",
+            split: selectedSplit ?? null,
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout split:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout split" });
+    }
+});
+
+workoutSplitsRouter.post("/splits", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const payload = workoutSplitSchema.parse(req.body);
+        const [split] = await db
+            .insert(workoutSplits)
+            .values({
+                userId,
+                title: payload.title,
+                description: payload.description,
+            })
+            .returning();
+
+        return res.status(201).json({
+            success: true,
+            message: "Workout split created",
+            split: {
+                ...split,
+                exercises: [],
+            },
+            splitId: split!.id,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to create workout split:", error);
+        return res.status(500).json({ success: false, message: "Failed to create workout split" });
+    }
+});
+
+workoutSplitsRouter.put("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutSplitUpdateSchema.parse(req.body);
+        const split = await getOwnedSplit(userId, splitId);
+        if (!split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
+        }
+
+        const [updatedSplit] = await db
+            .update(workoutSplits)
+            .set({
+                title: payload.title ?? split.title,
+                description: payload.description ?? split.description,
+                updatedAt: new Date(),
+            })
+            .where(and(eq(workoutSplits.id, split.id), eq(workoutSplits.userId, userId)))
+            .returning();
+        const details = await getWorkoutSplitDetails(userId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout split updated",
+            split: details.find((item) => item.id === updatedSplit!.id) ?? updatedSplit,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update workout split:", error);
+        return res.status(500).json({ success: false, message: "Failed to update workout split" });
+    }
+});
+
+workoutSplitsRouter.delete("/splits/:splitId", async (req: Request<SplitParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const split = await getOwnedSplit(userId, splitId);
+        if (!split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
+        }
+
+        await db
+            .delete(workoutSplits)
+            .where(and(eq(workoutSplits.id, splitId), eq(workoutSplits.userId, userId)));
+
+        return res.status(200).json({ success: true, message: "Workout split deleted" });
+    } catch (error) {
+        console.error("Failed to delete workout split:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete workout split" });
+    }
+});
+
+workoutSplitsRouter.post("/splits/:splitId/exercises", async (
+    req: Request<SplitParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const splitId = parseUuidParam(req.params.splitId);
+        if (!splitId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutExerciseSchema.parse(req.body);
+        const split = await getOwnedSplit(userId, splitId);
+        if (!split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
+        }
+
+        if (payload.exerciseCatalogId && !await getCatalogExercise(payload.exerciseCatalogId)) {
+            return res.status(404).json({ success: false, message: "Catalog exercise not found" });
+        }
+
+        const [exercise] = await db
+            .insert(workoutExercises)
+            .values({
+                splitId,
+                userId,
+                exerciseCatalogId: payload.exerciseCatalogId ?? null,
+                title: payload.title,
+                targetMuscle: payload.targetMuscle,
+                orderIndex: payload.orderIndex,
+            })
+            .returning();
+
+        return res.status(201).json({
+            success: true,
+            message: "Workout exercise created",
+            exercise: {
+                ...exercise,
+                sets: [],
+            },
+            exerciseId: exercise!.id,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to create workout exercise:", error);
+        return res.status(500).json({ success: false, message: "Failed to create workout exercise" });
+    }
+});
+
+workoutSplitsRouter.get("/exercises/:exerciseId", async (req: Request<ExerciseParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const exercise = await getOwnedExercise(userId, exerciseId);
+        if (!exercise) {
+            return res.status(404).json({ success: false, message: "Workout exercise not found" });
+        }
+
+        const sets = await db
+            .select()
+            .from(workoutSets)
+            .where(and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, userId)))
+            .orderBy(asc(workoutSets.setNumber));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout exercise",
+            exercise: {
+                ...exercise,
+                sets: sets.map(serializePlannedSet),
+            },
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout exercise:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout exercise" });
+    }
+});
+
+workoutSplitsRouter.put("/exercises/:exerciseId", async (req: Request<ExerciseParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutExerciseUpdateSchema.parse(req.body);
+        const exercise = await getOwnedExercise(userId, exerciseId);
+        if (!exercise) {
+            return res.status(404).json({ success: false, message: "Workout exercise not found" });
+        }
+
+        if (payload.exerciseCatalogId && !await getCatalogExercise(payload.exerciseCatalogId)) {
+            return res.status(404).json({ success: false, message: "Catalog exercise not found" });
+        }
+
+        const [updatedExercise] = await db
+            .update(workoutExercises)
+            .set({
+                exerciseCatalogId: payload.exerciseCatalogId === undefined
+                    ? exercise.exerciseCatalogId
+                    : payload.exerciseCatalogId,
+                title: payload.title ?? exercise.title,
+                targetMuscle: payload.targetMuscle ?? exercise.targetMuscle,
+                orderIndex: payload.orderIndex ?? exercise.orderIndex,
+            })
+            .where(and(eq(workoutExercises.id, exercise.id), eq(workoutExercises.userId, userId)))
+            .returning();
+
+        const sets = await db
+            .select()
+            .from(workoutSets)
+            .where(and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, userId)))
+            .orderBy(asc(workoutSets.setNumber));
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout exercise updated",
+            exercise: {
+                ...updatedExercise,
+                sets: sets.map(serializePlannedSet),
+            },
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update workout exercise:", error);
+        return res.status(500).json({ success: false, message: "Failed to update workout exercise" });
+    }
+});
+
+workoutSplitsRouter.delete("/exercises/:exerciseId", async (
+    req: Request<ExerciseParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const exercise = await getOwnedExercise(userId, exerciseId);
+        if (!exercise) {
+            return res.status(404).json({ success: false, message: "Workout exercise not found" });
+        }
+
+        await db
+            .delete(workoutExercises)
+            .where(and(eq(workoutExercises.id, exercise.id), eq(workoutExercises.userId, userId)));
+
+        return res.status(200).json({ success: true, message: "Workout exercise deleted" });
+    } catch (error) {
+        console.error("Failed to delete workout exercise:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete workout exercise" });
+    }
+});
+
+workoutSplitsRouter.post("/exercises/:exerciseId/sets", async (
+    req: Request<ExerciseParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const exerciseId = parseUuidParam(req.params.exerciseId);
+        if (!exerciseId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutSetSchema.parse(req.body);
+        const exercise = await getOwnedExercise(userId, exerciseId);
+        if (!exercise) {
+            return res.status(404).json({ success: false, message: "Workout exercise not found" });
+        }
+
+        const [set] = await db
+            .insert(workoutSets)
+            .values({
+                exerciseId,
+                userId,
+                setNumber: payload.setNumber,
+                reps: payload.reps,
+                weight: payload.weight.toString(),
+            })
+            .returning();
+
+        return res.status(201).json({
+            success: true,
+            message: "Workout set created",
+            set: serializePlannedSet(set!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to create workout set:", error);
+        return res.status(500).json({ success: false, message: "Failed to create workout set" });
+    }
+});
+
+workoutSplitsRouter.get("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const set = await getOwnedSet(userId, setId);
+        if (!set) {
+            return res.status(404).json({ success: false, message: "Workout set not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout set",
+            set: serializePlannedSet(set),
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout set:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout set" });
+    }
+});
+
+workoutSplitsRouter.put("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutSetUpdateSchema.parse(req.body);
+        const set = await getOwnedSet(userId, setId);
+        if (!set) {
+            return res.status(404).json({ success: false, message: "Workout set not found" });
+        }
+
+        const [updatedSet] = await db
+            .update(workoutSets)
+            .set({
+                setNumber: payload.setNumber ?? set.setNumber,
+                reps: payload.reps ?? set.reps,
+                weight: payload.weight === undefined ? set.weight : payload.weight.toString(),
+            })
+            .where(and(eq(workoutSets.id, set.id), eq(workoutSets.userId, userId)))
+            .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout set updated",
+            set: serializePlannedSet(updatedSet!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update workout set:", error);
+        return res.status(500).json({ success: false, message: "Failed to update workout set" });
+    }
+});
+
+workoutSplitsRouter.delete("/sets/:setId", async (req: Request<SetParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const setId = parseUuidParam(req.params.setId);
+        if (!setId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const set = await getOwnedSet(userId, setId);
+        if (!set) {
+            return res.status(404).json({ success: false, message: "Workout set not found" });
+        }
+
+        await db
+            .delete(workoutSets)
+            .where(and(eq(workoutSets.id, set.id), eq(workoutSets.userId, userId)));
+
+        return res.status(200).json({ success: true, message: "Workout set deleted" });
+    } catch (error) {
+        console.error("Failed to delete workout set:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete workout set" });
+    }
+});
