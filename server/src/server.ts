@@ -20,7 +20,7 @@ import { requireAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
-import { workoutRouter } from "./controllers/workout.controller.js";
+import { workoutRouter } from "./controllers/workout/workout.controller.js";
 import { hydrationRouter } from "./controllers/hydration/hydration.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
