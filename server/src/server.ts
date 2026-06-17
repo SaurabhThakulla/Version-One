@@ -1,6 +1,8 @@
 import express from "express";
 import "dotenv/config";
 import cors from "cors";
+import swaggerUi from "swagger-ui-express";
+import swaggerSpec from "./swagger.js";
 import { login, signup } from "./controllers/auth.controller.js";
 import {
     deletePost as deleteAdminPost,
@@ -49,6 +51,7 @@ app.use(cors({
     origin: "*",
     credentials: false,
 }));
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
 app.use(globalRateLimiter);
 app.use(express.json());

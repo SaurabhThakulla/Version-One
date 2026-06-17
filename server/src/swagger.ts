@@ -1,0 +1,1873 @@
+const swaggerSpec = {
+    openapi: "3.0.3",
+    info: {
+        title: "Aurax API",
+        version: "1.0.0",
+        description:
+            "REST API for the Aura fitness & health tracking app. All protected endpoints require a Bearer JWT token obtained from `/login` or `/signup`.",
+        contact: { name: "Aura" },
+    },
+    servers: [
+        { url: "http://localhost:5000", description: "Local" },
+        { url: "https://version-one-1.onrender.com", description: "Production" },
+    ],
+    tags: [
+        { name: "Auth", description: "Sign up and log in" },
+        { name: "Profile", description: "User profile and stats" },
+        { name: "Categories", description: "Task categories" },
+        { name: "Tasks", description: "Daily tasks and XP" },
+        { name: "Posts", description: "Community feed" },
+        { name: "Hydration", description: "Water intake tracking" },
+        { name: "Workouts – Muscles", description: "Muscle group reference data" },
+        { name: "Workouts – Catalog", description: "Exercise catalog (admin-managed)" },
+        { name: "Workouts – Splits", description: "User workout splits, exercises and planned sets" },
+        { name: "Workouts – Sessions", description: "Active and completed workout sessions" },
+        { name: "Workouts – Summaries", description: "Aggregate workout stats" },
+        { name: "Food", description: "Food database management" },
+        { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
+        { name: "Shop", description: "Coins, ad rewards and memberships" },
+        { name: "Notifications", description: "Push notification device management" },
+        { name: "Admin", description: "Admin-only dashboard and moderation endpoints" },
+        { name: "System", description: "Health check" },
+    ],
+    components: {
+        securitySchemes: {
+            bearerAuth: {
+                type: "http",
+                scheme: "bearer",
+                bearerFormat: "JWT",
+            },
+        },
+        schemas: {
+            SuccessMessage: {
+                type: "object",
+                properties: {
+                    success: { type: "boolean", example: true },
+                    message: { type: "string" },
+                },
+            },
+            ErrorResponse: {
+                type: "object",
+                properties: {
+                    success: { type: "boolean", example: false },
+                    message: { type: "string" },
+                },
+            },
+            AuthUser: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    username: { type: "string" },
+                    email: { type: "string", format: "email" },
+                    role: { type: "string", enum: ["user", "admin"] },
+                },
+            },
+            AuthResponse: {
+                type: "object",
+                properties: {
+                    success: { type: "boolean", example: true },
+                    token: { type: "string", description: "JWT (60 min expiry)" },
+                    user: { $ref: "#/components/schemas/AuthUser" },
+                    message: { type: "string" },
+                },
+            },
+            Profile: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    username: { type: "string" },
+                    email: { type: "string", format: "email" },
+                    role: { type: "string" },
+                    xp: { type: "integer" },
+                    level: { type: "integer" },
+                    xpForNextLevel: { type: "integer" },
+                    tasksDoneToday: { type: "integer" },
+                    currentStreak: { type: "integer" },
+                    longestStreak: { type: "integer" },
+                    weeklyActivity: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                day: { type: "string", example: "Mon" },
+                                count: { type: "integer" },
+                            },
+                        },
+                    },
+                    posts: { type: "array", items: { $ref: "#/components/schemas/Post" } },
+                },
+            },
+            Category: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string" },
+                    userid: { type: "string", format: "uuid" },
+                },
+            },
+            Task: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string" },
+                    description: { type: "string" },
+                    status: { type: "boolean" },
+                    userId: { type: "string", format: "uuid" },
+                    categoryId: { type: "string", format: "uuid" },
+                    createdAt: { type: "string", format: "date-time" },
+                },
+            },
+            Post: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string" },
+                    description: { type: "string" },
+                    userId: { type: "string", format: "uuid" },
+                    votes: { type: "integer" },
+                    score: { type: "number", description: "HN-style decay score" },
+                    userVoted: { type: "boolean" },
+                    username: { type: "string" },
+                    authorRole: { type: "string" },
+                    createdAt: { type: "string", format: "date-time" },
+                    updatedAt: { type: "string", format: "date-time" },
+                },
+            },
+            Hydration: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    entryDate: { type: "string", format: "date" },
+                    intakeMl: { type: "integer" },
+                    goalMl: { type: "integer" },
+                    progressPercent: { type: "integer", minimum: 0, maximum: 100 },
+                    createdAt: { type: "string", format: "date-time" },
+                    updatedAt: { type: "string", format: "date-time" },
+                },
+            },
+            MuscleGroup: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    name: { type: "string" },
+                    slug: { type: "string" },
+                    parentSlug: { type: "string", nullable: true },
+                    level: { type: "string", enum: ["primary", "secondary"] },
+                },
+            },
+            CatalogExercise: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    name: { type: "string" },
+                    slug: { type: "string" },
+                    equipment: { type: "string" },
+                    description: { type: "string", nullable: true },
+                    instructions: { type: "string", nullable: true },
+                    targets: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                muscleGroupId: { type: "string", format: "uuid" },
+                                percentage: { type: "number" },
+                            },
+                        },
+                    },
+                },
+            },
+            WorkoutSplit: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string" },
+                    description: { type: "string", nullable: true },
+                    exercises: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/WorkoutExercise" },
+                    },
+                },
+            },
+            WorkoutExercise: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    title: { type: "string" },
+                    targetMuscle: { type: "string", nullable: true },
+                    orderIndex: { type: "integer" },
+                    exerciseCatalogId: { type: "string", format: "uuid", nullable: true },
+                    sets: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/WorkoutSet" },
+                    },
+                },
+            },
+            WorkoutSet: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    setNumber: { type: "integer" },
+                    reps: { type: "integer" },
+                    weight: { type: "number" },
+                },
+            },
+            WorkoutSession: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    splitId: { type: "string", format: "uuid", nullable: true },
+                    status: { type: "string", enum: ["active", "completed", "cancelled"] },
+                    notes: { type: "string", nullable: true },
+                    durationMinutes: { type: "integer", nullable: true },
+                    caloriesBurned: { type: "number", nullable: true },
+                    startedAt: { type: "string", format: "date-time" },
+                    finishedAt: { type: "string", format: "date-time", nullable: true },
+                },
+            },
+            WorkoutDailySummary: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    date: { type: "string", format: "date" },
+                    totalSessions: { type: "integer" },
+                    totalDurationMinutes: { type: "integer" },
+                    totalCaloriesBurned: { type: "number" },
+                    totalSets: { type: "integer" },
+                    totalReps: { type: "integer" },
+                    totalVolume: { type: "number" },
+                },
+            },
+            Food: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    name: { type: "string" },
+                    brandname: { type: "string", nullable: true },
+                    barcode: { type: "string", nullable: true },
+                    foodCategory: {
+                        type: "string",
+                        enum: ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"],
+                    },
+                    source: { type: "string", enum: ["admin", "user", "open_food_facts"] },
+                    verification: { type: "string", enum: ["verified", "pending", "rejected"] },
+                    isVerified: { type: "boolean" },
+                    visibility: { type: "string", enum: ["public", "private"] },
+                    nutrients: { type: "object", description: "Macro/micro nutrient data" },
+                    servingUnit: { type: "string" },
+                    servingSize: { type: "number" },
+                },
+            },
+            DiaryEntry: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    foodId: { type: "string", format: "uuid", nullable: true },
+                    name: { type: "string" },
+                    mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
+                    diaryDate: { type: "string", format: "date" },
+                    quantity: { type: "number" },
+                    unit: { type: "string" },
+                    calories: { type: "number" },
+                    proteinGrams: { type: "number" },
+                    carbsGrams: { type: "number" },
+                    fatGrams: { type: "number" },
+                    createdAt: { type: "string", format: "date-time" },
+                },
+            },
+            Shop: {
+                type: "object",
+                properties: {
+                    coins: { type: "integer" },
+                    membership: {
+                        type: "object",
+                        properties: {
+                            planId: { type: "string" },
+                            expiresAt: { type: "string", format: "date-time", nullable: true },
+                        },
+                    },
+                    banners: { type: "array", items: { type: "string" } },
+                },
+            },
+        },
+        parameters: {
+            RangeQuery: {
+                name: "range",
+                in: "query",
+                schema: { type: "string", enum: ["week", "month", "3months", "year", "all"], default: "week" },
+            },
+        },
+    },
+    security: [{ bearerAuth: [] }],
+    paths: {
+        // ── System ──────────────────────────────────────────────────────────
+        "/health": {
+            get: {
+                tags: ["System"],
+                summary: "Health check",
+                security: [],
+                responses: {
+                    200: {
+                        description: "Server is up",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        status: { type: "string", example: "ok" },
+                                        uptimeSeconds: { type: "integer" },
+                                        timestamp: { type: "string", format: "date-time" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+
+        // ── Auth ─────────────────────────────────────────────────────────────
+        "/signup": {
+            post: {
+                tags: ["Auth"],
+                summary: "Create a new account",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["username", "email", "password"],
+                                properties: {
+                                    username: { type: "string", minLength: 3, maxLength: 50 },
+                                    email: { type: "string", format: "email" },
+                                    password: { type: "string", minLength: 6 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Account created", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    409: { description: "Email already in use", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/login": {
+            post: {
+                tags: ["Auth"],
+                summary: "Log in",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["email", "password"],
+                                properties: {
+                                    email: { type: "string", format: "email" },
+                                    password: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    401: { description: "Invalid credentials", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+
+        // ── Profile ──────────────────────────────────────────────────────────
+        "/profile/me": {
+            get: {
+                tags: ["Profile"],
+                summary: "Get current user profile",
+                description: "Returns user info, XP, level, streaks, weekly task activity, and last 10 posts.",
+                responses: {
+                    200: {
+                        description: "Profile data",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        profile: { $ref: "#/components/schemas/Profile" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    404: { description: "User not found" },
+                },
+            },
+            patch: {
+                tags: ["Profile"],
+                summary: "Update username and email",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["username", "email"],
+                                properties: {
+                                    username: { type: "string", minLength: 3, maxLength: 50 },
+                                    email: { type: "string", format: "email", maxLength: 254 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Profile updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, user: { $ref: "#/components/schemas/AuthUser" } } } } } },
+                    409: { description: "Email already in use" },
+                },
+            },
+        },
+
+        // ── Categories ───────────────────────────────────────────────────────
+        "/categories/get-categories": {
+            get: {
+                tags: ["Categories"],
+                summary: "List all categories for the current user",
+                responses: {
+                    200: {
+                        description: "Category list",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        categories: { type: "array", items: { $ref: "#/components/schemas/Category" } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/categories/add-categories": {
+            post: {
+                tags: ["Categories"],
+                summary: "Create a category",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
+                },
+                responses: {
+                    201: { description: "Category created" },
+                    409: { description: "Category already exists" },
+                },
+            },
+        },
+        "/categories/update-categories/{id}": {
+            put: {
+                tags: ["Categories"],
+                summary: "Rename a category",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
+                },
+                responses: {
+                    200: { description: "Category updated" },
+                    404: { description: "Not found" },
+                    409: { description: "Duplicate title" },
+                },
+            },
+        },
+        "/categories/delete-categories/{id}": {
+            delete: {
+                tags: ["Categories"],
+                summary: "Delete a category",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Deleted" },
+                    404: { description: "Not found" },
+                },
+            },
+        },
+
+        // ── Tasks ────────────────────────────────────────────────────────────
+        "/tasks/get-tasks/{categoryId}": {
+            get: {
+                tags: ["Tasks"],
+                summary: "List tasks for a category",
+                parameters: [{ name: "categoryId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: {
+                        description: "Task list",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        tasks: { type: "array", items: { $ref: "#/components/schemas/Task" } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/tasks/add-task": {
+            post: {
+                tags: ["Tasks"],
+                summary: "Create a task",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title", "categoryId"],
+                                properties: {
+                                    title: { type: "string" },
+                                    description: { type: "string" },
+                                    categoryId: { type: "string", format: "uuid" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Task created" },
+                    404: { description: "Category not found" },
+                },
+            },
+        },
+        "/tasks/edit-task/{id}": {
+            put: {
+                tags: ["Tasks"],
+                summary: "Edit task title / description",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title"],
+                                properties: {
+                                    title: { type: "string" },
+                                    description: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Task updated" } },
+            },
+        },
+        "/tasks/update-task/{id}": {
+            put: {
+                tags: ["Tasks"],
+                summary: "Toggle task completion (awards / deducts 5 XP)",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["status"],
+                                properties: { status: { type: "boolean" } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Task status updated and XP adjusted" },
+                    404: { description: "Task not found" },
+                },
+            },
+        },
+        "/tasks/delete-task/{id}": {
+            delete: {
+                tags: ["Tasks"],
+                summary: "Delete a task",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Task deleted" }, 404: { description: "Not found" } },
+            },
+        },
+        "/tasks/reset-daily": {
+            post: {
+                tags: ["Tasks"],
+                summary: "Reset all tasks to incomplete for a new day",
+                description: "Sets status = false on all user tasks. Does not affect XP or streaks.",
+                responses: { 200: { description: "Tasks reset" } },
+            },
+        },
+
+        // ── Posts ────────────────────────────────────────────────────────────
+        "/posts/get-posts": {
+            get: {
+                tags: ["Posts"],
+                summary: "Fetch community feed (ranked, cursor-paginated)",
+                parameters: [
+                    { name: "limit", in: "query", schema: { type: "integer", default: 20, maximum: 100 } },
+                    { name: "cursor", in: "query", description: "Decay score cursor from previous page", schema: { type: "number" } },
+                ],
+                responses: {
+                    200: {
+                        description: "Paginated posts",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        posts: { type: "array", items: { $ref: "#/components/schemas/Post" } },
+                                        nextCursor: { type: "number", nullable: true },
+                                        hasNextPage: { type: "boolean" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/posts/my-posts": {
+            get: {
+                tags: ["Posts"],
+                summary: "List posts created by the current user",
+                responses: {
+                    200: {
+                        description: "User posts",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, posts: { type: "array", items: { $ref: "#/components/schemas/Post" } } } } } },
+                    },
+                },
+            },
+        },
+        "/posts/add-post": {
+            post: {
+                tags: ["Posts"],
+                summary: "Create a post",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title", "description"],
+                                properties: {
+                                    title: { type: "string" },
+                                    description: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Post created" },
+                    409: { description: "Duplicate post title" },
+                },
+            },
+        },
+        "/posts/edit-post/{id}": {
+            put: {
+                tags: ["Posts"],
+                summary: "Edit a post",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title", "description"],
+                                properties: {
+                                    title: { type: "string" },
+                                    description: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Post updated" },
+                    404: { description: "Post not found" },
+                    409: { description: "Duplicate title" },
+                },
+            },
+        },
+        "/posts/vote/{id}": {
+            put: {
+                tags: ["Posts"],
+                summary: "Toggle vote on a post (also awards / deducts 5 XP from the author)",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: {
+                        description: "Vote toggled",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        message: { type: "string" },
+                                        userVoted: { type: "boolean" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/posts/delete-post/{id}": {
+            delete: {
+                tags: ["Posts"],
+                summary: "Delete a post",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Post deleted" }, 404: { description: "Not found" } },
+            },
+        },
+
+        // ── Hydration ────────────────────────────────────────────────────────
+        "/hydration": {
+            get: {
+                tags: ["Hydration"],
+                summary: "Get today's hydration entry (auto-created if missing)",
+                responses: {
+                    200: {
+                        description: "Today's hydration",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } },
+                    },
+                },
+            },
+        },
+        "/hydration/add": {
+            put: {
+                tags: ["Hydration"],
+                summary: "Add 200 ml to today's intake",
+                responses: { 200: { description: "Intake updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } } } },
+            },
+        },
+        "/hydration/remove": {
+            put: {
+                tags: ["Hydration"],
+                summary: "Remove 200 ml from today's intake (floor 0)",
+                responses: { 200: { description: "Intake updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } } } },
+            },
+        },
+        "/hydration/update": {
+            put: {
+                tags: ["Hydration"],
+                summary: "Increment or decrement intake by 200 ml",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["action"],
+                                properties: {
+                                    action: { type: "string", enum: ["increment", "increase", "add", "decrement", "decrease", "remove"] },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Intake updated" } },
+            },
+        },
+        "/hydration/goal": {
+            put: {
+                tags: ["Hydration"],
+                summary: "Set today's water goal",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["goalMl"],
+                                properties: { goalMl: { type: "integer", minimum: 0 } },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Goal updated" } },
+            },
+        },
+
+        // ── Workouts – Muscles ───────────────────────────────────────────────
+        "/workouts/muscles": {
+            get: {
+                tags: ["Workouts – Muscles"],
+                summary: "Get all muscle groups (nested tree)",
+                responses: {
+                    200: {
+                        description: "Muscle groups",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        muscleGroups: { type: "array", items: { $ref: "#/components/schemas/MuscleGroup" } },
+                                        muscles: { type: "array", description: "Parent muscles with nested children", items: { allOf: [{ $ref: "#/components/schemas/MuscleGroup" }, { type: "object", properties: { children: { type: "array", items: { $ref: "#/components/schemas/MuscleGroup" } } } }] } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+            post: {
+                tags: ["Workouts – Muscles"],
+                summary: "Create a muscle group (admin only)",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["name", "slug", "level"],
+                                properties: {
+                                    name: { type: "string" },
+                                    slug: { type: "string" },
+                                    parentSlug: { type: "string" },
+                                    level: { type: "string", enum: ["primary", "secondary"] },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Muscle group created" },
+                    409: { description: "Slug already exists" },
+                },
+            },
+        },
+
+        // ── Workouts – Catalog ───────────────────────────────────────────────
+        "/workouts/exercises/catalog": {
+            get: {
+                tags: ["Workouts – Catalog"],
+                summary: "List all catalog exercises with muscle targets",
+                responses: {
+                    200: {
+                        description: "Exercise catalog",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercises: { type: "array", items: { $ref: "#/components/schemas/CatalogExercise" } } } } } },
+                    },
+                },
+            },
+            post: {
+                tags: ["Workouts – Catalog"],
+                summary: "Add exercise to catalog (admin only)",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["name", "slug", "equipment"],
+                                properties: {
+                                    name: { type: "string" },
+                                    slug: { type: "string" },
+                                    equipment: { type: "string" },
+                                    description: { type: "string" },
+                                    instructions: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Exercise created" }, 409: { description: "Slug already exists" } },
+            },
+        },
+        "/workouts/exercises/catalog/{exerciseId}": {
+            get: {
+                tags: ["Workouts – Catalog"],
+                summary: "Get a catalog exercise by ID",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Exercise", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercise: { $ref: "#/components/schemas/CatalogExercise" } } } } } }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Workouts – Catalog"],
+                summary: "Update a catalog exercise (admin only)",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    name: { type: "string" },
+                                    slug: { type: "string" },
+                                    equipment: { type: "string" },
+                                    description: { type: "string" },
+                                    instructions: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Exercise updated" }, 404: { description: "Not found" } },
+            },
+            delete: {
+                tags: ["Workouts – Catalog"],
+                summary: "Delete a catalog exercise (admin only)",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" }, 404: { description: "Not found" } },
+            },
+        },
+        "/workouts/exercises/catalog/{exerciseId}/muscle-targets": {
+            post: {
+                tags: ["Workouts – Catalog"],
+                summary: "Set muscle targets for a catalog exercise (admin only, replaces existing)",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["targets"],
+                                properties: {
+                                    targets: {
+                                        type: "array",
+                                        items: {
+                                            type: "object",
+                                            required: ["muscleGroupId", "percentage"],
+                                            properties: {
+                                                muscleGroupId: { type: "string", format: "uuid" },
+                                                percentage: { type: "number", minimum: 0, maximum: 100 },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Targets saved" }, 404: { description: "Exercise or muscle group not found" } },
+            },
+        },
+
+        // ── Workouts – Splits ────────────────────────────────────────────────
+        "/workouts/splits": {
+            get: {
+                tags: ["Workouts – Splits"],
+                summary: "List user's workout splits (with exercises and sets)",
+                responses: {
+                    200: {
+                        description: "Splits",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, splits: { type: "array", items: { $ref: "#/components/schemas/WorkoutSplit" } } } } } },
+                    },
+                },
+            },
+            post: {
+                tags: ["Workouts – Splits"],
+                summary: "Create a workout split",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title"],
+                                properties: {
+                                    title: { type: "string" },
+                                    description: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Split created", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, split: { $ref: "#/components/schemas/WorkoutSplit" }, splitId: { type: "string", format: "uuid" } } } } } } },
+            },
+        },
+        "/workouts/splits/{splitId}": {
+            get: {
+                tags: ["Workouts – Splits"],
+                summary: "Get a single workout split",
+                parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Split detail" }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Workouts – Splits"],
+                summary: "Update a workout split",
+                parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", properties: { title: { type: "string" }, description: { type: "string" } } } } },
+                },
+                responses: { 200: { description: "Split updated" } },
+            },
+            delete: {
+                tags: ["Workouts – Splits"],
+                summary: "Delete a workout split",
+                parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" } },
+            },
+        },
+        "/workouts/splits/{splitId}/exercises": {
+            post: {
+                tags: ["Workouts – Splits"],
+                summary: "Add an exercise to a split",
+                parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title", "orderIndex"],
+                                properties: {
+                                    title: { type: "string" },
+                                    targetMuscle: { type: "string" },
+                                    orderIndex: { type: "integer" },
+                                    exerciseCatalogId: { type: "string", format: "uuid", description: "Link to catalog exercise (optional)" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Exercise added" } },
+            },
+        },
+        "/workouts/exercises/{exerciseId}": {
+            get: {
+                tags: ["Workouts – Splits"],
+                summary: "Get a workout exercise with planned sets",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Exercise with sets" }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Workouts – Splits"],
+                summary: "Update a workout exercise",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    title: { type: "string" },
+                                    targetMuscle: { type: "string" },
+                                    orderIndex: { type: "integer" },
+                                    exerciseCatalogId: { type: "string", format: "uuid" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Exercise updated" } },
+            },
+            delete: {
+                tags: ["Workouts – Splits"],
+                summary: "Delete a workout exercise",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" } },
+            },
+        },
+        "/workouts/exercises/{exerciseId}/sets": {
+            post: {
+                tags: ["Workouts – Splits"],
+                summary: "Add a planned set to an exercise",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["setNumber", "reps", "weight"],
+                                properties: {
+                                    setNumber: { type: "integer" },
+                                    reps: { type: "integer" },
+                                    weight: { type: "number" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Set created" } },
+            },
+        },
+        "/workouts/sets/{setId}": {
+            get: {
+                tags: ["Workouts – Splits"],
+                summary: "Get a planned set",
+                parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Set" }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Workouts – Splits"],
+                summary: "Update a planned set",
+                parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", properties: { setNumber: { type: "integer" }, reps: { type: "integer" }, weight: { type: "number" } } } } },
+                },
+                responses: { 200: { description: "Set updated" } },
+            },
+            delete: {
+                tags: ["Workouts – Splits"],
+                summary: "Delete a planned set",
+                parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" } },
+            },
+        },
+
+        // ── Workouts – Sessions ──────────────────────────────────────────────
+        "/workouts/sessions": {
+            get: {
+                tags: ["Workouts – Sessions"],
+                summary: "List all sessions (all statuses)",
+                responses: {
+                    200: {
+                        description: "Sessions",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, sessions: { type: "array", items: { $ref: "#/components/schemas/WorkoutSession" } } } } } },
+                    },
+                },
+            },
+        },
+        "/workouts/sessions/history": {
+            get: {
+                tags: ["Workouts – Sessions"],
+                summary: "List completed sessions with full exercise detail",
+                responses: { 200: { description: "Completed session history" } },
+            },
+        },
+        "/workouts/sessions/start": {
+            post: {
+                tags: ["Workouts – Sessions"],
+                summary: "Start a new workout session",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["splitId"],
+                                properties: {
+                                    splitId: { type: "string", format: "uuid" },
+                                    notes: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Session started", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" } } } } } } },
+            },
+        },
+        "/workouts/sessions/{sessionId}": {
+            get: {
+                tags: ["Workouts – Sessions"],
+                summary: "Get a single workout session",
+                parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Session" }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Workouts – Sessions"],
+                summary: "Update session notes / status / duration",
+                parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    status: { type: "string", enum: ["active", "completed", "cancelled"] },
+                                    notes: { type: "string" },
+                                    durationMinutes: { type: "integer" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Session updated" } },
+            },
+            delete: {
+                tags: ["Workouts – Sessions"],
+                summary: "Delete a session (reverses daily summary stats)",
+                parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" } },
+            },
+        },
+        "/workouts/sessions/{sessionId}/cancel": {
+            put: {
+                tags: ["Workouts – Sessions"],
+                summary: "Cancel an active session",
+                parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Session cancelled" }, 409: { description: "Session is not active" } },
+            },
+        },
+        "/workouts/sessions/{sessionId}/finish": {
+            post: {
+                tags: ["Workouts – Sessions"],
+                summary: "Finish a session — saves sets, computes muscle impacts and daily summaries",
+                parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["durationMinutes", "exercises"],
+                                properties: {
+                                    durationMinutes: { type: "integer" },
+                                    notes: { type: "string" },
+                                    caloriesBurned: { type: "number", description: "Optional override; estimated automatically if omitted" },
+                                    exercises: {
+                                        type: "array",
+                                        items: {
+                                            type: "object",
+                                            properties: {
+                                                exerciseCatalogId: { type: "string", format: "uuid" },
+                                                workoutExerciseId: { type: "string", format: "uuid" },
+                                                nameSnapshot: { type: "string" },
+                                                orderIndex: { type: "integer" },
+                                                sets: {
+                                                    type: "array",
+                                                    items: {
+                                                        type: "object",
+                                                        properties: {
+                                                            setNumber: { type: "integer" },
+                                                            reps: { type: "integer" },
+                                                            weight: { type: "number" },
+                                                            isCompleted: { type: "boolean" },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Session finished" }, 409: { description: "Session is not active" } },
+            },
+        },
+
+        // ── Workouts – Summaries ─────────────────────────────────────────────
+        "/workouts/muscle-summary": {
+            get: {
+                tags: ["Workouts – Summaries"],
+                summary: "Aggregated muscle volume by range",
+                parameters: [{ $ref: "#/components/parameters/RangeQuery" }],
+                responses: {
+                    200: {
+                        description: "Muscle summary",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        range: { type: "string" },
+                                        totalVolume: { type: "number" },
+                                        muscles: { type: "array", items: { type: "object", properties: { name: { type: "string" }, sets: { type: "number" }, reps: { type: "number" }, volume: { type: "number" }, percentage: { type: "integer" } } } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/workouts/daily-summary": {
+            get: {
+                tags: ["Workouts – Summaries"],
+                summary: "Daily workout summaries by range",
+                parameters: [{ $ref: "#/components/parameters/RangeQuery" }],
+                responses: { 200: { description: "Daily summaries", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, summaries: { type: "array", items: { $ref: "#/components/schemas/WorkoutDailySummary" } } } } } } } },
+            },
+        },
+        "/workouts/profile-summary": {
+            get: {
+                tags: ["Workouts – Summaries"],
+                summary: "Lifetime, monthly, weekly and today workout totals plus last session",
+                responses: {
+                    200: {
+                        description: "Profile summary",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        todayTotal: { type: "object" },
+                                        thisWeekTotal: { type: "object" },
+                                        thisMonthTotal: { type: "object" },
+                                        lifetimeTotal: { type: "object" },
+                                        totalSessions: { type: "integer" },
+                                        totalVolume: { type: "number" },
+                                        totalSets: { type: "integer" },
+                                        totalReps: { type: "integer" },
+                                        totalDuration: { type: "integer" },
+                                        lastWorkout: { $ref: "#/components/schemas/WorkoutSession" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+
+        // ── Food ─────────────────────────────────────────────────────────────
+        "/foods": {
+            get: {
+                tags: ["Food"],
+                summary: "Search food database (own foods + verified public foods)",
+                parameters: [
+                    { name: "q", in: "query", schema: { type: "string", maxLength: 100 } },
+                    { name: "category", in: "query", schema: { type: "string", enum: ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"] } },
+                    { name: "limit", in: "query", schema: { type: "integer", default: 30, maximum: 100 } },
+                ],
+                responses: {
+                    200: {
+                        description: "Food list",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } },
+                    },
+                },
+            },
+        },
+        "/foods/add-food-data": {
+            post: {
+                tags: ["Food"],
+                summary: "Submit a new food. Admins get it verified immediately; users get 'pending'.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["name", "foodCategory", "visibility", "nutrients", "servingUnit", "servingSize"],
+                                properties: {
+                                    name: { type: "string" },
+                                    brandname: { type: "string" },
+                                    barcode: { type: "string" },
+                                    foodCategory: { type: "string", enum: ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"] },
+                                    visibility: { type: "string", enum: ["public", "private"] },
+                                    nutrients: { type: "object", description: "{ macro: { calories, protein, carbs, fat }, micro: {...} }" },
+                                    servingUnit: { type: "string" },
+                                    servingSize: { type: "number" },
+                                    servingOptions: { type: "array", items: { type: "object" } },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Food created" },
+                    409: { description: "Duplicate food" },
+                },
+            },
+        },
+        "/foods/my-submissions": {
+            get: {
+                tags: ["Food"],
+                summary: "List all foods submitted by the current user",
+                responses: { 200: { description: "Submissions", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } } } },
+            },
+        },
+        "/foods/{foodId}": {
+            get: {
+                tags: ["Food"],
+                summary: "Get a food by ID",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Food detail" }, 404: { description: "Not found" } },
+            },
+            put: {
+                tags: ["Food"],
+                summary: "Update a food (owner or admin)",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, brandname: { type: "string" }, barcode: { type: "string" }, foodCategory: { type: "string" }, visibility: { type: "string" }, nutrients: { type: "object" }, servingUnit: { type: "string" }, servingSize: { type: "number" }, servingOptions: { type: "array" } } } } },
+                },
+                responses: { 200: { description: "Updated" }, 403: { description: "Not your food" } },
+            },
+            delete: {
+                tags: ["Food"],
+                summary: "Delete a food (owner or admin)",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" }, 403: { description: "Forbidden" } },
+            },
+        },
+
+        // ── Food Diary ────────────────────────────────────────────────────────
+        "/food/diary/search": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "Search foods to add to diary (Open Food Facts + local DB)",
+                parameters: [{ name: "query", in: "query", required: true, schema: { type: "string", minLength: 2 } }],
+                responses: { 200: { description: "Matching foods" } },
+            },
+        },
+        "/food/diary/add-selected": {
+            post: {
+                tags: ["Food Diary"],
+                summary: "Add a selected food search result to the diary",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["food", "mealType", "diaryDate"],
+                                properties: {
+                                    food: {
+                                        oneOf: [
+                                            { type: "object", properties: { source: { type: "string", enum: ["open_food_facts"] }, id: { type: "string" } } },
+                                            { type: "object", properties: { source: { type: "string", enum: ["food_storage"] }, id: { type: "string", format: "uuid" } } },
+                                        ],
+                                    },
+                                    quantity: { type: "number" },
+                                    servingSize: { type: "number" },
+                                    servingUnit: { type: "string" },
+                                    servingOptionId: { type: "string", format: "uuid" },
+                                    mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
+                                    diaryDate: { type: "string", format: "date" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Food added to diary" } },
+            },
+        },
+        "/food/diary/search-add": {
+            post: {
+                tags: ["Food Diary"],
+                summary: "Search for a food by name and immediately add it to the diary",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["query", "servingUnit", "mealType"],
+                                properties: {
+                                    query: { type: "string" },
+                                    quantity: { type: "number" },
+                                    servingSize: { type: "number" },
+                                    servingUnit: { type: "string" },
+                                    servingOptionId: { type: "string", format: "uuid" },
+                                    mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
+                                    diaryDate: { type: "string", format: "date" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Food found and added to diary" } },
+            },
+        },
+        "/food/barcode/{barcode}": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "Look up a food by barcode (local DB first, then Open Food Facts)",
+                parameters: [{ name: "barcode", in: "path", required: true, schema: { type: "string" } }],
+                responses: {
+                    200: { description: "Food found" },
+                    404: { description: "Not found — client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                },
+            },
+        },
+        "/foods/diary": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "Get diary entries for a date",
+                parameters: [{ name: "date", in: "query", schema: { type: "string", format: "date" }, description: "Defaults to today" }],
+                responses: { 200: { description: "Diary entries grouped by meal type" } },
+            },
+            post: {
+                tags: ["Food Diary"],
+                summary: "Add a diary entry directly (manual entry)",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["foodId", "mealType", "diaryDate", "quantity", "unit"],
+                                properties: {
+                                    foodId: { type: "string", format: "uuid" },
+                                    mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
+                                    diaryDate: { type: "string", format: "date" },
+                                    quantity: { type: "number" },
+                                    unit: { type: "string" },
+                                    servingOptionId: { type: "string", format: "uuid" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Entry added" } },
+            },
+        },
+        "/foods/diary/{diaryId}": {
+            put: {
+                tags: ["Food Diary"],
+                summary: "Update a diary entry (quantity / unit / meal type)",
+                parameters: [{ name: "diaryId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", properties: { quantity: { type: "number" }, unit: { type: "string" }, mealType: { type: "string" }, servingOptionId: { type: "string", format: "uuid" } } } } },
+                },
+                responses: { 200: { description: "Entry updated" } },
+            },
+            delete: {
+                tags: ["Food Diary"],
+                summary: "Remove a diary entry",
+                parameters: [{ name: "diaryId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Entry deleted" } },
+            },
+        },
+        "/foods/nutrition-summary": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "Aggregated nutrition totals for a date",
+                parameters: [{ name: "date", in: "query", schema: { type: "string", format: "date" } }],
+                responses: { 200: { description: "Nutrition summary (calories, protein, carbs, fat)" } },
+            },
+        },
+        "/foods/nutrition-goal": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "Get the user's nutrition goal",
+                responses: { 200: { description: "Nutrition goal" } },
+            },
+            put: {
+                tags: ["Food Diary"],
+                summary: "Set nutrition goal (full macro targets)",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", properties: { calories: { type: "number" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" } } } } },
+                },
+                responses: { 200: { description: "Goal updated" } },
+            },
+        },
+        "/foods/nutrition-goal/calories": {
+            put: {
+                tags: ["Food Diary"],
+                summary: "Update just the calorie goal",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["calories"], properties: { calories: { type: "number" } } } } },
+                },
+                responses: { 200: { description: "Calorie goal updated" } },
+            },
+        },
+        "/foods/custom-meals": {
+            get: {
+                tags: ["Food Diary"],
+                summary: "List user's custom meals",
+                responses: { 200: { description: "Custom meals" } },
+            },
+            post: {
+                tags: ["Food Diary"],
+                summary: "Create a custom meal (optionally with ingredients)",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["name"],
+                                properties: {
+                                    name: { type: "string" },
+                                    description: { type: "string" },
+                                    items: { type: "array", description: "Up to 30 food ingredients", items: { type: "object" } },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Custom meal created" } },
+            },
+        },
+        "/foods/custom-meals/{mealId}": {
+            put: {
+                tags: ["Food Diary"],
+                summary: "Update a custom meal",
+                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, description: { type: "string" } } } } } },
+                responses: { 200: { description: "Meal updated" } },
+            },
+            delete: {
+                tags: ["Food Diary"],
+                summary: "Delete a custom meal",
+                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Deleted" } },
+            },
+        },
+        "/foods/custom-meals/{mealId}/log": {
+            post: {
+                tags: ["Food Diary"],
+                summary: "Log a custom meal to the diary",
+                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["mealType", "diaryDate"], properties: { mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] }, diaryDate: { type: "string", format: "date" } } } } },
+                },
+                responses: { 201: { description: "Meal logged to diary" } },
+            },
+        },
+        "/foods/custom-meals/{mealId}/items": {
+            post: {
+                tags: ["Food Diary"],
+                summary: "Add an ingredient to a custom meal",
+                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["food", "quantity", "unit"],
+                                properties: {
+                                    food: { type: "object", description: "{ source: 'food_storage'|'open_food_facts', id: string }" },
+                                    quantity: { type: "number" },
+                                    unit: { type: "string" },
+                                    servingOptionId: { type: "string", format: "uuid" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 201: { description: "Ingredient added" } },
+            },
+        },
+        "/foods/custom-meals/{mealId}/items/{itemId}": {
+            put: {
+                tags: ["Food Diary"],
+                summary: "Update a custom meal ingredient",
+                parameters: [
+                    { name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "itemId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { quantity: { type: "number" }, unit: { type: "string" }, servingOptionId: { type: "string", format: "uuid" } } } } } },
+                responses: { 200: { description: "Ingredient updated" } },
+            },
+            delete: {
+                tags: ["Food Diary"],
+                summary: "Remove a custom meal ingredient",
+                parameters: [
+                    { name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "itemId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                responses: { 200: { description: "Ingredient removed" } },
+            },
+        },
+
+        // ── Shop ─────────────────────────────────────────────────────────────
+        "/shop": {
+            get: {
+                tags: ["Shop"],
+                summary: "Get the user's shop state (coins, membership, owned banners)",
+                responses: {
+                    200: {
+                        description: "Shop state",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, shop: { $ref: "#/components/schemas/Shop" } } } } },
+                    },
+                },
+            },
+        },
+        "/shop/rewards/ads/session": {
+            post: {
+                tags: ["Shop"],
+                summary: "Create an ad reward session (idempotency key for claiming reward)",
+                responses: { 200: { description: "Session created with idempotency key" } },
+            },
+        },
+        "/shop/rewards/ads/claim": {
+            post: {
+                tags: ["Shop"],
+                summary: "Claim coins after watching a rewarded ad",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["idempotencyKey"], properties: { idempotencyKey: { type: "string" } } } } },
+                },
+                responses: {
+                    200: { description: "Coins awarded" },
+                    409: { description: "Already claimed" },
+                },
+            },
+        },
+        "/shop/banners/{bannerId}/purchase": {
+            post: {
+                tags: ["Shop"],
+                summary: "Purchase a banner with coins",
+                parameters: [{ name: "bannerId", in: "path", required: true, schema: { type: "string" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["idempotencyKey"], properties: { idempotencyKey: { type: "string" } } } } },
+                },
+                responses: { 200: { description: "Banner unlocked" } },
+            },
+        },
+        "/shop/memberships/{planId}/orders": {
+            post: {
+                tags: ["Shop"],
+                summary: "Create a membership order (Stripe checkout — not yet configured)",
+                parameters: [{ name: "planId", in: "path", required: true, schema: { type: "string" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["idempotencyKey"], properties: { idempotencyKey: { type: "string" } } } } },
+                },
+                responses: { 201: { description: "Order created" } },
+            },
+        },
+        "/shop/memberships/{planId}/purchase": {
+            post: {
+                tags: ["Shop"],
+                summary: "Purchase a membership with coins",
+                parameters: [{ name: "planId", in: "path", required: true, schema: { type: "string" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["idempotencyKey"], properties: { idempotencyKey: { type: "string" } } } } },
+                },
+                responses: { 200: { description: "Membership activated" } },
+            },
+        },
+
+        // ── Notifications ─────────────────────────────────────────────────────
+        "/notifications/register": {
+            post: {
+                tags: ["Notifications"],
+                summary: "Register a device for push notifications",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["token", "platform"],
+                                properties: {
+                                    token: { type: "string", description: "Expo push token" },
+                                    platform: { type: "string", enum: ["android", "ios"] },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: { 200: { description: "Device registered" } },
+            },
+            delete: {
+                tags: ["Notifications"],
+                summary: "Unregister a device from push notifications",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["token"], properties: { token: { type: "string" } } } } },
+                },
+                responses: { 200: { description: "Device unregistered" } },
+            },
+        },
+
+        // ── Admin ─────────────────────────────────────────────────────────────
+        "/dashboard/stats": {
+            get: {
+                tags: ["Admin"],
+                summary: "Dashboard stats (admin)",
+                responses: { 200: { description: "Aggregate stats" } },
+            },
+        },
+        "/admin/dashboard": {
+            get: {
+                tags: ["Admin"],
+                summary: "Admin dashboard overview",
+                responses: { 200: { description: "Admin dashboard data" } },
+            },
+        },
+        "/admin/notifications/broadcast": {
+            post: {
+                tags: ["Admin"],
+                summary: "Broadcast push notification to all registered devices",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["title", "description"],
+                                properties: {
+                                    title: { type: "string", maxLength: 100 },
+                                    description: { type: "string", maxLength: 240 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: {
+                        description: "Notification queued",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        message: { type: "string" },
+                                        result: {
+                                            type: "object",
+                                            properties: {
+                                                registeredDevices: { type: "integer" },
+                                                attempted: { type: "integer" },
+                                                queued: { type: "integer" },
+                                                failed: { type: "integer" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/admin/users/{id}/role": {
+            patch: {
+                tags: ["Admin"],
+                summary: "Update a user's role",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["role"], properties: { role: { type: "string", enum: ["user", "admin"] } } } } },
+                },
+                responses: { 200: { description: "Role updated" } },
+            },
+        },
+        "/admin/users/{id}": {
+            delete: {
+                tags: ["Admin"],
+                summary: "Delete a user account",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "User deleted" } },
+            },
+        },
+        "/admin/posts/{id}": {
+            delete: {
+                tags: ["Admin"],
+                summary: "Delete any post (moderation)",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: { 200: { description: "Post deleted" } },
+            },
+        },
+    },
+};
+
+export default swaggerSpec;
