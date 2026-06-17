@@ -58,7 +58,7 @@ const targets = parseTargets(readArgs("target"));
 if (!name || !slug || targets.length === 0) {
     console.error([
         "Usage:",
-        "node scripts/add-workout-catalog-entry.mjs --name \"Dumbbell Fly\" --equipment \"Dumbbells\" --description \"A chest isolation movement.\" --step \"Set cables or dumbbells at chest height.\" --step \"Bring hands together with soft elbows.\" --target chest=80 --target front-delts=20",
+        "node scripts/add-workout-catalog-entry.mjs --name \"Dumbbell Fly\" --equipment \"Dumbbells\" --description \"A chest isolation movement.\" --step \"Set cables or dumbbells at chest height.\" --step \"Bring hands together with soft elbows.\" --target chest-muscle=80 --target front-delts=20",
         "",
         "Targets must use existing muscle slugs and should add up to 100.",
     ].join("\n"));

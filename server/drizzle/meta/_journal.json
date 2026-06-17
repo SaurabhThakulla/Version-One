@@ -197,6 +197,13 @@
       "when": 1781726400000,
       "tag": "0027_exercise_catalog_details",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1781730000000,
+      "tag": "0028_add_chest_forearms_sub_muscles",
+      "breakpoints": true
     }
   ]
 }

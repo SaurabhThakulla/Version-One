@@ -15,6 +15,7 @@ const GROUP_LABELS = {
     shoulders: "Shoulders",
     arms: "Arms",
     core: "Core",
+    "chest-muscle": "Chest",
     lats: "Lats",
     traps: "Traps",
     "lower-back": "Lower Back",
@@ -203,8 +204,8 @@ const EXERCISE_GROUPS = {
         ["Tricep Kickback", "Dumbbell"],
         ["Machine Tricep Extension", "Machine"],
         ["JM Press", "Barbell"],
-        ["Cross Body Hammer Curl", "Dumbbells"],
-        ["Overhead Cable Tricep Extension", "Cable"],
+        ["Wrist Curl", "Dumbbells"],
+        ["Reverse Wrist Curl", "Dumbbells"],
     ],
     core: [
         ["Plank", "Bodyweight"],
@@ -263,11 +264,11 @@ function targetsFor(group, name) {
     const normalized = name.toLowerCase();
 
     if (group === "chest") {
-        if (normalized.includes("fly")) return targetEntries({ chest: 90, "front-delts": 10 });
+        if (normalized.includes("fly")) return targetEntries({ "chest-muscle": 90, "front-delts": 10 });
         if (normalized.includes("dip") || normalized.includes("push")) {
-            return targetEntries({ chest: 60, triceps: 25, "front-delts": 15 });
+            return targetEntries({ "chest-muscle": 60, triceps: 25, "front-delts": 15 });
         }
-        return targetEntries({ chest: 70, "front-delts": 15, triceps: 15 });
+        return targetEntries({ "chest-muscle": 70, "front-delts": 15, triceps: 15 });
     }
 
     if (group === "back") {
@@ -343,6 +344,11 @@ function targetsFor(group, name) {
             normalized.includes("close grip")
         ) {
             return targetEntries({ triceps: 100 });
+        }
+        if (normalized.includes("wrist")) return targetEntries({ forearms: 100 });
+        if (normalized.includes("reverse curl")) return targetEntries({ forearms: 70, biceps: 30 });
+        if (normalized.includes("hammer") || normalized.includes("zottman")) {
+            return targetEntries({ biceps: 65, forearms: 35 });
         }
         return targetEntries({ biceps: 100 });
     }

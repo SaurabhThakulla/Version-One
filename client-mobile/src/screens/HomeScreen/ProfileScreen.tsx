@@ -81,6 +81,7 @@ const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
 
 const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
 const CHILD_MUSCLE_LABELS = [
+    "Chest",
     "Lats",
     "Traps",
     "Lower Back",
@@ -92,6 +93,7 @@ const CHILD_MUSCLE_LABELS = [
     "Side Delts",
     "Biceps",
     "Triceps",
+    "Forearms",
     "Abs",
 ];
 const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
@@ -103,6 +105,7 @@ const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
     core: "Core",
 };
 const CHILD_PARENT_BY_LABEL: Record<string, string> = {
+    Chest: "Chest",
     Lats: "Back",
     Traps: "Back",
     "Lower Back": "Back",
@@ -114,6 +117,7 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     "Side Delts": "Shoulders",
     Biceps: "Arms",
     Triceps: "Arms",
+    Forearms: "Arms",
     Abs: "Core",
 };
 
