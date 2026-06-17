@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import {
     getCompletedWorkoutHistory,
+    getWorkoutCatalog,
     getWorkoutSessions,
     getWorkoutSplit,
     getWorkoutSplits,
@@ -77,6 +78,24 @@ export function useWorkoutHistoryQuery(enabled = true) {
             }
 
             return getCompletedWorkoutHistory(token);
+        },
+    });
+}
+
+export function useWorkoutCatalogQuery(enabled = true) {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+
+    return useQuery({
+        queryKey: queryKeys.workouts.catalog,
+        enabled: Boolean(enabled && token),
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getWorkoutCatalog(token);
         },
     });
 }

@@ -90,11 +90,13 @@ export function useCreateWorkoutExerciseMutation() {
     return useMutation({
         mutationFn: function (payload: {
             splitId: string;
+            exerciseCatalogId?: string | null;
             title: string;
             targetMuscle?: string;
             orderIndex?: number;
         }) {
             return createWorkoutExercise(requireToken(token), payload.splitId, {
+                exerciseCatalogId: payload.exerciseCatalogId,
                 title: payload.title,
                 targetMuscle: payload.targetMuscle,
                 orderIndex: payload.orderIndex,
@@ -119,13 +121,11 @@ export function useCreateWorkoutSetMutation() {
             setNumber: number;
             reps: number;
             weight?: number;
-            completed?: boolean;
         }) {
             return createWorkoutSet(requireToken(token), payload.exerciseId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
-                completed: payload.completed,
             });
         },
         onSuccess: function (_response, payload) {
@@ -147,13 +147,11 @@ export function useUpdateWorkoutSetMutation() {
             setNumber?: number;
             reps?: number;
             weight?: number;
-            completed?: boolean;
         }) {
             return updateWorkoutSet(requireToken(token), payload.setId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
-                completed: payload.completed,
             });
         },
         onSuccess: function (_response, payload) {

@@ -162,6 +162,41 @@
       "when": 1781637675021,
       "tag": "0022_strange_marten_broadcloak",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1781712000000,
+      "tag": "0023_default_workout_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1781715600000,
+      "tag": "0024_workout_muscle_hierarchy",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1781719200000,
+      "tag": "0025_six_parent_twelve_sub_muscles",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1781722800000,
+      "tag": "0026_swap_pectorals_obliques_for_delts",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1781726400000,
+      "tag": "0027_exercise_catalog_details",
+      "breakpoints": true
     }
   ]
 }

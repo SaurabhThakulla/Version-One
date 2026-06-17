@@ -39,6 +39,10 @@ export type RootStackParamList = {
         splitTitle: string;
         mode?: "active" | "view";
     };
+    WorkoutExerciseSelectScreen: {
+        splitId: string;
+        splitTitle: string;
+    };
     Main:
     | {
         initialTab?: MainTabKey;

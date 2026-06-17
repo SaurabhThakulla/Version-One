@@ -597,7 +597,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=M1bqH5DQb8U",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 41,
@@ -612,7 +612,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=zQ_Vn4GgFGs",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 42,
@@ -642,7 +642,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=u3zgHI8QnqE",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 44,
@@ -657,7 +657,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=TU8QYVW0gDU",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 45,
@@ -672,7 +672,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=nmwgirgXLYM",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 46,
@@ -717,7 +717,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=YSxHifyI6s8",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 49,
@@ -732,7 +732,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=0bR6--GsB-c",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 50,
@@ -1017,7 +1017,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=Fkzk_RqlYig",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 69,
@@ -1122,7 +1122,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=roEVgZCBxqA",
         "category": "Cardio",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 76,
@@ -1137,7 +1137,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=fSpOiDB4YNM",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 77,
@@ -1152,7 +1152,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=9PS0emSYBg0",
         "category": "Plyometrics",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 78,
@@ -1167,7 +1167,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=IHjQ-jBHzpM",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 79,
@@ -1317,7 +1317,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=N2uIcpMTWxk",
         "category": "Muscle Building",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 89,
@@ -1482,7 +1482,7 @@ export const exercises = [
         ],
         "youtubeVideo": "https://www.youtube.com/watch?v=qNSMoVGRE_I",
         "category": "Functional",
-        "muscleGroup": "Full Body"
+        "muscleGroup": "Core"
     },
     {
         "id": 100,

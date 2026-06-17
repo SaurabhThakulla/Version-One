@@ -6,7 +6,6 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     Modal,
-    StyleSheet,
     TextInput,
     ScrollView,
 } from "react-native";
@@ -26,7 +25,6 @@ import {
     useWorkoutSplitQuery,
 } from "../../hooks/queries/useWorkoutQuery";
 import {
-    useCreateWorkoutExerciseMutation,
     useCreateWorkoutSetMutation,
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
@@ -83,23 +81,9 @@ export default function WorkoutLogScreen() {
     const { activeWorkout, resetActiveWorkout } = useWorkoutStore();
     const [isFinishingSession, setIsFinishingSession] = useState(false);
 
-    const exerciseOptions = [
-        "Pull Up",
-        "Push Up",
-        "Bench Press",
-        "Squat",
-        "Deadlift",
-        "Shoulder Press",
-        "Barbell Row",
-        "Bicep Curl",
-        "Lunges",
-        "Plank",
-    ];
-
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const sessionsQuery = useWorkoutSessionsQuery(false);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
-    const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const createSetMutation = useCreateWorkoutSetMutation();
     const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
@@ -114,8 +98,6 @@ export default function WorkoutLogScreen() {
     const [checkedSets, setCheckedSets] = useState<Record<string, boolean>>({});
     const [pendingDeleteSet, setPendingDeleteSet] = useState<PendingDeleteSet | null>(null);
     const [pendingEndSession, setPendingEndSession] = useState(false);
-    const [showExercisePicker, setShowExercisePicker] = useState(false);
-    const [selectedExercise, setSelectedExercise] = useState<string | null>(exerciseOptions[0] ?? null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
     const loading = splitQuery.isLoading || (isReadOnly && historyQuery.isLoading);
@@ -234,49 +216,15 @@ export default function WorkoutLogScreen() {
         return () => clearInterval(timer);
     }, [activeWorkout.startedAt, isReadOnly]);
 
-    const handleAddExercise = async () => {
-        if (isReadOnly || !token || !split || !selectedExercise) {
+    const handleOpenAddExercise = () => {
+        if (!token || !split) {
             return;
         }
 
-        try {
-            setSaving(true);
-            const response = await createExerciseMutation.mutateAsync({
-                splitId: split.id,
-                title: selectedExercise,
-                orderIndex: split.exercises.length,
-            });
-
-            if (!response.success) {
-                setError(response.message || "Failed to create exercise");
-                return;
-            }
-
-            const createdExercise = response.exercise;
-
-            if (createdExercise?.id) {
-                patchSplit((current) => ({
-                    ...current,
-                    exercises: [
-                        ...current.exercises,
-                        {
-                            id: createdExercise.id,
-                            title: createdExercise.title,
-                            targetMuscle: createdExercise.targetMuscle,
-                            orderIndex: createdExercise.orderIndex,
-                            sets: [],
-                        },
-                    ],
-                }));
-            } else {
-                await refetchSplit();
-            }
-        } catch (createError) {
-            console.error("Failed to add exercise:", createError);
-            setError("Failed to create exercise");
-        } finally {
-            setSaving(false);
-        }
+        navigation.navigate("WorkoutExerciseSelectScreen", {
+            splitId: split.id,
+            splitTitle: split.title || params.splitTitle,
+        });
     };
 
     const handleAddSet = (exercise: WorkoutSplit["exercises"][number]) => {
@@ -783,7 +731,7 @@ export default function WorkoutLogScreen() {
                         <View style={styles.addExerciseCard}>
                             <Text style={styles.addExerciseTitle}>No exercises in this split</Text>
                             <Text style={styles.addExercisepara}>
-                                Start the split to add exercises and sets.
+                                Add exercises from the catalog to build this split.
                             </Text>
                         </View>
                     )}
@@ -953,65 +901,21 @@ export default function WorkoutLogScreen() {
                         </View>
                     ))}
 
-                    {!isReadOnly && <View style={styles.addExerciseCard}>
-                        <Text style={styles.addExerciseTitle}>Add Exercise</Text>
-                        <TouchableOpacity
-                            activeOpacity={0.86}
-                            style={styles.exerciseSelectButton}
-                            onPress={() => setShowExercisePicker((current) => !current)}
-                        >
-                            <View>
-                                <Text style={styles.exerciseSelectLabel}>Selected exercise</Text>
-                                <Text style={styles.exerciseSelectValue}>
-                                    {selectedExercise ?? "Choose an exercise"}
-                                </Text>
-                            </View>
-                            <Ionicons
-                                name={showExercisePicker ? "chevron-up" : "chevron-down"}
-                                size={20}
-                                color={colors.accent}
-                            />
-                        </TouchableOpacity>
-                        {showExercisePicker && (
-                            <View style={styles.pickerListInline}>
-                                {exerciseOptions.map((exerciseName) => {
-                                    const isSelected = selectedExercise === exerciseName;
-                                    return (
-                                        <TouchableOpacity
-                                            key={exerciseName}
-                                            activeOpacity={0.86}
-                                            style={[styles.pickerItem, isSelected && styles.pickerItemSelected]}
-                                            onPress={() => {
-                                                setSelectedExercise(exerciseName);
-                                                setShowExercisePicker(false);
-                                            }}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.pickerItemText,
-                                                    isSelected && styles.pickerItemTextSelected,
-                                                ]}
-                                            >
-                                                {exerciseName}
-                                            </Text>
-                                            {isSelected && (
-                                                <Ionicons name="checkmark" size={18} color={colors.onAccent} />
-                                            )}
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
-                        )}
-                        <TouchableOpacity
-                            activeOpacity={0.86}
-                            style={styles.addExerciseButton}
-                            onPress={handleAddExercise}
-                            disabled={saving || !selectedExercise}
-                        >
-                            <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
-                        </TouchableOpacity>
-                    </View>}
                 </ScrollView>
+            )}
+
+            {!loading && !error && split && (
+                <View style={styles.bottomActionBar}>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.bottomAddExerciseButton}
+                        onPress={handleOpenAddExercise}
+                        disabled={saving}
+                    >
+                        <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
+                        <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
+                    </TouchableOpacity>
+                </View>
             )}
 
             <Modal
@@ -1156,7 +1060,7 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
     },
     scrollContent: {
-        paddingBottom: 28,
+        paddingBottom: 112,
     },
     activeBadge: {
         margin: 16,
@@ -1210,30 +1114,6 @@ const styles = createThemedStyles((colors) => ({
     exerciseAvatarText: {
         color: colors.onAccent,
         fontWeight: "900",
-    },
-    exerciseSelectButton: {
-        borderRadius: 14,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-    exerciseSelectLabel: {
-        color: colors.textSecondary,
-        fontSize: 12,
-        marginBottom: 4,
-    },
-    exerciseSelectValue: {
-        color: colors.text,
-        fontSize: 16,
-        fontWeight: "700",
-    },
-    pickerListInline: {
-        gap: 10,
     },
     menuBtn: {
         width: 36,
@@ -1371,41 +1251,27 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         fontWeight: "800",
     },
-    addExerciseButton: {
+    bottomActionBar: {
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        backgroundColor: colors.card,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 12,
+    },
+    bottomAddExerciseButton: {
         backgroundColor: colors.accent,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
+        flexDirection: "row",
+        gap: 8,
         paddingVertical: 14,
     },
     addExerciseButtonText: {
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
-    },
-    pickerItem: {
-        borderRadius: 14,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-    pickerItemSelected: {
-        backgroundColor: colors.accent,
-        borderColor: colors.accent,
-    },
-    pickerItemText: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 15,
-        fontWeight: "700",
-    },
-    pickerItemTextSelected: {
-        color: colors.onAccent,
     },
     errorText: {
         color: colors.danger,

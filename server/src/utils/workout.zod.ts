@@ -19,6 +19,9 @@ const numericWorkoutValueSchema = z.preprocess(
 );
 
 const percentageSchema = z.number().int().min(1).max(100);
+const exerciseInstructionsSchema = z
+    .array(z.string().trim().min(1).max(220))
+    .max(12);
 
 const hasAtLeastOneField = (fields: string[]) => (data: Record<string, unknown>) =>
     fields.some((field) => data[field] !== undefined);
@@ -38,14 +41,18 @@ export const exerciseCatalogSchema = z.object({
     name: z.string().trim().min(2).max(120),
     slug: slugSchema,
     equipment: z.string().trim().max(80).optional().default(""),
+    description: z.string().trim().max(500).optional().default(""),
+    instructions: exerciseInstructionsSchema.optional().default([]),
 });
 
 export const exerciseCatalogUpdateSchema = z.object({
     name: z.string().trim().min(2).max(120).optional(),
     slug: slugSchema.optional(),
     equipment: z.string().trim().max(80).optional(),
+    description: z.string().trim().max(500).optional(),
+    instructions: exerciseInstructionsSchema.optional(),
 }).refine(
-    hasAtLeastOneField(["name", "slug", "equipment"]),
+    hasAtLeastOneField(["name", "slug", "equipment", "description", "instructions"]),
     {
         message: "At least one catalog exercise field is required",
     }

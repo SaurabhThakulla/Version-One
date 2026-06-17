@@ -1,0 +1,693 @@
+import React, { useMemo, useState } from "react";
+import {
+    ActivityIndicator,
+    Modal,
+    Pressable,
+    ScrollView,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation, useRoute } from "@react-navigation/native";
+
+import TopToast from "../../components/TopToast";
+import { WorkoutCatalogExercise } from "../../api/workout";
+import { useCreateWorkoutExerciseMutation } from "../../hooks/mutations/useWorkoutMutation";
+import {
+    useWorkoutCatalogQuery,
+    useWorkoutSplitQuery,
+} from "../../hooks/queries/useWorkoutQuery";
+import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+
+type RouteParams = {
+    splitId: string;
+    splitTitle: string;
+};
+
+type ExerciseInstruction = {
+    overview: string;
+    steps: string[];
+};
+
+function getPrimaryTarget(exercise: WorkoutCatalogExercise) {
+    const primaryTarget = exercise.targets.reduce<WorkoutCatalogExercise["targets"][number] | null>(
+        (bestTarget, target) => {
+            if (!bestTarget || target.percentage > bestTarget.percentage) {
+                return target;
+            }
+
+            return bestTarget;
+        },
+        null
+    );
+
+    return primaryTarget?.muscleGroup.name.trim() || "Unassigned";
+}
+
+function getExerciseMeta(exercise: WorkoutCatalogExercise) {
+    const target = getPrimaryTarget(exercise);
+    return exercise.equipment ? `${target} - ${exercise.equipment}` : target;
+}
+
+function getExerciseInstruction(exercise: WorkoutCatalogExercise): ExerciseInstruction {
+    const instructions = Array.isArray(exercise.instructions)
+        ? exercise.instructions.map((step) => step.trim()).filter(Boolean)
+        : [];
+
+    return {
+        overview: exercise.description?.trim() ?? "",
+        steps: instructions,
+    };
+}
+
+function formatSlug(slug: string | null) {
+    if (!slug) {
+        return "";
+    }
+
+    return slug
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+}
+
+export default function AddExerciseScreen() {
+    const navigation = useNavigation<any>();
+    const route = useRoute<any>();
+    const params = route.params as RouteParams;
+    const catalogQuery = useWorkoutCatalogQuery();
+    const splitQuery = useWorkoutSplitQuery(params.splitId);
+    const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const [search, setSearch] = useState("");
+    const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [isAdding, setIsAdding] = useState(false);
+    const [detailExercise, setDetailExercise] = useState<WorkoutCatalogExercise | null>(null);
+
+    const catalogExercises = catalogQuery.data?.exercises ?? [];
+    const split = splitQuery.data?.split ?? null;
+    const existingCatalogIds = useMemo(() => {
+        return new Set(
+            (split?.exercises ?? [])
+                .map((exercise) => exercise.exerciseCatalogId)
+                .filter((id): id is string => Boolean(id))
+        );
+    }, [split?.exercises]);
+
+    const filteredExercises = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        if (!query) {
+            return catalogExercises;
+        }
+
+        return catalogExercises.filter((exercise) => {
+            const haystack = `${exercise.name} ${exercise.equipment} ${getPrimaryTarget(exercise)}`.toLowerCase();
+            return haystack.includes(query);
+        });
+    }, [catalogExercises, search]);
+
+    const selectedExercises = catalogExercises.filter((exercise) => selectedIds[exercise.id]);
+    const loading = catalogQuery.isLoading || splitQuery.isLoading;
+    const selectedCount = selectedExercises.length;
+    const detailInstruction = detailExercise ? getExerciseInstruction(detailExercise) : null;
+    const detailTargets = detailExercise
+        ? [...detailExercise.targets].sort((left, right) => right.percentage - left.percentage)
+        : [];
+
+    const toggleExercise = (exercise: WorkoutCatalogExercise) => {
+        if (existingCatalogIds.has(exercise.id) || isAdding) {
+            return;
+        }
+
+        setSelectedIds((current) => {
+            const next = { ...current };
+            if (next[exercise.id]) {
+                delete next[exercise.id];
+            } else {
+                next[exercise.id] = true;
+            }
+            return next;
+        });
+    };
+
+    const handleAddSelected = async () => {
+        if (!split || selectedExercises.length === 0 || isAdding) {
+            return;
+        }
+
+        try {
+            setIsAdding(true);
+            for (const [index, exercise] of selectedExercises.entries()) {
+                const response = await createExerciseMutation.mutateAsync({
+                    splitId: split.id,
+                    exerciseCatalogId: exercise.id,
+                    title: exercise.name,
+                    targetMuscle: getPrimaryTarget(exercise),
+                    orderIndex: split.exercises.length + index,
+                });
+
+                if (!response.success) {
+                    throw new Error(response.message || "Failed to add exercise");
+                }
+            }
+
+            navigation.goBack();
+        } catch (error) {
+            console.error("Failed to add selected exercises:", error);
+            setToastMsg(error instanceof Error ? error.message : "Failed to add exercise");
+        } finally {
+            setIsAdding(false);
+        }
+    };
+
+    return (
+        <SafeAreaView style={styles.container}>
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+
+            <View style={styles.header}>
+                <TouchableOpacity style={styles.headerIconBtn} onPress={() => navigation.goBack()}>
+                    <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
+                </TouchableOpacity>
+                <View style={styles.headerCopy}>
+                    <Text style={styles.headerTitle}>Add Exercise</Text>
+                    <Text style={styles.headerSubtitle}>{params.splitTitle}</Text>
+                </View>
+            </View>
+
+            <View style={styles.searchWrap}>
+                <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
+                <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Search catalog"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.searchInput}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                />
+                {search ? (
+                    <TouchableOpacity onPress={() => setSearch("")}>
+                        <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+
+            {loading ? (
+                <ActivityIndicator color={colors.accent} style={styles.loader} />
+            ) : catalogQuery.isError || splitQuery.isError ? (
+                <Text style={styles.errorText}>Failed to load exercises</Text>
+            ) : (
+                <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+                    {filteredExercises.length === 0 ? (
+                        <View style={styles.emptyState}>
+                            <Ionicons name="barbell-outline" size={28} color={colors.accent} />
+                            <Text style={styles.emptyTitle}>No exercises found</Text>
+                        </View>
+                    ) : (
+                        filteredExercises.map((exercise) => {
+                            const isSelected = Boolean(selectedIds[exercise.id]);
+                            const isExisting = existingCatalogIds.has(exercise.id);
+
+                            return (
+                                <View
+                                    key={exercise.id}
+                                    style={[
+                                        styles.exerciseRow,
+                                        isSelected && styles.exerciseRowSelected,
+                                        isExisting && styles.exerciseRowDisabled,
+                                    ]}
+                                >
+                                    <TouchableOpacity
+                                        activeOpacity={0.86}
+                                        style={styles.exerciseSelectArea}
+                                        onPress={() => toggleExercise(exercise)}
+                                        disabled={isExisting || isAdding}
+                                    >
+                                        <View style={styles.exerciseIcon}>
+                                            <Ionicons
+                                                name={isSelected ? "checkmark" : "barbell-outline"}
+                                                size={18}
+                                                color={isSelected ? colors.onAccent : colors.accent}
+                                            />
+                                        </View>
+
+                                        <View style={styles.exerciseCopy}>
+                                            <Text style={styles.exerciseName}>{exercise.name}</Text>
+                                            <Text style={styles.exerciseMeta}>{getExerciseMeta(exercise)}</Text>
+                                        </View>
+
+                                        {isExisting ? (
+                                            <Text style={styles.addedText}>Added</Text>
+                                        ) : (
+                                            <Ionicons
+                                                name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                                                size={22}
+                                                color={isSelected ? colors.accent : colors.textTertiary}
+                                            />
+                                        )}
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        activeOpacity={0.82}
+                                        style={styles.detailIconButton}
+                                        onPress={() => setDetailExercise(exercise)}
+                                    >
+                                        <Ionicons name="information-circle-outline" size={22} color={colors.accent} />
+                                    </TouchableOpacity>
+                                </View>
+                            );
+                        })
+                    )}
+                </ScrollView>
+            )}
+
+            <View style={styles.bottomBar}>
+                <TouchableOpacity
+                    activeOpacity={0.86}
+                    style={[
+                        styles.addButton,
+                        (selectedCount === 0 || isAdding) && styles.addButtonDisabled,
+                    ]}
+                    onPress={handleAddSelected}
+                    disabled={selectedCount === 0 || isAdding}
+                >
+                    {isAdding ? (
+                        <ActivityIndicator color={colors.onAccent} />
+                    ) : (
+                        <>
+                            <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
+                            <Text style={styles.addButtonText}>
+                                {selectedCount === 1 ? "Add 1 Exercise" : `Add ${selectedCount} Exercises`}
+                            </Text>
+                        </>
+                    )}
+                </TouchableOpacity>
+            </View>
+
+            <Modal
+                visible={Boolean(detailExercise)}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setDetailExercise(null)}
+            >
+                <View style={styles.detailModalRoot}>
+                    <Pressable style={styles.detailBackdrop} onPress={() => setDetailExercise(null)} />
+                    <View style={styles.detailSheet}>
+                        <View style={styles.detailHandle} />
+                        <View style={styles.detailHeaderRow}>
+                            <View style={styles.detailHeaderCopy}>
+                                <Text style={styles.detailTitle}>{detailExercise?.name}</Text>
+                                <Text style={styles.detailSubtitle}>
+                                    {detailExercise ? getExerciseMeta(detailExercise) : ""}
+                                </Text>
+                            </View>
+                            <TouchableOpacity
+                                activeOpacity={0.82}
+                                style={styles.detailCloseButton}
+                                onPress={() => setDetailExercise(null)}
+                            >
+                                <Ionicons name="close" size={20} color={colors.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView
+                            style={styles.detailScroll}
+                            contentContainerStyle={styles.detailScrollContent}
+                            showsVerticalScrollIndicator={false}
+                        >
+                            {detailInstruction && detailInstruction.overview ? (
+                                <Text style={styles.detailOverview}>{detailInstruction.overview}</Text>
+                            ) : null}
+
+                            {detailInstruction ? (
+                                detailInstruction.steps.length > 0 ? (
+                                    <>
+                                        <Text style={styles.detailSectionTitle}>Steps</Text>
+                                        {detailInstruction.steps.map((step, index) => (
+                                            <View key={`${step}-${index}`} style={styles.stepRow}>
+                                                <View style={styles.stepNumber}>
+                                                    <Text style={styles.stepNumberText}>{index + 1}</Text>
+                                                </View>
+                                                <Text style={styles.stepText}>{step}</Text>
+                                            </View>
+                                        ))}
+                                    </>
+                                ) : (
+                                    <Text style={styles.detailEmptyText}>No steps saved yet.</Text>
+                                )
+                            ) : null}
+
+                            <Text style={styles.detailSectionTitle}>Muscles Trained</Text>
+                            {detailTargets.length === 0 ? (
+                                <Text style={styles.detailEmptyText}>No muscle targets saved yet.</Text>
+                            ) : (
+                                detailTargets.map((target) => {
+                                    const parentLabel = target.muscleGroup.parentSlug
+                                        ? formatSlug(target.muscleGroup.parentSlug)
+                                        : "Primary group";
+                                    return (
+                                        <View key={target.id} style={styles.targetRow}>
+                                            <View style={styles.targetCopy}>
+                                                <Text style={styles.targetName}>{target.muscleGroup.name}</Text>
+                                                <Text style={styles.targetParent}>{parentLabel}</Text>
+                                            </View>
+                                            <View style={styles.targetPercentPill}>
+                                                <Text style={styles.targetPercentText}>{target.percentage}%</Text>
+                                            </View>
+                                        </View>
+                                    );
+                                })
+                            )}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+        </SafeAreaView>
+    );
+}
+
+const styles = createThemedStyles((colors) => ({
+    container: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    header: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        backgroundColor: colors.card,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    headerIconBtn: {
+        width: 42,
+        height: 42,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        marginRight: 12,
+    },
+    headerCopy: {
+        flex: 1,
+    },
+    headerTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+    headerSubtitle: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        marginTop: 2,
+    },
+    searchWrap: {
+        marginHorizontal: 16,
+        marginTop: 14,
+        marginBottom: 8,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        minHeight: 48,
+        paddingHorizontal: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+    searchInput: {
+        flex: 1,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 15,
+        paddingVertical: 0,
+    },
+    list: {
+        flex: 1,
+    },
+    listContent: {
+        paddingHorizontal: 16,
+        paddingTop: 6,
+        paddingBottom: 112,
+        gap: 10,
+    },
+    exerciseRow: {
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        minHeight: 76,
+        paddingLeft: 14,
+        paddingRight: 10,
+        paddingVertical: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    exerciseRowSelected: {
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+    },
+    exerciseRowDisabled: {
+        opacity: 0.58,
+    },
+    exerciseIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    exerciseSelectArea: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 54,
+    },
+    exerciseCopy: {
+        flex: 1,
+    },
+    exerciseName: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 16,
+    },
+    exerciseMeta: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        marginTop: 4,
+    },
+    addedText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+    detailIconButton: {
+        width: 40,
+        height: 40,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    loader: {
+        marginTop: 32,
+    },
+    emptyState: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: 48,
+        gap: 10,
+    },
+    emptyTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+    },
+    errorText: {
+        color: colors.danger,
+        marginHorizontal: 16,
+        marginTop: 16,
+    },
+    bottomBar: {
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        backgroundColor: colors.card,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 12,
+    },
+    addButton: {
+        minHeight: 50,
+        borderRadius: radii.button,
+        backgroundColor: colors.accent,
+        alignItems: "center",
+        justifyContent: "center",
+        flexDirection: "row",
+        gap: 8,
+    },
+    addButtonDisabled: {
+        opacity: 0.54,
+    },
+    addButtonText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 15,
+    },
+    detailModalRoot: {
+        flex: 1,
+        justifyContent: "flex-end",
+        backgroundColor: colors.overlaySoft,
+    },
+    detailBackdrop: {
+        flex: 1,
+    },
+    detailSheet: {
+        maxHeight: "82%",
+        backgroundColor: colors.card,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: 18,
+        paddingTop: 10,
+        paddingBottom: 18,
+    },
+    detailHandle: {
+        width: 44,
+        height: 4,
+        borderRadius: 999,
+        backgroundColor: colors.borderStrong,
+        alignSelf: "center",
+        marginBottom: 14,
+    },
+    detailHeaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginBottom: 14,
+    },
+    detailHeaderCopy: {
+        flex: 1,
+    },
+    detailTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+    detailSubtitle: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        marginTop: 3,
+    },
+    detailCloseButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    detailScroll: {
+        maxHeight: "100%",
+    },
+    detailScrollContent: {
+        paddingBottom: 12,
+    },
+    detailOverview: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 21,
+        marginBottom: 16,
+    },
+    detailSectionTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        marginBottom: 10,
+        marginTop: 4,
+    },
+    stepRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 10,
+        marginBottom: 10,
+    },
+    stepNumber: {
+        width: 24,
+        height: 24,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+    stepNumberText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 12,
+    },
+    stepText: {
+        flex: 1,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 21,
+    },
+    targetRow: {
+        minHeight: 52,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        marginBottom: 8,
+    },
+    targetCopy: {
+        flex: 1,
+    },
+    targetName: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+    },
+    targetParent: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        marginTop: 3,
+    },
+    targetPercentPill: {
+        minWidth: 54,
+        minHeight: 30,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    targetPercentText: {
+        color: colors.accent,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
+    detailEmptyText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+    },
+}));
+

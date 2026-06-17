@@ -24,7 +24,9 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
 import { Profile } from "../../api/profile";
+import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useWorkoutCatalogQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useDeleteProfilePostMutation,
@@ -60,6 +62,7 @@ type DetailChartCardProps = {
     onToggleExpanded: () => void;
     isFreemium?: boolean;
     onUpgradePress?: () => void;
+    showOnlyExpandedMetricsWhenExpanded?: boolean;
 };
 
 type ProfileScreenProps = {
@@ -76,23 +79,43 @@ const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
 const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
 
-const EXERCISE_METRICS: ProfileMetric[] = [
-    { label: "Back", value: 74 },
-    { label: "Chest", value: 72 },
-    { label: "Core", value: 79 },
-    { label: "Shoulders", value: 76 },
-    { label: "Arms", value: 70 },
-    { label: "Legs", value: 84 },
+const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
+const CHILD_MUSCLE_LABELS = [
+    "Lats",
+    "Traps",
+    "Lower Back",
+    "Quads",
+    "Hamstrings",
+    "Glutes",
+    "Calves",
+    "Front Delts",
+    "Side Delts",
+    "Biceps",
+    "Triceps",
+    "Abs",
 ];
-
-const ADDITIONAL_MUSCLE_METRICS: ProfileMetric[] = [
-    { label: "Biceps", value: 68 },
-    { label: "Triceps", value: 71 },
-    { label: "Glutes", value: 82 },
-    { label: "Calves", value: 64 },
-    { label: "Lower Back", value: 66 },
-    { label: "Hamstrings", value: 77 },
-];
+const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
+    chest: "Chest",
+    back: "Back",
+    legs: "Legs",
+    shoulders: "Shoulders",
+    arms: "Arms",
+    core: "Core",
+};
+const CHILD_PARENT_BY_LABEL: Record<string, string> = {
+    Lats: "Back",
+    Traps: "Back",
+    "Lower Back": "Back",
+    Quads: "Legs",
+    Hamstrings: "Legs",
+    Glutes: "Legs",
+    Calves: "Legs",
+    "Front Delts": "Shoulders",
+    "Side Delts": "Shoulders",
+    Biceps: "Arms",
+    Triceps: "Arms",
+    Abs: "Core",
+};
 
 const DIET_METRICS: ProfileMetric[] = [
     { label: "Protein", value: 74 },
@@ -114,6 +137,79 @@ const MICRONUTRIENT_METRICS: ProfileMetric[] = [
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
+function addMetricValue(counts: Map<string, number>, label: string | null | undefined, value: number) {
+    const normalized = label?.trim();
+    if (!normalized) {
+        return;
+    }
+
+    counts.set(normalized, (counts.get(normalized) ?? 0) + value);
+}
+
+function buildExerciseDetailMetrics(
+    splits: WorkoutSplit[],
+    catalogExercises: WorkoutCatalogExercise[]
+) {
+    const parentCounts = new Map<string, number>();
+    const childCounts = new Map<string, number>();
+    const catalogById = new Map(catalogExercises.map((exercise) => [exercise.id, exercise]));
+    let totalWeight = 0;
+
+    splits.forEach((split) => {
+        split.exercises.forEach((exercise) => {
+            const catalogExercise = exercise.exerciseCatalogId
+                ? catalogById.get(exercise.exerciseCatalogId)
+                : null;
+
+            if (catalogExercise?.targets.length) {
+                catalogExercise.targets.forEach((target) => {
+                    const weight = target.percentage / 100;
+                    const muscle = target.muscleGroup;
+                    const parentLabel = muscle.parentSlug
+                        ? PARENT_MUSCLE_LABEL_BY_SLUG[muscle.parentSlug]
+                        : PARENT_MUSCLE_LABEL_BY_SLUG[muscle.slug];
+
+                    addMetricValue(parentCounts, parentLabel, weight);
+                    if (muscle.parentSlug) {
+                        addMetricValue(childCounts, muscle.name, weight);
+                    }
+                    totalWeight += weight;
+                });
+                return;
+            }
+
+            const targetLabel = exercise.targetMuscle?.trim();
+            if (!targetLabel) {
+                return;
+            }
+
+            if (PARENT_MUSCLE_LABELS.includes(targetLabel)) {
+                addMetricValue(parentCounts, targetLabel, 1);
+            } else {
+                addMetricValue(childCounts, targetLabel, 1);
+                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], 1);
+            }
+            totalWeight += 1;
+        });
+    });
+
+    const safeTotal = Math.max(totalWeight, 1);
+    const toMetric = (label: string): ProfileMetric => ({
+        label,
+        value: Math.round(((parentCounts.get(label) ?? childCounts.get(label) ?? 0) / safeTotal) * 100),
+    });
+
+    const knownLabels = new Set([...PARENT_MUSCLE_LABELS, ...CHILD_MUSCLE_LABELS]);
+    const dynamicLabels = Array.from(childCounts.keys())
+        .filter((label) => !knownLabels.has(label))
+        .sort((left, right) => (childCounts.get(right) ?? 0) - (childCounts.get(left) ?? 0));
+
+    return {
+        metrics: PARENT_MUSCLE_LABELS.map(toMetric),
+        expandedMetrics: [...CHILD_MUSCLE_LABELS, ...dynamicLabels].map(toMetric),
+    };
+}
+
 function getChartPoint(index: number, total: number, radius: number, center: number) {
     const angle = -2 * Math.PI / 3 + (index * 2 * Math.PI) / total;
 
@@ -134,12 +230,17 @@ function DetailChartCard({
     onToggleExpanded,
     isFreemium = false,
     onUpgradePress,
+    showOnlyExpandedMetricsWhenExpanded = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
     const radius = 92;
     const labelRadius = 122;
-    const visibleTileMetrics = isExpanded ? [...metrics, ...expandedMetrics] : metrics;
+    const visibleTileMetrics = isExpanded
+        ? showOnlyExpandedMetricsWhenExpanded
+            ? expandedMetrics
+            : [...metrics, ...expandedMetrics]
+        : metrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
     const shapePoints = graphMetrics
@@ -374,6 +475,8 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const profileQuery = useProfileQuery();
+    const workoutSplitsQuery = useWorkoutSplitsQuery();
+    const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
     const profile = profileQuery.data?.profile ?? null;
@@ -397,6 +500,8 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
 
     const handleRefresh = useCallback(async () => {
         if (refreshing || !token) return;
@@ -673,6 +778,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const weeklyStreak = Math.floor(currentStreakDays / 7);
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
     const isFreemiumUser = profile?.role === "freemium";
+    const exerciseDetail = buildExerciseDetailMetrics(
+        workoutSplitsQuery.data?.splits ?? [],
+        workoutCatalogQuery.data?.exercises ?? []
+    );
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -804,12 +913,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     subtitle="Muscle focus balance"
                     tint={colors.accent}
                     fill={colors.accentSoft}
-                    metrics={EXERCISE_METRICS}
-                    expandedMetrics={ADDITIONAL_MUSCLE_METRICS}
+                    metrics={exerciseDetail.metrics}
+                    expandedMetrics={exerciseDetail.expandedMetrics}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                    isFreemium={isFreemiumUser}
+                    isFreemium={false}
                     onUpgradePress={handleUpgradePress}
+                    showOnlyExpandedMetricsWhenExpanded
                 />
 
                 <DetailChartCard

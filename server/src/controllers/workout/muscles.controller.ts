@@ -5,20 +5,51 @@ import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import { muscleGroups } from "../../db/workout.schema.js";
+import { requireAdmin } from "../../middleware/role.middleware.js";
 import { muscleGroupSchema } from "../../utils/workout.zod.js";
 import { getUserId, isUniqueViolation } from "./workout.service.js";
 
 export const workoutMusclesRouter = express.Router();
+
+const parentOrder = new Map([
+    ["chest", 0],
+    ["back", 1],
+    ["legs", 2],
+    ["shoulders", 3],
+    ["arms", 4],
+    ["core", 5],
+]);
+
+const getMuscleSortRank = (muscle: typeof muscleGroups.$inferSelect) => {
+    const parentSlug = muscle.parentSlug ?? muscle.slug;
+    return parentOrder.get(parentSlug) ?? 99;
+};
 
 workoutMusclesRouter.get("/muscles", async (req: Request, res: Response) => {
     try {
         const userId = getUserId(req, res);
         if (!userId) return;
 
-        const rows = await db
+        const rawRows = await db
             .select()
             .from(muscleGroups)
             .orderBy(asc(muscleGroups.level), asc(muscleGroups.name));
+        const rows = [...rawRows].sort((left, right) => {
+            if (!left.parentSlug && right.parentSlug) {
+                return -1;
+            }
+
+            if (left.parentSlug && !right.parentSlug) {
+                return 1;
+            }
+
+            const rankDiff = getMuscleSortRank(left) - getMuscleSortRank(right);
+            if (rankDiff !== 0) {
+                return rankDiff;
+            }
+
+            return left.name.localeCompare(right.name);
+        });
 
         const childrenByParentSlug = new Map<string, typeof rows>();
         rows.forEach((row) => {
@@ -50,7 +81,7 @@ workoutMusclesRouter.get("/muscles", async (req: Request, res: Response) => {
     }
 });
 
-workoutMusclesRouter.post("/muscles", async (req: Request, res: Response) => {
+workoutMusclesRouter.post("/muscles", requireAdmin, async (req: Request, res: Response) => {
     try {
         const userId = getUserId(req, res);
         if (!userId) return;

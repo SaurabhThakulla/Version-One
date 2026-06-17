@@ -5,11 +5,11 @@ export type WorkoutSet = {
     setNumber: number;
     reps: number;
     weight: number;
-    completed: boolean;
 };
 
 export type WorkoutExercise = {
     id: string;
+    exerciseCatalogId: string | null;
     title: string;
     targetMuscle: string;
     orderIndex: number;
@@ -35,11 +35,48 @@ export type WorkoutSession = {
     finishedAt: string | null;
 };
 
+export type WorkoutCatalogMuscleGroup = {
+    id: string;
+    name: string;
+    slug: string;
+    parentSlug: string | null;
+    level: string;
+};
+
+export type WorkoutCatalogTarget = {
+    id: string;
+    exerciseId: string;
+    muscleGroupId: string;
+    percentage: number;
+    muscleGroup: WorkoutCatalogMuscleGroup;
+};
+
+export type WorkoutCatalogExercise = {
+    id: string;
+    name: string;
+    slug: string;
+    equipment: string;
+    description: string;
+    instructions: string[];
+    createdBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+    targets: WorkoutCatalogTarget[];
+};
+
+export type CompletedWorkoutSet = WorkoutSet & {
+    completed: boolean;
+};
+
+export type CompletedWorkoutExercise = Omit<WorkoutExercise, "sets"> & {
+    sets: CompletedWorkoutSet[];
+};
+
 export type CompletedWorkoutSnapshot = {
     splitId: string;
     title: string;
     category: string;
-    exercises: WorkoutExercise[];
+    exercises: CompletedWorkoutExercise[];
     totalSets: number;
     totalReps: number;
     totalVolume: number;
@@ -85,6 +122,12 @@ type CompletedWorkoutHistoryResponse = {
     sessions: CompletedWorkoutSession[];
 };
 
+type WorkoutCatalogResponse = {
+    success: boolean;
+    message: string;
+    exercises: WorkoutCatalogExercise[];
+};
+
 export const getWorkoutSplits = async (token: string): Promise<WorkoutSplitsResponse> => {
     const response = await api.get("/workouts/splits", {
         headers: { Authorization: `Bearer ${token}` },
@@ -114,10 +157,17 @@ export const createWorkoutSplit = async (
     return response.data;
 };
 
+export const getWorkoutCatalog = async (token: string): Promise<WorkoutCatalogResponse> => {
+    const response = await api.get("/workouts/exercises/catalog", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 export const createWorkoutExercise = async (
     token: string,
     splitId: string,
-    payload: { title: string; targetMuscle?: string; orderIndex?: number }
+    payload: { exerciseCatalogId?: string | null; title: string; targetMuscle?: string; orderIndex?: number }
 ): Promise<{ success: boolean; message: string; exercise?: WorkoutExercise; exerciseId?: string }> => {
     const response = await api.post(
         `/workouts/splits/${splitId}/exercises`,
@@ -130,7 +180,7 @@ export const createWorkoutExercise = async (
 export const createWorkoutSet = async (
     token: string,
     exerciseId: string,
-    payload: { setNumber: number; reps: number; weight?: number; completed?: boolean }
+    payload: { setNumber: number; reps: number; weight?: number }
 ): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
     const response = await api.post(
         `/workouts/exercises/${exerciseId}/sets`,
@@ -143,7 +193,7 @@ export const createWorkoutSet = async (
 export const updateWorkoutSet = async (
     token: string,
     setId: string,
-    payload: { setNumber?: number; reps?: number; weight?: number; completed?: boolean }
+    payload: { setNumber?: number; reps?: number; weight?: number }
 ): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
     const response = await api.put(
         `/workouts/sets/${setId}`,

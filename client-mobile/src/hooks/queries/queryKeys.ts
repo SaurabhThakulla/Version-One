@@ -19,6 +19,7 @@ export const queryKeys = {
         },
         sessions: ["workouts", "sessions"] as const,
         history: ["workouts", "history"] as const,
+        catalog: ["workouts", "catalog"] as const,
     },
     foodDiary: {
         all: ["food-diary"] as const,

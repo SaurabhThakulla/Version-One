@@ -9,6 +9,7 @@ import SignupScreen from "../screens/PublicScreens/SignupScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
+import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
 import CreateFoodScreen from "../screens/FoodDiary/CreateFoodScreen";
@@ -41,6 +42,7 @@ const ThemeAwareSignupScreen = withThemeRefresh(SignupScreen);
 const ThemeAwareWorkoutScreen = withThemeRefresh(WorkoutScreen);
 const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
+const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
 const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
 const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
 const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
@@ -78,6 +80,11 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="WorkoutLogScreen"
                 component={ThemeAwareWorkoutLogScreen}
+                options={overlayStackScreenOptions}
+            />
+            <Stack.Screen
+                name="WorkoutExerciseSelectScreen"
+                component={ThemeAwareAddExerciseScreen}
                 options={overlayStackScreenOptions}
             />
             <Stack.Screen

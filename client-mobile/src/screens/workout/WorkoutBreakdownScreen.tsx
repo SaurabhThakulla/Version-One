@@ -379,7 +379,7 @@ const ExerciseCard = memo(function ExerciseCard({ exercise }: { exercise: Workou
                 <Ionicons name="barbell-outline" color={colors.accent} size={22} />
             </View>
             <View style={styles.exerciseInfo}>
-                <Text style={styles.exerciseMuscle}>{exercise.targetMuscle || "Full Body"}</Text>
+                <Text style={styles.exerciseMuscle}>{exercise.targetMuscle || "Unassigned"}</Text>
                 <Text style={styles.exerciseName}>{exercise.title}</Text>
                 <Text style={styles.exerciseDetail}>
                     {exercise.sets.length} sets ({repScheme}) | {maxWeight} kg max | {reps} reps
@@ -509,7 +509,7 @@ export default function WorkoutBreakdownScreen() {
             session.snapshot?.exercises.forEach((exercise) => {
                 const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
                 const maxWeight = Math.max(...exercise.sets.map((set) => set.weight), 0);
-                const muscle = exercise.targetMuscle || "Full Body";
+                const muscle = exercise.targetMuscle || "Unassigned";
                 const muscleCurrent = muscleMap.get(muscle) ?? { sets: 0, volume: 0 };
                 const currentRecord = recordMap.get(exercise.title);
                 muscleMap.set(muscle, {

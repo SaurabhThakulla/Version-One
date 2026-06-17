@@ -124,7 +124,7 @@ export const isUniqueViolation = (error: unknown) =>
     "code" in error &&
     (error as { code?: string }).code === "23505";
 
-const DEFAULT_MUSCLE_LABEL = "Full Body";
+const DEFAULT_MUSCLE_LABEL = "Unassigned";
 const getMuscleLabel = (targetMuscle: string | null | undefined) =>
     targetMuscle?.trim() || DEFAULT_MUSCLE_LABEL;
 

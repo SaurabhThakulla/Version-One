@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import { exerciseCatalog, exerciseMuscleTargets, muscleGroups } from "../../db/workout.schema.js";
+import { requireAdmin } from "../../middleware/role.middleware.js";
 import {
     exerciseCatalogSchema,
     exerciseCatalogUpdateSchema,
@@ -71,7 +72,7 @@ workoutCatalogRouter.get("/exercises/catalog/:exerciseId", async (
     }
 });
 
-workoutCatalogRouter.post("/exercises/catalog", async (req: Request, res: Response) => {
+workoutCatalogRouter.post("/exercises/catalog", requireAdmin, async (req: Request, res: Response) => {
     try {
         const userId = getUserId(req, res);
         if (!userId) return;
@@ -93,6 +94,8 @@ workoutCatalogRouter.post("/exercises/catalog", async (req: Request, res: Respon
                 name: payload.name,
                 slug: payload.slug,
                 equipment: payload.equipment,
+                description: payload.description,
+                instructions: payload.instructions,
                 createdBy: userId,
             })
             .returning();
@@ -118,7 +121,7 @@ workoutCatalogRouter.post("/exercises/catalog", async (req: Request, res: Respon
     }
 });
 
-workoutCatalogRouter.put("/exercises/catalog/:exerciseId", async (
+workoutCatalogRouter.put("/exercises/catalog/:exerciseId", requireAdmin, async (
     req: Request<ExerciseParams>,
     res: Response
 ) => {
@@ -155,6 +158,8 @@ workoutCatalogRouter.put("/exercises/catalog/:exerciseId", async (
                 name: payload.name ?? exercise.name,
                 slug: payload.slug ?? exercise.slug,
                 equipment: payload.equipment ?? exercise.equipment,
+                description: payload.description ?? exercise.description,
+                instructions: payload.instructions ?? exercise.instructions,
                 updatedAt: new Date(),
             })
             .where(eq(exerciseCatalog.id, exerciseId))
@@ -180,7 +185,7 @@ workoutCatalogRouter.put("/exercises/catalog/:exerciseId", async (
     }
 });
 
-workoutCatalogRouter.delete("/exercises/catalog/:exerciseId", async (
+workoutCatalogRouter.delete("/exercises/catalog/:exerciseId", requireAdmin, async (
     req: Request<ExerciseParams>,
     res: Response
 ) => {
@@ -207,7 +212,7 @@ workoutCatalogRouter.delete("/exercises/catalog/:exerciseId", async (
     }
 });
 
-workoutCatalogRouter.post("/exercises/catalog/:exerciseId/muscle-targets", async (
+workoutCatalogRouter.post("/exercises/catalog/:exerciseId/muscle-targets", requireAdmin, async (
     req: Request<ExerciseParams>,
     res: Response
 ) => {

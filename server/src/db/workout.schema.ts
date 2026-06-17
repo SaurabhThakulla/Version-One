@@ -47,6 +47,8 @@ export const exerciseCatalog = pgTable( "exercise_catalog",{
         name: text("name").notNull(),
         slug: text("slug").notNull(),
         equipment: text("equipment").notNull().default(""),
+        description: text("description").notNull().default(""),
+        instructions: jsonb("instructions").$type<string[]>().notNull().default([]),
         createdBy: uuid("created_by").references(() => users.id, {
             onDelete: "set null",
         }),
