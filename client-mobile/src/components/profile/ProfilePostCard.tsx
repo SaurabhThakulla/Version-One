@@ -56,7 +56,7 @@ export default function ProfilePostCard({
 
             <View style={styles.postMeta}>
                 <View style={styles.postActions}>{actions}</View>
-                <Text style={styles.votes}>▲ {votes}</Text>
+                <Text style={styles.votes}>∞ {votes}</Text>
             </View>
         </View>
     );

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+    Animated,
     Text,
     TextInput,
     TouchableOpacity,
     View,
     ActivityIndicator,
+    Easing,
     NativeSyntheticEvent,
     NativeScrollEvent,
     RefreshControl,
@@ -28,6 +30,70 @@ import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+const ACTIVE_VOTE_COLOR = "#38BDF8";
+const INACTIVE_VOTE_COLOR = "#FFFFFF";
+
+function VoteControl({
+    isVoted,
+    disabled,
+    onPress,
+}: {
+    isVoted: boolean;
+    disabled: boolean;
+    onPress: () => void;
+}) {
+    const scale = React.useRef(new Animated.Value(isVoted ? 1.08 : 1)).current;
+
+    useEffect(() => {
+        if (isVoted) {
+            scale.setValue(0.92);
+            Animated.sequence([
+                Animated.timing(scale, {
+                    toValue: 1.28,
+                    duration: 130,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                }),
+                Animated.spring(scale, {
+                    toValue: 1.08,
+                    friction: 4,
+                    tension: 120,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+            return;
+        }
+
+        Animated.timing(scale, {
+            toValue: 1,
+            duration: 120,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+        }).start();
+    }, [isVoted, scale]);
+
+    return (
+        <TouchableOpacity
+            style={styles.voteButton}
+            onPress={onPress}
+            disabled={disabled}
+            activeOpacity={0.78}
+        >
+            <Animated.Text
+                style={[
+                    styles.voteInfinityMark,
+                    {
+                        color: isVoted ? ACTIVE_VOTE_COLOR : INACTIVE_VOTE_COLOR,
+                        transform: [{ scale }],
+                    },
+                ]}
+            >
+                ∞
+            </Animated.Text>
+        </TouchableOpacity>
+    );
+}
 
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
@@ -371,17 +437,11 @@ export default function FeedScreen() {
 
                                         <View style={styles.postBottom}>
                                             <View style={styles.voteRow}>
-                                                <TouchableOpacity
-                                                    style={styles.voteButton}
-                                                    onPress={() => handleVote(post.id)}
+                                                <VoteControl
+                                                    isVoted={post.userVoted}
                                                     disabled={votingPostId === post.id}
-                                                >
-                                                    <Ionicons
-                                                        name={post.userVoted ? "chevron-up" : "chevron-up-outline"}
-                                                        size={15}
-                                                        color={post.userVoted ? colors.accent : colors.inactive}
-                                                    />
-                                                </TouchableOpacity>
+                                                    onPress={() => handleVote(post.id)}
+                                                />
                                                 <Text style={styles.voteCount}>{post.votes}</Text>
                                             </View>
 

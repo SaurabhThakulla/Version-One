@@ -196,6 +196,13 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
 
+    voteInfinityMark: {
+        fontFamily: fonts.body,
+        fontSize: 23,
+        lineHeight: 26,
+        fontWeight: "400",
+    },
+
     voteCount: {
         color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
