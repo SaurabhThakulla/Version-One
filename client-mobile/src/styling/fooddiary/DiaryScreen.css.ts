@@ -190,9 +190,19 @@ export default createThemedStyles((colors) => ({
     calorieTop: {
         marginTop: 18,
         flexDirection: "row",
-        justifyContent: "space-between",
+        alignItems: "stretch",
+        gap: 12,
+    },
+
+    calorieHero: {
+        width: 132,
         alignItems: "center",
-        gap: 14,
+        justifyContent: "center",
+        borderRadius: radii.large,
+        paddingVertical: 10,
+        backgroundColor: colors.background,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
 
     calorieCopy: {
@@ -208,16 +218,17 @@ export default createThemedStyles((colors) => ({
     },
 
     goalText: {
-        marginTop: 4,
+        marginTop: 8,
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 12,
-        lineHeight: 17,
+        fontSize: 11,
+        lineHeight: 15,
+        textAlign: "center",
     },
 
     circleWrap: {
-        width: 74,
-        height: 74,
+        width: 126,
+        height: 126,
         justifyContent: "center",
         alignItems: "center",
     },
@@ -231,19 +242,67 @@ export default createThemedStyles((colors) => ({
     circleText: {
         color: colors.textTertiary,
         fontFamily: fonts.heading,
-        fontSize: 17,
+        fontSize: 25,
         fontWeight: "700",
     },
 
     circleLabel: {
-        marginTop: -2,
+        marginTop: 1,
         color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 9,
+        fontSize: 10,
+    },
+
+    macroPanel: {
+        flex: 1,
+        borderRadius: radii.large,
+        padding: 12,
+        backgroundColor: colors.background,
+        borderWidth: 1,
+        borderColor: colors.border,
+        justifyContent: "center",
+        gap: 12,
+    },
+
+    macroRow: {
+        gap: 6,
+    },
+
+    macroHeader: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    macroLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "700",
+    },
+
+    macroValue: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    macroTrack: {
+        height: 6,
+        borderRadius: radii.pill,
+        backgroundColor: colors.border,
+        overflow: "hidden",
+    },
+
+    macroFill: {
+        height: "100%",
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
     },
 
     calorieStatsRow: {
-        marginTop: 18,
+        marginTop: 12,
         flexDirection: "row",
         gap: 10,
     },

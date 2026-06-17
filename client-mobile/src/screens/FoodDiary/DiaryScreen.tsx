@@ -23,13 +23,11 @@ import {
     ChevronRight,
     Cookie,
     Moon,
-    MoreVertical,
-    PieChart,
+    Plus,
     Sun,
     Sunrise,
     Trash2,
     X,
-    Zap,
 } from "lucide-react-native";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
@@ -60,8 +58,8 @@ type MealSection = {
     icon: React.ComponentType<{ color?: string; size?: number }>;
 };
 
-const CALORIE_RING_SIZE = 74;
-const CALORIE_RING_STROKE = 4;
+const CALORIE_RING_SIZE = 126;
+const CALORIE_RING_STROKE = 8;
 
 const MEAL_SECTIONS: MealSection[] = [
     { type: "breakfast", title: "Breakfast", recommendedCalories: 360, icon: Sunrise },
@@ -172,6 +170,17 @@ const DiaryScreen: React.FC = () => {
     const caloriesConsumed = nutrition?.caloriesConsumed ?? getMealCalories(meals);
     const calorieGoal = nutrition?.calorieGoal ?? 0;
     const caloriesRemaining = Math.max(calorieGoal - caloriesConsumed, 0);
+    const proteinGrams = nutrition?.proteinGrams ?? meals.reduce((total, meal) => total + meal.proteinGrams, 0);
+    const carbsGrams = nutrition?.carbsGrams ?? meals.reduce((total, meal) => total + meal.carbsGrams, 0);
+    const fatGrams = nutrition?.fatGrams ?? meals.reduce((total, meal) => total + meal.fatGrams, 0);
+    const proteinGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.25) / 4) : 0;
+    const carbsGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.45) / 4) : 0;
+    const fatGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.3) / 9) : 0;
+    const macroRows = [
+        { label: "Protein", value: proteinGrams, goal: proteinGoal },
+        { label: "Carbs", value: carbsGrams, goal: carbsGoal },
+        { label: "Fat", value: fatGrams, goal: fatGoal },
+    ];
     const calorieProgressPercent = calorieGoal > 0
         ? clampPercent((caloriesConsumed / calorieGoal) * 100)
         : 0;
@@ -340,6 +349,52 @@ const DiaryScreen: React.FC = () => {
                         </TouchableOpacity>
                     </View>
 
+                    <View style={styles.calorieTop}>
+                        <View style={styles.calorieHero}>
+                            <View style={styles.circleWrap}>
+                                <AnimatedProgressRing
+                                    progress={calorieProgress}
+                                    size={CALORIE_RING_SIZE}
+                                    strokeWidth={CALORIE_RING_STROKE}
+                                    progressColor={colors.accent}
+                                    trackColor={colors.border}
+                                />
+                                <View style={styles.circleCenter}>
+                                    <Text style={styles.circleText}>
+                                        {formatRoundedNumber(caloriesRemaining)}
+                                    </Text>
+                                    <Text style={styles.circleLabel}>kcal left</Text>
+                                </View>
+                            </View>
+                            <Text style={styles.goalText}>
+                                {formatRoundedNumber(caloriesConsumed)} / {formatRoundedNumber(calorieGoal)} kcal
+                            </Text>
+                        </View>
+
+                        <View style={styles.macroPanel}>
+                            {macroRows.map((macro) => {
+                                const macroProgress = macro.goal > 0
+                                    ? clampPercent((macro.value / macro.goal) * 100)
+                                    : 0;
+
+                                return (
+                                    <View key={macro.label} style={styles.macroRow}>
+                                        <View style={styles.macroHeader}>
+                                            <Text style={styles.macroLabel}>{macro.label}</Text>
+                                            <Text style={styles.macroValue}>
+                                                {formatRoundedNumber(macro.value)}
+                                                {macro.goal > 0 ? ` / ${formatRoundedNumber(macro.goal)}` : ""}g
+                                            </Text>
+                                        </View>
+                                        <View style={styles.macroTrack}>
+                                            <View style={[styles.macroFill, { width: `${macroProgress}%` }]} />
+                                        </View>
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    </View>
+
                     <View style={styles.calorieStatsRow}>
                         <View style={styles.calorieStatPill}>
                             <Text style={styles.statValue}>{formatRoundedNumber(caloriesConsumed)}</Text>
@@ -349,10 +404,6 @@ const DiaryScreen: React.FC = () => {
                             <Text style={styles.statValue}>{formatRoundedNumber(calorieGoal)}</Text>
                             <Text style={styles.statLabel}>Goal</Text>
                         </View>
-                    </View>
-
-                    <View style={styles.progressBg}>
-                        <View style={[styles.progressFill, { width: `${calorieProgressPercent}%` }]} />
                     </View>
                 </View>
 
@@ -372,8 +423,8 @@ const DiaryScreen: React.FC = () => {
                     <View style={styles.mealsList}>
                         <View style={styles.sectionHeader}>
                             <View>
-                                <Text style={styles.sectionEyebrow}>Meal timeline</Text>
-                                <Text style={styles.sectionTitle}>Log your meals</Text>
+                                <Text style={styles.sectionEyebrow}>Food intake</Text>
+                                <Text style={styles.sectionTitle}>Meals</Text>
                             </View>
                             <Text style={styles.mealCountText}>
                                 {meals.length} item{meals.length === 1 ? "" : "s"}
@@ -415,9 +466,9 @@ const DiaryScreen: React.FC = () => {
                                                 </View>
                                             ) : null}
                                             <View style={styles.mealNavigateButton}>
-                                                <ChevronRight
+                                                <Plus
                                                     color={colors.accent}
-                                                    size={18}
+                                                    size={17}
                                                     strokeWidth={2.4}
                                                 />
                                             </View>
