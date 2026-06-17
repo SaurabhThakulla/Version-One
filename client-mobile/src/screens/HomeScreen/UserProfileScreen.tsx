@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+
+import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
+import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
+import ProfilePostsList from "../../components/profile/ProfilePostsList";
+import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import { getUserProfile, PublicProfile } from "../../api/profile";
+import { useAuthStore } from "../../store/authStore";
+import { RootStackParamList } from "../../types/types";
+
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function getInitials(name: string) {
+    return (
+        name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() ?? "")
+            .join("") || "U"
+    );
+}
+
+export default function UserProfileScreen() {
+    const navigation = useNavigation<NavigationProp>();
+    const route = useRoute<ScreenRoute>();
+    const { userId, username: initialUsername } = route.params;
+    const token = useAuthStore((state) => state.token);
+
+    const [profile, setProfile] = useState<PublicProfile | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+
+    const fetchProfile = useCallback(async () => {
+        if (!token) return;
+        try {
+            setLoading(true);
+            setError(false);
+            const response = await getUserProfile(token, userId);
+            if (response.success) {
+                setProfile(response.profile);
+            } else {
+                setError(true);
+            }
+        } catch {
+            setError(true);
+        } finally {
+            setLoading(false);
+        }
+    }, [token, userId]);
+
+    useEffect(() => {
+        void fetchProfile();
+    }, [fetchProfile]);
+
+    const displayName = profile?.username ?? initialUsername ?? "User";
+
+    const renderHeader = () => (
+        <View style={styles.topBar}>
+            <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => navigation.goBack()}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+            >
+                <Ionicons name="arrow-back" size={22} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.topBarTitle} numberOfLines={1}>
+                {displayName}
+            </Text>
+            <View style={styles.backButton} />
+        </View>
+    );
+
+    if (loading) {
+        return (
+            <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+                {renderHeader()}
+                <View style={styles.centerFill}>
+                    <ActivityIndicator color={colors.accent} />
+                </View>
+            </SafeAreaView>
+        );
+    }
+
+    if (error || !profile) {
+        return (
+            <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+                {renderHeader()}
+                <View style={styles.centerFill}>
+                    <Text style={styles.errorText}>Could not load this profile.</Text>
+                    <TouchableOpacity style={styles.retryButton} onPress={() => void fetchProfile()}>
+                        <Text style={styles.retryText}>Try again</Text>
+                    </TouchableOpacity>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
+    const joinedLabel = new Date(profile.joinedAt).toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+    });
+
+    // Weekly activity chart values (only when accessible)
+    const activityMap: Record<string, number> = {};
+    profile.weeklyActivity?.forEach((d) => {
+        activityMap[d.day] = Number(d.count);
+    });
+    const weekValues = DAYS.map((d) => activityMap[d] ?? 0);
+
+    const xpForNext = profile.xpForNextLevel ?? 0;
+    const xpPercent = xpForNext > 0 ? Math.min(100, ((profile.xp ?? 0) / xpForNext) * 100) : 0;
+
+    return (
+        <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+            {renderHeader()}
+            <SmoothScrollView
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+            >
+                {/* Identity card */}
+                <View style={styles.heroCard}>
+                    <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
+                    </View>
+                    <View style={styles.nameRow}>
+                        <Text style={styles.name}>{displayName}</Text>
+                        <PremiumVerificationTick role={profile.role} size={18} />
+                    </View>
+
+                    <View style={styles.badgeRow}>
+                        <View style={styles.badge}>
+                            <Text style={styles.badgeText}>Level {profile.level}</Text>
+                        </View>
+                        <View style={styles.badge}>
+                            <Ionicons name="flame" size={12} color={colors.accent} />
+                            <Text style={styles.badgeText}>{profile.currentStreak} day streak</Text>
+                        </View>
+                    </View>
+
+                    <Text style={styles.joinedText}>Joined {joinedLabel}</Text>
+                </View>
+
+                {profile.isAccessible ? (
+                    <>
+                        {/* Stats grid */}
+                        <View style={styles.statsGrid}>
+                            <View style={styles.statCard}>
+                                <Text style={styles.statValue}>{profile.currentStreak}</Text>
+                                <Text style={styles.statLabel}>Current streak</Text>
+                            </View>
+                            <View style={styles.statCard}>
+                                <Text style={styles.statValue}>{profile.longestStreak ?? 0}</Text>
+                                <Text style={styles.statLabel}>Longest streak</Text>
+                            </View>
+                            <View style={styles.statCard}>
+                                <Text style={styles.statValue}>{profile.tasksDoneToday ?? 0}</Text>
+                                <Text style={styles.statLabel}>Tasks today</Text>
+                            </View>
+                        </View>
+
+                        {/* XP progress */}
+                        <View style={styles.sectionCard}>
+                            <View style={styles.xpHeader}>
+                                <Text style={styles.sectionTitle}>Level Progress</Text>
+                                <Text style={styles.xpValue}>
+                                    {profile.xp ?? 0} / {xpForNext} XP
+                                </Text>
+                            </View>
+                            <View style={styles.xpTrack}>
+                                <View style={[styles.xpFill, { width: `${xpPercent}%` as `${number}%` }]} />
+                            </View>
+                        </View>
+
+                        {/* Weekly activity */}
+                        <View style={styles.sectionCard}>
+                            <Text style={styles.sectionTitle}>Weekly Activity</Text>
+                            <WeeklyActivityBars values={weekValues} days={DAYS} />
+                        </View>
+
+                        {/* Posts */}
+                        <ProfilePostsList
+                            title="Posts"
+                            countLabel={`${profile.posts?.length ?? 0}`}
+                            emptyText="No posts yet"
+                            posts={(profile.posts ?? []).map((post) => ({
+                                id: post.id,
+                                title: post.title,
+                                description: post.description,
+                                votes: post.votes,
+                                descriptionNumberOfLines: 3,
+                            }))}
+                        />
+                    </>
+                ) : (
+                    /* Private account — limited view */
+                    <View style={styles.privateCard}>
+                        <View style={styles.privateIconCircle}>
+                            <Ionicons name="lock-closed" size={26} color={colors.accent} />
+                        </View>
+                        <Text style={styles.privateTitle}>This Account is Private</Text>
+                        <Text style={styles.privateSubtitle}>
+                            Only their name, level and streak are visible. Detailed stats and posts
+                            are hidden.
+                        </Text>
+                    </View>
+                )}
+            </SmoothScrollView>
+        </SafeAreaView>
+    );
+}
+
+const styles = createThemedStyles((colors) => ({
+    container: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    topBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    backButton: {
+        width: 38,
+        height: 38,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    topBarTitle: {
+        flex: 1,
+        textAlign: "center",
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        color: colors.text,
+    },
+    centerFill: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 14,
+        padding: 24,
+    },
+    errorText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+    },
+    retryButton: {
+        paddingHorizontal: 18,
+        paddingVertical: 10,
+        borderRadius: radii.button,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    retryText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+    },
+
+    scrollContent: {
+        padding: 16,
+        paddingBottom: 40,
+        gap: 14,
+    },
+
+    heroCard: {
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 22,
+        alignItems: "center",
+    },
+    avatar: {
+        width: 84,
+        height: 84,
+        borderRadius: 42,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 2,
+        borderColor: colors.accentBorder,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 14,
+    },
+    avatarText: {
+        fontFamily: fonts.display,
+        fontSize: 30,
+        color: colors.accent,
+    },
+    nameRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    name: {
+        fontFamily: fonts.display,
+        fontSize: 22,
+        color: colors.text,
+        letterSpacing: -0.3,
+    },
+    badgeRow: {
+        flexDirection: "row",
+        gap: 8,
+        marginTop: 12,
+    },
+    badge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    badgeText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        color: colors.accent,
+    },
+    joinedText: {
+        marginTop: 14,
+        fontFamily: fonts.body,
+        fontSize: 12.5,
+        color: colors.textMuted,
+    },
+
+    statsGrid: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    statCard: {
+        flex: 1,
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingVertical: 18,
+        alignItems: "center",
+        gap: 6,
+    },
+    statValue: {
+        fontFamily: fonts.display,
+        fontSize: 24,
+        color: colors.text,
+    },
+    statLabel: {
+        fontFamily: fonts.body,
+        fontSize: 11.5,
+        color: colors.textMuted,
+        textAlign: "center",
+    },
+
+    sectionCard: {
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+        gap: 14,
+    },
+    sectionTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        color: colors.text,
+    },
+    xpHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    xpValue: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        color: colors.accent,
+    },
+    xpTrack: {
+        height: 10,
+        borderRadius: radii.pill,
+        backgroundColor: colors.surfaceMuted,
+        overflow: "hidden",
+    },
+    xpFill: {
+        height: "100%",
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+    },
+
+    bars: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "flex-end",
+        height: 130,
+    },
+    barWrap: {
+        flex: 1,
+        alignItems: "center",
+        gap: 6,
+        height: "100%",
+        justifyContent: "flex-end",
+    },
+    barValue: {
+        fontFamily: fonts.label,
+        fontSize: 10,
+        color: colors.textMuted,
+    },
+    barTrack: {
+        width: 10,
+        flex: 1,
+        borderRadius: radii.pill,
+        backgroundColor: colors.surfaceMuted,
+        justifyContent: "flex-end",
+        overflow: "hidden",
+    },
+    barFill: {
+        width: "100%",
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+    },
+    barDay: {
+        fontFamily: fonts.label,
+        fontSize: 10,
+        color: colors.textMuted,
+    },
+
+    postsHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    postsCount: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        color: colors.textMuted,
+    },
+    emptyText: {
+        fontFamily: fonts.body,
+        fontSize: 13,
+        color: colors.textMuted,
+        textAlign: "center",
+        paddingVertical: 12,
+    },
+    postItem: {
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        paddingTop: 14,
+        gap: 6,
+    },
+    postTitle: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 15,
+        color: colors.text,
+    },
+    postDescription: {
+        fontFamily: fonts.body,
+        fontSize: 13,
+        color: colors.textSecondary,
+        lineHeight: 19,
+    },
+    postVotes: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        color: colors.accent,
+    },
+
+    privateCard: {
+        backgroundColor: colors.card,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 28,
+        alignItems: "center",
+        gap: 12,
+    },
+    privateIconCircle: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    privateTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        color: colors.text,
+    },
+    privateSubtitle: {
+        fontFamily: fonts.body,
+        fontSize: 13.5,
+        color: colors.textMuted,
+        textAlign: "center",
+        lineHeight: 20,
+        paddingHorizontal: 6,
+    },
+}));

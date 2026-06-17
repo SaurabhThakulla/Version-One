@@ -204,6 +204,13 @@
       "when": 1781730000000,
       "tag": "0028_add_chest_forearms_sub_muscles",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1781733600000,
+      "tag": "0029_add_user_privacy",
+      "breakpoints": true
     }
   ]
 }

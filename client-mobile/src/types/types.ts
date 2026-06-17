@@ -37,6 +37,10 @@ export type RootStackParamList = {
     Tasks: {
         categoryId: string;
     };
+    UserProfile: {
+        userId: string;
+        username?: string;
+    };
     WorkoutLogScreen: {
         splitId: string;
         splitTitle: string;

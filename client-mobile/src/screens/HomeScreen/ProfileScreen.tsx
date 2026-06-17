@@ -20,6 +20,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
+import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
+import ProfilePostsList, {
+    ProfilePostListItem,
+} from "../../components/profile/ProfilePostsList";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
@@ -31,6 +35,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
+    useUpdatePrivacyMutation,
 } from "../../hooks/mutations/useProfileMutation";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
@@ -483,6 +488,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
+    const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const savingPost = editPostMutation.isPending;
@@ -498,6 +504,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
+    const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
@@ -517,6 +524,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             setRefreshing(false);
         }
     }, [profileQuery, refreshing, token]);
+
+    useEffect(() => {
+        if (typeof profile?.isPrivate === "boolean") {
+            setIsPrivateAccount(profile.isPrivate);
+        }
+    }, [profile?.isPrivate]);
 
     useEffect(() => {
         if (!isSettingsVisible) {
@@ -650,6 +663,21 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             setToastMsg("Test failed. Check notification permission in settings.");
         } finally {
             setIsAuraReminderUpdating(false);
+        }
+    };
+
+    const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
+        if (updatePrivacyMutation.isPending) return;
+
+        setIsPrivateAccount(shouldBePrivate);
+
+        try {
+            const response = await updatePrivacyMutation.mutateAsync(shouldBePrivate);
+            setIsPrivateAccount(response.isPrivate);
+            setToastMsg(response.message);
+        } catch {
+            setIsPrivateAccount(!shouldBePrivate);
+            setToastMsg("Could not update privacy. Please try again.");
         }
     };
 
@@ -797,6 +825,42 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
+
+    const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
+        const hoursAgo = Math.floor((Date.now() - new Date(post.createdAt).getTime()) / 36e5);
+        const timeLabel = hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
+        const isEdited = new Date(post.updatedAt).getTime() - new Date(post.createdAt).getTime() > 1000;
+
+        return {
+            id: post.id,
+            title: post.title,
+            description: post.description,
+            votes: post.votes,
+            showMeta: true,
+            isEdited,
+            timeLabel,
+            actions: (
+                <>
+                    <TouchableOpacity
+                        style={styles.postActionButton}
+                        onPress={() => openEditPost(post)}
+                    >
+                        <Text style={styles.postActionText}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.postActionButton, styles.deletePostButton]}
+                        onPress={() => openDeletePost(post)}
+                        disabled={deletingPostId === post.id}
+                    >
+                        <Text style={[styles.postActionText, styles.deletePostText]}>
+                            {deletingPostId === post.id ? "Deleting" : "Delete"}
+                        </Text>
+                    </TouchableOpacity>
+                </>
+            ),
+        };
+    });
+
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <TopToast
@@ -945,80 +1009,16 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.chartTitle}>Weekly Activity</Text>
                         <Text style={styles.chartSub}>Last 7 days</Text>
                     </View>
-                    <View style={styles.bars}>
-                        {DAYS.map((day, index) => {
-                            const value = values[index];
-                            const percentage = (value / max) * 100;
-                            const isToday = index === 6;
-                            return (
-                                <View key={index} style={styles.barWrap}>
-                                    <Text style={[styles.barValue, isToday && styles.activeBarText]}>{value}</Text>
-                                    <View style={styles.barTrack}>
-                                        <View style={[styles.barFill, { height: `${percentage}%` }, isToday && styles.activeBarFill]} />
-                                    </View>
-                                    <Text style={[styles.barDay, isToday && styles.activeBarText]}>{day}</Text>
-                                </View>
-                            );
-                        })}
-                    </View>
+                    <WeeklyActivityBars values={values} days={DAYS} highlightLastDay />
                 </View>
 
                 {/* USER POSTS */}
-                <View style={styles.postsCard}>
-                    <View style={styles.postsHeader}>
-                        <Text style={styles.postsTitle}>My Posts</Text>
-                        <Text style={styles.postsCount}>{profile?.posts.length ?? 0} posts</Text>
-                    </View>
-                    {profile?.posts.length === 0 && (
-                        <Text style={{ color: colors.textSecondary, textAlign: "center", paddingVertical: 20 }}>
-                            No posts yet
-                        </Text>
-                    )}
-                    {profile?.posts.map(post => {
-                        const hoursAgo = Math.floor((Date.now() - new Date(post.createdAt).getTime()) / 36e5);
-                        const timeLabel = hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
-                        const isEdited = new Date(post.updatedAt).getTime() - new Date(post.createdAt).getTime() > 1000;
-                        return (
-                            <View key={post.id} style={styles.postItem}>
-                                <View style={styles.postTopRow}>
-                                    <View style={styles.postBadges}>
-                                        <View style={styles.postTag}>
-                                            <Text style={styles.postTagText}>Post</Text>
-                                        </View>
-                                        {isEdited && (
-                                            <View style={styles.editedTag}>
-                                                <Text style={styles.editedTagText}>Edited</Text>
-                                            </View>
-                                        )}
-                                    </View>
-                                    <Text style={styles.postTime}>{timeLabel}</Text>
-                                </View>
-                                <Text style={styles.postTitle}>{post.title}</Text>
-                                <Text style={styles.postDescription}>{post.description}</Text>
-                                <View style={styles.postMeta}>
-                                    <View style={styles.postActions}>
-                                        <TouchableOpacity
-                                            style={styles.postActionButton}
-                                            onPress={() => openEditPost(post)}
-                                        >
-                                            <Text style={styles.postActionText}>Edit</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            style={[styles.postActionButton, styles.deletePostButton]}
-                                            onPress={() => openDeletePost(post)}
-                                            disabled={deletingPostId === post.id}
-                                        >
-                                            <Text style={[styles.postActionText, styles.deletePostText]}>
-                                                {deletingPostId === post.id ? "Deleting" : "Delete"}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                    <Text style={styles.votes}>▲ {post.votes}</Text>
-                                </View>
-                            </View>
-                        );
-                    })}
-                </View>
+                <ProfilePostsList
+                    title="My Posts"
+                    countLabel={`${profile?.posts.length ?? 0} posts`}
+                    emptyText="No posts yet"
+                    posts={myPostItems}
+                />
             </SmoothScrollView>
 
             <Modal
@@ -1223,6 +1223,40 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                                     isAuraReminderEnabled
                                         ? colors.accent
                                         : colors.textMuted
+                                }
+                                ios_backgroundColor={colors.inactive}
+                            />
+                        </View>
+
+                        <View style={styles.settingsAction}>
+                            <View style={styles.settingsActionIcon}>
+                                <Ionicons
+                                    name={isPrivateAccount ? "lock-closed-outline" : "lock-open-outline"}
+                                    size={18}
+                                    color={colors.accent}
+                                />
+                            </View>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={styles.settingsActionTitle}>Private account</Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    {isPrivateAccount
+                                        ? "Others see only your name, level and streak"
+                                        : "Others can see your full profile and posts"}
+                                </Text>
+                            </View>
+                            <Switch
+                                accessibilityLabel="Private account"
+                                disabled={updatePrivacyMutation.isPending}
+                                value={isPrivateAccount}
+                                onValueChange={(value) => {
+                                    void handlePrivacyToggle(value);
+                                }}
+                                trackColor={{
+                                    false: colors.inactive,
+                                    true: colors.accentBorder,
+                                }}
+                                thumbColor={
+                                    isPrivateAccount ? colors.accent : colors.textMuted
                                 }
                                 ios_backgroundColor={colors.inactive}
                             />

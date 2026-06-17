@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { deletePost, editPost, PostPayload } from "../../api/posts";
+import { updatePrivacy } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
 
@@ -45,6 +46,22 @@ export function useDeleteProfilePostMutation() {
         },
         onSuccess: function () {
             invalidateProfilePostData(queryClient);
+        },
+    });
+}
+
+export function useUpdatePrivacyMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (isPrivate: boolean) {
+            return updatePrivacy(requireToken(token), isPrivate);
+        },
+        onSuccess: function () {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
         },
     });
 }

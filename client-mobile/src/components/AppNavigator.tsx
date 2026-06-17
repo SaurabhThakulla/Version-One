@@ -20,6 +20,7 @@ import CreateRecipeScreen from "../screens/FoodDiary/CreateRecipeScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
+import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
 import { RootStackParamList } from "../types/types";
 import {
     getFoodEntryStackScreenOptions,
@@ -56,6 +57,7 @@ const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
 const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
 const ThemeAwareHydrationScreen = withThemeRefresh(HydrationScreen);
 const ThemeAwareTaskScreen = withThemeRefresh(TaskScreen);
+const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
 
 type AppNavigatorProps = {
     token: string | null;
@@ -128,6 +130,10 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                 name="Tasks"
                 component={ThemeAwareTaskScreen}
                 options={overlayStackScreenOptions}
+            />
+            <Stack.Screen
+                name="UserProfile"
+                component={ThemeAwareUserProfileScreen}
             />
 
             {token ? (

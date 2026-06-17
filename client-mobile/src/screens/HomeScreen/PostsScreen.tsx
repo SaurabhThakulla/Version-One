@@ -12,6 +12,8 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import NativeAdCard from "../../components/ads/NativeAdCard";
@@ -23,8 +25,12 @@ import { addPost, getPosts, Post, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { RootStackParamList } from "../../types/types";
+
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function FeedScreen() {
+    const navigation = useNavigation<NavigationProp>();
     const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
     const [fetching, setFetching] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -168,6 +174,14 @@ export default function FeedScreen() {
 
     const getInitials = (username: string) => {
         return username.substring(0, 1).toUpperCase();
+    };
+
+    const openProfile = (post: Post) => {
+        if (!post.userId || post.id.startsWith("temp-")) return;
+        navigation.navigate("UserProfile", {
+            userId: post.userId,
+            username: post.username,
+        });
     };
 
     const handleVote = async (postId: string) => {
@@ -320,7 +334,13 @@ export default function FeedScreen() {
                                         <View style={styles.postCardShine} />
 
                                         <View style={styles.postTop}>
-                                            <View style={styles.authorRow}>
+                                            <TouchableOpacity
+                                                style={styles.authorRow}
+                                                onPress={() => openProfile(post)}
+                                                activeOpacity={0.7}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`View ${post.username}'s profile`}
+                                            >
                                                 <View style={[styles.avatarBox, { backgroundColor: avatarColor }]}>
                                                     <Text style={styles.avatarText}>{initials}</Text>
                                                 </View>
@@ -333,7 +353,7 @@ export default function FeedScreen() {
                                                         {new Date(post.createdAt).toLocaleDateString()}
                                                     </Text>
                                                 </View>
-                                            </View>
+                                            </TouchableOpacity>
 
                                             <View style={[
                                                 styles.tagBadge,
