@@ -3,9 +3,12 @@ import { createNativeStackNavigator }
 import type { ComponentType } from "react";
 
 import MainShell from "./MainShell";
+import AuthLandingScreen from "../screens/PublicScreens/AuthLandingScreen";
 import PreSignupScreen from "../screens/PublicScreens/PreSignupScreen";
 import LoginScreen from "../screens/PublicScreens/LoginScreen";
 import SignupScreen from "../screens/PublicScreens/SignupScreen";
+import OtpScreen from "../screens/PublicScreens/OtpScreen";
+import SignupDetailsScreen from "../screens/PublicScreens/SignupDetailsScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
@@ -36,9 +39,12 @@ const withThemeRefresh = <Props extends object>(
 };
 
 const ThemeAwareMainShell = withThemeRefresh(MainShell);
+const ThemeAwareAuthLandingScreen = withThemeRefresh(AuthLandingScreen);
 const ThemeAwarePreSignupScreen = withThemeRefresh(PreSignupScreen);
 const ThemeAwareLoginScreen = withThemeRefresh(LoginScreen);
 const ThemeAwareSignupScreen = withThemeRefresh(SignupScreen);
+const ThemeAwareOtpScreen = withThemeRefresh(OtpScreen);
+const ThemeAwareSignupDetailsScreen = withThemeRefresh(SignupDetailsScreen);
 const ThemeAwareWorkoutScreen = withThemeRefresh(WorkoutScreen);
 const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
@@ -64,9 +70,10 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
     return (
         <Stack.Navigator
             key={token ? "authenticated" : "guest"}
-            initialRouteName={token ? "Main" : "PreSignup"}
+            initialRouteName={token ? "Main" : "AuthLanding"}
             screenOptions={stackScreenOptions}
         >
+            {/* ── Shared overlay screens (accessible from both states) ── */}
             <Stack.Screen
                 name="WorkoutScreen"
                 component={ThemeAwareWorkoutScreen}
@@ -122,30 +129,42 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                 component={ThemeAwareTaskScreen}
                 options={overlayStackScreenOptions}
             />
+
             {token ? (
                 <Stack.Screen
                     name="Main"
                     component={ThemeAwareMainShell}
-                    options={{
-                        sheetResizeAnimationEnabled: false,
-                    }}
+                    options={{ sheetResizeAnimationEnabled: false }}
                 />
             ) : (
                 <>
+                    {/* Landing — first screen for unauthenticated users */}
                     <Stack.Screen
-                        name="PreSignup"
-                        component={ThemeAwarePreSignupScreen}
-                        options={{
-                            sheetResizeAnimationEnabled: false,
-                        }}
+                        name="AuthLanding"
+                        component={ThemeAwareAuthLandingScreen}
+                        options={{ sheetResizeAnimationEnabled: false }}
                     />
                     <Stack.Screen
                         name="Login"
                         component={ThemeAwareLoginScreen}
                     />
+                    {/* Signup flow: email → OTP → details → PreSignup */}
                     <Stack.Screen
                         name="Signup"
                         component={ThemeAwareSignupScreen}
+                    />
+                    <Stack.Screen
+                        name="SignupOtp"
+                        component={ThemeAwareOtpScreen}
+                    />
+                    <Stack.Screen
+                        name="SignupDetails"
+                        component={ThemeAwareSignupDetailsScreen}
+                    />
+                    <Stack.Screen
+                        name="PreSignup"
+                        component={ThemeAwarePreSignupScreen}
+                        options={{ sheetResizeAnimationEnabled: false }}
                     />
                 </>
             )}

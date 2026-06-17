@@ -3,239 +3,283 @@ import {
     Text,
     TouchableOpacity,
     Image,
+    StatusBar,
 } from "react-native";
-import TopToast from "../../components/TopToast";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import ScreenWrapper from "../../components/ui/ScreenWrapper";
+import { useNavigation } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import TopToast from "../../components/TopToast";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../types/types";
+
 const logo = require("../../../assets/logo.png");
-import { styles } from "../../styling/Auth/signupStyles";
-import { useNavigation }
-    from "@react-navigation/native";
 
-import {
-    NativeStackNavigationProp,
-} from "@react-navigation/native-stack";
+const BRAND_TEAL = "#1B7A6B";
 
-import { RootStackParamList }
-    from "../../types/types";
-import { signup } from "../../api/auth";
-import { useAuthStore } from "../../store/authStore";
-import { colors } from "../../styling/theme";
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function SignupScreen() {
-    const [isAgreed, setIsAgreed] = useState(false);
-    const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const token = useAuthStore((state) => state.token);
-    const setToken = useAuthStore((state) => state.setToken);
-    const setUser = useAuthStore((state) => state.setUser);
-
-    type NavigationProp =
-        NativeStackNavigationProp<
-            RootStackParamList
-        >;
-    const navigation =
-        useNavigation<NavigationProp>();
-
-    useEffect(() => {
-        if (token) {
-            navigation.reset({
-                index: 0,
-                routes: [{ name: "Main" }],
-            });
-        }
-    }, [token]);
-
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const navigation = useNavigation<NavigationProp>();
 
-    const handleSignup = async () => {
-        if (!isAgreed) {
-            setToastMsg("Please accept the terms to continue.");
+    const handleContinue = () => {
+        const trimmed = email.trim();
+        if (!trimmed) {
+            setToastMsg("Please enter your email address.");
             return;
         }
-
-        if (!username || !email || !password) {
-            setToastMsg("Please fill in username, email, and password.");
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(trimmed)) {
+            setToastMsg("Please enter a valid email address.");
             return;
         }
-
-        try {
-            setIsSubmitting(true);
-            const response = await signup({ username, email, password });
-
-            if (!response.token) {
-                throw new Error("Token missing from signup response");
-            }
-
-            if (response.user) {
-                await setUser(response.user);
-            }
-
-            await setToken(response.token);
-        } catch (error) {
-            setToastMsg("Signup failed. Please check your details and try again.");
-        } finally {
-            setIsSubmitting(false);
-        }
+        navigation.navigate("SignupDetails", { email: trimmed });
     };
-    return (
-        <ScreenWrapper>
-            <SmoothScrollView
-                contentContainerStyle={styles.scrollContainer}
-                keyboardShouldPersistTaps="handled"
-            >
-                {/* Header */}
-                <View style={styles.headerWrapper}>
-                    <View style={styles.headerRow}>
-                        <Text style={styles.heading}>
-                            Create Account
-                        </Text>
-                        <Image
-                            source={logo}
-                            style={styles.logo}
-                        />
-                    </View>
 
-                    <View style={styles.headingLine} />
+    return (
+        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
+            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+            <SafeAreaView style={{ flex: 1 }}>
+                {/* ── Header ── */}
+                <View style={styles.header}>
+                    <TouchableOpacity
+                        style={styles.topRightBtn}
+                        onPress={() => navigation.navigate("Login")}
+                    >
+                        <Text style={styles.topRightText}>Already a user?</Text>
+                    </TouchableOpacity>
+
+                    <View style={styles.logoRow}>
+                        <Image source={logo} style={styles.logo} />
+                        <Text style={styles.appName}>Aurax Fitness</Text>
+                    </View>
                 </View>
 
-                {/* Form Card */}
-                <View style={styles.formCard}>
-                    <CustomInput
-                        label="Username"
-                        placeholder="Enter your username"
-                        value={username}
-                        onChangeText={setUsername}
-                        autoCapitalize="words"
-                    />
-
-                    <CustomInput
-                        label="Email"
-                        placeholder="Enter your email"
-                        value={email}
-                        onChangeText={setEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                    />
-
-                    <CustomInput
-                        label="Password"
-                        placeholder="Create a password"
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry
-                        
-                    />
-
-                    {/* Terms */}
-                    <TouchableOpacity
-                        style={styles.termsWrapper}
-                        activeOpacity={0.8}
-                        onPress={() => setIsAgreed((value) => !value)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: isAgreed }}
+                {/* ── Card ── */}
+                <View style={styles.card}>
+                    <SmoothScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
                     >
-                        <View
-                            style={[
-                                styles.checkbox,
-                                isAgreed && styles.checkboxChecked,
-                            ]}
-                        >
-                            {isAgreed && (
-                                <Ionicons
-                                    name="checkmark"
-                                    size={12}
-                                    color={colors.onAccent}
-                                />
-                            )}
+                        <Text style={styles.cardTitle}>Let's Create Your Account</Text>
+                        <Text style={styles.cardSubtitle}>
+                            Enter your email to get started
+                        </Text>
+
+                        <CustomInput
+                            label="Email"
+                            placeholder="Enter your email"
+                            value={email}
+                            onChangeText={setEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                        />
+
+                        <View style={{ marginTop: 8 }}>
+                            <CustomButton title="Send Verification Code" onPress={handleContinue} />
+                        </View>
+
+                        <View style={styles.dividerRow}>
+                            <View style={styles.dividerLine} />
+                            <Text style={styles.dividerText}>or connect with</Text>
+                            <View style={styles.dividerLine} />
+                        </View>
+
+                        <View style={styles.socialRow}>
+                            <TouchableOpacity style={styles.socialCircle}>
+                                <FontAwesome name="google" size={22} color="#DB4437" />
+                                <Text style={styles.socialLabel}>Google</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.socialCircle}>
+                                <FontAwesome name="facebook" size={22} color="#1877F2" />
+                                <Text style={styles.socialLabel}>Facebook</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.socialCircle}>
+                                <Ionicons name="mail-outline" size={24} color={colors.text} />
+                                <Text style={styles.socialLabel}>Email</Text>
+                            </TouchableOpacity>
                         </View>
 
                         <Text style={styles.termsText}>
-                            I agree to the{" "}
-                            <Text style={styles.linkText}>Terms of Service</Text>{" "}
-                            and{" "}
-                            <Text style={styles.linkText}>Privacy Policy</Text>
+                            By signing up, I agree to the{" "}
+                            <Text style={styles.termsLink}>Terms of Service</Text>
+                            {" "}and{" "}
+                            <Text style={styles.termsLink}>Privacy Policy</Text>
+                            , including usage of Cookies
                         </Text>
-                    </TouchableOpacity>
-                    <CustomButton
-                        title={isSubmitting ? "Creating..." : "Create Account"}
-                        onPress={handleSignup}
-                    />
+
+                        <View style={styles.footerRow}>
+                            <Text style={styles.footerText}>Already have an account?</Text>
+                            <TouchableOpacity onPress={() => navigation.navigate("Login")}>
+                                <Text style={styles.footerLink}> Login</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.helpText}>
+                            Need help? Contact{" "}
+                            <Text style={styles.termsLink}>support@aurax.fit</Text>
+                        </Text>
+                    </SmoothScrollView>
                 </View>
-
-                {/* Divider */}
-                <View style={styles.dividerWrapper}>
-                    <View style={styles.dividerLine} />
-
-                    <Text style={styles.dividerText}>
-                        or sign up with
-                    </Text>
-
-                    <View style={styles.dividerLine} />
-                </View>
-
-                {/* Social Buttons */}
-                <View style={styles.socialWrapper}>
-                    <TouchableOpacity style={styles.socialButton}>
-                        <FontAwesome
-                            name="google"
-                            size={16}
-                            color={colors.danger}
-                        />
-
-                        <Text style={styles.socialText}>
-                            Google
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.socialButton}>
-                        <Ionicons
-                            name="logo-apple"
-                            size={18}
-                            color="white"
-                        />
-
-                        <Text style={styles.socialText}>
-                            Apple
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.socialButton}>
-                        <Ionicons
-                            name="logo-facebook"
-                            size={18}
-                            color={colors.accent}
-                        />
-
-                        <Text style={styles.socialText}>
-                            Facebook
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Footer */}
-                <View style={styles.footerWrapper}>
-                    <Text style={styles.footerText}>
-                        Already have an account?
-                    </Text>
-
-                    <TouchableOpacity
-                        onPress={() => navigation.navigate("Login")}
-                    >
-                        <Text style={styles.footerLink}>
-                            Login
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-                <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            </SmoothScrollView>
-        </ScreenWrapper>
+            </SafeAreaView>
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+        </View>
     );
 }
+
+const styles = createThemedStyles((colors) => ({
+    header: {
+        paddingHorizontal: 24,
+        paddingTop: 8,
+        paddingBottom: 36,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    topRightBtn: {
+        position: "absolute",
+        right: 24,
+        top: 8,
+        paddingVertical: 4,
+        paddingHorizontal: 2,
+    },
+    topRightText: {
+        color: "rgba(255,255,255,0.90)",
+        fontSize: 14,
+        fontFamily: fonts.labelStrong,
+        letterSpacing: 0.1,
+    },
+    logoRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginTop: 22,
+    },
+    logo: {
+        width: 48,
+        height: 48,
+        borderRadius: radii.pill,
+    },
+    appName: {
+        color: "#FFFFFF",
+        fontSize: 30,
+        fontFamily: fonts.display,
+        letterSpacing: -0.5,
+    },
+
+    card: {
+        flex: 1,
+        backgroundColor: colors.background,
+        borderTopLeftRadius: 32,
+        borderTopRightRadius: 32,
+        overflow: "hidden",
+    },
+    scrollContent: {
+        flexGrow: 1,
+        paddingHorizontal: 26,
+        paddingTop: 30,
+        paddingBottom: 36,
+    },
+
+    cardTitle: {
+        fontSize: 22,
+        fontFamily: fonts.display,
+        color: colors.text,
+        letterSpacing: -0.4,
+        marginBottom: 6,
+    },
+    cardSubtitle: {
+        fontSize: 14,
+        fontFamily: fonts.body,
+        color: colors.textMuted,
+        marginBottom: 24,
+        lineHeight: 20,
+    },
+
+    dividerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginTop: 26,
+        marginBottom: 22,
+        gap: 12,
+    },
+    dividerLine: {
+        flex: 1,
+        height: 1,
+        backgroundColor: colors.border,
+    },
+    dividerText: {
+        fontSize: 13,
+        fontFamily: fonts.body,
+        color: colors.textMuted,
+    },
+
+    socialRow: {
+        flexDirection: "row",
+        justifyContent: "center",
+        gap: 22,
+        marginBottom: 26,
+    },
+    socialCircle: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+    },
+    socialLabel: {
+        fontSize: 11,
+        fontFamily: fonts.label,
+        color: colors.textMuted,
+    },
+
+    termsText: {
+        textAlign: "center",
+        fontSize: 11.5,
+        fontFamily: fonts.body,
+        color: colors.textMuted,
+        lineHeight: 18,
+        marginBottom: 18,
+        paddingHorizontal: 10,
+    },
+    termsLink: {
+        color: BRAND_TEAL,
+        fontFamily: fonts.labelStrong,
+    },
+
+    footerRow: {
+        flexDirection: "row",
+        justifyContent: "center",
+        alignItems: "center",
+        marginBottom: 14,
+    },
+    footerText: {
+        fontSize: 13,
+        fontFamily: fonts.body,
+        color: colors.textMuted,
+    },
+    footerLink: {
+        fontSize: 13,
+        fontFamily: fonts.labelStrong,
+        color: BRAND_TEAL,
+    },
+
+    helpText: {
+        textAlign: "center",
+        fontSize: 11.5,
+        fontFamily: fonts.body,
+        color: colors.textMuted,
+        lineHeight: 18,
+    },
+}));

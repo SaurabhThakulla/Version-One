@@ -10,9 +10,12 @@ export type MainTabKey =
     | "Shop";
 
 export type RootStackParamList = {
+    AuthLanding: undefined;
     PreSignup: undefined;
     Login: undefined;
     Signup: undefined;
+    SignupOtp: { email: string; username: string; password: string };
+    SignupDetails: { email: string };
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: undefined;
     StepCounterScreen: undefined;
