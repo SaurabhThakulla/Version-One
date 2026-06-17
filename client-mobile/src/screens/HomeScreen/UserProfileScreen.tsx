@@ -215,8 +215,7 @@ export default function UserProfileScreen() {
                         </View>
                         <Text style={styles.privateTitle}>This Account is Private</Text>
                         <Text style={styles.privateSubtitle}>
-                            Only their name, level and streak are visible. Detailed stats and posts
-                            are hidden.
+                            Detailed stats and posts are hidden.
                         </Text>
                     </View>
                 )}

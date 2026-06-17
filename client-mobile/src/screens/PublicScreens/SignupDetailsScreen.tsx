@@ -60,7 +60,7 @@ export default function SignupDetailsScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>aurax.fit</Text>
+                        <Text style={styles.appName}>Aurax</Text>
                     </View>
                 </View>
 
