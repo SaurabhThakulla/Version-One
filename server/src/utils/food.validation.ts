@@ -130,9 +130,9 @@ export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().r
 // ----------------------
 export const insertNutritionGoalSchema = z.object({
     calories: z.number().positive(),
-    protein: z.number().min(0),
-    carbs: z.number().min(0),
-    fat: z.number().min(0),
+    protein: z.number().min(0).optional(),
+    carbs: z.number().min(0).optional(),
+    fat: z.number().min(0).optional(),
     fiber: z.number().min(0).optional(),
     sugar: z.number().min(0).optional(),
     effectiveDate: z.string().date(),
@@ -140,6 +140,9 @@ export const insertNutritionGoalSchema = z.object({
 
 export const setCalorieGoalSchema = z.object({
     calories: z.number().positive(),
+    protein: z.number().min(0).optional(),
+    carbs: z.number().min(0).optional(),
+    fat: z.number().min(0).optional(),
     effectiveDate: z.string().date(),
 });
 

@@ -12,6 +12,7 @@ import {
     FoodDiaryPayload,
     logFoodDiaryCustomMeal,
     LogFoodDiaryCustomMealPayload,
+    NutritionSummaryResponse,
     searchAndAddFoodDiaryMeal,
     SearchAddFoodDiaryPayload,
     setCalorieGoal,
@@ -149,9 +150,28 @@ export function useSetCalorieGoalMutation() {
         mutationFn: function (payload: SetCalorieGoalPayload) {
             return setCalorieGoal(requireToken(token), payload);
         },
-        onSuccess: function () {
+        onSuccess: function (response, payload) {
+            queryClient.setQueryData<NutritionSummaryResponse | undefined>(
+                queryKeys.foodDiary.nutritionSummary(payload.effectiveDate),
+                function (current) {
+                    if (!current) {
+                        return current;
+                    }
+
+                    return {
+                        ...current,
+                        calorieGoal: response.calorieGoal,
+                        proteinGoal: response.proteinGoal,
+                        carbsGoal: response.carbsGoal,
+                        fatGoal: response.fatGoal,
+                    };
+                }
+            );
             void queryClient.invalidateQueries({
                 queryKey: queryKeys.foodDiary.nutritionSummaries,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.foodDiary.nutritionSummary(payload.effectiveDate),
             });
         },
     });

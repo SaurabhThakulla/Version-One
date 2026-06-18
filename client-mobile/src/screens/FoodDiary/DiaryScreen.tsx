@@ -130,10 +130,21 @@ const getMealCalories = (meals: FoodDiaryMeal[]) =>
 
 const getCalorieGoalErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
-        return error.response?.data?.message ?? "Could not save your calorie goal.";
+        return error.response?.data?.message ?? "Could not save your nutrition goal.";
     }
 
-    return "Could not save your calorie goal.";
+    return "Could not save your nutrition goal.";
+};
+
+const parseOptionalMacroGoal = (value: string) => {
+    const trimmedValue = value.trim();
+
+    if (!trimmedValue) {
+        return 0;
+    }
+
+    const numberValue = Number(trimmedValue);
+    return Number.isInteger(numberValue) && numberValue >= 0 ? numberValue : null;
 };
 
 const DiaryScreen: React.FC = () => {
@@ -142,6 +153,9 @@ const DiaryScreen: React.FC = () => {
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
     const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
     const [calorieGoalInput, setCalorieGoalInput] = useState("");
+    const [proteinGoalInput, setProteinGoalInput] = useState("");
+    const [carbsGoalInput, setCarbsGoalInput] = useState("");
+    const [fatGoalInput, setFatGoalInput] = useState("");
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
@@ -173,9 +187,9 @@ const DiaryScreen: React.FC = () => {
     const proteinGrams = nutrition?.proteinGrams ?? meals.reduce((total, meal) => total + meal.proteinGrams, 0);
     const carbsGrams = nutrition?.carbsGrams ?? meals.reduce((total, meal) => total + meal.carbsGrams, 0);
     const fatGrams = nutrition?.fatGrams ?? meals.reduce((total, meal) => total + meal.fatGrams, 0);
-    const proteinGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.25) / 4) : 0;
-    const carbsGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.45) / 4) : 0;
-    const fatGoal = calorieGoal > 0 ? Math.round((calorieGoal * 0.3) / 9) : 0;
+    const proteinGoal = nutrition?.proteinGoal ?? 0;
+    const carbsGoal = nutrition?.carbsGoal ?? 0;
+    const fatGoal = nutrition?.fatGoal ?? 0;
     const macroRows = [
         { label: "Protein", value: proteinGrams, goal: proteinGoal },
         { label: "Carbs", value: carbsGrams, goal: carbsGoal },
@@ -215,6 +229,9 @@ const DiaryScreen: React.FC = () => {
 
     const handleOpenCalorieGoal = () => {
         setCalorieGoalInput(calorieGoal > 0 ? String(Math.round(calorieGoal)) : "");
+        setProteinGoalInput(proteinGoal > 0 ? String(Math.round(proteinGoal)) : "");
+        setCarbsGoalInput(carbsGoal > 0 ? String(Math.round(carbsGoal)) : "");
+        setFatGoalInput(fatGoal > 0 ? String(Math.round(fatGoal)) : "");
         setCalorieGoalFeedback("");
         setIsCalorieGoalModalVisible(true);
     };
@@ -227,6 +244,9 @@ const DiaryScreen: React.FC = () => {
 
     const handleSaveCalorieGoal = async () => {
         const calories = Number(calorieGoalInput);
+        const protein = parseOptionalMacroGoal(proteinGoalInput);
+        const carbs = parseOptionalMacroGoal(carbsGoalInput);
+        const fat = parseOptionalMacroGoal(fatGoalInput);
 
         if (!token || setCalorieGoalMutation.isPending) {
             return;
@@ -237,11 +257,19 @@ const DiaryScreen: React.FC = () => {
             return;
         }
 
+        if (protein === null || carbs === null || fat === null) {
+            setCalorieGoalFeedback("Optional macro goals must be whole grams.");
+            return;
+        }
+
         setCalorieGoalFeedback("");
 
         try {
             const response = await setCalorieGoalMutation.mutateAsync({
                 calories,
+                protein,
+                carbs,
+                fat,
                 effectiveDate: selectedDate,
             });
 
@@ -382,8 +410,8 @@ const DiaryScreen: React.FC = () => {
                                         <View style={styles.macroHeader}>
                                             <Text style={styles.macroLabel}>{macro.label}</Text>
                                             <Text style={styles.macroValue}>
-                                                {formatRoundedNumber(macro.value)}
-                                                {macro.goal > 0 ? ` / ${formatRoundedNumber(macro.goal)}` : ""}g
+                                                {formatRoundedNumber(macro.value)}g
+                                                {macro.goal > 0 ? ` / ${formatRoundedNumber(macro.goal)}g` : ""}
                                             </Text>
                                         </View>
                                         <View style={styles.macroTrack}>
@@ -571,7 +599,7 @@ const DiaryScreen: React.FC = () => {
                                 <Text style={styles.modalEyebrow}>
                                     {formatDateLabel(selectedDate)}
                                 </Text>
-                                <Text style={styles.modalTitle}>Calorie Goal</Text>
+                                <Text style={styles.modalTitle}>Nutrition Goal</Text>
                             </View>
 
                             <TouchableOpacity
@@ -603,6 +631,60 @@ const DiaryScreen: React.FC = () => {
                             />
                             <View style={styles.unitPill}>
                                 <Text style={styles.unitText}>kcal</Text>
+                            </View>
+                        </View>
+
+                        <Text style={styles.inputLabel}>Protein goal (optional)</Text>
+                        <View style={styles.servingRow}>
+                            <TextInput
+                                value={proteinGoalInput}
+                                onChangeText={(value) => {
+                                    setProteinGoalInput(value.replace(/\D/g, ""));
+                                    setCalorieGoalFeedback("");
+                                }}
+                                keyboardType="number-pad"
+                                placeholder="150"
+                                placeholderTextColor={colors.textMuted}
+                                style={[styles.modalInput, styles.servingInput]}
+                            />
+                            <View style={styles.unitPill}>
+                                <Text style={styles.unitText}>g</Text>
+                            </View>
+                        </View>
+
+                        <Text style={styles.inputLabel}>Carbs goal (optional)</Text>
+                        <View style={styles.servingRow}>
+                            <TextInput
+                                value={carbsGoalInput}
+                                onChangeText={(value) => {
+                                    setCarbsGoalInput(value.replace(/\D/g, ""));
+                                    setCalorieGoalFeedback("");
+                                }}
+                                keyboardType="number-pad"
+                                placeholder="225"
+                                placeholderTextColor={colors.textMuted}
+                                style={[styles.modalInput, styles.servingInput]}
+                            />
+                            <View style={styles.unitPill}>
+                                <Text style={styles.unitText}>g</Text>
+                            </View>
+                        </View>
+
+                        <Text style={styles.inputLabel}>Fat goal (optional)</Text>
+                        <View style={styles.servingRow}>
+                            <TextInput
+                                value={fatGoalInput}
+                                onChangeText={(value) => {
+                                    setFatGoalInput(value.replace(/\D/g, ""));
+                                    setCalorieGoalFeedback("");
+                                }}
+                                keyboardType="number-pad"
+                                placeholder="70"
+                                placeholderTextColor={colors.textMuted}
+                                style={[styles.modalInput, styles.servingInput]}
+                            />
+                            <View style={styles.unitPill}>
+                                <Text style={styles.unitText}>g</Text>
                             </View>
                         </View>
 
