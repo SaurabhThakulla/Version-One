@@ -2,6 +2,8 @@ import React, { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Linking,
+    Modal,
+    Pressable,
     StatusBar,
     StyleSheet,
     Text,
@@ -19,7 +21,7 @@ import {
 import axios from "axios";
 import { ArrowLeft, Camera, RefreshCw, ScanLine } from "lucide-react-native";
 
-import { getFoodDiaryFoodByBarcode } from "../../api/foodDiary";
+import { FoodDiaryMeal, getFoodDiaryFoodByBarcode } from "../../api/foodDiary";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import {
@@ -42,6 +44,22 @@ const VALID_BARCODE_LENGTHS = new Set([8, 12, 13, 14]);
 const isValidBarcode = (value: string) =>
     /^\d+$/.test(value) && VALID_BARCODE_LENGTHS.has(value.length);
 
+type MealType = FoodDiaryMeal["mealType"];
+
+const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
+    { key: "breakfast", label: "Breakfast" },
+    { key: "lunch", label: "Lunch" },
+    { key: "dinner", label: "Dinner" },
+    { key: "snack", label: "Snack" },
+];
+
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+
+// The outcome of a lookup, held while we ask which meal to add it to.
+type PendingResult =
+    | { kind: "found"; foodName: string; foodId: string }
+    | { kind: "notFound"; barcode: string };
+
 const getErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         if (!error.response) {
@@ -55,7 +73,8 @@ const getErrorMessage = (error: unknown) => {
 };
 
 export default function BarcodeScannerScreen({ navigation, route }: Props) {
-    const { mealType, diaryDate } = route.params;
+    const { mealType, diaryDate } = route.params ?? {};
+    const resolvedDate = diaryDate ?? getTodayKey();
     const isFocused = useIsFocused();
     const token = useAuthStore((state) => state.token);
     const [permission, requestPermission] = useCameraPermissions();
@@ -65,16 +84,44 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const lockRef = useRef(false);
     const [isLooking, setIsLooking] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    // Set when a scan succeeded but no meal was provided (Home flow): we hold the
+    // result and ask which meal to add it to before navigating.
+    const [pendingResult, setPendingResult] = useState<PendingResult | null>(null);
 
     const resetScanner = useCallback(() => {
         lockRef.current = false;
         setErrorMessage(null);
         setIsLooking(false);
+        setPendingResult(null);
     }, []);
 
+    // Navigate to the amount/serving step (found) or the manual-add screen
+    // (not found) for the chosen meal.
+    const proceedWithMeal = useCallback(
+        (result: PendingResult, meal: MealType) => {
+            if (result.kind === "found") {
+                navigation.replace("SelectMealScreen", {
+                    mealType: meal,
+                    diaryDate: resolvedDate,
+                    initialTab: "all",
+                    initialQuery: result.foodName,
+                    autoSelectFoodId: result.foodId,
+                });
+                return;
+            }
+
+            navigation.replace("CreateFoodScreen", {
+                mealType: meal,
+                diaryDate: resolvedDate,
+                barcode: result.barcode,
+            });
+        },
+        [navigation, resolvedDate]
+    );
+
     const handleBarcodeScanned = useCallback(
-        async (result: BarcodeScanningResult) => {
-            const barcode = result.data?.trim() ?? "";
+        async (scan: BarcodeScanningResult) => {
+            const barcode = scan.data?.trim() ?? "";
 
             // Ignore partial/garbage reads without locking so the user can keep aiming.
             if (lockRef.current || !isValidBarcode(barcode)) {
@@ -92,36 +139,35 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 return;
             }
 
+            let result: PendingResult;
             try {
                 const response = await getFoodDiaryFoodByBarcode(token, barcode);
                 console.log("[BarcodeScanner] lookup response:", response);
-
                 const food = response.data.food;
-                navigation.replace("SelectMealScreen", {
-                    mealType,
-                    diaryDate,
-                    initialTab: "all",
-                    initialQuery: food.name,
-                    autoSelectFoodId: food.id,
-                });
+                result = { kind: "found", foodName: food.name, foodId: food.id };
             } catch (error) {
                 // 404 = product not found locally or on Open Food Facts → add manually.
                 if (axios.isAxiosError(error) && error.response?.status === 404) {
-                    console.log("[BarcodeScanner] not found, opening manual add for:", barcode);
-                    navigation.replace("CreateFoodScreen", {
-                        mealType,
-                        diaryDate,
-                        barcode,
-                    });
+                    console.log("[BarcodeScanner] not found, will add manually:", barcode);
+                    result = { kind: "notFound", barcode };
+                } else {
+                    console.warn("[BarcodeScanner] lookup failed:", error);
+                    setIsLooking(false);
+                    setErrorMessage(getErrorMessage(error));
                     return;
                 }
+            }
 
-                console.warn("[BarcodeScanner] lookup failed:", error);
+            // Meal already chosen (came from a meal's "Add food") → go straight to it.
+            // Otherwise ask which meal before continuing (Home quick-action flow).
+            if (mealType) {
+                proceedWithMeal(result, mealType);
+            } else {
                 setIsLooking(false);
-                setErrorMessage(getErrorMessage(error));
+                setPendingResult(result);
             }
         },
-        [diaryDate, mealType, navigation, token]
+        [mealType, proceedWithMeal, token]
     );
 
     const renderHeader = (title: string) => (
@@ -201,7 +247,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                         facing="back"
                         barcodeScannerSettings={{ barcodeTypes: [...BARCODE_TYPES] }}
                         onBarcodeScanned={
-                            lockRef.current || isLooking || errorMessage
+                            lockRef.current || isLooking || errorMessage || pendingResult
                                 ? undefined
                                 : handleBarcodeScanned
                         }
@@ -244,6 +290,51 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                         : "Point your camera at a product barcode (EAN-13, EAN-8, UPC-A, UPC-E)."}
                 </Text>
             </View>
+
+            <Modal
+                visible={pendingResult !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={resetScanner}
+            >
+                <View style={styles.sheetBackdrop}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={resetScanner} />
+                    <View style={styles.sheet}>
+                        <Text style={styles.sheetEyebrow}>
+                            {pendingResult?.kind === "notFound"
+                                ? "Product not found — add it to"
+                                : "Add to"}
+                        </Text>
+                        <Text style={styles.sheetTitle}>Which meal?</Text>
+
+                        <View style={styles.mealGrid}>
+                            {MEAL_OPTIONS.map((meal) => (
+                                <TouchableOpacity
+                                    key={meal.key}
+                                    style={styles.mealButton}
+                                    activeOpacity={0.88}
+                                    onPress={() => {
+                                        if (pendingResult) {
+                                            proceedWithMeal(pendingResult, meal.key);
+                                        }
+                                    }}
+                                >
+                                    <Text style={styles.mealButtonText}>{meal.label}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        <TouchableOpacity
+                            style={styles.sheetCancel}
+                            activeOpacity={0.88}
+                            onPress={resetScanner}
+                        >
+                            <RefreshCw color={colors.textMuted} size={15} />
+                            <Text style={styles.sheetCancelText}>Scan again</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -379,5 +470,61 @@ const styles = createThemedStyles((colors) => ({
         ...type.caption,
         color: colors.textMuted,
         textAlign: "center",
+    },
+    sheetBackdrop: {
+        flex: 1,
+        justifyContent: "flex-end",
+        padding: spacing.lg,
+        backgroundColor: colors.overlay,
+    },
+    sheet: {
+        borderRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: spacing.xl,
+        gap: spacing.sm,
+    },
+    sheetEyebrow: {
+        ...type.label,
+        color: colors.textMuted,
+    },
+    sheetTitle: {
+        ...type.heading,
+        color: colors.text,
+        marginBottom: spacing.sm,
+    },
+    mealGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: spacing.sm,
+    },
+    mealButton: {
+        flexGrow: 1,
+        flexBasis: "47%",
+        minHeight: 52,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+    mealButtonText: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.button,
+    },
+    sheetCancel: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        minHeight: 44,
+        marginTop: spacing.xs,
+    },
+    sheetCancelText: {
+        ...type.body,
+        color: colors.textMuted,
     },
 }));

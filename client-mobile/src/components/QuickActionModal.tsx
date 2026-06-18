@@ -30,6 +30,7 @@ type QuickActionModalProps = {
     onOpenHome: () => void;
     onOpenSteps: () => void;
     onOpenHydration: () => void;
+    onOpenBarcodeScan: () => void;
 };
 
 type PrimaryAction = {
@@ -62,6 +63,7 @@ export default function QuickActionModal({
     onOpenHome,
     onOpenSteps,
     onOpenHydration,
+    onOpenBarcodeScan,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const [isClosing, setIsClosing] = useState(false);
@@ -137,7 +139,7 @@ export default function QuickActionModal({
             icon: "qrcode-scan",
             color: colors.accent,
             glow: colors.accentSoft,
-            action: onOpenTasks,
+            action: onOpenBarcodeScan,
         },
         {
             title: "Voice Log",

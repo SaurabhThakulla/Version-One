@@ -31,9 +31,12 @@ export type RootStackParamList = {
         autoSelectFoodId?: string;
     };
     BarcodeScannerScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-    };
+        // Both optional: launched from a meal context (SelectMealScreen) the meal is
+        // known; launched from the Home quick action neither is known, so the scanner
+        // asks for the meal after a successful scan and defaults the date to today.
+        mealType?: FoodDiaryMeal["mealType"];
+        diaryDate?: string;
+    } | undefined;
     CreateFoodScreen: {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
