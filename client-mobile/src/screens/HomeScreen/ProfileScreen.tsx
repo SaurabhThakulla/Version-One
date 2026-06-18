@@ -28,8 +28,10 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
 import { Profile } from "../../api/profile";
+import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useWorkoutCatalogQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
@@ -126,25 +128,89 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     Abs: "Core",
 };
 
-const DIET_METRICS: ProfileMetric[] = [
-    { label: "Protein", value: 74 },
-    { label: "Carbs", value: 81 },
-    { label: "Fats", value: 66 },
-    { label: "Fiber", value: 69 },
-    { label: "Vitamins", value: 78 },
-    { label: "Minerals", value: 73 },
-];
+type FoodDiaryNutrientSnapshot = {
+    macro?: {
+        calories?: number;
+        protein?: number;
+        carbs?: number;
+        fat?: number;
+        fiber?: number;
+        sugar?: number;
+    };
+    micro?: {
+        sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
+    };
+};
 
-const MICRONUTRIENT_METRICS: ProfileMetric[] = [
-    { label: "Vitamin C", value: 86 },
-    { label: "Vitamin D", value: 62 },
-    { label: "Calcium", value: 76 },
-    { label: "Iron", value: 68 },
-    { label: "Magnesium", value: 72 },
-    { label: "Potassium", value: 79 },
+type NutrientGroup = keyof FoodDiaryNutrientSnapshot;
+
+const padDatePart = (value: number) => String(value).padStart(2, "0");
+
+const getLocalDateKey = (date = new Date()) =>
+    `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+
+const NUTRIENT_TARGETS = {
+    fiber: 30,
+    sugar: 50,
+    sodium: 2300,
+    potassium: 3500,
+    calcium: 1000,
+    iron: 18,
+    vitaminA: 900,
+    vitaminC: 90,
+    vitaminD: 20,
+    vitaminB12: 2.4,
+};
+
+const EXPANDED_DIET_NUTRIENTS: Array<{
+    label: string;
+    group: NutrientGroup;
+    key: keyof NonNullable<FoodDiaryNutrientSnapshot["macro"]> | keyof NonNullable<FoodDiaryNutrientSnapshot["micro"]>;
+    target: number;
+}> = [
+    { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
+    { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
+    { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
+    { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
+    { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },
+    { label: "Iron", group: "micro", key: "iron", target: NUTRIENT_TARGETS.iron },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", target: NUTRIENT_TARGETS.vitaminA },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", target: NUTRIENT_TARGETS.vitaminC },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", target: NUTRIENT_TARGETS.vitaminD },
+    { label: "B12", group: "micro", key: "vitaminB12", target: NUTRIENT_TARGETS.vitaminB12 },
 ];
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+
+function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
+    const seenLabels = new Set<string>();
+
+    return metrics.filter((metric) => {
+        const labelKey = metric.label.trim().toLowerCase();
+
+        if (!labelKey) {
+            return true;
+        }
+
+        if (seenLabels.has(labelKey)) {
+            return false;
+        }
+
+        seenLabels.add(labelKey);
+        return true;
+    });
+}
+
+function getMetricRenderKey(metric: ProfileMetric, index: number) {
+    return `${metric.label || "metric"}-${index}`;
+}
 
 function addMetricValue(counts: Map<string, number>, label: string | null | undefined, value: number) {
     const normalized = label?.trim();
@@ -153,6 +219,106 @@ function addMetricValue(counts: Map<string, number>, label: string | null | unde
     }
 
     counts.set(normalized, (counts.get(normalized) ?? 0) + value);
+}
+
+function readNutrientNumber(value: unknown) {
+    const numberValue = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(numberValue) && numberValue > 0 ? numberValue : 0;
+}
+
+function getNutrientValue(
+    meal: FoodDiaryMeal,
+    group: NutrientGroup,
+    key: string
+) {
+    const snapshot = meal.nutrientsSnapshot as FoodDiaryNutrientSnapshot | null | undefined;
+    const groupValue = snapshot?.[group];
+
+    if (!groupValue || typeof groupValue !== "object") {
+        return 0;
+    }
+
+    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+}
+
+function sumNutrientValue(
+    meals: FoodDiaryMeal[],
+    group: NutrientGroup,
+    key: string
+) {
+    return meals.reduce((sum, meal) => sum + getNutrientValue(meal, group, key), 0);
+}
+
+function percentOfTarget(value: number, target: number) {
+    if (!target) {
+        return 0;
+    }
+
+    return Math.round(clampPercent((value / target) * 100));
+}
+
+function averagePercent(values: number[]) {
+    const availableValues = values.filter((value) => value > 0);
+    if (availableValues.length === 0) {
+        return 0;
+    }
+
+    return Math.round(
+        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
+    );
+}
+
+function buildDietDetailMetrics(
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const proteinGrams = nutritionSummary?.proteinGrams
+        ?? meals.reduce((sum, meal) => sum + meal.proteinGrams, 0);
+    const carbsGrams = nutritionSummary?.carbsGrams
+        ?? meals.reduce((sum, meal) => sum + meal.carbsGrams, 0);
+    const fatGrams = nutritionSummary?.fatGrams
+        ?? meals.reduce((sum, meal) => sum + meal.fatGrams, 0);
+    const caloriesConsumed = nutritionSummary?.caloriesConsumed
+        ?? meals.reduce((sum, meal) => sum + meal.calories, 0);
+
+    const proteinCalories = proteinGrams * 4;
+    const carbsCalories = carbsGrams * 4;
+    const fatCalories = fatGrams * 9;
+    const macroCalories = proteinCalories + carbsCalories + fatCalories;
+    const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
+
+    const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
+        label: nutrient.label,
+        value: percentOfTarget(
+            sumNutrientValue(meals, nutrient.group, String(nutrient.key)),
+            nutrient.target
+        ),
+    }));
+    const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
+    const vitaminsScore = averagePercent([
+        valueByLabel.get("Vitamin A") ?? 0,
+        valueByLabel.get("Vitamin C") ?? 0,
+        valueByLabel.get("Vitamin D") ?? 0,
+        valueByLabel.get("B12") ?? 0,
+    ]);
+    const mineralsScore = averagePercent([
+        valueByLabel.get("Potassium") ?? 0,
+        valueByLabel.get("Calcium") ?? 0,
+        valueByLabel.get("Iron") ?? 0,
+        valueByLabel.get("Sodium") ?? 0,
+    ]);
+
+    return {
+        metrics: [
+            { label: "Protein", value: Math.round((proteinCalories / calorieBase) * 100) },
+            { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
+            { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
+            { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
+            { label: "Vitamins", value: vitaminsScore },
+            { label: "Minerals", value: mineralsScore },
+        ],
+        expandedMetrics,
+    };
 }
 
 function buildExerciseDetailMetrics(
@@ -248,7 +414,7 @@ function DetailChartCard({
     const visibleTileMetrics = isExpanded
         ? showOnlyExpandedMetricsWhenExpanded
             ? expandedMetrics
-            : [...metrics, ...expandedMetrics]
+            : getUniqueMetricsByLabel([...metrics, ...expandedMetrics])
         : metrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
@@ -326,9 +492,10 @@ function DetailChartCard({
                             : label.x > center + 56
                                 ? "end"
                                 : "middle";
+                        const metricKey = getMetricRenderKey(metric, index);
 
                         return (
-                            <React.Fragment key={metric.label}>
+                            <React.Fragment key={`axis-${metricKey}`}>
                                 <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderSoft} strokeWidth={1} />
                                 <SvgText
                                     x={label.x}
@@ -349,8 +516,8 @@ function DetailChartCard({
             </View>
 
             <View style={styles.metricGrid}>
-                {visibleTileMetrics.map((metric) => (
-                    <View key={metric.label} style={styles.metricPill}>
+                {visibleTileMetrics.map((metric, index) => (
+                    <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
                         <Text style={styles.metricLabel}>{metric.label}</Text>
                         <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
                     </View>
@@ -483,9 +650,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const clearToken = useAuthStore((state) => state.clearToken);
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);
+    const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
+    const foodDiaryQuery = useFoodDiaryQuery(todayDate);
+    const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
     const updatePrivacyMutation = useUpdatePrivacyMutation();
@@ -513,17 +683,33 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(foodDiaryQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(nutritionSummaryQuery.refetch, Boolean(isHydrated && token));
 
     const handleRefresh = useCallback(async () => {
         if (refreshing || !token) return;
 
         try {
             setRefreshing(true);
-            await profileQuery.refetch();
+            await Promise.all([
+                profileQuery.refetch(),
+                workoutSplitsQuery.refetch(),
+                workoutCatalogQuery.refetch(),
+                foodDiaryQuery.refetch(),
+                nutritionSummaryQuery.refetch(),
+            ]);
         } finally {
             setRefreshing(false);
         }
-    }, [profileQuery, refreshing, token]);
+    }, [
+        foodDiaryQuery,
+        nutritionSummaryQuery,
+        profileQuery,
+        refreshing,
+        token,
+        workoutCatalogQuery,
+        workoutSplitsQuery,
+    ]);
 
     useEffect(() => {
         if (typeof profile?.isPrivate === "boolean") {
@@ -814,6 +1000,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []
     );
+    const dietDetail = buildDietDetailMetrics(
+        nutritionSummaryQuery.data,
+        foodDiaryQuery.data?.meals ?? []
+    );
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -992,11 +1182,11 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <DetailChartCard
                     title="Diet Detail"
-                    subtitle="Nutrition balance"
+                    subtitle="Food diary nutrition balance"
                     tint={colors.accent}
                     fill={colors.accentSoft}
-                    metrics={DIET_METRICS}
-                    expandedMetrics={MICRONUTRIENT_METRICS}
+                    metrics={dietDetail.metrics}
+                    expandedMetrics={dietDetail.expandedMetrics}
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}
