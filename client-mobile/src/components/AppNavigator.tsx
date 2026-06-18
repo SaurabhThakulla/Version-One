@@ -15,6 +15,7 @@ import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
+import BarcodeScannerScreen from "../screens/FoodDiary/BarcodeScannerScreen";
 import CreateFoodScreen from "../screens/FoodDiary/CreateFoodScreen";
 import CreateRecipeScreen from "../screens/FoodDiary/CreateRecipeScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
@@ -52,6 +53,7 @@ const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
 const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
 const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
 const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
+const ThemeAwareBarcodeScannerScreen = withThemeRefresh(BarcodeScannerScreen);
 const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
 const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
 const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
@@ -104,6 +106,11 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             <Stack.Screen
                 name="SelectMealScreen"
                 component={ThemeAwareSelectMealScreen}
+                options={foodStackScreenOptions}
+            />
+            <Stack.Screen
+                name="BarcodeScannerScreen"
+                component={ThemeAwareBarcodeScannerScreen}
                 options={foodStackScreenOptions}
             />
             <Stack.Screen

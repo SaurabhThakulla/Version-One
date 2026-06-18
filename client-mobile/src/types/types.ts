@@ -25,10 +25,20 @@ export type RootStackParamList = {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
         initialTab?: "all" | "meals" | "recipes" | "foods";
+        // Set when arriving from the barcode scanner: seeds the search box and
+        // auto-opens the serving selector for the matched food.
+        initialQuery?: string;
+        autoSelectFoodId?: string;
+    };
+    BarcodeScannerScreen: {
+        mealType: FoodDiaryMeal["mealType"];
+        diaryDate: string;
     };
     CreateFoodScreen: {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
+        // Prefilled when the scanned product is not found and the user adds it manually.
+        barcode?: string;
     };
     CreateRecipeScreen: {
         mealType: FoodDiaryMeal["mealType"];

@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -138,10 +138,12 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
 };
 
 export default function SelectMealScreen({ navigation, route }: Props) {
-    const { mealType, diaryDate, initialTab = "all" } = route.params;
+    const { mealType, diaryDate, initialTab = "all", initialQuery = "", autoSelectFoodId } = route.params;
     const [activeTab, setActiveTab] = useState<FoodTab>(initialTab);
-    const [searchValue, setSearchValue] = useState("");
-    const [debouncedSearchValue, setDebouncedSearchValue] = useState("");
+    const [searchValue, setSearchValue] = useState(initialQuery);
+    const [debouncedSearchValue, setDebouncedSearchValue] = useState(
+        initialQuery.trim().length >= 2 ? initialQuery.trim() : ""
+    );
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
@@ -250,6 +252,22 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             setQuantityInput("");
         }
     };
+
+    // When arriving from the barcode scanner, the search is seeded with the matched
+    // food's name. As soon as that food appears in the results, open its serving
+    // selector automatically (once) so the user can confirm the amount and log it.
+    const autoSelectedRef = useRef(false);
+    useEffect(() => {
+        if (!autoSelectFoodId || autoSelectedRef.current) {
+            return;
+        }
+
+        const match = searchResults.find((food) => food.id === autoSelectFoodId);
+        if (match) {
+            autoSelectedRef.current = true;
+            openFoodServingSelector(match);
+        }
+    }, [autoSelectFoodId, searchResults]);
 
     const addFood = async () => {
         if (!selectedFood || !selectedServingOption || isAdding) {
@@ -568,7 +586,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 <View style={styles.searchWrap}>
                     <Search color={colors.textMuted} size={19} />
                     <TextInput
-                        autoFocus
+                        autoFocus={!initialQuery}
                         value={searchValue}
                         onChangeText={(value) => {
                             setSearchValue(value);
@@ -629,7 +647,10 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     <TouchableOpacity
                         style={styles.quickActionCard}
                         activeOpacity={0.88}
-                        onPress={() => showComingSoon("Scan a Barcode")}
+                        onPress={() => navigation.navigate("BarcodeScannerScreen", {
+                            mealType,
+                            diaryDate,
+                        })}
                     >
                         <Barcode color={colors.accent} size={24} strokeWidth={2.2} />
                         <View>

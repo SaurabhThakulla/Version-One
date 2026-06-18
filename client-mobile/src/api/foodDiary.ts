@@ -161,6 +161,7 @@ export type SearchFoodDiaryResponse = {
 export type CreateCustomFoodDiaryPayload = {
     name: string;
     brandname?: string;
+    barcode?: string;
     foodCategory: FoodDiaryCategory;
     visibility: "private" | "public";
     nutrients: FoodDiaryNutrients;
@@ -266,12 +267,26 @@ export type LogFoodDiaryCustomMealPayload = {
     diaryDate: string;
 };
 
+export type BarcodeFood = {
+    id: string;
+    name: string;
+    brandname: string | null;
+    barcode: string | null;
+    foodCategory: FoodDiaryCategory | null;
+    source: "admin" | "user" | "open_food_facts";
+    verification: "verified" | "rejected" | "pending";
+    visibility: "private" | "public";
+    servingSize: string;
+    servingUnit: FoodDiaryServingUnit;
+    nutrients: FoodDiaryNutrients;
+};
+
 export type BarcodeFoodDiaryResponse = {
     success: boolean;
     message: string;
     data: {
         source: "open_food_facts" | "food_storage";
-        food: unknown;
+        food: BarcodeFood;
     };
 };
 

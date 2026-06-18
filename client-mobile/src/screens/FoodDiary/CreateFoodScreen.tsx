@@ -120,9 +120,10 @@ const getErrorMessage = (error: unknown) => {
 };
 
 export default function CreateFoodScreen({ navigation, route }: Props) {
-    const { mealType, diaryDate } = route.params;
+    const { mealType, diaryDate, barcode: scannedBarcode } = route.params;
     const [name, setName] = useState("");
     const [brandname, setBrandname] = useState("");
+    const [barcode, setBarcode] = useState(scannedBarcode ?? "");
     const [category, setCategory] = useState<FoodDiaryCategory>("other");
     const [servingSize, setServingSize] = useState("100");
     const [servingUnit, setServingUnit] = useState<FoodDiaryServingUnit>("g");
@@ -233,6 +234,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                 const created = await createFoodMutation.mutateAsync({
                     name: normalizedName,
                     ...(brandname.trim() ? { brandname: brandname.trim() } : {}),
+                    ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
                     foodCategory: category,
                     visibility,
                     servingSize: parsedServingSize,
@@ -338,6 +340,15 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             onChangeText={setBrandname}
                             placeholder="Homemade"
                             placeholderTextColor={colors.textMuted}
+                            style={styles.input}
+                        />
+                        <Text style={styles.label}>Barcode (optional)</Text>
+                        <TextInput
+                            value={barcode}
+                            onChangeText={setBarcode}
+                            placeholder="Scanned barcode"
+                            placeholderTextColor={colors.textMuted}
+                            keyboardType="number-pad"
                             style={styles.input}
                         />
 

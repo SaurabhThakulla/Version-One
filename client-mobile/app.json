@@ -47,6 +47,12 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "AURA uses the camera to scan food barcodes and add products to your nutrition diary."
+        }
+      ],
+      [
         "expo-sensors",
         {
           "motionPermission": "AURA uses motion data to count your steps and show daily activity progress."
