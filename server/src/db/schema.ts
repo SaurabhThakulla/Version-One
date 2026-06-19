@@ -6,12 +6,23 @@ export const users = pgTable("users", {
     id: uuid("id").primaryKey().defaultRandom(),
     username: text("username").notNull(),
     email: text("email").notNull().unique(),
-    password: text("password").notNull(),
+    password: text("password"),
+    googleId: text("google_id").unique(),
+    facebookId: text("facebook_id").unique(),
     role: userRole("role").notNull().default("freemium"),
     xp: integer("xp").notNull().default(0),
     level: integer("level").notNull().default(1),
     isPrivate: boolean("is_private").notNull().default(false),
     lastLoginAt: timestamp("last_login_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const passwordResetOtps = pgTable("password_reset_otps", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    otp: text("otp").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    used: boolean("used").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

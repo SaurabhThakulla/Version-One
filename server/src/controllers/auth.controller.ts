@@ -77,6 +77,12 @@ export const login = async (req: Request, res: Response) => {
                 message: "Email or password is wrong"
             })
         }
+        if (!founduser.password) {
+            return res.status(401).json({
+                success: false,
+                message: "This account uses social login. Please sign in with Google or Facebook."
+            })
+        }
         const isPasswordValid = await bcrypt.compare(password, founduser.password);
         if (!isPasswordValid) {
             return res.status(401).json({

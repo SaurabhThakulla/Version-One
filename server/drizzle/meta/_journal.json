@@ -211,6 +211,13 @@
       "when": 1781733600000,
       "tag": "0029_add_user_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1781857782278,
+      "tag": "0030_brainy_lord_hawal",
+      "breakpoints": true
     }
   ]
 }
