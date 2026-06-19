@@ -1,13 +1,15 @@
 {
   "expo": {
-    "name": "client-mobile",
+    "name": "AURAX",
     "slug": "aura-tracker",
+    "description": "AURAX is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "backgroundColor": "#050B17",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "scheme": "aurax",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -15,10 +17,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.saurabhthakullasorganization.auratracker",
+      "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "AURA uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "AURAX uses motion data to count your steps and show daily activity progress."
       }
     },
     "android": {
@@ -31,31 +33,32 @@
       "permissions": [
         "ACTIVITY_RECOGNITION"
       ],
-      "package": "com.saurabhthakullasorganization.auratracker"
+      "package": "com.aurax.fit"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
+      "expo-web-browser",
       "expo-font",
       "expo-notifications",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos."
+          "photosPermission": "Allow AURAX to access your photos."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "AURA uses the camera to scan food barcodes and add products to your nutrition diary."
+          "cameraPermission": "AURAX uses the camera to scan food barcodes and add products to your nutrition diary."
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "AURA uses motion data to count your steps and show daily activity progress."
+          "motionPermission": "AURAX uses motion data to count your steps and show daily activity progress."
         }
       ],
       [

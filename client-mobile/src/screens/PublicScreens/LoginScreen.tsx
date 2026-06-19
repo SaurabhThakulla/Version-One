@@ -16,6 +16,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { login } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
+import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 import TopToast from "../../components/TopToast";
 import axios from "axios";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -37,12 +38,17 @@ export default function LoginScreen() {
     const setToken = useAuthStore((state) => state.setToken);
     const setUser = useAuthStore((state) => state.setUser);
     const navigation = useNavigation<NavigationProp>();
+    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
     useEffect(() => {
         if (token) {
             navigation.reset({ index: 0, routes: [{ name: "Main" }] });
         }
     }, [token]);
+
+    useEffect(() => {
+        if (googleError) setToastMsg(googleError);
+    }, [googleError]);
 
     const handleLogin = async () => {
         if (!email || !password) {
@@ -127,9 +133,15 @@ export default function LoginScreen() {
                         </View>
 
                         <View style={styles.socialRow}>
-                            <TouchableOpacity style={styles.socialCircle}>
+                            <TouchableOpacity
+                                style={styles.socialCircle}
+                                onPress={googleSignIn}
+                                disabled={googleLoading}
+                            >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel}>Google</Text>
+                                <Text style={styles.socialLabel}>
+                                    {googleLoading ? "..." : "Google"}
+                                </Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.socialCircle}>
                                 <FontAwesome name="facebook" size={22} color="#1877F2" />

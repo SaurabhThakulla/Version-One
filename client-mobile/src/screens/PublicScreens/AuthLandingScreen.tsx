@@ -14,6 +14,7 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
+import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 const logo = require("../../../assets/logo.png");
 
@@ -24,6 +25,10 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 export default function AuthLandingScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
+
+    // Surface Google auth errors in the toast
+    if (googleError && toastMsg !== googleError) setToastMsg(googleError);
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
@@ -48,10 +53,13 @@ export default function AuthLandingScreen() {
                     {/* Social Buttons */}
                     <TouchableOpacity
                         style={styles.socialBtn}
-                        onPress={() => setToastMsg("Google sign-in coming soon!")}
+                        onPress={googleSignIn}
+                        disabled={googleLoading}
                     >
                         <FontAwesome name="google" size={20} color="#DB4437" />
-                        <Text style={styles.socialBtnText}>Continue with Google</Text>
+                        <Text style={styles.socialBtnText}>
+                            {googleLoading ? "Signing in..." : "Continue with Google"}
+                        </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
