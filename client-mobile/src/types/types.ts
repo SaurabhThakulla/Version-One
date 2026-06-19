@@ -16,6 +16,9 @@ export type RootStackParamList = {
     Signup: undefined;
     SignupOtp: { email: string; username: string; password: string };
     SignupDetails: { email: string };
+    ForgotPassword: undefined;
+    ResetOtp: { email: string };
+    NewPassword: { resetToken: string; email: string };
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: undefined;
     StepCounterScreen: undefined;

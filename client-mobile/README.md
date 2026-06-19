@@ -4,27 +4,28 @@
 
 ### How the tokens flow
 
-1. **Backend (`GOOGLE_CLIENT_ID`)** — set to the **Web Client ID** from Google Cloud Console. The server uses this to verify ID tokens via `google-auth-library`, and to call the userinfo endpoint for access tokens.
+1. Backend (`GOOGLE_CLIENT_ID`) - set to the Web Client ID from Google Cloud Console. The server uses this to verify ID tokens and to call Google userinfo for access tokens.
 
-2. **Expo app (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`)** — set to the **same Web Client ID**. Pass this to `expo-auth-session` or `@react-native-google-signin/google-signin` so Google knows which app is requesting auth.
+2. Expo app (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`) - set to the same Web Client ID as the backend.
 
-### Expo Go (no native build required)
+3. Android app (`EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) - set to the Android OAuth Client ID for package `com.aurax.fit`.
 
-Use `expo-auth-session`. It returns an OAuth **access token** which the server accepts at `POST /auth/google` via the `accessToken` field.
+4. iOS app (`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`) - set to the iOS OAuth Client ID for bundle identifier `com.aurax.fit`.
 
-### Native Android Google Sign-In (EAS build required)
+### Native Android Google Sign-In
 
-For native sign-in (`@react-native-google-signin/google-signin`), Google requires an **Android OAuth client** registered in Google Cloud Console:
+`expo-auth-session` requires the native Android client id on Android. To create it:
 
-1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials).
-2. Click **Create credentials → OAuth client ID → Android**.
+1. Open Google Cloud Console > APIs & Services > Credentials.
+2. Click Create credentials > OAuth client ID > Android.
 3. Set package name to `com.aurax.fit`.
-4. Get the SHA-1 fingerprint — run the command below and copy the value from the output:
-   ```
+4. Get the SHA-1 fingerprint:
+   ```sh
    eas credentials -p android
    ```
-   > This command only reads credentials — it does **not** start a build.
 5. Paste the SHA-1 into the Android OAuth client form and save.
-6. You do **not** need a separate Android client ID in your app code. The Web Client ID is sufficient for the server-side verification.
+6. Put that Android client id in `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`.
 
-> **Note:** Native Google Sign-In (`@react-native-google-signin/google-signin`) does not work in Expo Go. You need an EAS development build or production build. Expo Go users must use `expo-auth-session` instead.
+### Expo Go
+
+Expo Go still runs on Android/iOS, so the same platform client id variables must be present to avoid the provider render invariant.

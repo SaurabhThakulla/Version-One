@@ -5,7 +5,7 @@ import {
     Image,
     StatusBar,
 } from "react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,17 +18,22 @@ import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 const logo = require("../../../assets/logo.png");
 
-const BRAND_TEAL = "#1B7A6B";
+const BRAND_TEAL = "#2563EB";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function AuthLandingScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
+    const {
+        signIn: googleSignIn,
+        loading: googleLoading,
+        error: googleError,
+    } = useGoogleAuth();
 
-    // Surface Google auth errors in the toast
-    if (googleError && toastMsg !== googleError) setToastMsg(googleError);
+    useEffect(() => {
+        if (googleError) setToastMsg(googleError);
+    }, [googleError]);
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>

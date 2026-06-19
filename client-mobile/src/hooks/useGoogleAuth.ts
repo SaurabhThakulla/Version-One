@@ -1,57 +1,90 @@
-import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useState } from "react";
-import axios from "axios";
-import { googleLogin } from "../api/auth";
+import { makeRedirectUri } from "expo-auth-session";
+import { useCallback, useState } from "react";
+
+import api from "../api/axios";
+import type { User } from "../api/auth";
 import { useAuthStore } from "../store/authStore";
 
-// Required for the OAuth browser redirect to close and return to the app.
 WebBrowser.maybeCompleteAuthSession();
 
-const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+// Read a single query param out of the deep-link URL the backend redirects to.
+// We parse manually to avoid pulling in an extra URL-parsing dependency.
+function getParam(url: string, key: string): string | null {
+    const queryStart = url.indexOf("?");
+    if (queryStart === -1) return null;
+    const query = url.slice(queryStart + 1).split("#")[0];
+    for (const pair of query.split("&")) {
+        const [rawKey, rawValue = ""] = pair.split("=");
+        if (decodeURIComponent(rawKey) === key) {
+            return decodeURIComponent(rawValue.replace(/\+/g, " "));
+        }
+    }
+    return null;
+}
 
+/**
+ * Google sign-in via the system browser (server-side OAuth code flow).
+ *
+ * The app opens `${API}/auth/google/start`; the backend bounces through Google
+ * and redirects back to this app's deep link with our JWT. This works in Expo
+ * Go because Google only ever sees the backend's https callback — never the
+ * `exp://`/`aurax://` deep link.
+ */
 export function useGoogleAuth() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const setToken = useAuthStore((s) => s.setToken);
     const setUser = useAuthStore((s) => s.setUser);
 
-    const [request, response, promptAsync] = Google.useAuthRequest({
-        webClientId: WEB_CLIENT_ID,
-    });
+    const signIn = useCallback(async () => {
+        setError(null);
 
-    useEffect(() => {
-        if (response?.type !== "success") return;
-        const accessToken = response.authentication?.accessToken;
-        if (!accessToken) {
-            setError("Google sign-in failed. No access token received.");
+        const baseUrl = api.defaults.baseURL?.replace(/\/$/, "");
+        if (!baseUrl) {
+            setError("Google sign-in is not configured. Set EXPO_PUBLIC_API_URL in your .env file.");
             return;
         }
 
-        (async () => {
-            try {
-                setLoading(true);
-                setError(null);
-                const data = await googleLogin({ accessToken });
-                if (data.token && data.user) {
-                    await setUser(data.user);
-                    await setToken(data.token);
-                }
-            } catch (err) {
-                const message = axios.isAxiosError<{ message?: string }>(err)
-                    ? err.response?.data?.message ?? "Google sign-in failed. Please try again."
-                    : "Google sign-in failed. Please try again.";
-                setError(message);
-            } finally {
-                setLoading(false);
+        try {
+            setLoading(true);
+
+            // exp://… in Expo Go, aurax://… in a dev/standalone build.
+            const returnUrl = makeRedirectUri();
+            const startUrl = `${baseUrl}/auth/google/start?return_url=${encodeURIComponent(returnUrl)}`;
+
+            const result = await WebBrowser.openAuthSessionAsync(startUrl, returnUrl);
+
+            // User dismissed the browser, or it closed without a redirect.
+            if (result.type !== "success") return;
+            const callbackUrl = result.url;
+
+            if (getParam(callbackUrl, "error")) {
+                setError("Google sign-in failed. Please try again.");
+                return;
             }
-        })();
-    }, [response]);
 
-    const signIn = useCallback(() => {
-        setError(null);
-        promptAsync();
-    }, [promptAsync]);
+            const token = getParam(callbackUrl, "token");
+            const userJson = getParam(callbackUrl, "user");
+            if (!token || !userJson) {
+                setError("Google sign-in failed. No token received.");
+                return;
+            }
 
-    return { signIn, loading, error, ready: !!request };
+            const user = JSON.parse(userJson) as User;
+            await setUser(user);
+            await setToken(token);
+        } catch {
+            setError("Google sign-in failed. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    }, [setToken, setUser]);
+
+    return {
+        signIn,
+        loading,
+        error,
+        ready: !!api.defaults.baseURL,
+    };
 }

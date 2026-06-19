@@ -9,6 +9,9 @@ import LoginScreen from "../screens/PublicScreens/LoginScreen";
 import SignupScreen from "../screens/PublicScreens/SignupScreen";
 import OtpScreen from "../screens/PublicScreens/OtpScreen";
 import SignupDetailsScreen from "../screens/PublicScreens/SignupDetailsScreen";
+import ForgotPasswordScreen from "../screens/PublicScreens/ForgotPasswordScreen";
+import ResetOtpScreen from "../screens/PublicScreens/ResetOtpScreen";
+import NewPasswordScreen from "../screens/PublicScreens/NewPasswordScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
@@ -60,6 +63,9 @@ const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
 const ThemeAwareHydrationScreen = withThemeRefresh(HydrationScreen);
 const ThemeAwareTaskScreen = withThemeRefresh(TaskScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
+const ThemeAwareForgotPasswordScreen = withThemeRefresh(ForgotPasswordScreen);
+const ThemeAwareResetOtpScreen = withThemeRefresh(ResetOtpScreen);
+const ThemeAwareNewPasswordScreen = withThemeRefresh(NewPasswordScreen);
 
 type AppNavigatorProps = {
     token: string | null;
@@ -178,6 +184,19 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                         name="PreSignup"
                         component={ThemeAwarePreSignupScreen}
                         options={{ sheetResizeAnimationEnabled: false }}
+                    />
+                    {/* Reset password flow: forgot → OTP → new password */}
+                    <Stack.Screen
+                        name="ForgotPassword"
+                        component={ThemeAwareForgotPasswordScreen}
+                    />
+                    <Stack.Screen
+                        name="ResetOtp"
+                        component={ThemeAwareResetOtpScreen}
+                    />
+                    <Stack.Screen
+                        name="NewPassword"
+                        component={ThemeAwareNewPasswordScreen}
                     />
                 </>
             )}

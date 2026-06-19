@@ -126,6 +126,13 @@ export default function LoginScreen() {
                             onPress={handleLogin}
                         />
 
+                        <TouchableOpacity
+                            style={styles.forgotBtn}
+                            onPress={() => navigation.navigate("ForgotPassword")}
+                        >
+                            <Text style={styles.forgotText}>Forgot password?</Text>
+                        </TouchableOpacity>
+
                         <View style={styles.dividerRow}>
                             <View style={styles.dividerLine} />
                             <Text style={styles.dividerText}>or connect with</Text>
@@ -331,5 +338,17 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.body,
         color: colors.textMuted,
         lineHeight: 18,
+    },
+
+    forgotBtn: {
+        alignSelf: "flex-end",
+        paddingVertical: 6,
+        marginTop: 4,
+        marginBottom: 2,
+    },
+    forgotText: {
+        fontSize: 13,
+        fontFamily: fonts.labelStrong,
+        color: BRAND_TEAL,
     },
 }));

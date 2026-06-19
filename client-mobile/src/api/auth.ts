@@ -43,3 +43,22 @@ export const googleLogin = async (data: { accessToken: string } | { idToken: str
 	const response = await api.post<AuthResponse>("/auth/google", data);
 	return response.data;
 };
+
+export type ForgotPasswordResponse = { success: boolean; message: string };
+export type VerifyOtpResponse = { success: boolean; message: string; resetToken?: string };
+export type ResetPasswordResponse = { success: boolean; message: string };
+
+export const forgotPassword = async (email: string): Promise<ForgotPasswordResponse> => {
+	const response = await api.post<ForgotPasswordResponse>("/auth/forgot-password", { email });
+	return response.data;
+};
+
+export const verifyResetOtp = async (email: string, otp: string): Promise<VerifyOtpResponse> => {
+	const response = await api.post<VerifyOtpResponse>("/auth/verify-otp", { email, otp });
+	return response.data;
+};
+
+export const resetPassword = async (resetToken: string, newPassword: string): Promise<ResetPasswordResponse> => {
+	const response = await api.post<ResetPasswordResponse>("/auth/reset-password", { resetToken, newPassword });
+	return response.data;
+};
