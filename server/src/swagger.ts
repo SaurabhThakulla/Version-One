@@ -12,7 +12,7 @@ const swaggerSpec = {
         { url: "https://version-one-1.onrender.com", description: "Production" },
     ],
     tags: [
-        { name: "Auth", description: "Sign up and log in" },
+        { name: "Auth", description: "Sign up, log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
         { name: "Categories", description: "Task categories" },
         { name: "Tasks", description: "Daily tasks and XP" },
@@ -378,6 +378,173 @@ const swaggerSpec = {
                 responses: {
                     200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
                     401: { description: "Invalid credentials", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+
+        "/auth/google": {
+            post: {
+                tags: ["Auth"],
+                summary: "Sign in with Google",
+                description: "Accepts either an **idToken** (from `@react-native-google-signin/google-signin` or web) or an **accessToken** (from `expo-auth-session`). Creates a new account automatically if the email has never been seen before, otherwise links to an existing account.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    idToken: { type: "string", description: "Google ID token — use with native Google Sign-In" },
+                                    accessToken: { type: "string", description: "Google OAuth access token — use with expo-auth-session" },
+                                },
+                                oneOf: [
+                                    { required: ["idToken"] },
+                                    { required: ["accessToken"] },
+                                ],
+                            },
+                            examples: {
+                                nativeSignIn: {
+                                    summary: "Native Google Sign-In (idToken)",
+                                    value: { idToken: "eyJhbGci..." },
+                                },
+                                expoAuthSession: {
+                                    summary: "expo-auth-session (accessToken)",
+                                    value: { accessToken: "ya29.a0..." },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    400: { description: "Missing token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    401: { description: "Invalid Google token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Google login failed", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/facebook": {
+            post: {
+                tags: ["Auth"],
+                summary: "Sign in with Facebook",
+                description: "Accepts a Facebook OAuth **accessToken** obtained from the Facebook SDK. Verifies it against the Graph API. Creates a new account if the user is new, otherwise links to an existing account by email.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["accessToken"],
+                                properties: {
+                                    accessToken: { type: "string", description: "Facebook OAuth access token" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    400: { description: "Missing token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    401: { description: "Invalid Facebook token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Facebook login failed", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/forgot-password": {
+            post: {
+                tags: ["Auth"],
+                summary: "Request a password-reset OTP",
+                description: "Sends a 6-digit OTP to the provided email. Always returns 200 to prevent email enumeration. OTP expires in **10 minutes**.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["email"],
+                                properties: {
+                                    email: { type: "string", format: "email" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "OTP sent (or silently ignored if email not found)", content: { "application/json": { schema: { $ref: "#/components/schemas/SuccessMessage" } } } },
+                    500: { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/verify-otp": {
+            post: {
+                tags: ["Auth"],
+                summary: "Verify password-reset OTP",
+                description: "Validates the 6-digit OTP sent to the user's email. On success, returns a short-lived **resetToken** (JWT, 15 min) to be used in `POST /auth/reset-password`. The OTP is immediately invalidated after use.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["email", "otp"],
+                                properties: {
+                                    email: { type: "string", format: "email" },
+                                    otp: { type: "string", minLength: 6, maxLength: 6, example: "482910" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: {
+                        description: "OTP verified — proceed to reset password",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean", example: true },
+                                        resetToken: { type: "string", description: "Short-lived JWT (15 min) — pass this to /auth/reset-password" },
+                                        message: { type: "string" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid or expired OTP", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/reset-password": {
+            post: {
+                tags: ["Auth"],
+                summary: "Reset password using OTP reset token",
+                description: "Sets a new password for the account. Requires the `resetToken` returned by `POST /auth/verify-otp`. The token is single-use and expires after 15 minutes.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["resetToken", "newPassword"],
+                                properties: {
+                                    resetToken: { type: "string", description: "Token received from /auth/verify-otp" },
+                                    newPassword: { type: "string", minLength: 8, description: "New password (min 8 characters)" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Password reset successfully", content: { "application/json": { schema: { $ref: "#/components/schemas/SuccessMessage" } } } },
+                    400: { description: "Invalid / expired reset token or password too short", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                 },
             },
         },

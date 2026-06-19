@@ -4,6 +4,8 @@ import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
 import { login, signup } from "./controllers/auth.controller.js";
+import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
+import { googleLogin, facebookLogin } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -58,7 +60,12 @@ app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
-app.post("/login", login);
+app.post("/login", authRateLimiter, login);
+app.post("/auth/forgot-password", authRateLimiter, forgotPassword);
+app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
+app.post("/auth/reset-password", authRateLimiter, resetPassword);
+app.post("/auth/google", authRateLimiter, googleLogin);
+app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
 app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);
 app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
