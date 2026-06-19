@@ -5,7 +5,7 @@ import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
 import { login, signup } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
-import { googleLogin, facebookLogin } from "./controllers/auth-social.controller.js";
+import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -65,6 +65,9 @@ app.post("/auth/forgot-password", authRateLimiter, forgotPassword);
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
 app.post("/auth/reset-password", authRateLimiter, resetPassword);
 app.post("/auth/google", authRateLimiter, googleLogin);
+// Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)
+app.get("/auth/google/start", authRateLimiter, googleAuthStart);
+app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
 app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
 app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);

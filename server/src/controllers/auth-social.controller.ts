@@ -8,12 +8,46 @@ import "dotenv/config";
 
 const googleClient = new OAuth2Client();
 
+type GoogleProfile = { sub: string; email: string; name: string | undefined };
+type AppUser = { id: string; username: string; email: string; role: string };
+
 function issueToken(user: { id: string; email: string; role: string }) {
     return jwt.sign(
         { email: user.email, id: user.id, role: user.role },
         process.env.JWT_SECRET as string,
         { expiresIn: "60m" }
     );
+}
+
+// Find-or-create the app user for a verified Google profile, then return the
+// public user shape. Shared by the POST token endpoint and the browser code flow.
+async function upsertGoogleUser({ sub: googleId, email, name }: GoogleProfile): Promise<AppUser> {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Find by googleId first, then fall back to email to link existing accounts
+    let user = (await db.select().from(users).where(eq(users.googleId, googleId)))[0];
+
+    if (!user) {
+        const byEmail = (await db.select().from(users).where(eq(users.email, normalizedEmail)))[0];
+        if (byEmail) {
+            await db.update(users).set({ googleId }).where(eq(users.id, byEmail.id));
+            user = { ...byEmail, googleId };
+        } else {
+            const inserted = await db.insert(users).values({
+                username: name ?? normalizedEmail.split("@")[0] ?? normalizedEmail,
+                email: normalizedEmail,
+                googleId,
+                lastLoginAt: new Date(),
+            }).returning();
+            const created = inserted[0];
+            if (!created) throw new Error("Failed to create user");
+            user = created;
+        }
+    }
+
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+
+    return { id: user.id, username: user.username, email: user.email, role: user.role };
 }
 
 async function getGoogleUserInfo(idToken?: string, accessToken?: string): Promise<{ sub: string; email: string; name: string | undefined } | null> {
@@ -57,41 +91,141 @@ export const googleLogin = async (req: Request, res: Response) => {
             return res.status(401).json({ success: false, message: "Invalid Google token" });
         }
 
-        const { sub: googleId, email, name } = googleUser;
-        const normalizedEmail = email.trim().toLowerCase();
-
-        // Find by googleId first, then fall back to email to link existing accounts
-        let user = (await db.select().from(users).where(eq(users.googleId, googleId)))[0];
-
-        if (!user) {
-            const byEmail = (await db.select().from(users).where(eq(users.email, normalizedEmail)))[0];
-            if (byEmail) {
-                await db.update(users).set({ googleId }).where(eq(users.id, byEmail.id));
-                user = { ...byEmail, googleId };
-            } else {
-                const inserted = await db.insert(users).values({
-                    username: name ?? normalizedEmail.split("@")[0] ?? normalizedEmail,
-                    email: normalizedEmail,
-                    googleId,
-                    lastLoginAt: new Date(),
-                }).returning();
-                const created = inserted[0];
-                if (!created) throw new Error("Failed to create user");
-                user = created;
-            }
-        }
-
-        await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+        const user = await upsertGoogleUser(googleUser);
 
         return res.status(200).json({
             success: true,
             token: issueToken(user),
-            user: { id: user.id, username: user.username, email: user.email, role: user.role },
+            user,
             message: "Login successful",
         });
     } catch (error) {
         console.error("Google login error:", error);
         return res.status(500).json({ success: false, message: "Google login failed" });
+    }
+};
+
+// =====================================================
+// Browser-based Google sign-in (server-side OAuth 2.0 Authorization Code flow)
+//
+// The mobile app opens the system browser at /auth/google/start. Google only
+// ever redirects to GOOGLE_OAUTH_REDIRECT_URI (an https URL it can validate),
+// so this works in Expo Go and standalone builds alike. After exchanging the
+// code we issue our own JWT and hand it back to the app via its deep link
+// (exp://… in Expo Go, aurax://… in a dev/standalone build).
+// =====================================================
+
+const GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim() || "";
+const GOOGLE_OAUTH_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET?.trim() || "";
+const GOOGLE_OAUTH_REDIRECT_URI = process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() || "";
+
+// Only allow handing the token back to the app's own deep-link schemes, never
+// an arbitrary url. This prevents the callback from becoming an open redirect.
+function isAllowedReturnUrl(url: string): boolean {
+    return /^(aurax:|exp:|exp\+[\w.-]+:)/.test(url);
+}
+
+function appendParams(returnUrl: string, params: Record<string, string>): string {
+    const query = Object.entries(params)
+        .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+        .join("&");
+    const separator = returnUrl.includes("?") ? "&" : "?";
+    return `${returnUrl}${separator}${query}`;
+}
+
+// Custom schemes (exp://, aurax://) aren't reliably followed by a bare 302, so
+// bounce through a tiny HTML page that triggers the deep link via JS.
+function redirectToApp(res: Response, url: string) {
+    const safeUrl = JSON.stringify(url);
+    res.set("Content-Type", "text/html");
+    return res.send(
+        `<!DOCTYPE html><html><head><meta charset="utf-8">` +
+        `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+        `<script>window.location.replace(${safeUrl});</script></head>` +
+        `<body style="font-family:sans-serif;text-align:center;padding-top:48px">` +
+        `Completing sign-in… <a href=${safeUrl}>Tap here if you are not redirected.</a>` +
+        `</body></html>`
+    );
+}
+
+export const googleAuthStart = (req: Request, res: Response) => {
+    const returnUrl = String(req.query.return_url ?? "");
+    if (!returnUrl || !isAllowedReturnUrl(returnUrl)) {
+        return res.status(400).send("Invalid or missing return_url.");
+    }
+    if (!GOOGLE_OAUTH_CLIENT_ID || !GOOGLE_OAUTH_CLIENT_SECRET || !GOOGLE_OAUTH_REDIRECT_URI) {
+        return res.status(500).send("Google OAuth is not configured on the server.");
+    }
+
+    // Sign the return target into the state so the callback can trust it.
+    const state = jwt.sign({ returnUrl }, process.env.JWT_SECRET as string, { expiresIn: "10m" });
+
+    const client = new OAuth2Client({
+        clientId: GOOGLE_OAUTH_CLIENT_ID,
+        clientSecret: GOOGLE_OAUTH_CLIENT_SECRET,
+        redirectUri: GOOGLE_OAUTH_REDIRECT_URI,
+    });
+    const authUrl = client.generateAuthUrl({
+        scope: ["openid", "email", "profile"],
+        prompt: "select_account",
+        state,
+    });
+
+    return res.redirect(authUrl);
+};
+
+export const googleAuthCallback = async (req: Request, res: Response) => {
+    const code = String(req.query.code ?? "");
+    const stateRaw = String(req.query.state ?? "");
+    const googleError = req.query.error ? String(req.query.error) : "";
+
+    // Recover the return target from the signed state before anything else, so
+    // even errors can be reported back inside the app.
+    let returnUrl = "";
+    try {
+        const decoded = jwt.verify(stateRaw, process.env.JWT_SECRET as string) as { returnUrl?: string };
+        returnUrl = decoded.returnUrl ?? "";
+    } catch {
+        return res.status(400).send("Sign-in session expired or invalid. Please try again.");
+    }
+    if (!isAllowedReturnUrl(returnUrl)) {
+        return res.status(400).send("Invalid return target.");
+    }
+
+    if (googleError) {
+        return redirectToApp(res, appendParams(returnUrl, { error: googleError }));
+    }
+    if (!code) {
+        return redirectToApp(res, appendParams(returnUrl, { error: "missing_code" }));
+    }
+
+    try {
+        const client = new OAuth2Client({
+            clientId: GOOGLE_OAUTH_CLIENT_ID,
+            clientSecret: GOOGLE_OAUTH_CLIENT_SECRET,
+            redirectUri: GOOGLE_OAUTH_REDIRECT_URI,
+        });
+        const { tokens } = await client.getToken(code);
+        if (!tokens.id_token) {
+            return redirectToApp(res, appendParams(returnUrl, { error: "no_id_token" }));
+        }
+
+        const ticket = await client.verifyIdToken({
+            idToken: tokens.id_token,
+            audience: GOOGLE_OAUTH_CLIENT_ID,
+        });
+        const payload = ticket.getPayload();
+        if (!payload?.sub || !payload.email) {
+            return redirectToApp(res, appendParams(returnUrl, { error: "invalid_profile" }));
+        }
+
+        const user = await upsertGoogleUser({ sub: payload.sub, email: payload.email, name: payload.name });
+        const token = issueToken(user);
+
+        return redirectToApp(res, appendParams(returnUrl, { token, user: JSON.stringify(user) }));
+    } catch (error) {
+        console.error("Google callback error:", error);
+        return redirectToApp(res, appendParams(returnUrl, { error: "google_auth_failed" }));
     }
 };
 
