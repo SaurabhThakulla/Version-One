@@ -4,11 +4,14 @@ import { Platform } from "react-native";
 import { useAuthStore } from "../store/authStore";
 
 const fallbackBaseUrl = Platform.OS === "android"
-	? "http://10.0.2.2:4000"
-	: "http://localhost:4000";
+	? "http://10.0.2.2:5000"
+	: "http://localhost:5000";
+
+const baseURL = process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackBaseUrl;
+console.log("[api] baseURL:", baseURL);
 
 const api = axios.create({
-	baseURL: process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackBaseUrl,
+	baseURL,
 	headers: {
 		"Content-Type": "application/json",
 	}, timeout: 10000,
