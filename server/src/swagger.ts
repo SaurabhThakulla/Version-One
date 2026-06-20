@@ -80,6 +80,9 @@ const swaggerSpec = {
                     username: { type: "string" },
                     email: { type: "string", format: "email" },
                     role: { type: "string" },
+                    avatarUrl: { type: "string", nullable: true },
+                    bannerUrl: { type: "string", nullable: true },
+                    activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
                     xp: { type: "integer" },
                     level: { type: "integer" },
                     isPrivate: { type: "boolean" },
@@ -98,6 +101,32 @@ const swaggerSpec = {
                         },
                     },
                     posts: { type: "array", items: { $ref: "#/components/schemas/Post" } },
+                },
+            },
+            ProfileFrame: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    name: { type: "string" },
+                    imageUrl: { type: "string" },
+                    priceCoins: { type: "integer", minimum: 0 },
+                },
+            },
+            ProfileShopItem: {
+                allOf: [
+                    { $ref: "#/components/schemas/ProfileFrame" },
+                    {
+                        type: "object",
+                        properties: { owned: { type: "boolean" } },
+                    },
+                ],
+            },
+            ProfileCustomization: {
+                type: "object",
+                properties: {
+                    avatarUrl: { type: "string", nullable: true },
+                    bannerUrl: { type: "string", nullable: true },
+                    activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
                 },
             },
             Category: {
@@ -132,6 +161,7 @@ const swaggerSpec = {
                     userVoted: { type: "boolean" },
                     username: { type: "string" },
                     authorRole: { type: "string" },
+                    authorProfile: { $ref: "#/components/schemas/ProfileCustomization" },
                     createdAt: { type: "string", format: "date-time" },
                     updatedAt: { type: "string", format: "date-time" },
                 },
@@ -727,6 +757,85 @@ const swaggerSpec = {
                     },
                     400: { description: "Invalid user id" },
                     404: { description: "User not found" },
+                },
+            },
+        },
+        "/profile/avatar": {
+            post: {
+                tags: ["Profile"],
+                summary: "Upload and set the profile avatar",
+                description: "Accepts a base64 image (jpeg/png/webp), uploads it to Cloudinary, and stores the URL. Body limit is 10mb.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["image"],
+                                properties: {
+                                    image: { type: "string", description: "Base64 image or data URL" },
+                                    mimeType: { type: "string", maxLength: 100 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Avatar updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
+                    400: { description: "Invalid or unsupported image" },
+                    503: { description: "Cloudinary is not configured" },
+                },
+            },
+        },
+        "/profile/banner": {
+            post: {
+                tags: ["Profile"],
+                summary: "Upload and set the profile banner",
+                description: "Accepts a base64 image (jpeg/png/webp), uploads it to Cloudinary, and stores the URL. Body limit is 10mb.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["image"],
+                                properties: {
+                                    image: { type: "string", description: "Base64 image or data URL" },
+                                    mimeType: { type: "string", maxLength: 100 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Banner updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
+                    400: { description: "Invalid or unsupported image" },
+                    503: { description: "Cloudinary is not configured" },
+                },
+            },
+        },
+        "/profile/frame/equip": {
+            post: {
+                tags: ["Profile"],
+                summary: "Equip or remove a profile frame",
+                description: "Equips an owned frame. Send `frameId: null` to remove the active frame. Free frames are granted on equip; paid frames must be purchased first.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    frameId: { type: "string", format: "uuid", nullable: true },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Frame updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
+                    403: { description: "Frame not owned" },
+                    404: { description: "Frame or user not found" },
                 },
             },
         },
@@ -2238,6 +2347,43 @@ const swaggerSpec = {
                 responses: { 200: { description: "Banner unlocked" } },
             },
         },
+        "/shop/frames": {
+            get: {
+                tags: ["Shop"],
+                summary: "List purchasable profile frames",
+                description: "Returns the active frame catalog with ownership flags for the current user.",
+                responses: {
+                    200: {
+                        description: "Frame catalog",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        userRole: { type: "string", enum: ["freemium", "premium", "admin"] },
+                                        frames: { type: "array", items: { $ref: "#/components/schemas/ProfileShopItem" } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        "/shop/frames/{id}/buy": {
+            post: {
+                tags: ["Shop"],
+                summary: "Purchase a profile frame with coins",
+                description: "Debits the wallet atomically using idempotency key `profile-frame:<id>`. Already-owned and free frames are no-ops.",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Frame unlocked", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, userRole: { type: "string" }, frames: { type: "array", items: { $ref: "#/components/schemas/ProfileShopItem" } } } } } } },
+                    404: { description: "Frame or user not found" },
+                    409: { description: "Insufficient coins or idempotency conflict" },
+                },
+            },
+        },
         "/shop/memberships/{planId}/orders": {
             post: {
                 tags: ["Shop"],
@@ -2383,6 +2529,76 @@ const swaggerSpec = {
                 summary: "Delete any post (moderation)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Post deleted" } },
+            },
+        },
+        "/admin/profile-frames": {
+            post: {
+                tags: ["Admin"],
+                summary: "Create a profile frame (catalog)",
+                description: "Provide either an uploaded `image` (png/webp, base64) or a direct `imageUrl`. Body limit is 10mb.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["name"],
+                                properties: {
+                                    name: { type: "string", minLength: 2, maxLength: 80 },
+                                    priceCoins: { type: "integer", minimum: 0, default: 0 },
+                                    isActive: { type: "boolean", default: true },
+                                    image: { type: "string", description: "Base64 image or data URL (png/webp)" },
+                                    mimeType: { type: "string", maxLength: 100 },
+                                    imageUrl: { type: "string", format: "uri", maxLength: 2048 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Frame created", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, frame: { $ref: "#/components/schemas/ProfileFrame" } } } } } },
+                    400: { description: "Invalid catalog request" },
+                },
+            },
+        },
+        "/admin/profile-frames/{id}": {
+            patch: {
+                tags: ["Admin"],
+                summary: "Update a profile frame (catalog)",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    name: { type: "string", minLength: 2, maxLength: 80 },
+                                    priceCoins: { type: "integer", minimum: 0 },
+                                    isActive: { type: "boolean" },
+                                    image: { type: "string", description: "Base64 image or data URL (png/webp)" },
+                                    mimeType: { type: "string", maxLength: 100 },
+                                    imageUrl: { type: "string", format: "uri", maxLength: 2048 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Frame updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, frame: { $ref: "#/components/schemas/ProfileFrame" } } } } } },
+                    400: { description: "Invalid frame id or catalog request" },
+                    404: { description: "Frame not found" },
+                },
+            },
+            delete: {
+                tags: ["Admin"],
+                summary: "Delete a profile frame (catalog)",
+                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Frame deleted" },
+                    400: { description: "Invalid frame id" },
+                    404: { description: "Frame not found" },
+                },
             },
         },
     },
