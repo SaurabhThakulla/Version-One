@@ -268,6 +268,13 @@ export const foodSubmissionRateLimiter = createRateLimiter({
     context: "food submissions",
 });
 
+export const mealScanRateLimiter = createRateLimiter({
+    identifier: "meal-scan",
+    windowMs: 1 * MINUTE_MS,
+    limit: 12,
+    context: "meal scan requests",
+});
+
 export const strictWriteRateLimiter = createRateLimiter({
     identifier: "strict-write",
     windowMs: 1 * MINUTE_MS,
@@ -319,6 +326,7 @@ export const rateLimiters = {
     foodDiary: foodDiaryRateLimiter,
     foodSearch: foodSearchRateLimiter,
     foodSubmission: foodSubmissionRateLimiter,
+    mealScan: mealScanRateLimiter,
     strictWrite: strictWriteRateLimiter,
     shop: shopRateLimiter,
     watchAds: watchAdsRateLimiter,
