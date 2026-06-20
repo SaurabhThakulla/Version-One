@@ -31,6 +31,7 @@ type QuickActionModalProps = {
     onOpenSteps: () => void;
     onOpenHydration: () => void;
     onOpenBarcodeScan: () => void;
+    onOpenMealScan: () => void;
 };
 
 type PrimaryAction = {
@@ -64,6 +65,7 @@ export default function QuickActionModal({
     onOpenSteps,
     onOpenHydration,
     onOpenBarcodeScan,
+    onOpenMealScan,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const [isClosing, setIsClosing] = useState(false);
@@ -151,11 +153,11 @@ export default function QuickActionModal({
         },
         {
             title: "Meal Scan",
-            subtitle: "Open nutrition tracking",
+            subtitle: "Snap a photo for AI macros",
             icon: "camera-outline",
             color: colors.accent,
             glow: colors.accentSoft,
-            action: onOpenDiary,
+            action: onOpenMealScan,
         },
     ];
 

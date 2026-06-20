@@ -242,6 +242,12 @@ export default function MainShell() {
         navigation.navigate("BarcodeScannerScreen", {});
     }, [navigation]);
 
+    const handleOpenMealScan = useCallback(() => {
+        // Like the barcode scanner from Home: no meal context, so the screen asks
+        // which meal after a successful scan and defaults the diary date to today.
+        navigation.navigate("MealScanScreen", {});
+    }, [navigation]);
+
     return (
         <View style={styles.container}>
             <SafeAreaView
@@ -292,6 +298,7 @@ export default function MainShell() {
                 onOpenSteps={handleOpenSteps}
                 onOpenHydration={handleOpenHydration}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
+                onOpenMealScan={handleOpenMealScan}
             />
         </View>
     );

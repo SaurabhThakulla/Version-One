@@ -40,6 +40,13 @@ export type RootStackParamList = {
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;
+    MealScanScreen: {
+        // Same optional contract as the barcode scanner: a meal context skips the
+        // meal picker after a scan; the Home quick action passes neither, so the
+        // screen asks which meal and defaults the date to today.
+        mealType?: FoodDiaryMeal["mealType"];
+        diaryDate?: string;
+    } | undefined;
     CreateFoodScreen: {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;

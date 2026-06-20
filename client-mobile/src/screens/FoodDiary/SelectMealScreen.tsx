@@ -20,6 +20,7 @@ import {
     ArrowLeft,
     Barcode,
     BookOpen,
+    Camera,
     CheckCircle,
     FilePlus2,
     Mic,
@@ -656,6 +657,21 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         <View>
                             <Text style={styles.quickActionTitle}>Barcode</Text>
                             <Text style={styles.quickActionMeta}>Scan packet</Text>
+                        </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.quickActionCard}
+                        activeOpacity={0.88}
+                        onPress={() => navigation.navigate("MealScanScreen", {
+                            mealType,
+                            diaryDate,
+                        })}
+                    >
+                        <Camera color={colors.accent} size={24} strokeWidth={2.2} />
+                        <View>
+                            <Text style={styles.quickActionTitle}>Meal Scan</Text>
+                            <Text style={styles.quickActionMeta}>AI photo</Text>
                         </View>
                     </TouchableOpacity>
 

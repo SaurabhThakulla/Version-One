@@ -6,7 +6,7 @@ import { mealScans } from "../db/food.schema.js";
 
 // Meal scanning is a paid feature; usage is capped per calendar day (UTC).
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
-const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
 const DEFAULT_AI_TIMEOUT_MS = 20000;
 const HISTORY_LIMIT = 20;
@@ -155,7 +155,8 @@ const callGemini = async (mimeType: string, base64: string): Promise<ProviderRes
 
     const raw = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new MealScanProviderError(`Request failed`);
+        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
+        throw new MealScanProviderError(`Gemini request failed (${response.status}): ${detail}`);
     }
 
     const text = (raw as any)?.candidates?.[0]?.content?.parts
@@ -203,7 +204,8 @@ const callGroq = async (mimeType: string, base64: string): Promise<ProviderRespo
 
     const raw = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new MealScanProviderError(`Groq request failed with status ${response.status}`);
+        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
+        throw new MealScanProviderError(`Groq request failed (${response.status}): ${detail}`);
     }
 
     const text = (raw as any)?.choices?.[0]?.message?.content?.trim();

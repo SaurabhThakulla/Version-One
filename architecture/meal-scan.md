@@ -17,10 +17,19 @@ estimated nutrition breakdown.
 - `server/src/services/meal-scan.service.ts`
 - `server/src/middleware/role.middleware.ts`
 - `server/src/middleware/rateLimiter.ts`
+- `server/src/server.ts` (mounts a 10mb JSON body parser for `/food/meal-scan`
+  before the global 100kb parser, since the base64 photo exceeds the default)
+
+## Client Files
+
+- `client-mobile/src/screens/FoodDiary/MealScanScreen.tsx`
+- `client-mobile/src/api/mealScan.ts`
+- `client-mobile/src/api/foodDiary.ts` (`addFoodDiaryMeal` logs each detected item)
 
 ## Data
 
 - `meal_scans`
+- `food_diary` when detected items are logged
 
 ## Rules
 
@@ -30,6 +39,28 @@ estimated nutrition breakdown.
 - Failed scans do not count against quota.
 - Provider responses are parsed and validated before being saved.
 - Supported providers are Gemini and Groq when configured.
+
+## Mobile Flow
+
+Mirrors the barcode lookup flow (own screen because it needs camera permissions
+and a premium-gated external AI call).
+
+1. Launched from the Home quick action (no meal context) or from
+   `SelectMealScreen` (meal context known).
+2. `MealScanScreen` captures a photo (or picks one from the library) as base64.
+3. Mobile calls `POST /food/meal-scan` with the base64 image.
+4. Server validates membership and the daily quota, then runs the providers.
+5. The screen shows the detected items, per-item macros, and totals.
+6. If no meal was passed in, the user picks one before logging.
+7. Each detected item is logged to the food diary via `POST /foods/diary`
+   under the chosen meal and date, then the screen returns to the diary.
+
+## Error Rules (mobile-facing)
+
+- `400`: invalid scan request (missing/oversized image).
+- `403`: caller is not a premium or admin member.
+- `429`: daily scan quota reached.
+- `502`: providers failed to analyse the image.
 
 ## Providers
 

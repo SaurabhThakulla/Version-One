@@ -121,6 +121,7 @@ export type FoodDiaryPayload = {
     carbsGrams?: number;
     fatGrams?: number;
     date?: string;
+    mealType?: FoodDiaryMeal["mealType"];
 };
 
 export type SearchAddFoodDiaryPayload = {
