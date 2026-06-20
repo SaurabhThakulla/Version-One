@@ -21,6 +21,12 @@
 - `posts`: user-owned posts and vote counts.
 - `post_votes`: user/post vote records.
 
+## Profile Customization
+
+- `user_profile`: per-user avatar URL, banner URL, and equipped frame.
+- `profile_frames`: frame catalog (name, image, coin price, active flag).
+- `user_owned_frames`: owned frames, unique per `(user_id, frame_id)`.
+
 ## Hydration
 
 - `water_hydration`: one water intake row per user/date.
@@ -56,6 +62,8 @@
 - `ad_reward_claims`: ad reward claim history and idempotency.
 - `shop_banners`: banner catalog.
 - `user_banners`: owned banners.
+- `profile_frames` / `user_owned_frames`: frame catalog and ownership (see
+  Profile Customization).
 - `membership_plans`: plan catalog.
 - `membership_orders`: cash/coin membership purchase attempts.
 - `user_subscriptions`: active and historical subscription periods.

@@ -35,6 +35,7 @@ client-mobile/                  aura-dashboard/
 | `home.md` | Mobile home overview and cross-feature summaries |
 | `auth.md` | Signup, login, social auth, password reset |
 | `profile.md` | Current profile, public profile, privacy, XP projection |
+| `profile-customization.md` | Avatar, banner, profile frames, frame catalog |
 | `settings.md` | Dashboard settings, profile edit, admin notification form |
 | `categories.md` | User task categories |
 | `tasks.md` | Tasks, completion, task reset, XP, streaks |

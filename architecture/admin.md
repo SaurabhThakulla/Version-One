@@ -13,6 +13,8 @@ food moderation, notification broadcast, and API health visibility.
 - `PATCH /admin/users/:id/role`
 - `DELETE /admin/users/:id`
 - `DELETE /admin/posts/:id`
+- `POST /admin/profile-frames`, `PATCH /admin/profile-frames/:id`,
+  `DELETE /admin/profile-frames/:id` (see `profile-customization.md`)
 - `/foods/admin/*`
 - `GET /health`
 
@@ -21,6 +23,7 @@ food moderation, notification broadcast, and API health visibility.
 - `server/src/controllers/dashboard.controller.ts`
 - `server/src/controllers/web/admin.controller.ts`
 - `server/src/controllers/food/admin.controller.ts`
+- `server/src/controllers/admin/profile-customization.controller.ts`
 - `server/src/controllers/notification.controller.ts`
 - `server/src/middleware/role.middleware.ts`
 

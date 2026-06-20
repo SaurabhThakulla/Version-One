@@ -11,6 +11,8 @@ XP, level, streaks, weekly activity, and recent posts.
 - `PATCH /profile/me`
 - `PATCH /profile/me/privacy`
 - `GET /profile/:userId`
+- `POST /profile/avatar`, `POST /profile/banner`, `POST /profile/frame/equip`
+  (see `profile-customization.md`)
 
 ## Server File
 
@@ -32,6 +34,8 @@ XP, level, streaks, weekly activity, and recent posts.
 - Public profile reads return limited data when the target profile is private
   and the viewer is not the owner.
 - Public/full profiles include task activity, streaks, XP, level, and posts.
+- Profile reads also include customization (avatar, banner, active frame); see
+  `profile-customization.md`.
 
 ## Clients
 
