@@ -11,9 +11,9 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
 import ProfilePostsList from "../../components/profile/ProfilePostsList";
+import ProfileCard from "../../components/profile/ProfileCard";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
@@ -133,28 +133,18 @@ export default function UserProfileScreen() {
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
-                {/* Identity card */}
-                <View style={styles.heroCard}>
-                    <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
-                    </View>
-                    <View style={styles.nameRow}>
-                        <Text style={styles.name}>{displayName}</Text>
-                        <PremiumVerificationTick role={profile.role} size={18} />
-                    </View>
-
-                    <View style={styles.badgeRow}>
-                        <View style={styles.badge}>
-                            <Text style={styles.badgeText}>Level {profile.level}</Text>
-                        </View>
-                        <View style={styles.badge}>
-                            <Ionicons name="flame" size={12} color={colors.accent} />
-                            <Text style={styles.badgeText}>{profile.currentStreak} day streak</Text>
-                        </View>
-                    </View>
-
-                    <Text style={styles.joinedText}>Joined {joinedLabel}</Text>
-                </View>
+                <ProfileCard
+                    username={displayName}
+                    role={profile.role}
+                    avatarUrl={profile.avatarUrl}
+                    bannerUrl={profile.bannerUrl}
+                    activeFrame={profile.activeFrame}
+                    initials={getInitials(displayName)}
+                    level={profile.level}
+                    streak={profile.currentStreak}
+                    eyebrow="Profile"
+                    detailText={`Joined ${joinedLabel}`}
+                />
 
                 {profile.isAccessible ? (
                     <>

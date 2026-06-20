@@ -334,6 +334,16 @@ export const styles = createThemedStyles((colors) => ({
     bannerList: {
         gap: 9,
     },
+    inlineListHeader: {
+        paddingTop: 8,
+        paddingBottom: 2,
+    },
+    inlineListTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 13,
+        fontWeight: "900",
+    },
     bannerCard: {
         minHeight: 76,
         borderRadius: 17,
@@ -354,6 +364,10 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
         borderColor: colors.accentBorder,
+    },
+    profileShopImage: {
+        width: "84%",
+        height: "84%",
     },
     bannerCopy: {
         flex: 1,

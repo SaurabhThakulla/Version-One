@@ -4,6 +4,13 @@ import type { UserRole } from "../types/user";
 
 export type WeeklyDay = { day: string; count: number };
 
+export type ProfileCatalogItem = {
+    id: string;
+    name: string;
+    imageUrl: string;
+    priceCoins: number;
+};
+
 export type ProfilePost = {
     id: string;
     title: string;
@@ -18,6 +25,9 @@ export type Profile = {
     username: string;
     email: string;
     role: UserRole;
+    avatarUrl: string | null;
+    bannerUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
     xp: number;
     level: number;
     isPrivate: boolean;
@@ -37,6 +47,9 @@ export type PublicProfile = {
     id: string;
     username: string;
     role: UserRole;
+    avatarUrl: string | null;
+    bannerUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
     level: number;
     currentStreak: number;
     isPrivate: boolean;
@@ -55,6 +68,42 @@ export type PublicProfile = {
 export type PublicProfileResponse = { success: boolean; profile: PublicProfile };
 
 export type PrivacyResponse = { success: boolean; message: string; isPrivate: boolean };
+
+export type UpdateProfilePayload = {
+    username: string;
+    email: string;
+};
+
+export type UpdateProfileResponse = {
+    success: boolean;
+    message: string;
+    user: {
+        id: string;
+        username: string;
+        email: string;
+        role: UserRole;
+    };
+    profile: {
+        avatarUrl: string | null;
+        bannerUrl: string | null;
+        activeFrame: ProfileCatalogItem | null;
+    };
+};
+
+export type ProfileImagePayload = {
+    image: string;
+    mimeType?: string;
+};
+
+export type ProfileCustomizationResponse = {
+    success: boolean;
+    message: string;
+    profile: {
+        avatarUrl: string | null;
+        bannerUrl: string | null;
+        activeFrame: ProfileCatalogItem | null;
+    };
+};
 
 export const getProfile = async (token: string): Promise<ProfileResponse> => {
     const response = await api.get("/profile/me", {
@@ -80,6 +129,48 @@ export const updatePrivacy = async (
     const response = await api.patch(
         "/profile/me/privacy",
         { isPrivate },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const updateProfile = async (
+    token: string,
+    data: UpdateProfilePayload
+): Promise<UpdateProfileResponse> => {
+    const response = await api.patch("/profile/me", data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const uploadProfileAvatar = async (
+    token: string,
+    data: ProfileImagePayload
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.post("/profile/avatar", data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const uploadProfileBanner = async (
+    token: string,
+    data: ProfileImagePayload
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.post("/profile/banner", data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const equipProfileFrame = async (
+    token: string,
+    frameId: string | null
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.post(
+        "/profile/frame/equip",
+        { frameId },
         { headers: { Authorization: `Bearer ${token}` } }
     );
     return response.data;

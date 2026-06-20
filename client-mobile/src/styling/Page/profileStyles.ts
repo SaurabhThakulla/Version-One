@@ -698,6 +698,45 @@ export const styles = createThemedStyles((colors) => ({
         padding: 18,
     },
 
+    editProfileCard: {
+        maxHeight: "86%",
+        backgroundColor: colors.card,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+    },
+
+    editProfileHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 14,
+    },
+
+    editProfileSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    editProfileCloseButton: {
+        width: 34,
+        height: 34,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    editProfileScroll: {
+        paddingBottom: 8,
+    },
+
     editModalTitle: {
         color: colors.text,
         fontSize: 18,
@@ -720,6 +759,86 @@ export const styles = createThemedStyles((colors) => ({
     editTextArea: {
         minHeight: 110,
         lineHeight: 18,
+    },
+
+    uploadButtonRow: {
+        flexDirection: "row",
+        gap: 10,
+        marginBottom: 14,
+    },
+
+    editProfileSectionTitle: {
+        marginTop: 8,
+        marginBottom: 9,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 14,
+        fontWeight: "800",
+    },
+
+    catalogRow: {
+        gap: 10,
+        paddingRight: 4,
+        paddingBottom: 4,
+    },
+
+    catalogItem: {
+        width: 92,
+        minHeight: 104,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        padding: 9,
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
+    catalogItemSelected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    catalogThumb: {
+        width: 58,
+        height: 58,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    catalogEmptyThumb: {
+        width: 58,
+        height: 58,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    catalogImage: {
+        width: "86%",
+        height: "86%",
+    },
+
+    catalogItemText: {
+        width: "100%",
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textAlign: "center",
+    },
+
+    catalogEmptyText: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
     },
 
     editActions: {

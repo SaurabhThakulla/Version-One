@@ -1,6 +1,13 @@
 import api from "./axios";
 
+import type { ProfileCatalogItem } from "./profile";
 import type { UserRole } from "../types/user";
+
+export type AuthorProfileCustomization = {
+    avatarUrl: string | null;
+    bannerUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
+};
 
 export type Post = {
     id: string;
@@ -9,6 +16,7 @@ export type Post = {
     userId: string;
     username: string;
     authorRole: UserRole | null;
+    authorProfile: AuthorProfileCustomization;
     votes: number;
     score: number;
     userVoted: boolean;

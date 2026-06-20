@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import axios from "axios";
 import {
     ActivityIndicator,
     Animated,
     Easing,
+    Image,
     Modal,
     Pressable,
     Text,
@@ -11,6 +13,7 @@ import {
     View,
     Switch,
     RefreshControl,
+    ScrollView,
 } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,15 +22,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
-import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
 import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
 import ProfilePostsList, {
     ProfilePostListItem,
 } from "../../components/profile/ProfilePostsList";
+import ImageUploadButton from "../../components/profile/ImageUploadButton";
+import ProfileCard from "../../components/profile/ProfileCard";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
-import { createLevelStyles, normalizeLevel } from "../../styling/users_pugs/banner";
-import { Profile } from "../../api/profile";
+import { normalizeLevel } from "../../styling/users_pugs/banner";
+import type { Profile, ProfileImagePayload } from "../../api/profile";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -37,8 +41,13 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
+    useEquipProfileFrameMutation,
+    useUpdateProfileMutation,
     useUpdatePrivacyMutation,
+    useUploadProfileAvatarMutation,
+    useUploadProfileBannerMutation,
 } from "../../hooks/mutations/useProfileMutation";
+import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import type { MainTabKey } from "../../types/types";
@@ -658,6 +667,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
+    const updateProfileMutation = useUpdateProfileMutation();
+    const uploadAvatarMutation = useUploadProfileAvatarMutation();
+    const uploadBannerMutation = useUploadProfileBannerMutation();
+    const equipFrameMutation = useEquipProfileFrameMutation();
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
@@ -669,6 +682,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
     const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+    const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
+    const [profileNameDraft, setProfileNameDraft] = useState("");
+    const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [isSettingsClosing, setIsSettingsClosing] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
@@ -680,6 +696,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
+    const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
@@ -792,7 +809,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const handleEditProfile = () => {
-        closeSettings(() => setToastMsg("Edit profile is coming soon."));
+        setProfileNameDraft(profile?.username ?? "");
+        setProfileEmailDraft(profile?.email ?? "");
+        closeSettings(() => setIsEditProfileVisible(true));
     };
 
     const handleThemeToggle = (useDarkTheme: boolean) => {
@@ -864,6 +883,77 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         } catch {
             setIsPrivateAccount(!shouldBePrivate);
             setToastMsg("Could not update privacy. Please try again.");
+        }
+    };
+
+    const getMutationMessage = (error: unknown, fallback: string) => {
+        if (axios.isAxiosError<{ message?: string }>(error)) {
+            return error.response?.data?.message ?? fallback;
+        }
+
+        return error instanceof Error ? error.message : fallback;
+    };
+
+    const closeEditProfile = () => {
+        if (
+            updateProfileMutation.isPending ||
+            uploadAvatarMutation.isPending ||
+            uploadBannerMutation.isPending ||
+            equipFrameMutation.isPending
+        ) {
+            return;
+        }
+
+        setIsEditProfileVisible(false);
+    };
+
+    const handleSaveProfile = async () => {
+        if (!profile) return;
+
+        const username = profileNameDraft.trim();
+        const email = profileEmailDraft.trim();
+
+        if (username.length < 3 || !email.includes("@")) {
+            setToastMsg("Enter a valid name and email.");
+            return;
+        }
+
+        try {
+            const response = await updateProfileMutation.mutateAsync({
+                username,
+                email,
+            });
+            setToastMsg(response.message || "Profile updated");
+            setIsEditProfileVisible(false);
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not update profile."));
+        }
+    };
+
+    const handleAvatarPicked = async (payload: ProfileImagePayload) => {
+        try {
+            const response = await uploadAvatarMutation.mutateAsync(payload);
+            setToastMsg(response.message || "Profile avatar updated");
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not upload avatar."));
+        }
+    };
+
+    const handleBannerPicked = async (payload: ProfileImagePayload) => {
+        try {
+            const response = await uploadBannerMutation.mutateAsync(payload);
+            setToastMsg(response.message || "Profile banner updated");
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not upload banner."));
+        }
+    };
+
+    const handleEquipFrame = async (frameId: string | null) => {
+        try {
+            const response = await equipFrameMutation.mutateAsync(frameId);
+            setToastMsg(response.message || "Profile frame updated");
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not equip frame."));
         }
     };
 
@@ -981,7 +1071,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     }
 
     const userLevel = normalizeLevel(profile?.level || 1);
-    const levelStyles = createLevelStyles(userLevel);
     const profileName = profile?.username || "User";
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
 
@@ -1050,6 +1139,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             ),
         };
     });
+    const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -1090,64 +1180,40 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     />
                 }
             >
-                {/* HERO CARD */}
-                <View
-                    style={[styles.heroCard, levelStyles.levelHeroCard]}
+                <ProfileCard
+                    username={profileName}
+                    role={profile?.role}
+                    avatarUrl={profile?.avatarUrl}
+                    bannerUrl={profile?.bannerUrl}
+                    activeFrame={profile?.activeFrame}
+                    initials={avatarInitials}
+                    level={userLevel}
+                    streak={profile?.currentStreak ?? 0}
+                    detailText={`${profile?.tasksDoneToday ?? 0} tasks done today`}
+                    rightAction={
+                        <TouchableOpacity
+                            accessibilityLabel="Open profile settings"
+                            accessibilityRole="button"
+                            activeOpacity={0.84}
+                            style={styles.settingsButton}
+                            onPress={() => setIsSettingsVisible(true)}
+                        >
+                            <Ionicons name="settings-outline" size={18} color={colors.accent} />
+                        </TouchableOpacity>
+                    }
                 >
-                    <View style={{ flex: 1 }}>
-                        <View style={[styles.heroShine, levelStyles.levelHeroShine]} />
-                        <View style={[styles.heroGlow, levelStyles.levelHeroGlow]} />
-                        <View style={styles.heroHeaderRow}>
-                            <Text style={styles.eyebrow}>Member Profile</Text>
-                            <TouchableOpacity
-                                accessibilityLabel="Open profile settings"
-                                accessibilityRole="button"
-                                activeOpacity={0.84}
-                                style={styles.settingsButton}
-                                onPress={() => setIsSettingsVisible(true)}
-                            >
-                                <Ionicons name="settings-outline" size={18} color={colors.accent} />
-                            </TouchableOpacity>
+                    <View style={styles.xpWrap}>
+                        <View style={styles.xpLabel}>
+                            <Text style={styles.xpText}>Profile Progress</Text>
+                            <Text style={styles.xpValue}>
+                                {profile?.xp ?? 0} / {profile?.xpForNextLevel ?? 100} XP
+                            </Text>
                         </View>
-                        <View style={styles.profileRow}>
-                            <View style={[styles.avatar, levelStyles.levelAvatarBorder]}>
-                                <Text style={styles.avatarText}>{avatarInitials}</Text>
-                            </View>
-                            <View style={styles.profileInfo}>
-                                <View style={styles.profileNameRow}>
-                                    <Text style={styles.profileName}>{profileName}</Text>
-                                    <PremiumVerificationTick role={profile?.role} size={19} />
-                                </View>
-                                <View style={styles.badges}>
-                                    <View style={[styles.badge, levelStyles.levelBadge]}>
-                                        <Text style={[styles.badgeText, levelStyles.levelBadgeText]}>
-                                            {`Level ${userLevel}`}
-                                        </Text>
-                                    </View>
-                                    <View style={styles.badge}>
-                                        <Text style={styles.badgeText}>
-                                            {profile?.currentStreak ?? 0} day streak
-                                        </Text>
-                                    </View>
-                                </View>
-                                <Text style={styles.tasksDone}>
-                                    {profile?.tasksDoneToday ?? 0} tasks done today
-                                </Text>
-                            </View>
-                        </View>
-                        <View style={styles.xpWrap}>
-                            <View style={styles.xpLabel}>
-                                <Text style={styles.xpText}>Profile Progress</Text>
-                                <Text style={styles.xpValue}>
-                                    {profile?.xp ?? 0} / {profile?.xpForNextLevel ?? 100} XP
-                                </Text>
-                            </View>
-                            <View style={styles.xpTrack}>
-                                <View style={[styles.xpFill, { width: `${xpPercent}%` as any }]} />
-                            </View>
+                        <View style={styles.xpTrack}>
+                            <View style={[styles.xpFill, { width: `${xpPercent}%` as any }]} />
                         </View>
                     </View>
-                </View>
+                </ProfileCard>
 
                 {/* MINI GRID */}
                 <View style={styles.miniGrid}>
@@ -1276,6 +1342,141 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                             >
                                 <Text style={styles.confirmDeleteText}>
                                     {deletingPostId ? "Deleting..." : "Delete"}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={isEditProfileVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={closeEditProfile}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.editProfileCard}>
+                        <View style={styles.editProfileHeader}>
+                            <View>
+                                <Text style={styles.editModalTitle}>Edit Profile</Text>
+                                <Text style={styles.editProfileSubtitle}>
+                                    Update your identity and profile style
+                                </Text>
+                            </View>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Close edit profile"
+                                style={styles.editProfileCloseButton}
+                                onPress={closeEditProfile}
+                            >
+                                <Ionicons name="close" size={18} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={styles.editProfileScroll}
+                        >
+                            <TextInput
+                                value={profileNameDraft}
+                                onChangeText={setProfileNameDraft}
+                                placeholder="Name"
+                                placeholderTextColor={colors.textSecondary}
+                                style={styles.editInput}
+                            />
+                            <TextInput
+                                value={profileEmailDraft}
+                                onChangeText={setProfileEmailDraft}
+                                placeholder="Email"
+                                placeholderTextColor={colors.textSecondary}
+                                autoCapitalize="none"
+                                keyboardType="email-address"
+                                style={styles.editInput}
+                            />
+
+                            <View style={styles.uploadButtonRow}>
+                                <ImageUploadButton
+                                    label={uploadAvatarMutation.isPending ? "Uploading..." : "Avatar"}
+                                    iconName="person-circle-outline"
+                                    aspect={[1, 1]}
+                                    disabled={uploadAvatarMutation.isPending}
+                                    onImagePicked={handleAvatarPicked}
+                                    onError={setToastMsg}
+                                />
+                                <ImageUploadButton
+                                    label={uploadBannerMutation.isPending ? "Uploading..." : "Banner"}
+                                    iconName="image-outline"
+                                    aspect={[16, 9]}
+                                    disabled={uploadBannerMutation.isPending}
+                                    onImagePicked={handleBannerPicked}
+                                    onError={setToastMsg}
+                                />
+                            </View>
+
+                            <Text style={styles.editProfileSectionTitle}>Frames</Text>
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.catalogRow}
+                            >
+                                <TouchableOpacity
+                                    activeOpacity={0.84}
+                                    style={[
+                                        styles.catalogItem,
+                                        !profile?.activeFrame && styles.catalogItemSelected,
+                                    ]}
+                                    disabled={equipFrameMutation.isPending}
+                                    onPress={() => void handleEquipFrame(null)}
+                                >
+                                    <View style={styles.catalogEmptyThumb}>
+                                        <Ionicons name="remove" size={20} color={colors.textSecondary} />
+                                    </View>
+                                    <Text style={styles.catalogItemText}>None</Text>
+                                </TouchableOpacity>
+                                {ownedFrames.map((frame) => (
+                                    <TouchableOpacity
+                                        key={frame.id}
+                                        activeOpacity={0.84}
+                                        style={[
+                                            styles.catalogItem,
+                                            profile?.activeFrame?.id === frame.id &&
+                                                styles.catalogItemSelected,
+                                        ]}
+                                        disabled={equipFrameMutation.isPending}
+                                        onPress={() => void handleEquipFrame(frame.id)}
+                                    >
+                                        <View style={styles.catalogThumb}>
+                                            <Image
+                                                source={{ uri: frame.imageUrl }}
+                                                resizeMode="contain"
+                                                style={styles.catalogImage}
+                                            />
+                                        </View>
+                                        <Text style={styles.catalogItemText} numberOfLines={1}>
+                                            {frame.name}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </ScrollView>
+                            {!profileFramesQuery.isLoading && ownedFrames.length === 0 ? (
+                                <Text style={styles.catalogEmptyText}>No owned frames yet.</Text>
+                            ) : null}
+
+                        </ScrollView>
+
+                        <View style={styles.editActions}>
+                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditProfile}>
+                                <Text style={styles.cancelEditText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.saveEditButton}
+                                onPress={() => void handleSaveProfile()}
+                                disabled={updateProfileMutation.isPending}
+                            >
+                                <Text style={styles.saveEditText}>
+                                    {updateProfileMutation.isPending ? "Saving..." : "Save"}
                                 </Text>
                             </TouchableOpacity>
                         </View>

@@ -22,7 +22,7 @@ import NativeAdCard from "../../components/ads/NativeAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
-import PremiumVerificationTick from "../../components/ui/PremiumVerificationTick";
+import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
 import { addPost, getPosts, Post, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
@@ -200,6 +200,11 @@ export default function FeedScreen() {
             userId: user?.id ?? "",
             username: user?.username ?? "You",
             authorRole: user?.role ?? null,
+            authorProfile: {
+                avatarUrl: null,
+                bannerUrl: null,
+                activeFrame: null,
+            },
             votes: 0,
             score: Number.MAX_SAFE_INTEGER,
             userVoted: false,
@@ -232,10 +237,6 @@ export default function FeedScreen() {
         } finally {
             setLoading(false);
         }
-    };
-
-    const getAvatarColor = (username: string) => {
-        return colors.accent;
     };
 
     const getInitials = (username: string) => {
@@ -389,63 +390,25 @@ export default function FeedScreen() {
                         </View>
                     ) : (
                         fetchedPosts.map(function renderFeedItem(post, index) {
-                            const avatarColor = getAvatarColor(post.username);
                             const initials = getInitials(post.username);
                             const shouldShowNativeAd =
                                 isFreeUser && (index + 1) % 6 === 0;
 
                             return (
                                 <React.Fragment key={post.id}>
-                                    <View style={styles.postCard}>
-                                        <View style={styles.postCardShine} />
-
-                                        <View style={styles.postTop}>
-                                            <TouchableOpacity
-                                                style={styles.authorRow}
-                                                onPress={() => openProfile(post)}
-                                                activeOpacity={0.7}
-                                                accessibilityRole="button"
-                                                accessibilityLabel={`View ${post.username}'s profile`}
-                                            >
-                                                <View style={[styles.avatarBox, { backgroundColor: avatarColor }]}>
-                                                    <Text style={styles.avatarText}>{initials}</Text>
-                                                </View>
-                                                <View>
-                                                    <View style={styles.authorNameRow}>
-                                                        <Text style={styles.authorName}>{post.username}</Text>
-                                                        <PremiumVerificationTick role={post.authorRole} size={14} />
-                                                    </View>
-                                                    <Text style={styles.postTime}>
-                                                        {new Date(post.createdAt).toLocaleDateString()}
-                                                    </Text>
-                                                </View>
-                                            </TouchableOpacity>
-
-                                            <View style={[
-                                                styles.tagBadge,
-                                                {
-                                                    backgroundColor: colors.accentSoft,
-                                                    borderColor: colors.accentBorder,
-                                                }
-                                            ]}>
-                                                <Text style={{ color: colors.accent }}>Post</Text>
-                                            </View>
-                                        </View>
-
-                                        <Text style={styles.postTitle}>{post.title}</Text>
-                                        <Text style={styles.postDescription}>{post.description}</Text>
-
-                                        <View style={styles.postBottom}>
-                                            <View style={styles.voteRow}>
-                                                <VoteControl
-                                                    isVoted={post.userVoted}
-                                                    disabled={votingPostId === post.id}
-                                                    onPress={() => handleVote(post.id)}
-                                                />
-                                                <Text style={styles.voteCount}>{post.votes}</Text>
-                                            </View>
-
-                                            <View style={styles.actionsRight}>
+                                    <PostCardWithAuthorBanner
+                                        post={post}
+                                        initials={initials}
+                                        onAuthorPress={() => openProfile(post)}
+                                        voteControl={
+                                            <VoteControl
+                                                isVoted={post.userVoted}
+                                                disabled={votingPostId === post.id}
+                                                onPress={() => handleVote(post.id)}
+                                            />
+                                        }
+                                        actionsRight={
+                                            <>
                                                 <TouchableOpacity style={styles.actionBtn}>
                                                     <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
                                                     <Text style={styles.bottomActionText}>0</Text>
@@ -454,9 +417,9 @@ export default function FeedScreen() {
                                                     <Ionicons name="arrow-redo-outline" size={12} color={colors.textSecondary} />
                                                     <Text style={styles.bottomActionText}>Share</Text>
                                                 </TouchableOpacity>
-                                            </View>
-                                        </View>
-                                    </View>
+                                            </>
+                                        }
+                                    />
                                     {shouldShowNativeAd ? (
                                         <NativeAdCard enabled={isFreeUser} />
                                     ) : null}

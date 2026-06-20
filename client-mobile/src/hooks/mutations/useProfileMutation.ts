@@ -1,7 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { deletePost, editPost, PostPayload } from "../../api/posts";
-import { updatePrivacy } from "../../api/profile";
+import {
+    equipProfileFrame,
+    ProfileImagePayload,
+    updatePrivacy,
+    updateProfile,
+    UpdateProfilePayload,
+    uploadProfileAvatar,
+    uploadProfileBanner,
+} from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
 
@@ -16,6 +24,11 @@ function requireToken(token: string | null) {
 function invalidateProfilePostData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
+}
+
+function invalidateProfileCustomization(queryClient: ReturnType<typeof useQueryClient>) {
+    invalidateProfilePostData(queryClient);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.profileFrames });
 }
 
 export function useEditProfilePostMutation() {
@@ -62,6 +75,85 @@ export function useUpdatePrivacyMutation() {
         },
         onSuccess: function () {
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+        },
+    });
+}
+
+export function useUpdateProfileMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const user = useAuthStore(function (state) {
+        return state.user;
+    });
+    const setUser = useAuthStore(function (state) {
+        return state.setUser;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: UpdateProfilePayload) {
+            return updateProfile(requireToken(token), payload);
+        },
+        onSuccess: async function (response) {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+
+            if (user) {
+                await setUser({
+                    ...user,
+                    username: response.user.username,
+                    email: response.user.email,
+                    role: response.user.role,
+                });
+            }
+        },
+    });
+}
+
+export function useUploadProfileAvatarMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: ProfileImagePayload) {
+            return uploadProfileAvatar(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateProfileCustomization(queryClient);
+        },
+    });
+}
+
+export function useUploadProfileBannerMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: ProfileImagePayload) {
+            return uploadProfileBanner(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateProfileCustomization(queryClient);
+        },
+    });
+}
+
+export function useEquipProfileFrameMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (frameId: string | null) {
+            return equipProfileFrame(requireToken(token), frameId);
+        },
+        onSuccess: function () {
+            invalidateProfileCustomization(queryClient);
         },
     });
 }

@@ -3,6 +3,7 @@ import axios from "axios";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
+    Image,
     Text,
     TouchableOpacity,
     useWindowDimensions,
@@ -14,6 +15,7 @@ import type {
     AdRewardVerificationMode,
     CoinPass,
     MembershipPlan,
+    ProfileShopItem,
     ShopBanner,
 } from "../../api/shop";
 import TopToast from "../../components/TopToast";
@@ -23,10 +25,11 @@ import {
     useClaimAdRewardMutation,
     useCreateAdRewardSessionMutation,
     useCreateMembershipOrderMutation,
+    useBuyProfileFrameMutation,
     usePurchaseMembershipMutation,
     usePurchaseBannerMutation,
 } from "../../hooks/mutations/useShopMutation";
-import { useShopQuery } from "../../hooks/queries/useShopQuery";
+import { useProfileFramesQuery, useShopQuery } from "../../hooks/queries/useShopQuery";
 import { styles } from "../../styling/Page/shopStyles";
 import { colors } from "../../styling/theme";
 
@@ -202,6 +205,68 @@ function CoinPassRow({
     );
 }
 
+function ProfileCustomizationRow({
+    item,
+    pending,
+    disabled,
+    onBuy,
+}: {
+    item: ProfileShopItem;
+    pending: boolean;
+    disabled: boolean;
+    onBuy: () => void;
+}) {
+    return (
+        <View style={styles.bannerCard}>
+            <View style={styles.bannerPreview}>
+                <Image
+                    source={{ uri: item.imageUrl }}
+                    resizeMode="contain"
+                    style={styles.profileShopImage}
+                />
+            </View>
+            <View style={styles.bannerCopy}>
+                <Text style={styles.bannerTitle}>{item.name}</Text>
+                <Text style={styles.bannerSubtitle}>
+                    Profile frame
+                </Text>
+            </View>
+            <TouchableOpacity
+                activeOpacity={0.86}
+                style={[
+                    styles.coinButton,
+                    item.owned && styles.coinButtonOwned,
+                    (pending || disabled) && styles.buttonDisabled,
+                ]}
+                onPress={onBuy}
+                disabled={item.owned || pending || disabled}
+            >
+                {item.owned ? (
+                    <Ionicons
+                        name="checkmark-circle"
+                        size={18}
+                        color={colors.success}
+                    />
+                ) : (
+                    <CoinIcon size={18} />
+                )}
+                <Text
+                    style={[
+                        styles.coinButtonText,
+                        item.owned && styles.coinButtonOwnedText,
+                    ]}
+                >
+                    {pending
+                        ? "..."
+                        : item.owned
+                          ? "Owned"
+                          : formatCoins(item.priceCoins)}
+                </Text>
+            </TouchableOpacity>
+        </View>
+    );
+}
+
 export default function ShopScreen() {
     const { width } = useWindowDimensions();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -210,11 +275,14 @@ export default function ShopScreen() {
         null
     );
     const [pendingBannerId, setPendingBannerId] = useState<string | null>(null);
+    const [pendingFrameId, setPendingFrameId] = useState<string | null>(null);
     const [rewardProcessing, setRewardProcessing] = useState(false);
     const shopQuery = useShopQuery();
+    const profileFramesQuery = useProfileFramesQuery();
     const claimAdMutation = useClaimAdRewardMutation();
     const createAdSessionMutation = useCreateAdRewardSessionMutation();
     const purchaseBannerMutation = usePurchaseBannerMutation();
+    const buyProfileFrameMutation = useBuyProfileFrameMutation();
     const createOrderMutation = useCreateMembershipOrderMutation();
     const purchaseMembershipMutation = usePurchaseMembershipMutation();
     const compactPlans = width < 680;
@@ -222,6 +290,7 @@ export default function ShopScreen() {
     const coinPasses = Array.isArray(shop?.coinPasses)
         ? shop.coinPasses
         : [];
+    const profileFrames = profileFramesQuery.data?.frames ?? [];
 
     async function handleRewardEarned(
         verificationMode: AdRewardVerificationMode
@@ -325,6 +394,24 @@ export default function ShopScreen() {
             setToastMsg(getErrorMessage(error, "Failed to purchase banner."));
         } finally {
             setPendingBannerId(null);
+        }
+    };
+
+    const handleBuyFrame = async (frame: ProfileShopItem) => {
+        if (frame.owned) {
+            setToastMsg("You already own this frame.");
+            return;
+        }
+
+        setPendingFrameId(frame.id);
+
+        try {
+            const response = await buyProfileFrameMutation.mutateAsync(frame.id);
+            setToastMsg(response.message);
+        } catch (error) {
+            setToastMsg(getErrorMessage(error, "Failed to purchase frame."));
+        } finally {
+            setPendingFrameId(null);
         }
     };
 
@@ -451,7 +538,7 @@ export default function ShopScreen() {
                         <View style={styles.sectionHeader}>
                             <Text style={styles.sectionTitle}>Coin Purchases</Text>
                             <Text style={styles.sectionSubtitle}>
-                                Spend earned coins on premium passes and banners.
+                                Spend earned coins on premium passes and profile frames.
                             </Text>
                         </View>
 
@@ -531,6 +618,24 @@ export default function ShopScreen() {
                                         </Text>
                                     </TouchableOpacity>
                                 </View>
+                            ))}
+
+                            {profileFrames.length > 0 ? (
+                                <View style={styles.inlineListHeader}>
+                                    <Text style={styles.inlineListTitle}>Profile Frames</Text>
+                                </View>
+                            ) : null}
+                            {profileFrames.map((frame) => (
+                                <ProfileCustomizationRow
+                                    key={frame.id}
+                                    item={frame}
+                                    pending={pendingFrameId === frame.id}
+                                    disabled={
+                                        buyProfileFrameMutation.isPending &&
+                                        pendingFrameId !== frame.id
+                                    }
+                                    onBuy={() => void handleBuyFrame(frame)}
+                                />
                             ))}
                         </View>
                     </>

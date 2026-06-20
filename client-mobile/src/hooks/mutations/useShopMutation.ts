@@ -2,9 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 
 import {
+    buyProfileFrame,
     claimAdReward,
     createAdRewardSession,
     createMembershipOrder,
+    ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
     purchaseBanner,
     ShopMutationResponse,
@@ -26,6 +28,14 @@ function updateShopCache(
     response: ShopMutationResponse
 ) {
     queryClient.setQueryData(queryKeys.shop, response);
+}
+
+function updateProfileFramesCache(
+    queryClient: ReturnType<typeof useQueryClient>,
+    response: ProfileFrameMutationResponse
+) {
+    queryClient.setQueryData(queryKeys.profileFrames, response);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.shop });
 }
 
 const retryTransientFailure = (failureCount: number, error: unknown) => {
@@ -133,5 +143,16 @@ export function usePurchaseMembershipMutation() {
                 });
             }
         },
+    });
+}
+
+export function useBuyProfileFrameMutation() {
+    const token = useAuthStore((state) => state.token);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (frameId: string) =>
+            buyProfileFrame(requireToken(token), frameId),
+        onSuccess: (response) => updateProfileFramesCache(queryClient, response),
     });
 }

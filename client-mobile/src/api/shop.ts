@@ -1,5 +1,6 @@
 import api from "./axios";
 
+import type { ProfileCatalogItem } from "./profile";
 import type { UserRole } from "../types/user";
 
 export type MembershipPlan = {
@@ -19,6 +20,10 @@ export type ShopBanner = {
     subtitle: string;
     priceCoins: number;
     assetKey: string | null;
+    owned: boolean;
+};
+
+export type ProfileShopItem = ProfileCatalogItem & {
     owned: boolean;
 };
 
@@ -75,6 +80,16 @@ export type ShopResponse = {
 };
 
 export type ShopMutationResponse = ShopResponse & {
+    message: string;
+};
+
+export type ProfileFramesResponse = {
+    success: boolean;
+    userRole: UserRole;
+    frames: ProfileShopItem[];
+};
+
+export type ProfileFrameMutationResponse = ProfileFramesResponse & {
     message: string;
 };
 
@@ -160,6 +175,29 @@ export const createMembershipOrder = async (
     const response = await api.post(
         `/shop/memberships/${planId}/orders`,
         { idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+export const getProfileFrames = async (
+    token: string
+): Promise<ProfileFramesResponse> => {
+    const response = await api.get("/shop/frames", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+};
+
+export const buyProfileFrame = async (
+    token: string,
+    frameId: string
+): Promise<ProfileFrameMutationResponse> => {
+    const response = await api.post(
+        `/shop/frames/${frameId}/buy`,
+        {},
         { headers: { Authorization: `Bearer ${token}` } }
     );
 

@@ -4,6 +4,7 @@ export const queryKeys = {
     profile: ["profile"] as const,
     posts: ["posts"] as const,
     shop: ["shop", "hardened-v4"] as const,
+    profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
         byCategory: function (categoryId?: string | null) {
