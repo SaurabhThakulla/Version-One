@@ -20,7 +20,7 @@ import {
 } from "./controllers/notification.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
-import { requireAdmin } from "./middleware/role.middleware.js";
+import { requireAdmin, requirePremiumOrAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
@@ -30,8 +30,9 @@ import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
+import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { handleAdmobSsvCallback, shopRouter } from "./controllers/shop/shop.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
@@ -84,6 +85,10 @@ app.get("/food/diary/search", foodSearchRateLimiter);
 app.post("/food/diary/add-selected", foodDiaryRateLimiter);
 app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
 app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
+// AI meal scan: premium & admin members only, capped per day (see meal-scan.service).
+// Shared read/write limiters already ran via the "/food" mount above.
+app.use("/food/meal-scan", requirePremiumOrAdmin, mealScanRateLimiter);
+app.use("/food", mealScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);

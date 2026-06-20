@@ -25,6 +25,8 @@ const swaggerSpec = {
         { name: "Workouts – Summaries", description: "Aggregate workout stats" },
         { name: "Food", description: "Food database management" },
         { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
+        { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
+        { name: "Meal Scan", description: "AI meal photo analysis for premium and admin users" },
         { name: "Shop", description: "Coins, ad rewards and memberships" },
         { name: "Notifications", description: "Push notification device management" },
         { name: "Admin", description: "Admin-only dashboard and moderation endpoints" },
@@ -59,7 +61,7 @@ const swaggerSpec = {
                     id: { type: "string", format: "uuid" },
                     username: { type: "string" },
                     email: { type: "string", format: "email" },
-                    role: { type: "string", enum: ["user", "admin"] },
+                    role: { type: "string", enum: ["freemium", "premium", "admin"] },
                 },
             },
             AuthResponse: {
@@ -80,6 +82,7 @@ const swaggerSpec = {
                     role: { type: "string" },
                     xp: { type: "integer" },
                     level: { type: "integer" },
+                    isPrivate: { type: "boolean" },
                     xpForNextLevel: { type: "integer" },
                     tasksDoneToday: { type: "integer" },
                     currentStreak: { type: "integer" },
@@ -327,6 +330,23 @@ const swaggerSpec = {
         },
 
         // ── Auth ─────────────────────────────────────────────────────────────
+        "/": {
+            get: {
+                tags: ["System"],
+                summary: "Server root",
+                security: [],
+                responses: {
+                    200: {
+                        description: "Server greeting",
+                        content: {
+                            "text/html": {
+                                schema: { type: "string", example: "Server is Running" },
+                            },
+                        },
+                    },
+                },
+            },
+        },
         "/signup": {
             post: {
                 tags: ["Auth"],
@@ -421,6 +441,39 @@ const swaggerSpec = {
                     400: { description: "Missing token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                     401: { description: "Invalid Google token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                     500: { description: "Google login failed", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/google/start": {
+            get: {
+                tags: ["Auth"],
+                summary: "Start browser-based Google OAuth",
+                description: "Redirects the user to Google's OAuth consent page. The signed state stores the app return URL.",
+                security: [],
+                parameters: [
+                    { name: "return_url", in: "query", required: true, schema: { type: "string" }, description: "Allowed app deep link target, for example aurax:// or exp://." },
+                ],
+                responses: {
+                    302: { description: "Redirect to Google OAuth" },
+                    400: { description: "Invalid or missing return_url" },
+                    500: { description: "Google OAuth is not configured" },
+                },
+            },
+        },
+        "/auth/google/callback": {
+            get: {
+                tags: ["Auth"],
+                summary: "Handle Google OAuth callback",
+                description: "Exchanges the Google authorization code, issues an Aura JWT, then returns an HTML bridge page that deep-links back to the app.",
+                security: [],
+                parameters: [
+                    { name: "code", in: "query", schema: { type: "string" }, description: "Google authorization code" },
+                    { name: "state", in: "query", required: true, schema: { type: "string" }, description: "Signed state from /auth/google/start" },
+                    { name: "error", in: "query", schema: { type: "string" }, description: "Google OAuth error, when present" },
+                ],
+                responses: {
+                    200: { description: "HTML bridge page that redirects to the app" },
+                    400: { description: "Invalid or expired sign-in session" },
                 },
             },
         },
@@ -599,6 +652,84 @@ const swaggerSpec = {
         },
 
         // ── Categories ───────────────────────────────────────────────────────
+        "/profile/me/privacy": {
+            patch: {
+                tags: ["Profile"],
+                summary: "Update account privacy",
+                description: "Private profiles only expose limited public profile fields to other users.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["isPrivate"],
+                                properties: {
+                                    isPrivate: { type: "boolean" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: {
+                        description: "Privacy updated",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        message: { type: "string" },
+                                        isPrivate: { type: "boolean" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid privacy payload" },
+                    404: { description: "User not found" },
+                },
+            },
+        },
+        "/profile/{userId}": {
+            get: {
+                tags: ["Profile"],
+                summary: "Get another user's public profile",
+                description: "Returns full public profile data unless the target account is private and the requester is not the owner.",
+                parameters: [{ name: "userId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: {
+                        description: "Public profile",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        profile: {
+                                            allOf: [
+                                                { $ref: "#/components/schemas/Profile" },
+                                                {
+                                                    type: "object",
+                                                    properties: {
+                                                        isAccessible: { type: "boolean" },
+                                                        isOwnProfile: { type: "boolean" },
+                                                        joinedAt: { type: "string", format: "date-time" },
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid user id" },
+                    404: { description: "User not found" },
+                },
+            },
+        },
         "/categories/get-categories": {
             get: {
                 tags: ["Categories"],
@@ -1576,6 +1707,131 @@ const swaggerSpec = {
         },
 
         // ── Food Diary ────────────────────────────────────────────────────────
+        "/foods/admin": {
+            get: {
+                tags: ["Food Admin"],
+                summary: "List foods for admin review",
+                parameters: [
+                    { name: "q", in: "query", schema: { type: "string", maxLength: 100 } },
+                    { name: "verification", in: "query", schema: { type: "string", enum: ["verified", "rejected", "pending"] } },
+                    { name: "limit", in: "query", schema: { type: "integer", default: 100, maximum: 200 } },
+                ],
+                responses: {
+                    200: {
+                        description: "Foods with submitter details",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        foods: {
+                                            type: "array",
+                                            items: {
+                                                type: "object",
+                                                properties: {
+                                                    food: { $ref: "#/components/schemas/Food" },
+                                                    submittedBy: { $ref: "#/components/schemas/AuthUser" },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    403: { description: "Admin access required" },
+                },
+            },
+        },
+        "/foods/admin/pending": {
+            get: {
+                tags: ["Food Admin"],
+                summary: "List pending food submissions",
+                responses: {
+                    200: { description: "Pending foods with submitter details" },
+                    403: { description: "Admin access required" },
+                },
+            },
+        },
+        "/foods/admin/{foodId}/verification": {
+            patch: {
+                tags: ["Food Admin"],
+                summary: "Update food verification status",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["verification"],
+                                properties: {
+                                    verification: { type: "string", enum: ["verified", "rejected"] },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: {
+                        description: "Verification updated",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        message: { type: "string" },
+                                        xpAwarded: { type: "integer", example: 15 },
+                                        food: { $ref: "#/components/schemas/Food" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid verification status or id" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Food not found" },
+                },
+            },
+        },
+        "/foods/admin/{foodId}/approve": {
+            post: {
+                tags: ["Food Admin"],
+                summary: "Approve a food submission",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Food verified; creator may receive XP" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Food not found" },
+                },
+            },
+        },
+        "/foods/admin/{foodId}/reject": {
+            post: {
+                tags: ["Food Admin"],
+                summary: "Reject a food submission",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Food rejected" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Food not found" },
+                },
+            },
+        },
+        "/foods/admin/{foodId}": {
+            delete: {
+                tags: ["Food Admin"],
+                summary: "Delete any food as admin",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: { description: "Food deleted" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Food not found" },
+                },
+            },
+        },
         "/food/diary/search": {
             get: {
                 tags: ["Food Diary"],
@@ -1651,6 +1907,79 @@ const swaggerSpec = {
                 responses: {
                     200: { description: "Food found" },
                     404: { description: "Not found — client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                },
+            },
+        },
+        "/food/meal-scan": {
+            post: {
+                tags: ["Meal Scan"],
+                summary: "Scan a meal photo",
+                description: "Premium and admin users can submit a base64 image for AI nutrition analysis. The daily scan limit is enforced server-side.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["image"],
+                                properties: {
+                                    image: { type: "string", description: "Base64 image payload, optionally as a data URL" },
+                                    mimeType: { type: "string", maxLength: 100, example: "image/jpeg" },
+                                    imageUrl: { type: "string", format: "uri", maxLength: 2048 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: {
+                        description: "Meal scanned",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        message: { type: "string" },
+                                        data: {
+                                            type: "object",
+                                            properties: {
+                                                scanId: { type: "string", format: "uuid" },
+                                                status: { type: "string" },
+                                                provider: { type: "string" },
+                                                result: { type: "object" },
+                                                usage: { type: "object" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid meal scan request" },
+                    403: { description: "Premium or admin role required" },
+                    429: { description: "Daily meal scan limit reached" },
+                    502: { description: "Meal scan provider failed" },
+                },
+            },
+        },
+        "/food/meal-scan/usage": {
+            get: {
+                tags: ["Meal Scan"],
+                summary: "Get today's meal scan usage",
+                responses: {
+                    200: { description: "Daily scan usage" },
+                    403: { description: "Premium or admin role required" },
+                },
+            },
+        },
+        "/food/meal-scan/history": {
+            get: {
+                tags: ["Meal Scan"],
+                summary: "List meal scan history",
+                responses: {
+                    200: { description: "Meal scan history" },
+                    403: { description: "Premium or admin role required" },
                 },
             },
         },
@@ -1875,6 +2204,28 @@ const swaggerSpec = {
                 },
             },
         },
+        "/shop/rewards/ads/ssv": {
+            get: {
+                tags: ["Shop"],
+                summary: "AdMob server-side reward callback",
+                description: "Public callback used by AdMob SSV. The server verifies the signed query, validates the reward session, and credits the user id in the callback.",
+                security: [],
+                parameters: [
+                    { name: "user_id", in: "query", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "custom_data", in: "query", required: true, schema: { type: "string" }, description: "Signed reward session token created by /shop/rewards/ads/session" },
+                    { name: "transaction_id", in: "query", required: true, schema: { type: "string" } },
+                    { name: "timestamp", in: "query", required: true, schema: { type: "string" } },
+                    { name: "signature", in: "query", required: true, schema: { type: "string" } },
+                    { name: "key_id", in: "query", required: true, schema: { type: "integer" } },
+                    { name: "ad_unit", in: "query", schema: { type: "string" } },
+                ],
+                responses: {
+                    200: { description: "Reward accepted or already processed", content: { "text/plain": { schema: { type: "string", example: "OK" } } } },
+                    400: { description: "Invalid callback query or signature" },
+                    503: { description: "Ad reward verification is not configured" },
+                },
+            },
+        },
         "/shop/banners/{bannerId}/purchase": {
             post: {
                 tags: ["Shop"],
@@ -2013,7 +2364,7 @@ const swaggerSpec = {
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["role"], properties: { role: { type: "string", enum: ["user", "admin"] } } } } },
+                    content: { "application/json": { schema: { type: "object", required: ["role"], properties: { role: { type: "string", enum: ["freemium", "premium", "admin"] } } } } },
                 },
                 responses: { 200: { description: "Role updated" } },
             },
