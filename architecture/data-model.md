@@ -1,0 +1,61 @@
+# Data Model Architecture
+
+## Identity
+
+- `users`: account, role, XP, level, privacy, social ids, login activity.
+- `password_reset_otps`: OTP lifecycle for reset-password flow.
+
+## Notifications
+
+- `push_notification_tokens`: Expo token, user, platform, timestamps.
+
+## Productivity
+
+- `category`: user-owned task categories.
+- `tasks`: user-owned tasks inside categories.
+- `tasklogs`: task log records.
+- `streaks`: task streak state per user/task.
+
+## Community
+
+- `posts`: user-owned posts and vote counts.
+- `post_votes`: user/post vote records.
+
+## Hydration
+
+- `water_hydration`: one water intake row per user/date.
+
+## Workouts
+
+- `muscle_groups`: hierarchical muscle reference data.
+- `exercise_catalog`: reusable exercise catalog.
+- `exercise_muscle_targets`: percentage targets per catalog exercise.
+- `workout_splits`: user workout plans.
+- `workout_exercises`: exercises inside a split.
+- `workout_sets`: planned sets for an exercise.
+- `workout_sessions`: active/completed/cancelled workout sessions.
+- `workout_session_exercises`: performed exercise snapshots.
+- `workout_session_sets`: performed set snapshots.
+- `workout_muscle_impacts`: calculated muscle impact per completed session.
+- `workout_daily_summaries`: aggregate daily workout totals.
+
+## Food And Nutrition
+
+- `food_storage`: canonical foods and nutrient bases.
+- `food_serving_options`: serving choices and gram weights.
+- `food_diary`: user diary entries with nutrient snapshots.
+- `custom_meals`: reusable user meals.
+- `custom_meal_items`: foods inside custom meals.
+- `user_nutrition_goals`: dated nutrition targets.
+- `meal_scans`: AI meal scan history and parsed results.
+
+## Shop And Membership
+
+- `user_wallets`: current coin balance.
+- `coin_transactions`: immutable coin ledger.
+- `ad_reward_claims`: ad reward claim history and idempotency.
+- `shop_banners`: banner catalog.
+- `user_banners`: owned banners.
+- `membership_plans`: plan catalog.
+- `membership_orders`: cash/coin membership purchase attempts.
+- `user_subscriptions`: active and historical subscription periods.

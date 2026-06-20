@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+    ScrollView,
     StyleProp,
     StyleSheet,
     Text,
@@ -12,11 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
-import Svg, {
-    Circle,
-    Line,
-    Path,
-} from "react-native-svg";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
@@ -26,11 +23,14 @@ import { useAuthStore } from "../../store/authStore";
 import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
 import { useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useOverallTaskCompletionQuery } from "../../hooks/queries/useTasksQuery";
+import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
 
-const STEPS_PERCENT = 42;
+const DEFAULT_STEP_GOAL = 10000;
+const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
+const STEP_HISTORY_STORAGE_PREFIX = "aura_steps_";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -44,7 +44,11 @@ const padDatePart = (value: number) => String(value).padStart(2, "0");
 const getLocalDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
 
+const getStepStorageKey = (date = new Date()) =>
+    `${STEP_HISTORY_STORAGE_PREFIX}${getLocalDateKey(date)}`;
+
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 type ActionButtonProps = {
     title: string;
@@ -71,7 +75,6 @@ function ActionButton({
         variant === "dark" && styles.actionButtonDarkText,
         variant === "accent" && styles.actionButtonAccentText,
     ];
-
     return (
         <TouchableOpacity
             activeOpacity={0.86}
@@ -173,6 +176,17 @@ type InfoChipProps = {
     color: string;
 };
 
+
+type ActivityOverviewMessage = {
+    key: string;
+    icon: IoniconName;
+    title: string;
+    detail: string;
+    color: string;
+    progress?: number;
+    onPress?: () => void;
+};
+
 function InfoChip({
     icon,
     label,
@@ -200,6 +214,9 @@ export default function HomeScreen() {
     const hydrationQuery = useHydrationQuery();
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const taskSummaryQuery = useOverallTaskCompletionQuery();
+    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
+    const [todaySteps, setTodaySteps] = useState<number | null>(null);
+    const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const taskSummary = taskSummaryQuery.data;
     const hydration = hydrationQuery.data?.hydration ?? null;
     const nutrition = nutritionSummaryQuery.data;
@@ -215,7 +232,8 @@ export default function HomeScreen() {
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
-    const caloriesRemaining = Math.max(calorieGoal - caloriesConsumed, 0);
+    const calorieBalance = calorieGoal - caloriesConsumed;
+    const caloriesRemaining = Math.max(calorieBalance, 0);
     const formattedCaloriesRemaining = formatRoundedNumber(caloriesRemaining);
     const nutritionRemainingValue = nutritionLoading
         ? "--"
@@ -241,9 +259,36 @@ export default function HomeScreen() {
             ? `${hydrationProgress}% hydrated`
             : "Set your goal";
 
+    const loadTodaySteps = useCallback(async () => {
+        try {
+            const [rawSteps, rawGoal] = await Promise.all([
+                AsyncStorage.getItem(getStepStorageKey()),
+                AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+            ]);
+
+            const parsedSteps = rawSteps != null ? Number(rawSteps) : NaN;
+            const parsedGoal = rawGoal != null ? Number(rawGoal) : NaN;
+
+            setTodaySteps(Number.isFinite(parsedSteps) ? Math.max(0, Math.round(parsedSteps)) : null);
+            setStepGoal(
+                Number.isFinite(parsedGoal) && parsedGoal > 0
+                    ? Math.round(parsedGoal)
+                    : DEFAULT_STEP_GOAL
+            );
+        } catch {
+            setTodaySteps(null);
+            setStepGoal(DEFAULT_STEP_GOAL);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadTodaySteps();
+    }, [loadTodaySteps]);
     useRefreshOnFocus(taskSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
     useRefreshOnFocus(nutritionSummaryQuery.refetch, Boolean(token));
+    useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
+    useRefreshOnFocus(loadTodaySteps, true);
 
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
@@ -257,6 +302,131 @@ export default function HomeScreen() {
     const handleNutritionPress = () => {
         navigation.navigate("DiaryScreen");
     };
+    const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
+        const reference = session.finishedAt ?? session.startedAt;
+        return reference ? getLocalDateKey(new Date(reference)) === todayDate : false;
+    });
+    const workoutCaloriesBurned = Math.round(
+        workoutsToday.reduce((sum, session) => sum + (session.caloriesBurned || 0), 0)
+    );
+    const workoutMinutes = workoutsToday.reduce(
+        (sum, session) => sum + (session.durationMinutes || 0),
+        0
+    );
+    const workoutDone = workoutsToday.length > 0;
+    const stepPercent = todaySteps != null && stepGoal > 0
+        ? clampPercent((todaySteps / stepGoal) * 100)
+        : 0;
+    const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
+    const stepGoalText = formatRoundedNumber(stepGoal);
+    const stepMetaText = todaySteps == null
+        ? "Open steps to sync"
+        : `${Math.round(stepPercent)}% of goal`;
+    const hasMacroGoals = [
+        nutrition?.proteinGoal ?? 0,
+        nutrition?.carbsGoal ?? 0,
+        nutrition?.fatGoal ?? 0,
+    ].some((goal) => goal > 0);
+    const macroShortfalls = [
+        {
+            key: "protein",
+            label: "Protein",
+            value: nutrition?.proteinGrams ?? 0,
+            goal: nutrition?.proteinGoal ?? 0,
+        },
+        {
+            key: "carbs",
+            label: "Carbs",
+            value: nutrition?.carbsGrams ?? 0,
+            goal: nutrition?.carbsGoal ?? 0,
+        },
+        {
+            key: "fat",
+            label: "Fat",
+            value: nutrition?.fatGrams ?? 0,
+            goal: nutrition?.fatGoal ?? 0,
+        },
+    ].filter((macro) => macro.goal > 0 && macro.value < macro.goal);
+    const topMacroShortfall = macroShortfalls[0];
+    const overviewMessages: ActivityOverviewMessage[] = [
+        {
+            key: "calories",
+            icon: "restaurant-outline",
+            title: calorieGoal > 0
+                ? calorieBalance >= 0
+                    ? `${formatRoundedNumber(calorieBalance)} kcal left today`
+                    : `${formatRoundedNumber(Math.abs(calorieBalance))} kcal over target`
+                : `${formatRoundedNumber(caloriesConsumed)} kcal taken today`,
+            detail: calorieGoal > 0
+                ? calorieBalance >= 0
+                    ? "Use the remaining calories on meals that fix your macro gaps."
+                    : "Keep the next meal lighter or add movement to balance the day."
+                : "Set a calorie goal in the diary to get sharper guidance.",
+            color: calorieGoal > 0 && calorieBalance < -150 ? colors.danger : colors.warning,
+            progress: calorieGoal > 0
+                ? clampPercent((caloriesConsumed / calorieGoal) * 100)
+                : undefined,
+            onPress: handleNutritionPress,
+        },
+        {
+            key: "workout",
+            icon: "barbell-outline",
+            title: workoutDone
+                ? `${formatRoundedNumber(workoutCaloriesBurned)} kcal burned in workout`
+                : "No workout logged yet",
+            detail: workoutDone
+                ? `${workoutsToday.length} session${workoutsToday.length > 1 ? "s" : ""}, ${workoutMinutes} min completed today.`
+                : "Start a short workout so today's overview has training burn too.",
+            color: workoutDone ? colors.success : colors.danger,
+            onPress: handleWorkoutPress,
+        },
+        {
+            key: "steps",
+            icon: "footsteps-outline",
+            title: todaySteps == null
+                ? "Steps not synced yet"
+                : `${stepValueText} / ${stepGoalText} steps`,
+            detail: todaySteps == null
+                ? "Open the step counter once so AURA can read today's steps."
+                : stepPercent >= 100
+                    ? "Step goal completed for today."
+                    : `${formatRoundedNumber(Math.max(stepGoal - todaySteps, 0))} steps left to hit your goal.`,
+            color: stepPercent >= 100 ? colors.success : colors.accent,
+            progress: todaySteps == null ? undefined : stepPercent,
+            onPress: handleStepsPress,
+        },
+        {
+            key: "diet-focus",
+            icon: topMacroShortfall?.key === "protein" ? "fitness-outline" : "nutrition-outline",
+            title: topMacroShortfall
+                ? `${topMacroShortfall.label} short by ${formatRoundedNumber(topMacroShortfall.goal - topMacroShortfall.value)}g`
+                : "Macros look balanced",
+            detail: topMacroShortfall
+                ? topMacroShortfall.key === "protein"
+                    ? "Add a protein-heavy meal or snack before the day ends."
+                    : "Balance your next meal around this macro gap."
+                : "Protein, carbs and fats are on track against your goals.",
+            color: topMacroShortfall?.key === "protein" ? colors.danger : colors.success,
+            onPress: handleNutritionPress,
+        },
+        {
+            key: "hydration",
+            icon: "water-outline",
+            title: hydrationLoading
+                ? "Water syncing"
+                : hydration?.goalMl
+                    ? `${hydrationProgress}% hydration done`
+                    : "Set a water goal",
+            detail: hydrationLoading
+                ? "Checking today's water intake."
+                : hydration?.goalMl
+                    ? `${formatLiters(Math.max(hydration.goalMl - (hydration.intakeMl ?? 0), 0))} L left for today.`
+                    : "Add a hydration goal so this message can guide you.",
+            color: hydrationProgress >= 100 ? colors.success : colors.accent,
+            progress: hydrationLoading || !hydration?.goalMl ? undefined : hydrationProgress,
+            onPress: handleHydrationPress,
+        },
+    ];
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <SmoothScrollView
@@ -402,19 +572,19 @@ export default function HomeScreen() {
 
                         <View style={styles.stepsMiniWrap}>
                             <CircularProgress
-                                progress={STEPS_PERCENT}
+                                progress={stepPercent}
                                 size={88}
                                 strokeWidth={3}
                                 progressColor={colors.accent}
                                 trackColor={colors.border}
                             >
-                                <Text style={styles.stepsValue}>840</Text>
-                                <Text style={styles.stepsGoal}>/ 2000</Text>
+                                <Text style={styles.stepsValue}>{stepValueText}</Text>
+                                <Text style={styles.stepsGoal}>/ {stepGoalText}</Text>
                             </CircularProgress>
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta}>42% of goal</Text>
+                            <Text style={styles.activityMeta}>{stepMetaText}</Text>
                             <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
                         </View>
                     </TouchableOpacity>
@@ -484,59 +654,56 @@ export default function HomeScreen() {
                             Activity Overview
                         </Text>
 
-                        <View style={styles.chartTabs}>
-                            <View style={styles.chartTabActive}>
-                                <Text style={styles.chartTabActiveText}>W</Text>
-                            </View>
-
-                            <Text style={styles.chartTabText}>M</Text>
-                            <Text style={styles.chartTabText}>Y</Text>
+                        <View style={styles.overviewBadge}>
+                            <Text style={styles.overviewBadgeText}>Today</Text>
                         </View>
                     </View>
 
-                    <View style={styles.chartWrap}>
-                        <Svg
-                            width="100%"
-                            height="130"
-                            viewBox="0 0 330 130"
-                            preserveAspectRatio="none"
-                        >
-                            <Line
-                                x1="0"
-                                y1="115"
-                                x2="330"
-                                y2="115"
-                                stroke={colors.border}
-                                strokeWidth="1"
-                            />
-
-                            <Path
-                                d="M10 100 C 38 84, 54 62, 80 68 C 106 74, 124 82, 148 62 C 172 42, 198 58, 222 64 C 246 70, 264 42, 292 54 C 308 61, 318 66, 326 68 L 326 115 L 10 115 Z"
-                                fill={colors.accentSoft}
-                            />
-
-                            <Path
-                                d="M10 100 C 38 84, 54 62, 80 68 C 106 74, 124 82, 148 62 C 172 42, 198 58, 222 64 C 246 70, 264 42, 292 54 C 308 61, 318 66, 326 68"
-                                fill="none"
-                                stroke={colors.accent}
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                            />
-
-                            <Circle cx="264" cy="52" r="5" fill={colors.accent} />
-                        </Svg>
-                    </View>
-
-                    <View style={styles.daysRow}>
-                        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
-                            <Text
-                                key={day}
-                                style={day === "Sat" ? styles.activeDayText : styles.dayText}
+                    <ScrollView
+                        style={styles.overviewMessagesScroll}
+                        contentContainerStyle={styles.overviewMessages}
+                        showsVerticalScrollIndicator={false}
+                        overScrollMode="never"
+                        bounces={false}
+                        nestedScrollEnabled
+                    >
+                        {overviewMessages.map((message) => (
+                            <TouchableOpacity
+                                key={message.key}
+                                activeOpacity={0.86}
+                                style={styles.overviewMessageRow}
+                                onPress={message.onPress}
+                                disabled={!message.onPress}
                             >
-                                {day}
-                            </Text>
+                                <View style={[styles.overviewMessageAccent, { backgroundColor: message.color }]} />
+                                <View style={styles.overviewMessageInner}>
+                                    <View style={[styles.overviewMessageIcon, { backgroundColor: `${message.color}1F` }]}>
+                                        <Ionicons name={message.icon} size={18} color={message.color} />
+                                    </View>
+                                    <View style={styles.overviewMessageCopy}>
+                                        <Text style={styles.overviewMessageTitle}>{message.title}</Text>
+                                        {message.progress != null ? (
+                                            <View style={styles.overviewMessageBarTrack}>
+                                                <View
+                                                    style={[
+                                                        styles.overviewMessageBarFill,
+                                                        {
+                                                            width: `${clampPercent(message.progress)}%`,
+                                                            backgroundColor: message.color,
+                                                        },
+                                                    ]}
+                                                />
+                                            </View>
+                                        ) : null}
+                                        <Text style={styles.overviewMessageDetail}>{message.detail}</Text>
+                                    </View>
+                                    {message.onPress ? (
+                                        <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                                    ) : null}
+                                </View>
+                            </TouchableOpacity>
                         ))}
-                    </View>
+                    </ScrollView>
                 </View>
             </SmoothScrollView>
         </SafeAreaView>

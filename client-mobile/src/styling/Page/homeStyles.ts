@@ -988,6 +988,8 @@ export const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
+        height: 320,
+        overflow: "hidden",
     },
 
     chartHeader: {
@@ -1004,6 +1006,96 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 18,
     },
 
+
+    overviewBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 999,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+
+    overviewBadgeText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
+    overviewMessagesScroll: {
+        marginTop: 12,
+        flexGrow: 0,
+    },
+
+    overviewMessages: {
+        gap: 10,
+        paddingBottom: 4,
+    },
+
+    overviewMessageRow: {
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        flexDirection: "row",
+        alignItems: "stretch",
+        overflow: "hidden",
+    },
+
+    overviewMessageAccent: {
+        width: 3,
+        backgroundColor: colors.accent,
+    },
+
+    overviewMessageInner: {
+        flex: 1,
+        minHeight: 74,
+        padding: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 11,
+    },
+
+    overviewMessageIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    overviewMessageCopy: {
+        flex: 1,
+        minWidth: 0,
+        gap: 4,
+    },
+
+    overviewMessageTitle: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13.5,
+    },
+
+    overviewMessageDetail: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 17,
+    },
+
+    overviewMessageBarTrack: {
+        height: 3,
+        borderRadius: 999,
+        backgroundColor: colors.border,
+        overflow: "hidden",
+        marginTop: 2,
+    },
+
+    overviewMessageBarFill: {
+        height: "100%",
+        borderRadius: 999,
+        backgroundColor: colors.accent,
+    },
     chartTabs: {
         flexDirection: "row",
         alignItems: "center",

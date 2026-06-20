@@ -155,7 +155,7 @@ const callGemini = async (mimeType: string, base64: string): Promise<ProviderRes
 
     const raw = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new MealScanProviderError(`Gemini request failed with status ${response.status}`);
+        throw new MealScanProviderError(`Request failed`);
     }
 
     const text = (raw as any)?.candidates?.[0]?.content?.parts
