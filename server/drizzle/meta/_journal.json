@@ -225,6 +225,20 @@
       "when": 1781951694367,
       "tag": "0031_big_shooting_star",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1782000000000,
+      "tag": "0032_profile_customization",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1782003600000,
+      "tag": "0033_profile_frames_purchase_only",
+      "breakpoints": true
     }
   ]
 }

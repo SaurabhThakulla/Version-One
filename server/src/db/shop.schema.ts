@@ -19,6 +19,7 @@ import { users } from "./schema.js";
 export const coinTransactionType = pgEnum("coin_transaction_type", [
     "ad_reward",
     "banner_purchase",
+    "frame_purchase",
     "membership_purchase",
     "refund",
     "admin_adjustment",
