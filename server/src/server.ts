@@ -57,6 +57,9 @@ app.use(cors({
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
 app.use(globalRateLimiter);
+// Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
+// JSON limit; parse its body with a larger cap before the global parser runs.
+app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
