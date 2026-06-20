@@ -6,6 +6,17 @@ import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
+import {
+    CloudinaryUploadError,
+    uploadImageToCloudinary,
+} from "../services/cloudinary.service.js";
+import {
+    equipProfileFrame,
+    getProfileCustomization,
+    ProfileCustomizationError,
+    setProfileAvatarUrl,
+    setProfileBannerUrl,
+} from "../services/profile-customization.service.js";
 
 export const ProfileRouter = express.Router();
 
@@ -18,8 +29,43 @@ const updatePrivacySchema = z.object({
     isPrivate: z.boolean(),
 });
 
+const uploadProfileImageSchema = z.object({
+    image: z.string().trim().min(1, "Image is required"),
+    mimeType: z.string().trim().max(100).optional(),
+}).strict();
+
+const equipFrameSchema = z.object({
+    frameId: z.string().uuid().nullable().optional(),
+}).strict();
+
 type PublicProfileParams = {
     userId: string;
+};
+
+const handleProfileCustomizationError = (
+    error: unknown,
+    res: Response,
+    fallbackMessage: string
+) => {
+    if (error instanceof ZodError) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid profile customization request",
+        });
+    }
+
+    if (error instanceof CloudinaryUploadError || error instanceof ProfileCustomizationError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+        });
+    }
+
+    console.error(fallbackMessage, error);
+    return res.status(500).json({
+        success: false,
+        message: fallbackMessage,
+    });
 };
 
 // Tasks completed today for a user
@@ -166,6 +212,8 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
         // XP to next level (100 XP per level)
         const xpForNextLevel = user.level * 100;
 
+        const customization = await getProfileCustomization(user.id);
+
         return res.status(200).json({
             success: true,
             profile: {
@@ -173,6 +221,9 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
                 username: user.username,
                 email: user.email,
                 role: user.role,
+                avatarUrl: customization.avatarUrl,
+                bannerUrl: customization.bannerUrl,
+                activeFrame: customization.activeFrame,
                 xp: user.xp,
                 level: user.level,
                 isPrivate: user.isPrivate,
@@ -188,6 +239,76 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
     } catch (error) {
         console.error("Failed to fetch profile:", error);
         return res.status(500).json({ success: false, message: "Failed to fetch profile" });
+    }
+});
+
+ProfileRouter.post("/avatar", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { image, mimeType } = uploadProfileImageSchema.parse(req.body);
+        const upload = await uploadImageToCloudinary({
+            image,
+            mimeType,
+            folder: "aura/profile-avatars",
+        });
+        const customization = await setProfileAvatarUrl(userId, upload.secureUrl);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile avatar updated",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to update profile avatar"
+        );
+    }
+});
+
+ProfileRouter.post("/banner", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { image, mimeType } = uploadProfileImageSchema.parse(req.body);
+        const upload = await uploadImageToCloudinary({
+            image,
+            mimeType,
+            folder: "aura/profile-banners",
+        });
+        const customization = await setProfileBannerUrl(userId, upload.secureUrl);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile banner updated",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to update profile banner"
+        );
+    }
+});
+
+ProfileRouter.post("/frame/equip", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { frameId } = equipFrameSchema.parse(req.body);
+        const customization = await equipProfileFrame(userId, frameId ?? null);
+
+        return res.status(200).json({
+            success: true,
+            message: frameId ? "Profile frame equipped" : "Profile frame removed",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to equip profile frame"
+        );
     }
 });
 
@@ -228,10 +349,13 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
+        const customization = await getProfileCustomization(user.id);
+
         return res.status(200).json({
             success: true,
             message: "Profile updated",
             user,
+            profile: customization,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -317,12 +441,16 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
 
         const isOwnProfile = viewerId === user.id;
         const { currentStreak, longestStreak } = await getStreaks(user.id);
+        const customization = await getProfileCustomization(user.id);
 
         // Always-visible baseline (shown even for private accounts)
         const baseProfile = {
             id: user.id,
             username: user.username,
             role: user.role,
+            avatarUrl: customization.avatarUrl,
+            bannerUrl: customization.bannerUrl,
+            activeFrame: customization.activeFrame,
             level: user.level,
             currentStreak,
             isPrivate: user.isPrivate,

@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import {
     claimAdReward,
@@ -21,8 +21,15 @@ import {
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
 import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
+import {
+    getProfileFramesShop,
+    ProfileCustomizationError,
+    purchaseProfileFrame,
+} from "../../services/profile-customization.service.js";
 
 export const shopRouter = express.Router();
+
+const profileShopItemIdSchema = z.string().uuid();
 
 const handleShopError = (error: unknown, res: Response, fallbackMessage: string) => {
     if (error instanceof ZodError) {
@@ -33,6 +40,13 @@ const handleShopError = (error: unknown, res: Response, fallbackMessage: string)
     }
 
     if (error instanceof ShopServiceError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+        });
+    }
+
+    if (error instanceof ProfileCustomizationError) {
         return res.status(error.statusCode).json({
             success: false,
             message: error.message,
@@ -59,6 +73,30 @@ shopRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({ success: true, shop });
     } catch (error) {
         return handleShopError(error, res, "Failed to fetch shop");
+    }
+});
+
+shopRouter.get("/frames", async (req: Request, res: Response) => {
+    try {
+        const shop = await getProfileFramesShop(req.userId!.id);
+        return res.status(200).json({ success: true, ...shop });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to fetch profile frames");
+    }
+});
+
+shopRouter.post("/frames/:id/buy", async (req: Request, res: Response) => {
+    try {
+        const frameId = profileShopItemIdSchema.parse(req.params.id);
+        const shop = await purchaseProfileFrame(req.userId!.id, frameId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Frame unlocked.",
+            ...shop,
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to purchase profile frame");
     }
 });
 

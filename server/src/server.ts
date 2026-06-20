@@ -32,6 +32,7 @@ import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { handleAdmobSsvCallback, shopRouter } from "./controllers/shop/shop.controller.js";
+import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
@@ -60,6 +61,8 @@ app.use(globalRateLimiter);
 // Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
 // JSON limit; parse its body with a larger cap before the global parser runs.
 app.use("/food/meal-scan", express.json({ limit: "10mb" }));
+app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
+app.use("/admin/profile-frames", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
@@ -109,6 +112,7 @@ app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRate
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
 app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
+app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 
 app.get("/health", (_req, res) => {
     res.status(200).json({

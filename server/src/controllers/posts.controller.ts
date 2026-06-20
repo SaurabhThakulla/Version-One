@@ -3,7 +3,7 @@ import express from "express"
 import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
-import { posts, users, postVotes } from "../db/schema.js";
+import { posts, users, postVotes, userProfile, profileFrames } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
 
@@ -179,6 +179,12 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 userId: posts.userId,
                 username: users.username,
                 authorRole: users.role,
+                authorAvatarUrl: userProfile.avatarUrl,
+                authorBannerUrl: userProfile.bannerUrl,
+                authorFrameId: profileFrames.id,
+                authorFrameName: profileFrames.name,
+                authorFrameImageUrl: profileFrames.imageUrl,
+                authorFramePriceCoins: profileFrames.priceCoins,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
@@ -193,6 +199,8 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
             })
             .from(posts)
             .leftJoin(users, eq(posts.userId, users.id))
+            .leftJoin(userProfile, eq(posts.userId, userProfile.userId))
+            .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
             .leftJoin(
                 postVotes,
                 and(
@@ -212,6 +220,34 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
 
         const hasNextPage = postList.length > limit;
         const pagePosts = hasNextPage ? postList.slice(0, limit) : postList;
+        const postsWithAuthorProfiles = pagePosts.map((post) => {
+            const {
+                authorAvatarUrl,
+                authorBannerUrl,
+                authorFrameId,
+                authorFrameName,
+                authorFrameImageUrl,
+                authorFramePriceCoins,
+                ...postFields
+            } = post;
+
+            return {
+                ...postFields,
+                authorProfile: {
+                    avatarUrl: authorAvatarUrl,
+                    bannerUrl: authorBannerUrl,
+                    activeFrame:
+                        authorFrameId && authorFrameName && authorFrameImageUrl
+                            ? {
+                                  id: authorFrameId,
+                                  name: authorFrameName,
+                                  imageUrl: authorFrameImageUrl,
+                                  priceCoins: authorFramePriceCoins ?? 0,
+                              }
+                            : null,
+                },
+            };
+        });
 
         const nextCursor = hasNextPage
             ? pagePosts[pagePosts.length - 1]!.score
@@ -219,7 +255,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
 
         return res.status(200).json({
             success: true,
-            posts: pagePosts,
+            posts: postsWithAuthorProfiles,
             nextCursor,
             hasNextPage,
             message: "Fetched posts",
