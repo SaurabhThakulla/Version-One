@@ -239,6 +239,13 @@
       "when": 1782003600000,
       "tag": "0033_profile_frames_purchase_only",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1782033101060,
+      "tag": "0034_natural_bruce_banner",
+      "breakpoints": true
     }
   ]
 }

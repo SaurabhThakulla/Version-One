@@ -91,6 +91,7 @@ export const getShop = async (userId: string) => {
                     subtitle: shopBanners.subtitle,
                     priceCoins: shopBanners.priceCoins,
                     assetKey: shopBanners.assetKey,
+                    imageUrl: shopBanners.imageUrl,
                 })
                 .from(shopBanners)
                 .where(eq(shopBanners.active, true))
@@ -167,6 +168,7 @@ export const getShop = async (userId: string) => {
             subtitle: banner.subtitle,
             priceCoins: banner.priceCoins,
             assetKey: banner.assetKey,
+            imageUrl: banner.imageUrl,
             owned: ownedBannerIds.has(banner.id),
         })),
         activeSubscription: subscriptions[0] ?? null,

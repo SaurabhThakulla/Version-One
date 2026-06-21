@@ -146,6 +146,9 @@ export const styles = createThemedStyles((colors) => ({
 
     postsWrapper: {
         gap: 16,
+        // Bleed post cards edge-to-edge (full width) by cancelling the
+        // scrollContainer's horizontal padding for this section only.
+        marginHorizontal: -18,
     },
 
     postCard: {

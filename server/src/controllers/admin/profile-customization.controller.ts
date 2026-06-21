@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -96,6 +96,26 @@ const resolveCatalogImageUrl = async (
 
     return upload.secureUrl;
 };
+
+adminProfileCustomizationRouter.get(
+    "/profile-frames",
+    async (_req: Request, res: Response) => {
+        try {
+            const frames = await db
+                .select()
+                .from(profileFrames)
+                .orderBy(asc(profileFrames.name));
+
+            return res.status(200).json({ success: true, frames });
+        } catch (error) {
+            return handleAdminProfileCustomizationError(
+                error,
+                res,
+                "Failed to fetch profile frames"
+            );
+        }
+    }
+);
 
 adminProfileCustomizationRouter.post(
     "/profile-frames",

@@ -85,6 +85,7 @@ export const shopBanners = pgTable(
         subtitle: text("subtitle").notNull(),
         priceCoins: integer("price_coins").notNull(),
         assetKey: text("asset_key"),
+        imageUrl: text("image_url"),
         active: boolean("active").notNull().default(true),
         sortOrder: integer("sort_order").notNull().default(0),
         createdAt: timestamp("created_at").notNull().defaultNow(),
