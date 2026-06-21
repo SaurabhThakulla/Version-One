@@ -91,6 +91,7 @@ export const styles = createThemedStyles((colors) => ({
         height: 48,
         borderRadius: radii.input,
         zIndex: -1,
+        display:"none",
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
@@ -109,6 +110,9 @@ export const styles = createThemedStyles((colors) => ({
 
     createActionWrap: {
         marginTop: 18,
+        // Match the edge-to-edge post cards below by cancelling the
+        // scrollContainer's horizontal padding for the composer too.
+        marginHorizontal: -18,
     },
 
     sectionHeader: {
@@ -128,11 +132,8 @@ export const styles = createThemedStyles((colors) => ({
     trendingBadge: {
         paddingHorizontal: 10,
         paddingVertical: 6,
-
         borderRadius: 999,
-
         backgroundColor: colors.accentSoft,
-
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },

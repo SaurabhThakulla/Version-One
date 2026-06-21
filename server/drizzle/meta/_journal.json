@@ -246,6 +246,13 @@
       "when": 1782033101060,
       "tag": "0034_natural_bruce_banner",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1782046368270,
+      "tag": "0035_simple_starjammers",
+      "breakpoints": true
     }
   ]
 }

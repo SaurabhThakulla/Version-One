@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
     View,
     Text,
@@ -14,18 +14,22 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
-    Animated,
-    Easing,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopToast from "../TopToast";
 import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/theme";
 
 const EMOJI_OPTIONS = ["😀", "🔥", "🎉", "👍", "❤️", "💡", "✅", "⭐"];
-const MODAL_OPEN_DURATION = 360;
-const MODAL_CLOSE_DURATION = 260;
 
 type ActionCardVariant = "standard" | "post";
+
+export type CreateActionImage = {
+    /** Local URI for instant preview. */
+    uri: string;
+    /** Base64 payload (no data: prefix) uploaded server-side. */
+    base64: string;
+    mimeType?: string;
+};
 
 type Props = {
     title: string;
@@ -49,7 +53,7 @@ type Props = {
     buttonText?: string;
     enableImageAttachment?: boolean;
 
-    onCreate?: (title: string, description: string, imageUri?: string | null) => void | Promise<void>;
+    onCreate?: (title: string, description: string, image?: CreateActionImage | null) => void | Promise<void>;
 
     style?: StyleProp<ViewStyle>;
 };
@@ -84,9 +88,8 @@ export default function CreateActionCard({
     const [descriptionValue, setDescriptionValue] = useState("");
     const [loading, setLoading] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [attachedImage, setAttachedImage] = useState<string | null>(null);
+    const [attachedImage, setAttachedImage] = useState<CreateActionImage | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-    const modalProgress = useRef(new Animated.Value(0)).current;
     const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
 
     const resetForm = () => {
@@ -96,32 +99,8 @@ export default function CreateActionCard({
         setShowEmojiPicker(false);
     };
 
-    const animateModalOpen = () => {
-        modalProgress.setValue(0);
-        Animated.timing(modalProgress, {
-            toValue: 1,
-            duration: MODAL_OPEN_DURATION,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-        }).start();
-    };
-
-    const animateModalClosed = (afterClose?: () => void) => {
-        Animated.timing(modalProgress, {
-            toValue: 0,
-            duration: MODAL_CLOSE_DURATION,
-            easing: Easing.inOut(Easing.cubic),
-            useNativeDriver: true,
-        }).start(({ finished }) => {
-            if (!finished) return;
-            afterClose?.();
-            setShowModal(false);
-        });
-    };
-
     const openModal = () => {
         setShowModal(true);
-        requestAnimationFrame(animateModalOpen);
     };
 
     const handlePickImage = async () => {
@@ -136,11 +115,24 @@ export default function CreateActionCard({
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
             quality: 0.8,
+            base64: true,
         });
 
-        if (!result.canceled && result.assets?.[0]?.uri) {
-            setAttachedImage(result.assets[0].uri);
+        const asset = result.assets?.[0];
+        if (result.canceled || !asset?.uri) {
+            return;
         }
+
+        if (!asset.base64) {
+            setToastMsg("Could not read the selected image.");
+            return;
+        }
+
+        setAttachedImage({
+            uri: asset.uri,
+            base64: asset.base64,
+            mimeType: asset.mimeType,
+        });
     };
 
     const handleEmojiPress = (emoji: string) => {
@@ -152,7 +144,8 @@ export default function CreateActionCard({
 
     const closeModal = () => {
         if (loading) return;
-        animateModalClosed(resetForm);
+        setShowModal(false);
+        resetForm();
     };
 
     const handleCreate = async () => {
@@ -165,7 +158,7 @@ export default function CreateActionCard({
             setLoading(true);
             await onCreate?.(titleValue.trim(), descriptionValue.trim(), attachedImage);
             resetForm();
-            animateModalClosed();
+            setShowModal(false);
         } catch (error) {
             const message =
                 error instanceof Error
@@ -178,23 +171,6 @@ export default function CreateActionCard({
     };
 
     const canSubmit = titleValue.trim().length > 0;
-    const backdropAnimatedStyle = {
-        opacity: modalProgress,
-    };
-    const sheetAnimatedStyle = {
-        opacity: modalProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0.96, 1],
-        }),
-        transform: [
-            {
-                translateY: modalProgress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [42, 0],
-                }),
-            },
-        ],
-    };
 
     const renderActionIcon = (size: number, color: string, imageStyle = standardStyles.image) => (
         image ? (
@@ -223,22 +199,32 @@ export default function CreateActionCard({
             <View style={styles.divider} />
 
             <View style={styles.quickActionsRow}>
-                <View style={styles.quickActionInfo}>
-                    <Ionicons name="flash" size={16} color={accentColor} />
-                    <Text style={styles.quickActionText} numberOfLines={1}>
-                        {helperText}
-                    </Text>
+                <View style={styles.composerShortcuts}>
+                    <TouchableOpacity
+                        style={styles.composerShortcut}
+                        onPress={openModal}
+                        activeOpacity={0.7}
+                    >
+                        <Ionicons name="image-outline" size={19} color="#45BD62" />
+                        <Text style={styles.composerShortcutText}>Photo</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.composerShortcut}
+                        onPress={openModal}
+                        activeOpacity={0.7}
+                    >
+                        <Ionicons name="happy-outline" size={19} color="#F7B928" />
+                        <Text style={styles.composerShortcutText}>Emoji</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <TouchableOpacity
-                    style={styles.quickActionBtn}
+                    style={[styles.composerPostBtn, { backgroundColor: accentColor }]}
                     onPress={openModal}
-                    activeOpacity={0.7}
+                    activeOpacity={0.85}
                 >
-                    <Ionicons name="add-circle" size={20} color={accentColor} />
-                    <Text style={[styles.quickActionBtnText, { color: accentColor }]}> 
-                        {buttonText}
-                    </Text>
+                    <Text style={styles.composerPostBtnText}>{buttonText}</Text>
                 </TouchableOpacity>
             </View>
         </View>
@@ -295,20 +281,20 @@ export default function CreateActionCard({
                 statusBarTranslucent
             >
                 <View style={modalStyles.modalRoot}>
-                    <Animated.View style={[modalStyles.backdrop, backdropAnimatedStyle]}>
+                    <View style={modalStyles.backdrop}>
                         <TouchableOpacity
                             style={modalStyles.backdropPressable}
                             activeOpacity={1}
                             onPress={closeModal}
                         />
-                    </Animated.View>
+                    </View>
 
                     <KeyboardAvoidingView
                         style={modalStyles.keyboardAvoid}
                         behavior={Platform.OS === "ios" ? "padding" : "height"}
                         pointerEvents="box-none"
                     >
-                        <Animated.View style={[modalStyles.sheet, sheetAnimatedStyle]}>
+                        <View style={modalStyles.sheet}>
                             {/* Header */}
                             <View style={modalStyles.header}>
                                 <TouchableOpacity
@@ -415,7 +401,7 @@ export default function CreateActionCard({
                                 {attachedImage && (
                                     <View style={modalStyles.imagePreviewWrap}>
                                         <Image
-                                            source={{ uri: attachedImage }}
+                                            source={{ uri: attachedImage.uri }}
                                             style={modalStyles.imagePreview}
                                             resizeMode="cover"
                                         />
@@ -473,7 +459,7 @@ export default function CreateActionCard({
                                     </TouchableOpacity>
                                 </View>
                             </View>
-                        </Animated.View>
+                        </View>
                     </KeyboardAvoidingView>
                 </View>
             </Modal>
@@ -586,9 +572,10 @@ const standardStyles = createThemedStyles((colors) => ({
 const styles = createThemedStyles((colors) => ({
     card: {
         backgroundColor: colors.card,
-        borderRadius: radii.card,
-        padding: spacing.md,
-        borderWidth: 1,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
         borderColor: colors.border,
         marginBottom: spacing.lg,
     },
@@ -642,21 +629,13 @@ const styles = createThemedStyles((colors) => ({
         gap: spacing.sm,
     },
 
-    quickActionInfo: {
-        flex: 1,
+    composerShortcuts: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: spacing.xs,
     },
 
-    quickActionText: {
-        flex: 1,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        color: colors.textTertiary,
-    },
-
-    quickActionBtn: {
+    composerShortcut: {
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
@@ -665,9 +644,24 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.small,
     },
 
-    quickActionBtnText: {
+    composerShortcutText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        color: colors.textTertiary,
+    },
+
+    composerPostBtn: {
+        paddingVertical: 8,
+        paddingHorizontal: 18,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    composerPostBtnText: {
         fontFamily: fonts.button,
         fontSize: 13,
+        color: colors.onAccent,
     },
 }));
 

@@ -6,6 +6,7 @@ import { Posts } from "../utils/zod.js";
 import { posts, users, postVotes, userProfile, profileFrames } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
+import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -22,7 +23,7 @@ type GetPostsQuery = {
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
     try {
         const parse = Posts.parse(req.body)
-        const { title, description } = parse;
+        const { title, description, image, mimeType } = parse;
         const userId = req.userId!.id;
 
         const existing = await db.select().from(posts).where(and(
@@ -37,10 +38,21 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
             });
         }
 
+        let imageUrl: string | null = null;
+        if (image) {
+            const upload = await uploadImageToCloudinary({
+                image,
+                mimeType,
+                folder: "aura/posts",
+            });
+            imageUrl = upload.secureUrl;
+        }
+
         await db.insert(posts).values({
             title,
             userId,
-            description
+            description,
+            imageUrl,
         });
 
         console.log(`User ${userId} created post`);
@@ -55,6 +67,13 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
             return res.status(400).json({
                 success: false,
                 message: "Invalid Input"
+            });
+        }
+
+        if (error instanceof CloudinaryUploadError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
             });
         }
 
@@ -136,6 +155,7 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 userId: posts.userId,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
@@ -176,6 +196,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 userId: posts.userId,
                 username: users.username,
                 authorRole: users.role,

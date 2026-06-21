@@ -51,6 +51,7 @@ export const posts = pgTable("posts", {
         .notNull(),
     title: text("title").notNull(),
     description: text("description").notNull(),
+    imageUrl: text("image_url"),
     votes: integer("votes").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

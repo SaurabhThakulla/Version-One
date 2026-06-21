@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Image, Text, TouchableOpacity, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 import type { Post } from "../../api/posts";
-import { createThemedStyles, fonts, radii } from "../../styling/theme";
+import { colors as themeColors, createThemedStyles, fonts } from "../../styling/theme";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
 import ProfileBanner from "./ProfileBanner";
@@ -10,17 +11,50 @@ import ProfileBanner from "./ProfileBanner";
 type Props = {
     post: Post;
     initials: string;
+    /** Primary "like" control (the animated ∞ vote button). */
     voteControl?: ReactNode;
-    actionsRight?: ReactNode;
     onAuthorPress?: () => void;
+    onComment?: () => void;
+    onShare?: () => void;
+    onSave?: () => void;
+    onMore?: () => void;
 };
+
+/** Instagram-style relative timestamp: "just now", "5m", "3h", "2d", "4w". */
+const formatRelativeTime = (iso: string) => {
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return "";
+
+    const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (seconds < 60) return "just now";
+
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m`;
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d`;
+
+    const weeks = Math.floor(days / 7);
+    if (weeks < 5) return `${weeks}w`;
+
+    return new Date(iso).toLocaleDateString();
+};
+
+const formatVotes = (votes: number) =>
+    `${votes.toLocaleString()} ${votes === 1 ? "vote" : "votes"}`;
 
 export default function PostCardWithAuthorBanner({
     post,
     initials,
     voteControl,
-    actionsRight,
     onAuthorPress,
+    onComment,
+    onShare,
+    onSave,
+    onMore,
 }: Props) {
     return (
         <View style={styles.card}>
@@ -37,7 +71,7 @@ export default function PostCardWithAuthorBanner({
                             avatarUrl={post.authorProfile?.avatarUrl}
                             frame={post.authorProfile?.activeFrame}
                             initials={initials}
-                            size={42}
+                            size={44}
                         />
                         <View style={styles.authorCopy}>
                             <View style={styles.authorNameRow}>
@@ -47,28 +81,76 @@ export default function PostCardWithAuthorBanner({
                                 <PremiumVerificationTick role={post.authorRole} size={14} />
                             </View>
                             <Text style={styles.postTime}>
-                                {new Date(post.createdAt).toLocaleDateString()}
+                                {formatRelativeTime(post.createdAt)}
                             </Text>
                         </View>
                     </TouchableOpacity>
 
-                    <View style={styles.tagBadge}>
-                        <Text style={styles.tagText}>Post</Text>
-                    </View>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel="More options"
+                        onPress={onMore}
+                        style={styles.moreButton}
+                        hitSlop={8}
+                    >
+                        <Ionicons name="ellipsis-horizontal" size={18} color={themeColors.text} />
+                    </TouchableOpacity>
                 </View>
             </ProfileBanner>
+
+            {post.imageUrl ? (
+                <Image
+                    source={{ uri: post.imageUrl }}
+                    style={styles.media}
+                    resizeMode="cover"
+                />
+            ) : null}
 
             <View style={styles.body}>
                 <Text style={styles.title}>{post.title}</Text>
                 <Text style={styles.description}>{post.description}</Text>
+            </View>
 
-                <View style={styles.footer}>
-                    <View style={styles.voteWrap}>
-                        {voteControl}
-                        <Text style={styles.voteCount}>{post.votes}</Text>
-                    </View>
-                    <View style={styles.actionsRight}>{actionsRight}</View>
+            <View style={styles.actionBar}>
+                <View style={styles.actionsLeft}>
+                    {voteControl}
+                    <TouchableOpacity
+                        style={styles.iconButton}
+                        onPress={onComment}
+                        activeOpacity={0.7}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel="Comment"
+                    >
+                        <Ionicons name="chatbubble-outline" size={23} color={themeColors.text} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.iconButton}
+                        onPress={onShare}
+                        activeOpacity={0.7}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel="Share"
+                    >
+                        <Ionicons name="paper-plane-outline" size={23} color={themeColors.text} />
+                    </TouchableOpacity>
                 </View>
+
+                <TouchableOpacity
+                    style={styles.iconButton}
+                    onPress={onSave}
+                    activeOpacity={0.7}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save"
+                >
+                    <Ionicons name="bookmark-outline" size={23} color={themeColors.text} />
+                </TouchableOpacity>
+            </View>
+
+            <View style={styles.engagement}>
+                <Text style={styles.voteCount}>{formatVotes(post.votes)}</Text>
             </View>
         </View>
     );
@@ -77,10 +159,15 @@ export default function PostCardWithAuthorBanner({
 const styles = createThemedStyles((colors) => ({
     card: {
         overflow: "hidden",
-        borderRadius: radii.card,
-        borderWidth: 1,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
+    },
+    media: {
+        width: "100%",
+        aspectRatio: 1,
+        backgroundColor: colors.surfaceMuted,
     },
     headerContent: {
         minHeight: 92,
@@ -111,7 +198,7 @@ const styles = createThemedStyles((colors) => ({
         flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: "900",
     },
     postTime: {
@@ -120,67 +207,58 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.body,
         fontSize: 11,
     },
-    tagBadge: {
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-    },
-    tagText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-        fontWeight: "900",
+    moreButton: {
+        width: 30,
+        height: 30,
+        alignItems: "center",
+        justifyContent: "center",
     },
     body: {
-        padding: 15,
+        paddingHorizontal: 15,
+        paddingTop: 14,
+        paddingBottom: 12,
     },
     title: {
         color: colors.text,
         fontFamily: fonts.heading,
         fontSize: 15,
         lineHeight: 21,
-        marginBottom: 7,
+        marginBottom: 6,
     },
     description: {
         color: colors.textSecondary,
         fontFamily: fonts.body,
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: 13,
+        lineHeight: 19,
     },
-    footer: {
+    actionBar: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 12,
-        marginTop: 14,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderTopWidth: 1,
+        borderTopColor: colors.borderSoft,
     },
-    voteWrap: {
+    actionsLeft: {
         flexDirection: "row",
         alignItems: "center",
-        borderRadius: 10,
-        overflow: "hidden",
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        gap: 6,
+    },
+    iconButton: {
+        width: 34,
+        height: 34,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    engagement: {
+        paddingHorizontal: 15,
+        paddingBottom: 14,
     },
     voteCount: {
-        minWidth: 34,
-        height: 30,
-        paddingHorizontal: 10,
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 12,
-        textAlign: "center",
-        textAlignVertical: "center",
-        borderLeftWidth: 1,
-        borderColor: colors.border,
-    },
-    actionsRight: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
+        fontSize: 13,
+        fontWeight: "800",
     },
 }));

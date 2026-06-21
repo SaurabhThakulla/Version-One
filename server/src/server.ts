@@ -64,6 +64,7 @@ app.use(globalRateLimiter);
 app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
 app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
+app.use("/posts/add-post", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.

@@ -30,4 +30,6 @@ export const UpdateTask = z.object({
 export const Posts = z.object({
     title: z.string().trim().min(2).max(20),
     description: z.string().trim().min(2),
+    image: z.string().trim().min(1).optional(),
+    mimeType: z.string().trim().max(100).optional(),
 })

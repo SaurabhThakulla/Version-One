@@ -17,7 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import CreateActionCard from "../../components/ui/CreateActionCard";
+import CreateActionCard, { type CreateActionImage } from "../../components/ui/CreateActionCard";
 import NativeAdCard from "../../components/ads/NativeAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
@@ -186,7 +186,11 @@ export default function FeedScreen() {
         [fetchMorePosts]
     );
 
-    const handleCreatePost = async (title: string, description: string) => {
+    const handleCreatePost = async (
+        title: string,
+        description: string,
+        image?: CreateActionImage | null
+    ) => {
         if (!token) {
             setToastMsg("You must be logged in to create a post");
             return;
@@ -197,6 +201,9 @@ export default function FeedScreen() {
             id: `temp-${Date.now()}`,
             title: title.trim(),
             description: description.trim(),
+            // Preview the local image immediately; the server returns the
+            // hosted Cloudinary URL once the refetch reconciles this post.
+            imageUrl: image?.uri ?? null,
             userId: user?.id ?? "",
             username: user?.username ?? "You",
             authorRole: user?.role ?? null,
@@ -219,6 +226,7 @@ export default function FeedScreen() {
             const response = await addPost(token, {
                 title: title.trim(),
                 description: description.trim(),
+                ...(image ? { image: image.base64, mimeType: image.mimeType } : {}),
             });
 
             if (response.success) {
@@ -406,18 +414,6 @@ export default function FeedScreen() {
                                                 disabled={votingPostId === post.id}
                                                 onPress={() => handleVote(post.id)}
                                             />
-                                        }
-                                        actionsRight={
-                                            <>
-                                                <TouchableOpacity style={styles.actionBtn}>
-                                                    <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
-                                                    <Text style={styles.bottomActionText}>0</Text>
-                                                </TouchableOpacity>
-                                                <TouchableOpacity style={styles.actionBtn}>
-                                                    <Ionicons name="arrow-redo-outline" size={12} color={colors.textSecondary} />
-                                                    <Text style={styles.bottomActionText}>Share</Text>
-                                                </TouchableOpacity>
-                                            </>
                                         }
                                     />
                                     {shouldShowNativeAd ? (

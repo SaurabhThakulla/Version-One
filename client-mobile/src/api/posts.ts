@@ -13,6 +13,7 @@ export type Post = {
     id: string;
     title: string;
     description: string;
+    imageUrl: string | null;
     userId: string;
     username: string;
     authorRole: UserRole | null;
@@ -27,6 +28,9 @@ export type Post = {
 export type PostPayload = {
     title: string;
     description: string;
+    /** Base64-encoded image (no data: prefix), uploaded to Cloudinary server-side. */
+    image?: string;
+    mimeType?: string;
 };
 
 export type PostsResponse = {
