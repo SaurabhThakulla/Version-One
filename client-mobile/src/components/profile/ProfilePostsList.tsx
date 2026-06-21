@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import { createThemedStyles, radii } from "../../styling/theme";
+import { createThemedStyles } from "../../styling/theme";
 import ProfilePostCard from "./ProfilePostCard";
 
 export type ProfilePostListItem = {
@@ -67,7 +67,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
     },
     postsHeader: {

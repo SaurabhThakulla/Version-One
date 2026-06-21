@@ -248,6 +248,7 @@ const styles = createThemedStyles((colors) => ({
     iconButton: {
         width: 34,
         height: 34,
+        display:"none",
         alignItems: "center",
         justifyContent: "center",
     },

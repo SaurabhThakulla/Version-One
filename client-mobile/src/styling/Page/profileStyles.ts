@@ -10,7 +10,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     scrollContainer: {
-        padding: 16,
+        paddingTop: 16,
+        paddingHorizontal: 0,
         paddingBottom: 120,
     },
 
@@ -18,7 +19,7 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 10,
         marginBottom: 12,
         overflow: "hidden",
@@ -176,11 +177,11 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     miniCard: {
-        flex: 1,
+        width: "48%",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
     },
 
@@ -222,7 +223,7 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: spacing.lg,
         marginBottom: 12,
         overflow: "hidden",
@@ -459,7 +460,7 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
         marginBottom: 12,
     },
@@ -533,7 +534,7 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
     },
 

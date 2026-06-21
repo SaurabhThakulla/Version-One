@@ -269,14 +269,15 @@ const styles = createThemedStyles((colors) => ({
     },
 
     scrollContent: {
-        padding: 16,
+        paddingTop: 16,
+        paddingHorizontal: 0,
         paddingBottom: 40,
         gap: 14,
     },
 
     heroCard: {
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         padding: 22,
@@ -342,9 +343,9 @@ const styles = createThemedStyles((colors) => ({
         gap: 10,
     },
     statCard: {
-        flex: 1,
+        width: "48%",
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         paddingVertical: 18,
@@ -365,7 +366,7 @@ const styles = createThemedStyles((colors) => ({
 
     sectionCard: {
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         padding: 18,
@@ -477,7 +478,7 @@ const styles = createThemedStyles((colors) => ({
 
     privateCard: {
         backgroundColor: colors.card,
-        borderRadius: radii.card,
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         padding: 28,

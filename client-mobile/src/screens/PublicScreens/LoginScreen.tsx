@@ -24,7 +24,7 @@ import { RootStackParamList } from "../../types/types";
 
 const logo = require("../../../assets/logo.png");
 
-const BRAND_TEAL = "#1B7A6B";
+const BRAND_BLUE = "#2563EB";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -75,8 +75,8 @@ export default function LoginScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
-            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+        <View style={{ flex: 1, backgroundColor: BRAND_BLUE }}>
+            <StatusBar barStyle="light-content" backgroundColor={BRAND_BLUE} />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
                 <View style={styles.header}>
@@ -150,11 +150,17 @@ export default function LoginScreen() {
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.socialCircle}>
+                            <TouchableOpacity
+                                style={styles.socialCircle}
+                                onPress={() => setToastMsg("Facebook sign-in coming soon!")}
+                            >
                                 <FontAwesome name="facebook" size={22} color="#1877F2" />
                                 <Text style={styles.socialLabel}>Facebook</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.socialCircle}>
+                            <TouchableOpacity
+                                style={styles.socialCircle}
+                                onPress={() => setToastMsg("Enter your email and password above to log in.")}
+                            >
                                 <Ionicons name="mail-outline" size={24} color={colors.text} />
                                 <Text style={styles.socialLabel}>Email</Text>
                             </TouchableOpacity>
@@ -311,7 +317,7 @@ const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 10,
     },
     termsLink: {
-        color: BRAND_TEAL,
+        color: BRAND_BLUE,
         fontFamily: fonts.labelStrong,
     },
 
@@ -329,7 +335,7 @@ const styles = createThemedStyles((colors) => ({
     footerLink: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: BRAND_BLUE,
     },
 
     helpText: {
@@ -349,6 +355,6 @@ const styles = createThemedStyles((colors) => ({
     forgotText: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: BRAND_BLUE,
     },
 }));

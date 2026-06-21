@@ -5,7 +5,7 @@ import {
     TextInput,
     StatusBar,
 } from "react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,6 +18,7 @@ import axios from "axios";
 
 const BRAND_TEAL = "#1B7A6B";
 const OTP_LENGTH = 6;
+const OTP_TIMEOUT_SECONDS = 5 * 60;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, "ResetOtp">;
@@ -31,7 +32,19 @@ export default function ResetOtpScreen() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isResending, setIsResending] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [secondsLeft, setSecondsLeft] = useState(OTP_TIMEOUT_SECONDS);
     const inputRef = useRef<TextInput>(null);
+
+    useEffect(() => {
+        const id = setInterval(() => {
+            setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+        return () => clearInterval(id);
+    }, []);
+
+    const minutes = Math.floor(secondsLeft / 60);
+    const seconds = String(secondsLeft % 60).padStart(2, "0");
+    const isExpired = secondsLeft === 0;
 
     const handleVerify = async () => {
         if (otp.length < OTP_LENGTH) {
@@ -62,6 +75,7 @@ export default function ResetOtpScreen() {
             setIsResending(true);
             setOtp("");
             await forgotPassword(email);
+            setSecondsLeft(OTP_TIMEOUT_SECONDS);
             setToastMsg("A new code has been sent to your email.");
         } catch {
             setToastMsg("Failed to resend code. Please try again.");
@@ -95,7 +109,9 @@ export default function ResetOtpScreen() {
                 <View style={styles.card}>
                     <Text style={styles.cardTitle}>Enter Reset Code</Text>
                     <Text style={styles.cardSubtitle}>
-                        Enter the 6-digit code sent to your email. It expires in 10 minutes.
+                        {isExpired
+                            ? "Your code has expired. Tap Resend to get a new one."
+                            : `Enter the 6-digit code sent to your email. Expires in ${minutes}:${seconds}.`}
                     </Text>
 
                     <TouchableOpacity

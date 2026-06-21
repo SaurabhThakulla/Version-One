@@ -34,26 +34,45 @@ export const forgotPassword = async (req: Request, res: Response) => {
             .where(and(eq(passwordResetOtps.email, normalizedEmail), eq(passwordResetOtps.used, false)));
 
         const otp = generateOtp();
-        const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
         await db.insert(passwordResetOtps).values({ email: normalizedEmail, otp, expiresAt });
 
-        await resend.emails.send({
-            from: process.env.RESEND_FROM_EMAIL as string,
-            to: normalizedEmail,
-            subject: "Password Reset OTP - AuraX",
-            html: `
+        if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
+            console.error("Resend is not configured: RESEND_API_KEY/RESEND_FROM_EMAIL missing");
+            return res.status(500).json({ success: false, message: "Email service is not configured" });
+        }
+
+        // Race the send against a hard timeout so a hung/blocked outbound
+        // request can't stall the response (and silently drop the email).
+        const sendResult = (await Promise.race([
+            resend.emails.send({
+                from: process.env.RESEND_FROM_EMAIL,
+                to: normalizedEmail,
+                subject: "Your reset password OTP - AuraX",
+                html: `
                 <div style="font-family:sans-serif;max-width:480px;margin:auto">
-                    <h2>Password Reset</h2>
-                    <p>Use the OTP below to reset your password. It expires in <strong>10 minutes</strong>.</p>
+                    <h2>Reset your password</h2>
+                    <p>Your reset password OTP is:</p>
                     <div style="font-size:36px;font-weight:bold;letter-spacing:8px;text-align:center;padding:24px;background:#f4f4f4;border-radius:8px">
                         ${otp}
                     </div>
-                    <p style="color:#888;font-size:13px;margin-top:16px">If you did not request this, please ignore this email.</p>
+                    <p style="color:#555;font-size:14px;margin-top:16px">This code expires in <strong>5 minutes</strong>.</p>
+                    <p style="color:#888;font-size:13px;margin-top:8px">If you did not request this, please ignore this email.</p>
                 </div>
             `,
-        });
+            }),
+            new Promise<{ error: { message: string } }>((resolve) =>
+                setTimeout(() => resolve({ error: { message: "Resend request timed out" } }), 10000)
+            ),
+        ])) as { data?: { id?: string } | null; error?: { message?: string } | null };
 
+        if (sendResult?.error) {
+            console.error("Failed to send OTP email via Resend:", sendResult.error);
+            return res.status(502).json({ success: false, message: "Couldn't send the OTP email. Please try again." });
+        }
+
+        console.log(`OTP email accepted by Resend (id: ${sendResult?.data?.id}) for ${normalizedEmail}`);
         return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
     } catch (error) {
         console.error("Forgot password error:", error);

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import type { ProfileCatalogItem } from "../../api/profile";
-import { createThemedStyles, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, fonts } from "../../styling/theme";
 import type { UserRole } from "../../types/user";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
@@ -83,7 +83,7 @@ export default function ProfileCard({
 const styles = createThemedStyles((colors) => ({
     card: {
         overflow: "hidden",
-        borderRadius: radii.card,
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
