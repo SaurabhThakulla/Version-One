@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { category, posts, users } from "../db/schema.js"
 import { eq } from "drizzle-orm";
 import { loginSchema, signupSchema } from "../utils/zod.js";
+import { consumeSignupOtp } from "./auth-signup-otp.controller.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken"
 import "dotenv/config"
@@ -10,7 +11,13 @@ import "dotenv/config"
 export const signup = async (req: Request, res: Response) => {
     try {
         signupSchema.parse(req.body)
-        const { username, email, password } = req.body
+        const { username, email, password, otp } = req.body
+        if (!otp || typeof otp !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: 'Verification code is required'
+            })
+        }
         const normalizedEmail = email.trim().toLowerCase();
         const search = await db.select().from(users).where(eq(users.email, normalizedEmail));
         const foundUser = search[0];
@@ -18,6 +25,14 @@ export const signup = async (req: Request, res: Response) => {
             return res.status(409).json({
                 success: false,
                 message: 'Email already in use'
+            })
+        }
+
+        const otpValid = await consumeSignupOtp(normalizedEmail, otp);
+        if (!otpValid) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid or expired verification code'
             })
         }
 

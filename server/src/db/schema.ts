@@ -27,6 +27,15 @@ export const passwordResetOtps = pgTable("password_reset_otps", {
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const signupOtps = pgTable("signup_otps", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    otp: text("otp").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    used: boolean("used").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const pushNotificationTokens = pgTable(
     "push_notification_tokens",
     {

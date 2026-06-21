@@ -253,6 +253,13 @@
       "when": 1782046368270,
       "tag": "0035_simple_starjammers",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1782065574609,
+      "tag": "0036_smooth_nomad",
+      "breakpoints": true
     }
   ]
 }

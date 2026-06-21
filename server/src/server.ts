@@ -5,6 +5,7 @@ import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
 import { login, signup } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
+import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
 import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
@@ -68,6 +69,7 @@ app.use("/posts/add-post", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
+app.post("/auth/signup/send-otp", authRateLimiter, signupRateLimiter, sendSignupOtp);
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
 app.post("/login", authRateLimiter, login);
 app.post("/auth/forgot-password", authRateLimiter, forgotPassword);

@@ -34,8 +34,13 @@ export const login = async (data: { email: string; password: string }) => {
 	return response.data;
 };
 
-export const signup = async (data: { username: string; email: string; password: string }) => {
+export const signup = async (data: { username: string; email: string; password: string; otp: string }) => {
 	const response = await api.post<AuthResponse>("/signup", data);
+	return response.data;
+};
+
+export const sendSignupOtp = async (email: string): Promise<{ success: boolean; message: string }> => {
+	const response = await api.post<{ success: boolean; message: string }>("/auth/signup/send-otp", { email });
 	return response.data;
 };
 

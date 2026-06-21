@@ -11,10 +11,11 @@ import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
-import { signup } from "../../api/auth";
+import { signup, sendSignupOtp } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import TopToast from "../../components/TopToast";
 import { RootStackParamList } from "../../types/types";
+import axios from "axios";
 
 const BRAND_TEAL = "#1B7A6B";
 const OTP_LENGTH = 6;
@@ -29,6 +30,7 @@ export default function OtpScreen() {
 
     const [otp, setOtp] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isResending, setIsResending] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const inputRef = useRef<TextInput>(null);
 
@@ -42,21 +44,36 @@ export default function OtpScreen() {
         }
         try {
             setIsSubmitting(true);
-            const response = await signup({ username, email, password });
+            const response = await signup({ username, email, password, otp });
             if (!response.token) throw new Error("Token missing");
             if (response.user) await setUser(response.user);
             await setToken(response.token);
             navigation.reset({ index: 0, routes: [{ name: "PreSignup" }] });
-        } catch {
-            setToastMsg("Signup failed. Email may already be in use.");
+        } catch (error) {
+            const message = axios.isAxiosError<{ message?: string }>(error)
+                ? error.response?.data?.message ?? "Signup failed. Please try again."
+                : "Signup failed. Please try again.";
+            setToastMsg(message);
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const handleResend = () => {
-        setOtp("");
-        setToastMsg("A new code has been sent to your email.");
+    const handleResend = async () => {
+        if (isResending) return;
+        try {
+            setIsResending(true);
+            setOtp("");
+            await sendSignupOtp(email);
+            setToastMsg("A new code has been sent to your email.");
+        } catch (error) {
+            const message = axios.isAxiosError<{ message?: string }>(error)
+                ? error.response?.data?.message ?? "Failed to resend code. Please try again."
+                : "Failed to resend code. Please try again.";
+            setToastMsg(message);
+        } finally {
+            setIsResending(false);
+        }
     };
 
     const filledDigits = otp.split("");
@@ -154,8 +171,8 @@ export default function OtpScreen() {
                     {/* Resend */}
                     <View style={styles.resendRow}>
                         <Text style={styles.resendText}>Didn't receive the code?</Text>
-                        <TouchableOpacity onPress={handleResend}>
-                            <Text style={styles.resendLink}> Resend</Text>
+                        <TouchableOpacity onPress={handleResend} disabled={isResending}>
+                            <Text style={styles.resendLink}>{isResending ? " Sending..." : " Resend"}</Text>
                         </TouchableOpacity>
                     </View>
 

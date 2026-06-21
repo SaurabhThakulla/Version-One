@@ -15,7 +15,9 @@ import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { createThemedStyles, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
+import { sendSignupOtp } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
+import axios from "axios";
 
 const logo = require("../../../assets/logo.png");
 
@@ -31,18 +33,33 @@ export default function SignupDetailsScreen() {
 
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-    const handleContinue = () => {
-        if (!username.trim()) {
-            setToastMsg("Please enter a username.");
+    const handleContinue = async () => {
+        if (isSubmitting) return;
+        const trimmedUsername = username.trim();
+        if (trimmedUsername.length < 5) {
+            setToastMsg("Username must be at least 5 characters.");
             return;
         }
-        if (password.length < 6) {
-            setToastMsg("Password must be at least 6 characters.");
+        if (password.length < 8) {
+            setToastMsg("Password must be at least 8 characters.");
             return;
         }
-        navigation.navigate("SignupOtp", { email, username: username.trim(), password });
+
+        try {
+            setIsSubmitting(true);
+            await sendSignupOtp(email);
+            navigation.navigate("SignupOtp", { email, username: trimmedUsername, password });
+        } catch (error) {
+            const message = axios.isAxiosError<{ message?: string }>(error)
+                ? error.response?.data?.message ?? "Couldn't send the verification code. Try again."
+                : "Couldn't send the verification code. Try again.";
+            setToastMsg(message);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -87,7 +104,7 @@ export default function SignupDetailsScreen() {
                             />
                             <CustomInput
                                 label="Password"
-                                placeholder="Create a password (min 6 chars)"
+                                placeholder="Create a password (min 8 chars)"
                                 value={password}
                                 onChangeText={setPassword}
                                 secureTextEntry
@@ -95,7 +112,7 @@ export default function SignupDetailsScreen() {
                         </View>
 
                         <CustomButton
-                            title="Continue"
+                            title={isSubmitting ? "Sending code..." : "Continue"}
                             onPress={handleContinue}
                         />
 
