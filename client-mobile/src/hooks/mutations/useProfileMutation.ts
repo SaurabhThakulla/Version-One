@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { deletePost, editPost, PostPayload } from "../../api/posts";
 import {
+    deleteAccount,
     equipProfileFrame,
     ProfileImagePayload,
     updatePrivacy,
@@ -59,6 +60,18 @@ export function useDeleteProfilePostMutation() {
         },
         onSuccess: function () {
             invalidateProfilePostData(queryClient);
+        },
+    });
+}
+
+export function useDeleteAccountMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+
+    return useMutation({
+        mutationFn: function () {
+            return deleteAccount(requireToken(token));
         },
     });
 }

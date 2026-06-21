@@ -555,6 +555,38 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
+    settingsFeedList: {
+        gap: 16,
+        marginHorizontal: -spacing.lg,
+    },
+
+    settingsFeedHeader: {
+        paddingHorizontal: spacing.lg,
+    },
+
+    settingsFeedItem: {
+        backgroundColor: colors.card,
+    },
+
+    settingsFeedActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: 8,
+        paddingHorizontal: 14,
+        paddingTop: 10,
+        paddingBottom: 14,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    emptyText: {
+        color: colors.textSecondary,
+        textAlign: "center",
+        paddingVertical: 20,
+    },
+
     postItem: {
         paddingVertical: 12,
         borderTopWidth: 1,
@@ -714,6 +746,82 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "space-between",
         gap: 12,
         marginBottom: 14,
+    },
+
+    settingsDetailCard: {
+        width: "100%",
+        maxHeight: "86%",
+        backgroundColor: colors.card,
+        borderRadius: 0,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+    },
+
+    settingsDetailHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 14,
+    },
+
+    settingsDetailCopy: {
+        flex: 1,
+    },
+
+    settingsDetailTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        fontWeight: "800",
+    },
+
+    settingsDetailSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    settingsDetailScroll: {
+        paddingBottom: 2,
+    },
+
+    activityBackButton: {
+        alignSelf: "flex-start",
+        minHeight: 36,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        marginBottom: 12,
+        paddingHorizontal: 10,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    activityBackText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        fontWeight: "800",
+    },
+
+    activityState: {
+        minHeight: 120,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    activityStateText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 20,
+        textAlign: "center",
+        paddingVertical: 28,
     },
 
     editProfileSubtitle: {
@@ -905,8 +1013,7 @@ export const styles = createThemedStyles((colors) => ({
 
     settingsModalRoot: {
         flex: 1,
-        justifyContent: "flex-end",
-        backgroundColor: colors.overlaySoft,
+        backgroundColor: colors.card,
     },
 
     settingsBackdropPressable: {
@@ -918,14 +1025,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     settingsSheet: {
-        paddingHorizontal: spacing.lg,
-        paddingTop: spacing.md,
-        borderTopLeftRadius: radii.large,
-        borderTopRightRadius: radii.large,
+        flex: 1,
         backgroundColor: colors.card,
-        borderWidth: 1,
-        borderBottomWidth: 0,
-        borderColor: colors.border,
     },
 
     settingsHandle: {
@@ -938,13 +1039,27 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     settingsSheetHeader: {
-        marginBottom: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 52,
+        paddingHorizontal: 6,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.borderSoft,
+    },
+
+    settingsHeaderBackButton: {
+        width: 42,
+        height: 42,
+        alignItems: "center",
+        justifyContent: "center",
     },
 
     settingsSheetTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 21,
+        fontWeight: "800",
     },
 
     settingsSheetSubtitle: {
@@ -954,27 +1069,65 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 12,
     },
 
-    settingsAction: {
-        minHeight: 66,
+    settingsSearchBar: {
+        minHeight: 38,
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
+        gap: 8,
+        marginTop: 10,
+        marginHorizontal: spacing.lg,
         paddingHorizontal: 12,
-        paddingVertical: 10,
-        marginBottom: 10,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.elevated,
+        borderRadius: 10,
+        backgroundColor: colors.borderSoft,
+    },
+
+    settingsSearchInput: {
+        flex: 1,
+        minHeight: 38,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 15,
+        paddingVertical: 0,
+    },
+
+    settingsEmptySearchText: {
+        marginTop: 28,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        textAlign: "center",
+    },
+
+    settingsContent: {
+        paddingHorizontal: spacing.lg,
+        paddingBottom: 40,
+    },
+
+    settingsSectionTitle: {
+        marginTop: 24,
+        marginBottom: 5,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+        fontWeight: "800",
+    },
+
+    settingsAction: {
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.borderSoft,
+        backgroundColor: colors.card,
     },
 
     settingsActionIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: radii.button,
+        width: 30,
+        height: 30,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
     },
 
     settingsActionCopy: {
@@ -983,15 +1136,15 @@ export const styles = createThemedStyles((colors) => ({
 
     settingsActionTitle: {
         color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 14,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
 
     settingsActionSubtitle: {
         marginTop: 3,
-        color: colors.textTertiary,
+        color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 11,
+        fontSize: 12,
     },
 
     settingsTestAction: {
@@ -1003,12 +1156,12 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     logoutAction: {
-        borderColor: colors.dangerBorder,
-        backgroundColor: colors.dangerSoft,
+        borderBottomColor: colors.borderSoft,
+        backgroundColor: colors.card,
     },
 
     logoutActionIcon: {
-        backgroundColor: colors.dangerSoft,
+        backgroundColor: "transparent",
     },
 
     logoutActionTitle: {

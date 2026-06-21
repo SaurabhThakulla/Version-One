@@ -15,6 +15,7 @@ export type ProfilePost = {
     id: string;
     title: string;
     description: string;
+    imageUrl: string | null;
     votes: number;
     createdAt: string;
     updatedAt: string;
@@ -68,6 +69,8 @@ export type PublicProfile = {
 export type PublicProfileResponse = { success: boolean; profile: PublicProfile };
 
 export type PrivacyResponse = { success: boolean; message: string; isPrivate: boolean };
+
+export type DeleteAccountResponse = { success: boolean; message: string };
 
 export type UpdateProfilePayload = {
     username: string;
@@ -131,6 +134,15 @@ export const updatePrivacy = async (
         { isPrivate },
         { headers: { Authorization: `Bearer ${token}` } }
     );
+    return response.data;
+};
+
+export const deleteAccount = async (
+    token: string
+): Promise<DeleteAccountResponse> => {
+    const response = await api.delete("/profile/me", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
     return response.data;
 };
 

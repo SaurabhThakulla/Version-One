@@ -179,6 +179,39 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
     }
 });
 
+PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const votedPostList = await db
+            .select({
+                id: posts.id,
+                title: posts.title,
+                description: posts.description,
+                imageUrl: posts.imageUrl,
+                userId: posts.userId,
+                votes: posts.votes,
+                createdAt: posts.createdAt,
+                updatedAt: posts.updatedAt,
+            })
+            .from(postVotes)
+            .innerJoin(posts, eq(postVotes.postId, posts.id))
+            .where(eq(postVotes.userId, userId))
+            .orderBy(desc(postVotes.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            posts: votedPostList,
+            message: "Fetched voted posts",
+        });
+    } catch (error) {
+        console.error("Failed to fetch voted posts:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch voted posts",
+        });
+    }
+});
+
 PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown, unknown, GetPostsQuery>, res: Response) => {
     try {
         const currentUserId = req.userId!.id;

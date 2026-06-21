@@ -17,6 +17,8 @@ import {
 } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +34,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { normalizeLevel } from "../../styling/users_pugs/banner";
 import type { Profile, ProfileImagePayload } from "../../api/profile";
+import { getMyVotedPosts } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -39,6 +42,7 @@ import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries
 import { useWorkoutCatalogQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
+    useDeleteAccountMutation,
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
     useEquipProfileFrameMutation,
@@ -50,7 +54,7 @@ import {
 import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
-import type { MainTabKey } from "../../types/types";
+import type { MainTabKey, RootStackParamList } from "../../types/types";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -84,6 +88,10 @@ type DetailChartCardProps = {
 type ProfileScreenProps = {
     onTabPress?: (tab: MainTabKey) => void;
 };
+
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+type ActivityPanel = "menu" | "posts" | "votes";
 
 const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
     "Last week",
@@ -219,6 +227,15 @@ function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
 
 function getMetricRenderKey(metric: ProfileMetric, index: number) {
     return `${metric.label || "metric"}-${index}`;
+}
+
+function getPostTimeLabel(createdAt: string) {
+    const hoursAgo = Math.floor((Date.now() - new Date(createdAt).getTime()) / 36e5);
+    return hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
+}
+
+function getPostEditedState(createdAt: string, updatedAt: string) {
+    return new Date(updatedAt).getTime() - new Date(createdAt).getTime() > 1000;
 }
 
 function addMetricValue(counts: Map<string, number>, label: string | null | undefined, value: number) {
@@ -653,6 +670,7 @@ function DetailChartCard({
 }
 
 export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
+    const navigation = useNavigation<NavigationProp>();
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.token);
     const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -665,6 +683,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
+    const deleteAccountMutation = useDeleteAccountMutation();
     const editPostMutation = useEditProfilePostMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
@@ -683,6 +702,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
     const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
+    const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
+    const [activityPanel, setActivityPanel] = useState<ActivityPanel>("menu");
+    const [votedPostItems, setVotedPostItems] = useState<ProfilePostListItem[]>([]);
+    const [isVotedPostsLoading, setIsVotedPostsLoading] = useState(false);
+    const [votedPostsError, setVotedPostsError] = useState<string | null>(null);
+    const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [isSettingsClosing, setIsSettingsClosing] = useState(false);
@@ -820,6 +845,67 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     const handleRequestLogout = () => {
         closeSettings(() => setIsLogoutConfirmationVisible(true));
+    };
+
+    const handleOpenMyActivity = () => {
+        setActivityPanel("menu");
+        setVotedPostsError(null);
+        closeSettings(() => setIsMyActivityVisible(true));
+    };
+
+    const handleShowMyVotes = async () => {
+        setActivityPanel("votes");
+        setVotedPostsError(null);
+
+        if (!token) {
+            setVotedPostsError("You must be logged in to view votes.");
+            return;
+        }
+
+        try {
+            setIsVotedPostsLoading(true);
+            const response = await getMyVotedPosts(token);
+
+            if (!response.success) {
+                setVotedPostsError(response.message || "Could not load voted posts.");
+                return;
+            }
+
+            setVotedPostItems(
+                response.posts.map((post) => ({
+                    id: post.id,
+                    title: post.title,
+                    description: post.description,
+                    votes: post.votes,
+                    showMeta: true,
+                    isEdited: getPostEditedState(post.createdAt, post.updatedAt),
+                    timeLabel: getPostTimeLabel(post.createdAt),
+                    descriptionNumberOfLines: 3,
+                }))
+            );
+        } catch (error) {
+            setVotedPostsError(getMutationMessage(error, "Could not load voted posts."));
+        } finally {
+            setIsVotedPostsLoading(false);
+        }
+    };
+
+    const handleOpenDeleteAccount = () => {
+        closeSettings(() => setIsDeleteAccountVisible(true));
+    };
+
+    const handleConfirmDeleteAccount = async () => {
+        if (deleteAccountMutation.isPending) return;
+
+        try {
+            const response = await deleteAccountMutation.mutateAsync();
+            setIsDeleteAccountVisible(false);
+            setToastMsg(response.message || "Account deleted");
+            queryClient.clear();
+            await clearToken();
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not delete account."));
+        }
     };
 
     const handleAuraReminderToggle = async (shouldEnable: boolean) => {
@@ -963,6 +1049,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const openEditPost = (post: Profile["posts"][number]) => {
+        setIsMyActivityVisible(false);
         setEditingPost(post);
         setEditTitle(post.title);
         setEditDescription(post.description);
@@ -1012,6 +1099,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const openDeletePost = (post: Profile["posts"][number]) => {
+        setIsMyActivityVisible(false);
         setPostPendingDelete(post);
     };
 
@@ -1106,18 +1194,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
 
     const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
-        const hoursAgo = Math.floor((Date.now() - new Date(post.createdAt).getTime()) / 36e5);
-        const timeLabel = hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
-        const isEdited = new Date(post.updatedAt).getTime() - new Date(post.createdAt).getTime() > 1000;
-
         return {
             id: post.id,
             title: post.title,
             description: post.description,
             votes: post.votes,
             showMeta: true,
-            isEdited,
-            timeLabel,
+            isEdited: getPostEditedState(post.createdAt, post.updatedAt),
+            timeLabel: getPostTimeLabel(post.createdAt),
             actions: (
                 <>
                     <TouchableOpacity
@@ -1139,6 +1223,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             ),
         };
     });
+
     const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
     return (
@@ -1196,7 +1281,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                             accessibilityRole="button"
                             activeOpacity={0.84}
                             style={styles.settingsButton}
-                            onPress={() => setIsSettingsVisible(true)}
+                            onPress={() => navigation.navigate("SettingsScreen")}
                         >
                             <Ionicons name="settings-outline" size={18} color={colors.accent} />
                         </TouchableOpacity>
@@ -1215,7 +1300,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     </View>
                 </ProfileCard>
 
-                {/* MINI GRID */}
                 <View style={styles.miniGrid}>
                     <View style={styles.miniCard}>
                         <Text style={styles.cardLabel}>Recovery Score</Text>
@@ -1259,7 +1343,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     onUpgradePress={handleUpgradePress}
                 />
 
-                {/* WEEKLY CHART */}
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
                         <Text style={styles.chartTitle}>Weekly Activity</Text>
@@ -1268,412 +1351,8 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     <WeeklyActivityBars values={values} days={DAYS} highlightLastDay />
                 </View>
 
-                {/* USER POSTS */}
-                <ProfilePostsList
-                    title="My Posts"
-                    countLabel={`${profile?.posts.length ?? 0} posts`}
-                    emptyText="No posts yet"
-                    posts={myPostItems}
-                />
             </SmoothScrollView>
 
-            <Modal
-                visible={!!editingPost}
-                transparent
-                animationType="fade"
-                onRequestClose={closeEditPost}
-            >
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
-                        <Text style={styles.editModalTitle}>Edit Post</Text>
-                        <TextInput
-                            value={editTitle}
-                            onChangeText={setEditTitle}
-                            placeholder="Post title"
-                            placeholderTextColor={colors.textSecondary}
-                            style={styles.editInput}
-                        />
-                        <TextInput
-                            value={editDescription}
-                            onChangeText={setEditDescription}
-                            placeholder="Post description"
-                            placeholderTextColor={colors.textSecondary}
-                            style={[styles.editInput, styles.editTextArea]}
-                            multiline
-                            textAlignVertical="top"
-                        />
-                        <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditPost}>
-                                <Text style={styles.cancelEditText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={styles.saveEditButton} onPress={handleSavePost} disabled={savingPost}>
-                                <Text style={styles.saveEditText}>{savingPost ? "Saving..." : "Save"}</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            <Modal
-                visible={!!postPendingDelete}
-                transparent
-                animationType="fade"
-                onRequestClose={closeDeletePost}
-            >
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
-                        <Text style={styles.editModalTitle}>Delete Post?</Text>
-                        <Text style={styles.deleteConfirmText}>
-                            Are you sure you want to delete this post? This action cannot be undone.
-                        </Text>
-                        {postPendingDelete && (
-                            <Text style={styles.deleteConfirmTitle} numberOfLines={2}>
-                                {postPendingDelete.title}
-                            </Text>
-                        )}
-                        <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeDeletePost}>
-                                <Text style={styles.cancelEditText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.confirmDeleteButton}
-                                onPress={handleDeletePost}
-                                disabled={!!deletingPostId}
-                            >
-                                <Text style={styles.confirmDeleteText}>
-                                    {deletingPostId ? "Deleting..." : "Delete"}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            <Modal
-                visible={isEditProfileVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={closeEditProfile}
-            >
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.editProfileCard}>
-                        <View style={styles.editProfileHeader}>
-                            <View>
-                                <Text style={styles.editModalTitle}>Edit Profile</Text>
-                                <Text style={styles.editProfileSubtitle}>
-                                    Update your identity and profile style
-                                </Text>
-                            </View>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Close edit profile"
-                                style={styles.editProfileCloseButton}
-                                onPress={closeEditProfile}
-                            >
-                                <Ionicons name="close" size={18} color={colors.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <ScrollView
-                            keyboardShouldPersistTaps="handled"
-                            showsVerticalScrollIndicator={false}
-                            contentContainerStyle={styles.editProfileScroll}
-                        >
-                            <TextInput
-                                value={profileNameDraft}
-                                onChangeText={setProfileNameDraft}
-                                placeholder="Name"
-                                placeholderTextColor={colors.textSecondary}
-                                style={styles.editInput}
-                            />
-                            <TextInput
-                                value={profileEmailDraft}
-                                onChangeText={setProfileEmailDraft}
-                                placeholder="Email"
-                                placeholderTextColor={colors.textSecondary}
-                                autoCapitalize="none"
-                                keyboardType="email-address"
-                                style={styles.editInput}
-                            />
-
-                            <View style={styles.uploadButtonRow}>
-                                <ImageUploadButton
-                                    label={uploadAvatarMutation.isPending ? "Uploading..." : "Avatar"}
-                                    iconName="person-circle-outline"
-                                    aspect={[1, 1]}
-                                    disabled={uploadAvatarMutation.isPending}
-                                    onImagePicked={handleAvatarPicked}
-                                    onError={setToastMsg}
-                                />
-                                <ImageUploadButton
-                                    label={uploadBannerMutation.isPending ? "Uploading..." : "Banner"}
-                                    iconName="image-outline"
-                                    aspect={[16, 9]}
-                                    disabled={uploadBannerMutation.isPending}
-                                    onImagePicked={handleBannerPicked}
-                                    onError={setToastMsg}
-                                />
-                            </View>
-
-                            <Text style={styles.editProfileSectionTitle}>Frames</Text>
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.catalogRow}
-                            >
-                                <TouchableOpacity
-                                    activeOpacity={0.84}
-                                    style={[
-                                        styles.catalogItem,
-                                        !profile?.activeFrame && styles.catalogItemSelected,
-                                    ]}
-                                    disabled={equipFrameMutation.isPending}
-                                    onPress={() => void handleEquipFrame(null)}
-                                >
-                                    <View style={styles.catalogEmptyThumb}>
-                                        <Ionicons name="remove" size={20} color={colors.textSecondary} />
-                                    </View>
-                                    <Text style={styles.catalogItemText}>None</Text>
-                                </TouchableOpacity>
-                                {ownedFrames.map((frame) => (
-                                    <TouchableOpacity
-                                        key={frame.id}
-                                        activeOpacity={0.84}
-                                        style={[
-                                            styles.catalogItem,
-                                            profile?.activeFrame?.id === frame.id &&
-                                                styles.catalogItemSelected,
-                                        ]}
-                                        disabled={equipFrameMutation.isPending}
-                                        onPress={() => void handleEquipFrame(frame.id)}
-                                    >
-                                        <View style={styles.catalogThumb}>
-                                            <Image
-                                                source={{ uri: frame.imageUrl }}
-                                                resizeMode="contain"
-                                                style={styles.catalogImage}
-                                            />
-                                        </View>
-                                        <Text style={styles.catalogItemText} numberOfLines={1}>
-                                            {frame.name}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </ScrollView>
-                            {!profileFramesQuery.isLoading && ownedFrames.length === 0 ? (
-                                <Text style={styles.catalogEmptyText}>No owned frames yet.</Text>
-                            ) : null}
-
-                        </ScrollView>
-
-                        <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditProfile}>
-                                <Text style={styles.cancelEditText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.saveEditButton}
-                                onPress={() => void handleSaveProfile()}
-                                disabled={updateProfileMutation.isPending}
-                            >
-                                <Text style={styles.saveEditText}>
-                                    {updateProfileMutation.isPending ? "Saving..." : "Save"}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
-
-            <Modal
-                visible={isSettingsVisible}
-                transparent
-                animationType="none"
-                onRequestClose={() => closeSettings()}
-            >
-                <Animated.View
-                    style={[
-                        styles.settingsModalRoot,
-                        { opacity: settingsBackdropOpacity },
-                    ]}
-                >
-                    <Pressable
-                        style={styles.settingsBackdropPressable}
-                        onPress={() => closeSettings()}
-                    />
-                    <Animated.View
-                        style={[
-                            styles.settingsSheet,
-                            {
-                                paddingBottom: Math.max(insets.bottom, 14),
-                                transform: [{ translateY: settingsTranslateY }],
-                            },
-                        ]}
-                    >
-                        <View style={styles.settingsHandle} />
-                        <View style={styles.settingsSheetHeader}>
-                            <Text style={styles.settingsSheetTitle}>Settings</Text>
-                            <Text style={styles.settingsSheetSubtitle}>
-                                Manage your profile and account
-                            </Text>
-                        </View>
-
-                        <TouchableOpacity
-                            activeOpacity={0.84}
-                            style={styles.settingsAction}
-                            onPress={handleEditProfile}
-                        >
-                            <View style={styles.settingsActionIcon}>
-                                <Ionicons name="person-outline" size={18} color={colors.accent} />
-                            </View>
-                            <View style={styles.settingsActionCopy}>
-                                <Text style={styles.settingsActionTitle}>Edit profile</Text>
-                                <Text style={styles.settingsActionSubtitle}>
-                                    Update your personal details
-                                </Text>
-                            </View>
-                            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                        </TouchableOpacity>
-
-                        <View style={styles.settingsAction}>
-                            <View style={styles.settingsActionIcon}>
-                                <Ionicons
-                                    name={colorScheme === "dark" ? "moon-outline" : "sunny-outline"}
-                                    size={18}
-                                    color={colors.accent}
-                                />
-                            </View>
-                            <View style={styles.settingsActionCopy}>
-                                <Text style={styles.settingsActionTitle}>Dark theme</Text>
-                                <Text style={styles.settingsActionSubtitle}>
-                                    {colorScheme === "dark"
-                                        ? "Dark appearance is enabled"
-                                        : "Light appearance is enabled"}
-                                </Text>
-                            </View>
-                            <Switch
-                                accessibilityLabel="Dark theme"
-                                value={colorScheme === "dark"}
-                                onValueChange={handleThemeToggle}
-                                trackColor={{
-                                    false: colors.inactive,
-                                    true: colors.accentBorder,
-                                }}
-                                thumbColor={
-                                    colorScheme === "dark"
-                                        ? colors.accent
-                                        : colors.textMuted
-                                }
-                                ios_backgroundColor={colors.inactive}
-                            />
-                        </View>
-
-                        <View style={styles.settingsAction}>
-                            <View style={styles.settingsActionIcon}>
-                                <Ionicons
-                                    name="notifications-outline"
-                                    size={18}
-                                    color={colors.accent}
-                                />
-                            </View>
-                            <View style={styles.settingsActionCopy}>
-                                <Text style={styles.settingsActionTitle}>
-                                    AURA Reminder
-                                </Text>
-                                <Text style={styles.settingsActionSubtitle}>
-                                    Get progress reminders every 15 minutes.
-                                </Text>
-                                {isAuraReminderEnabled ? (
-                                    <TouchableOpacity
-                                        accessibilityRole="button"
-                                        disabled={isAuraReminderUpdating}
-                                        onPress={() => {
-                                            void handleAuraReminderTest();
-                                        }}
-                                    >
-                                        <Text style={styles.settingsTestAction}>
-                                            Test now
-                                        </Text>
-                                    </TouchableOpacity>
-                                ) : null}
-                            </View>
-                            <Switch
-                                accessibilityLabel="AURA Reminder"
-                                disabled={
-                                    isAuraReminderLoading ||
-                                    isAuraReminderUpdating
-                                }
-                                value={isAuraReminderEnabled}
-                                onValueChange={(value) => {
-                                    void handleAuraReminderToggle(value);
-                                }}
-                                trackColor={{
-                                    false: colors.inactive,
-                                    true: colors.accentBorder,
-                                }}
-                                thumbColor={
-                                    isAuraReminderEnabled
-                                        ? colors.accent
-                                        : colors.textMuted
-                                }
-                                ios_backgroundColor={colors.inactive}
-                            />
-                        </View>
-
-                        <View style={styles.settingsAction}>
-                            <View style={styles.settingsActionIcon}>
-                                <Ionicons
-                                    name={isPrivateAccount ? "lock-closed-outline" : "lock-open-outline"}
-                                    size={18}
-                                    color={colors.accent}
-                                />
-                            </View>
-                            <View style={styles.settingsActionCopy}>
-                                <Text style={styles.settingsActionTitle}>Private account</Text>
-                                <Text style={styles.settingsActionSubtitle}>
-                                    {isPrivateAccount
-                                        ? "Others see only your name, level and streak"
-                                        : "Others can see your full profile and posts"}
-                                </Text>
-                            </View>
-                            <Switch
-                                accessibilityLabel="Private account"
-                                disabled={updatePrivacyMutation.isPending}
-                                value={isPrivateAccount}
-                                onValueChange={(value) => {
-                                    void handlePrivacyToggle(value);
-                                }}
-                                trackColor={{
-                                    false: colors.inactive,
-                                    true: colors.accentBorder,
-                                }}
-                                thumbColor={
-                                    isPrivateAccount ? colors.accent : colors.textMuted
-                                }
-                                ios_backgroundColor={colors.inactive}
-                            />
-                        </View>
-
-                        <TouchableOpacity
-                            activeOpacity={0.84}
-                            style={[styles.settingsAction, styles.logoutAction]}
-                            onPress={handleRequestLogout}
-                        >
-                            <View style={[styles.settingsActionIcon, styles.logoutActionIcon]}>
-                                <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-                            </View>
-                            <View style={styles.settingsActionCopy}>
-                                <Text style={[styles.settingsActionTitle, styles.logoutActionTitle]}>
-                                    Logout
-                                </Text>
-                                <Text style={styles.settingsActionSubtitle}>
-                                    Sign out from this device
-                                </Text>
-                            </View>
-                            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                        </TouchableOpacity>
-                    </Animated.View>
-                </Animated.View>
-            </Modal>
         </SafeAreaView>
     );
 }

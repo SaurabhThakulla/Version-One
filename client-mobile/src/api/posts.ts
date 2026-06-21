@@ -1,6 +1,6 @@
 import api from "./axios";
 
-import type { ProfileCatalogItem } from "./profile";
+import type { ProfileCatalogItem, ProfilePost } from "./profile";
 import type { UserRole } from "../types/user";
 
 export type AuthorProfileCustomization = {
@@ -47,6 +47,12 @@ export type PostResponse = {
     userVoted?: boolean;
 };
 
+export type UserPostsResponse = {
+    success: boolean;
+    message: string;
+    posts: ProfilePost[];
+};
+
 // GET /posts/get-posts
 export const getPosts = async (
     token: string,
@@ -57,6 +63,15 @@ export const getPosts = async (
     if (cursor) params.append("cursor", cursor);
 
     const response = await api.get(`/posts/get-posts?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getMyVotedPosts = async (
+    token: string
+): Promise<UserPostsResponse> => {
+    const response = await api.get("/posts/my-votes", {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

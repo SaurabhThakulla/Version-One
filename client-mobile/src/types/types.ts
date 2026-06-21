@@ -60,6 +60,7 @@ export type RootStackParamList = {
     Tasks: {
         categoryId: string;
     };
+    SettingsScreen: undefined;
     UserProfile: {
         userId: string;
         username?: string;

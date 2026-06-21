@@ -200,6 +200,7 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
@@ -410,6 +411,32 @@ ProfileRouter.patch("/me/privacy", async (req: Request, res: Response) => {
     }
 });
 
+ProfileRouter.delete("/me", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+
+        const [deletedUser] = await db
+            .delete(users)
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
+
+        if (!deletedUser) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Account deleted",
+        });
+    } catch (error) {
+        console.error("Failed to delete account:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete account",
+        });
+    }
+});
+
 // Public profile of another user. Respects the target's privacy setting:
 // private accounts expose only name, level and streak (Instagram-style).
 ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Response) => {
@@ -476,6 +503,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                     id: posts.id,
                     title: posts.title,
                     description: posts.description,
+                    imageUrl: posts.imageUrl,
                     votes: posts.votes,
                     createdAt: posts.createdAt,
                     updatedAt: posts.updatedAt,
