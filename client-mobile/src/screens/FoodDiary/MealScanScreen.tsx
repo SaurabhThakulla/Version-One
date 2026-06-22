@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import axios from "axios";
 import { ArrowLeft, Camera, ImageIcon, RefreshCw, Sparkles } from "lucide-react-native";
 
@@ -57,6 +58,32 @@ const hasFood = (result: MealScanResult) =>
         (item) =>
             item.calories > 0 || item.protein > 0 || item.carbs > 0 || item.fat > 0
     );
+
+// Meal photos are downscaled + recompressed before upload. A full-resolution
+// base64 image is several MB, which slows the upload and can blow past the
+// server's 20s AI timeout (surfacing as "failed to scan meal"). ~1024px wide at
+// 0.6 JPEG keeps it to a few hundred KB while staying readable for the model.
+const MAX_SCAN_IMAGE_WIDTH = 1024;
+const SCAN_IMAGE_COMPRESSION = 0.6;
+
+async function compressForScan(uri: string, sourceWidth?: number): Promise<string> {
+    const context = ImageManipulator.manipulate(uri);
+    if (!sourceWidth || sourceWidth > MAX_SCAN_IMAGE_WIDTH) {
+        context.resize({ width: MAX_SCAN_IMAGE_WIDTH });
+    }
+    const rendered = await context.renderAsync();
+    const output = await rendered.saveAsync({
+        compress: SCAN_IMAGE_COMPRESSION,
+        format: SaveFormat.JPEG,
+        base64: true,
+    });
+
+    if (!output.base64) {
+        throw new Error("Image processing returned no data");
+    }
+
+    return output.base64;
+}
 
 const getErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
@@ -146,16 +173,15 @@ export default function MealScanScreen({ navigation, route }: Props) {
         setIsWorking(true);
 
         try {
-            const photo = await cameraRef.current.takePictureAsync({
-                quality: 0.5,
-                base64: true,
-            });
+            const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
 
-            if (!photo?.base64) {
+            if (!photo?.uri) {
                 throw new Error("Capture returned no image data");
             }
 
-            await runScan(photo.base64, "image/jpeg");
+            setWorkingLabel("Preparing photo…");
+            const base64 = await compressForScan(photo.uri, photo.width);
+            await runScan(base64, "image/jpeg");
         } catch (error) {
             console.warn("[MealScan] capture failed:", error);
             lockRef.current = false;
@@ -183,17 +209,19 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
             const picked = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                quality: 0.5,
-                base64: true,
+                quality: 1,
             });
 
             const asset = picked.canceled ? undefined : picked.assets?.[0];
-            if (!asset?.base64) {
+            if (!asset?.uri) {
                 lockRef.current = false;
                 return;
             }
 
-            await runScan(asset.base64, asset.mimeType ?? "image/jpeg");
+            setWorkingLabel("Preparing photo…");
+            setIsWorking(true);
+            const base64 = await compressForScan(asset.uri, asset.width);
+            await runScan(base64, "image/jpeg");
         } catch (error) {
             console.warn("[MealScan] library pick failed:", error);
             lockRef.current = false;
