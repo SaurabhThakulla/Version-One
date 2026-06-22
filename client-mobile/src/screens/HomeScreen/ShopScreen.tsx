@@ -559,11 +559,19 @@ export default function ShopScreen() {
                             {shop.banners.map((banner) => (
                                 <View key={banner.id} style={styles.bannerCard}>
                                     <View style={styles.bannerPreview}>
-                                        <Ionicons
-                                            name="ribbon-outline"
-                                            size={24}
-                                            color={colors.accent}
-                                        />
+                                        {banner.imageUrl ? (
+                                            <Image
+                                                source={{ uri: banner.imageUrl }}
+                                                resizeMode="cover"
+                                                style={styles.bannerPreviewImage}
+                                            />
+                                        ) : (
+                                            <Ionicons
+                                                name="ribbon-outline"
+                                                size={24}
+                                                color={colors.accent}
+                                            />
+                                        )}
                                     </View>
                                     <View style={styles.bannerCopy}>
                                         <Text style={styles.bannerTitle}>

@@ -260,6 +260,13 @@
       "when": 1782065574609,
       "tag": "0036_smooth_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1782151974609,
+      "tag": "0037_three_day_coin_pass",
+      "breakpoints": true
     }
   ]
 }

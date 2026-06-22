@@ -369,6 +369,11 @@ export const styles = createThemedStyles((colors) => ({
         width: "84%",
         height: "84%",
     },
+    bannerPreviewImage: {
+        width: "100%",
+        height: "100%",
+        borderRadius: 13,
+    },
     bannerCopy: {
         flex: 1,
     },

@@ -151,14 +151,13 @@ export const getShop = async (userId: string) => {
                 benefits: plan.benefits,
                 badge: plan.badge,
             })),
+        // The only "buy with coins" membership is the 3-Day Premium pass (the
+        // repurposed 'weekly' plan). Title/duration come straight from the row.
         coinPasses: planRows
-            .filter((plan) => plan.id === "daily" || plan.id === "weekly")
+            .filter((plan) => plan.id === "weekly")
             .map((plan) => ({
                 id: plan.id,
-                title:
-                    plan.id === "daily"
-                        ? "1-Day Premium Trial"
-                        : "7-Day Premium Pass",
+                title: plan.title,
                 priceCoins: plan.priceCoins,
                 durationDays: plan.durationDays,
             })),
@@ -578,7 +577,7 @@ export const purchaseMembershipWithCoins = async (
     idempotencyKey: string
 ) => {
     await db.transaction(async (tx) => {
-        if (planId !== "daily" && planId !== "weekly") {
+        if (planId !== "weekly") {
             throw new ShopServiceError(
                 "This membership is not available for coins",
                 409

@@ -20,6 +20,7 @@ export type ShopBanner = {
     subtitle: string;
     priceCoins: number;
     assetKey: string | null;
+    imageUrl: string | null;
     owned: boolean;
 };
 
