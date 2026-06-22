@@ -32,6 +32,9 @@ creation, subscription periods, and user role synchronization.
 - Coin purchases debit the wallet, create a paid order, create or extend a
   subscription, and update the user role to `premium`.
 - Cash orders are pending until a payment provider flow is implemented.
+- The `weekly-membership` cash plan costs ₹39 for 7 days and can have only one
+  pending or paid order per user per calendar month. The window resets on the
+  1st of the next month.
 - Active subscription checks synchronize user role before profile/shop returns.
 - Admin role is never downgraded by membership sync.
 

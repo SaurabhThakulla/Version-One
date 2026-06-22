@@ -12,6 +12,12 @@ export type MembershipPlan = {
     durationDays: number;
     benefits: string[];
     badge: string | null;
+    monthlyPurchaseLimit: {
+        allowed: boolean;
+        status: "available" | "pending" | "purchased";
+        resetAt: string;
+        usedAt: string | null;
+    } | null;
 };
 
 export type ShopBanner = {

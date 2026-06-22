@@ -58,6 +58,19 @@ const formatMembershipPrice = (plan: MembershipPlan) => {
 const formatDuration = (days: number) =>
     days === 1 ? "1 day" : days === 365 ? "1 year" : `${days} days`;
 
+const formatResetDate = (value: string) => {
+    const resetDate = new Date(value);
+
+    if (Number.isNaN(resetDate.getTime())) {
+        return "next month";
+    }
+
+    return resetDate.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+    });
+};
+
 const createIdempotencyKey = (scope: string) =>
     `${scope}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 
@@ -104,6 +117,21 @@ function PlanCard({
     checkoutEnabled: boolean;
     onChoose: () => void;
 }) {
+    const monthlyLimit = plan.monthlyPurchaseLimit;
+    const isMonthlyLimitBlocked = Boolean(monthlyLimit && !monthlyLimit.allowed);
+    const resetLabel = monthlyLimit ? formatResetDate(monthlyLimit.resetAt) : "";
+    const monthlyLimitTitle = (() => {
+        if (!monthlyLimit) return null;
+        if (monthlyLimit.status === "pending") return "Checkout started this month";
+        if (monthlyLimit.status === "purchased") return "Used this month";
+        return "Available this month";
+    })();
+    const monthlyLimitSubtitle = monthlyLimit
+        ? monthlyLimit.allowed
+            ? `One purchase before ${resetLabel}`
+            : `Can buy again on ${resetLabel}`
+        : null;
+
     return (
         <View style={[styles.planCard, fullWidth && styles.planCardFull]}>
             {plan.badge ? (
@@ -121,6 +149,44 @@ function PlanCard({
                     </Text>
                 </View>
             </View>
+
+            {monthlyLimit && monthlyLimitTitle ? (
+                <View
+                    style={[
+                        styles.planStatusBox,
+                        monthlyLimit.allowed
+                            ? styles.planStatusBoxAvailable
+                            : styles.planStatusBoxLocked,
+                    ]}
+                >
+                    <Ionicons
+                        name={
+                            monthlyLimit.allowed
+                                ? "checkmark-circle-outline"
+                                : monthlyLimit.status === "pending"
+                                  ? "time-outline"
+                                  : "lock-closed-outline"
+                        }
+                        size={16}
+                        color={monthlyLimit.allowed ? colors.success : colors.warning}
+                    />
+                    <View style={styles.planStatusCopy}>
+                        <Text
+                            style={[
+                                styles.planStatusTitle,
+                                monthlyLimit.allowed
+                                    ? styles.planStatusTitleAvailable
+                                    : styles.planStatusTitleLocked,
+                            ]}
+                        >
+                            {monthlyLimitTitle}
+                        </Text>
+                        <Text style={styles.planStatusSubtitle}>
+                            {monthlyLimitSubtitle}
+                        </Text>
+                    </View>
+                </View>
+            ) : null}
 
             <View style={styles.planDivider} />
 
@@ -141,17 +207,21 @@ function PlanCard({
                 activeOpacity={0.86}
                 style={[
                     styles.chooseButton,
-                    (pending || active || !checkoutEnabled) &&
+                    (pending || active || !checkoutEnabled || isMonthlyLimitBlocked) &&
                         styles.buttonDisabled,
                 ]}
                 onPress={onChoose}
-                disabled={pending || active || !checkoutEnabled}
+                disabled={pending || active || !checkoutEnabled || isMonthlyLimitBlocked}
             >
                 <Text style={styles.chooseButtonText}>
                     {active
                         ? "Current plan"
                         : !checkoutEnabled
                           ? "Checkout coming soon"
+                        : isMonthlyLimitBlocked
+                          ? monthlyLimit?.status === "pending"
+                              ? "Checkout already started"
+                              : "Available next month"
                         : pending
                           ? "Creating order..."
                           : `Choose ${plan.title.replace(" Membership", "")}`}

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -17,6 +17,7 @@ import { syncUserMembershipRole } from "./membership.service.js";
 
 const AD_REWARD_COINS = 10;
 const DAILY_AD_LIMIT = 7;
+const MONTHLY_LIMITED_WEEKLY_PLAN_ID = "weekly-membership";
 
 export class ShopServiceError extends Error {
     constructor(
@@ -33,6 +34,17 @@ const getNextResetAt = () => {
     const resetAt = new Date();
     resetAt.setUTCHours(24, 0, 0, 0);
     return resetAt.toISOString();
+};
+
+const getCalendarMonthWindow = (date = new Date()) => {
+    const monthStart = new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
+    );
+    const nextMonthStart = new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
+    );
+
+    return { monthStart, nextMonthStart };
 };
 
 const getAdClaimsToday = async (userId: string) => {
@@ -57,6 +69,7 @@ export const getShop = async (userId: string) => {
     }
 
     const now = new Date();
+    const { monthStart, nextMonthStart } = getCalendarMonthWindow(now);
     const [
         walletRows,
         planRows,
@@ -64,6 +77,7 @@ export const getShop = async (userId: string) => {
         ownedRows,
         claimsToday,
         subscriptions,
+        monthlyLimitedOrderRows,
     ] = await Promise.all([
             db
                 .select({ balance: userWallets.balance })
@@ -120,9 +134,27 @@ export const getShop = async (userId: string) => {
                 )
                 .orderBy(desc(userSubscriptions.endsAt))
                 .limit(1),
+            db
+                .select({
+                    status: membershipOrders.status,
+                    createdAt: membershipOrders.createdAt,
+                })
+                .from(membershipOrders)
+                .where(
+                    and(
+                        eq(membershipOrders.userId, userId),
+                        eq(membershipOrders.planId, MONTHLY_LIMITED_WEEKLY_PLAN_ID),
+                        gte(membershipOrders.createdAt, monthStart),
+                        lt(membershipOrders.createdAt, nextMonthStart),
+                        sql`${membershipOrders.status} in ('pending', 'paid')`
+                    )
+                )
+                .orderBy(desc(membershipOrders.createdAt))
+                .limit(1),
         ]);
 
     const ownedBannerIds = new Set(ownedRows.map((row) => row.bannerId));
+    const monthlyLimitedOrder = monthlyLimitedOrderRows[0] ?? null;
 
     return {
         userRole,
@@ -150,6 +182,19 @@ export const getShop = async (userId: string) => {
                 durationDays: plan.durationDays,
                 benefits: plan.benefits,
                 badge: plan.badge,
+                monthlyPurchaseLimit:
+                    plan.id === MONTHLY_LIMITED_WEEKLY_PLAN_ID
+                        ? {
+                              allowed: !monthlyLimitedOrder,
+                              status: monthlyLimitedOrder
+                                  ? monthlyLimitedOrder.status === "paid"
+                                      ? "purchased"
+                                      : "pending"
+                                  : "available",
+                              resetAt: nextMonthStart.toISOString(),
+                              usedAt: monthlyLimitedOrder?.createdAt.toISOString() ?? null,
+                          }
+                        : null,
             })),
         // The only "buy with coins" membership is the 3-Day Premium pass (the
         // repurposed 'weekly' plan). Title/duration come straight from the row.
@@ -510,6 +555,30 @@ export const createMembershipOrder = async (
 
         if (!plan) {
             throw new ShopServiceError("Membership plan not found", 404);
+        }
+
+        if (plan.id === MONTHLY_LIMITED_WEEKLY_PLAN_ID) {
+            const { monthStart, nextMonthStart } = getCalendarMonthWindow();
+            const [monthlyOrder] = await tx
+                .select({ id: membershipOrders.id })
+                .from(membershipOrders)
+                .where(
+                    and(
+                        eq(membershipOrders.userId, userId),
+                        eq(membershipOrders.planId, plan.id),
+                        gte(membershipOrders.createdAt, monthStart),
+                        lt(membershipOrders.createdAt, nextMonthStart),
+                        sql`${membershipOrders.status} in ('pending', 'paid')`
+                    )
+                )
+                .limit(1);
+
+            if (monthlyOrder) {
+                throw new ShopServiceError(
+                    `You can buy this weekly membership once per month. It resets on ${nextMonthStart.toISOString().slice(0, 10)}.`,
+                    409
+                );
+            }
         }
 
         const [createdOrder] = await tx

@@ -296,6 +296,46 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textTransform: "capitalize",
     },
+    planStatusBox: {
+        minHeight: 54,
+        marginTop: 12,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        paddingHorizontal: 10,
+        paddingVertical: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    planStatusBoxAvailable: {
+        borderColor: colors.successBorder,
+        backgroundColor: colors.successSoft,
+    },
+    planStatusBoxLocked: {
+        borderColor: colors.warningBorder,
+        backgroundColor: colors.warningSoft,
+    },
+    planStatusCopy: {
+        flex: 1,
+    },
+    planStatusTitle: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "900",
+    },
+    planStatusTitleAvailable: {
+        color: colors.success,
+    },
+    planStatusTitleLocked: {
+        color: colors.warning,
+    },
+    planStatusSubtitle: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 14,
+    },
     planDivider: {
         height: 1,
         marginVertical: 13,
