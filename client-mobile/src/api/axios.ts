@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 import { Platform } from "react-native";
 
 import { useAuthStore } from "../store/authStore";
@@ -14,10 +14,41 @@ const api = axios.create({
 	baseURL,
 	headers: {
 		"Content-Type": "application/json",
-	}, timeout: 10000,
+	}, timeout: 30000,
 });
 
 let isClearingAuth = false;
+
+// Render's free tier sleeps the backend after idle, so the first request can take
+// 30-60s to wake. Retry idempotent (GET/HEAD) requests on timeout/network/5xx so a
+// cold start recovers instead of failing; writes are never auto-retried.
+const MAX_COLD_START_RETRIES = 2;
+
+api.interceptors.response.use(undefined, async (error) => {
+	const config = error?.config as
+		| (InternalAxiosRequestConfig & { _retryCount?: number })
+		| undefined;
+	if (!config) return Promise.reject(error);
+
+	const method = (config.method ?? "get").toLowerCase();
+	const isIdempotent = method === "get" || method === "head";
+	const status = error?.response?.status as number | undefined;
+	const looksLikeColdStart =
+		error?.code === "ECONNABORTED" ||
+		error?.code === "ERR_NETWORK" ||
+		status === 502 ||
+		status === 503 ||
+		status === 504;
+
+	const nextRetry = (config._retryCount ?? 0) + 1;
+	if (isIdempotent && looksLikeColdStart && nextRetry <= MAX_COLD_START_RETRIES) {
+		config._retryCount = nextRetry;
+		await new Promise((resolve) => setTimeout(resolve, 1500 * nextRetry));
+		return api(config);
+	}
+
+	return Promise.reject(error);
+});
 
 api.interceptors.request.use((config) => {
 	const token = useAuthStore.getState().token;
