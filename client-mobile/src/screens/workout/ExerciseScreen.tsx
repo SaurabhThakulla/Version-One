@@ -14,7 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
-import { WorkoutSplit } from "../../api/workout";
+import { updateWorkoutSet, WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
@@ -29,7 +29,6 @@ import {
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
     useFinishWorkoutSessionMutation,
-    useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 
@@ -85,7 +84,6 @@ export default function WorkoutLogScreen() {
     const sessionsQuery = useWorkoutSessionsQuery(false);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createSetMutation = useCreateWorkoutSetMutation();
-    const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
     const finishSessionMutation = useFinishWorkoutSessionMutation();
@@ -141,6 +139,24 @@ export default function WorkoutLogScreen() {
     const getSetEditDraft = useCallback((setId: string, fallback: SetDraft) => {
         return setEditDrafts[setId] ?? fallback;
     }, [setEditDrafts]);
+
+    // Resolve the reps/weight a set was logged with from its inline draft,
+    // falling back to the set's stored values when the draft is empty/invalid.
+    const resolveLoggedSet = useCallback((set: WorkoutSplit["exercises"][number]["sets"][number]) => {
+        const draft = getSetEditDraft(set.id, {
+            previousReps: String(set.reps),
+            previousWeight: String(set.weight),
+            reps: String(set.reps),
+            weight: String(set.weight),
+        });
+        const repsValue = Number(draft.reps.trim());
+        const weightValue = Number(draft.weight.trim());
+
+        return {
+            reps: Number.isFinite(repsValue) ? Math.max(0, Math.round(repsValue)) : set.reps,
+            weight: Number.isFinite(weightValue) ? Math.max(0, weightValue) : set.weight,
+        };
+    }, [getSetEditDraft]);
 
     const refetchSplit = useCallback(async function () {
         const result = await splitQuery.refetch();
@@ -400,100 +416,6 @@ export default function WorkoutLogScreen() {
         }));
     };
 
-    const handleSaveSet = async (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        if (isReadOnly || !token) {
-            return;
-        }
-
-        const draft = getSetEditDraft(set.id, {
-            previousReps: String(set.reps),
-            previousWeight: String(set.weight),
-            reps: String(set.reps),
-            weight: String(set.weight),
-        });
-        const repsInput = draft.reps.trim();
-        const weightInput = draft.weight.trim();
-        const reps = Number(repsInput);
-        const weight = weightInput ? Number(weightInput) : 0;
-
-        if (!repsInput || !Number.isFinite(reps) || reps < 0) {
-            setError("Enter valid reps");
-            return;
-        }
-
-        if (weightInput && (!Number.isFinite(weight) || weight < 0)) {
-            setError("Enter valid weight");
-            return;
-        }
-
-        const previousSplit = split;
-        const prevChecked = checkedSets[set.id] ?? false;
-
-        try {
-            // show checked immediately for instant feedback
-            setCheckedSets((prev) => ({ ...prev, [set.id]: true }));
-            setSaving(true);
-            patchSplit((current) => ({
-                ...current,
-                exercises: current.exercises.map((exercise) => ({
-                    ...exercise,
-                    sets: exercise.sets.map((item) =>
-                        item.id === set.id
-                            ? {
-                                  ...item,
-                                  reps,
-                                  weight,
-                              }
-                            : item
-                    ),
-                })),
-            }));
-
-            const response = await updateSetMutation.mutateAsync({
-                splitId: params.splitId,
-                setId: set.id,
-                reps,
-                weight,
-            });
-
-            if (!response.success) {
-                setSplit(previousSplit);
-                setError(response.message || "Failed to update set");
-                return;
-            }
-
-            const updatedSet = response.set;
-
-            if (updatedSet) {
-                patchSplit((current) => ({
-                    ...current,
-                    exercises: current.exercises.map((exercise) => ({
-                        ...exercise,
-                        sets: exercise.sets.map((item) =>
-                            item.id === updatedSet.id ? { ...item, ...updatedSet } : item
-                        ),
-                    })),
-                }));
-            }
-        } catch (updateError) {
-            setSplit(previousSplit);
-            // rollback checked visual
-            setCheckedSets((prev) => {
-                const next = { ...prev };
-                if (!prevChecked) {
-                    delete next[set.id];
-                } else {
-                    next[set.id] = prevChecked;
-                }
-                return next;
-            });
-            console.error("Failed to update set:", updateError);
-            setError("Failed to update set");
-        } finally {
-            setSaving(false);
-        }
-    };
-
     const confirmDeleteSet = (setId: string, setNumber: number) => {
         setPendingDeleteSet({ id: setId, setNumber });
     };
@@ -532,21 +454,19 @@ export default function WorkoutLogScreen() {
         }
     };
 
-    const toggleSetChecked = async (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        if (saving) {
-            return;
-        }
-
-        if (checkedSets[set.id]) {
-            setCheckedSets((prev) => {
-                const next = { ...prev };
+    // Marking a set done is local-only for instant feedback — the logged
+    // reps/weight are persisted in one batch when the workout is finished, so
+    // ticking a set never hits the database mid-workout.
+    const toggleSetChecked = (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
+        setCheckedSets((prev) => {
+            const next = { ...prev };
+            if (next[set.id]) {
                 delete next[set.id];
-                return next;
-            });
-            return;
-        }
-
-        await handleSaveSet(set);
+            } else {
+                next[set.id] = true;
+            }
+            return next;
+        });
     };
 
     const handleFinish = async () => {
@@ -591,9 +511,31 @@ export default function WorkoutLogScreen() {
         try {
             setSaving(true);
             const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
-            const completedSetIds = Object.entries(checkedSets)
-                .filter(([, isCompleted]) => isCompleted)
-                .map(([setId]) => setId);
+
+            const completedSets = (split?.exercises ?? []).flatMap((exercise) =>
+                exercise.sets.filter((set) => checkedSets[set.id])
+            );
+            const completedSetIds = completedSets.map((set) => set.id);
+
+            // Persist any reps/weight edited during the workout in one batch
+            // right before finishing, so the saved snapshot reflects what was
+            // logged. Done here (not on each tick) to keep checking instant and
+            // off the database. Failures are non-fatal — finish then records the
+            // set's last stored values.
+            const setUpdates = completedSets
+                .map((set) => ({ set, ...resolveLoggedSet(set) }))
+                .filter(({ set, reps, weight }) => reps !== set.reps || weight !== set.weight);
+
+            if (setUpdates.length > 0) {
+                const results = await Promise.allSettled(
+                    setUpdates.map(({ set, reps, weight }) =>
+                        updateWorkoutSet(token, set.id, { reps, weight })
+                    )
+                );
+                if (results.some((result) => result.status === "rejected")) {
+                    console.warn("Some workout sets failed to save before finishing");
+                }
+            }
 
             const response = await finishSessionMutation.mutateAsync({
                 sessionId,
@@ -836,8 +778,7 @@ export default function WorkoutLogScreen() {
                                                         styles.checkCircle,
                                                         checkedSets[set.id] && styles.checkCircleChecked,
                                                     ]}
-                                                    onPress={() => void toggleSetChecked(set)}
-                                                    disabled={saving}
+                                                    onPress={() => toggleSetChecked(set)}
                                                 >
                                                     <Ionicons name="checkmark" size={16} color={colors.text} />
                                                 </TouchableOpacity>

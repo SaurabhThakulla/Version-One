@@ -3,7 +3,7 @@ import {
   NavigationContainer,
 } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Sora_600SemiBold,
@@ -59,6 +59,7 @@ export default function App() {
   const isThemeHydrated = useThemeStore((state) => state.isHydrated);
   const hydrateTheme = useThemeStore((state) => state.hydrateTheme);
   const pendingReminderAction = useRef<AuraReminderAction | null>(null);
+  const pushRegisteredRef = useRef(false);
   const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
@@ -95,11 +96,43 @@ export default function App() {
     void hydrateTheme();
   }, []);
 
-  useEffect(() => {
-    if (isHydrated && token) {
-      void registerAuraPushNotifications();
+  // Register this device for push once per session; the server upsert is
+  // idempotent and we stop retrying after the first success.
+  const ensurePushRegistration = useCallback(async () => {
+    if (!token || pushRegisteredRef.current) {
+      return;
     }
-  }, [isHydrated, token]);
+
+    const registeredToken = await registerAuraPushNotifications();
+    if (registeredToken) {
+      pushRegisteredRef.current = true;
+    }
+  }, [token]);
+
+  useEffect(() => {
+    // A new auth session should re-register this device.
+    pushRegisteredRef.current = false;
+    if (isHydrated && token) {
+      void ensurePushRegistration();
+    }
+  }, [isHydrated, token, ensurePushRegistration]);
+
+  // Re-attempt registration when the app returns to the foreground so a device
+  // that was offline, denied, or only granted notification permission later in
+  // OS settings still ends up registered without needing an app restart.
+  useEffect(() => {
+    if (!isHydrated || !token) {
+      return;
+    }
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void ensurePushRegistration();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [isHydrated, token, ensurePushRegistration]);
 
   useEffect(() => {
     return addAuraReminderActionListener((action) => {
