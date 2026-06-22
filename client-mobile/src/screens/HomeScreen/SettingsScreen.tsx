@@ -90,9 +90,9 @@ export default function SettingsScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
+    const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
-    const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
@@ -280,8 +280,10 @@ export default function SettingsScreen() {
     };
 
     const handleConfirmLogout = async () => {
-        queryClient.clear();
+        // Clear the token first so the auth-gated navigator drops SettingsScreen
+        // and returns to the landing screen; then wipe cached data.
         await clearToken();
+        queryClient.clear();
     };
 
     const handleConfirmDeleteAccount = async () => {
@@ -522,8 +524,9 @@ export default function SettingsScreen() {
     return (
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
             <TopToast
+                title={isLogoutConfirmationVisible ? "Log out" : undefined}
                 message={isLogoutConfirmationVisible
-                    ? "Are you sure you want to logout?"
+                    ? "Are you sure you want to log out of your account?"
                     : toastMsg}
                 onHide={() => {
                     setIsLogoutConfirmationVisible(false);
@@ -537,7 +540,7 @@ export default function SettingsScreen() {
                             onPress: () => undefined,
                         },
                         {
-                            label: "Confirm",
+                            label: "Log out",
                             variant: "danger",
                             onPress: () => {
                                 void handleConfirmLogout();
@@ -681,7 +684,7 @@ export default function SettingsScreen() {
                                                 AURA reminder
                                             </Text>
                                             <Text style={styles.settingsActionSubtitle}>
-                                                Get progress reminders every 15 minutes.
+                                                Get progress reminders every 3 hours.
                                             </Text>
                                             {isAuraReminderEnabled ? (
                                                 <TouchableOpacity

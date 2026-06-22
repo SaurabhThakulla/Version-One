@@ -35,7 +35,7 @@ import { Platform } from "react-native";
 import { colors } from "../../styling/theme";
 
 export const AURA_REMINDER_STORAGE_KEY = "aura_reminder_enabled";
-export const REMINDER_INTERVAL_SECONDS = 15 * 60;
+export const REMINDER_INTERVAL_SECONDS = 3 * 60 * 60;
 
 const AURA_REMINDER_NOTIFICATION_ID = "aura-reminder-notification";
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";

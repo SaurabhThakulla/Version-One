@@ -20,10 +20,21 @@ import { Pedometer } from "expo-sensors";
 import { styles } from "../../styling/Page/stepsStyles";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
+import {
+    hasStepReadPermission,
+    isHealthConnectAvailable,
+    openHealthConnectApp,
+    readStepsBetween,
+    requestStepReadPermission,
+} from "../../services/health/healthConnectSteps";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type WeekStepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
 type MonthOption = { key: string; label: string; month: number; year: number };
+// Where a day's step total is read from. iOS reads CoreMotion history on open;
+// Android reads Health Connect so steps counted while the app was closed appear.
+type StepHistorySource = "ios-pedometer" | "android-health-connect" | "stored";
+type HealthConnectStatus = "unknown" | "unavailable" | "denied" | "granted";
 
 const DEFAULT_STEP_GOAL = 10000;
 const MIN_STEP_GOAL = 1000;
@@ -133,22 +144,39 @@ async function readStoredStepsForDay(date: Date) {
     return Number.isFinite(parsedValue) ? Math.max(0, Math.round(parsedValue)) : 0;
 }
 
-async function readStepsForDay(date: Date, canReadPedometer: boolean) {
-    if (!canReadPedometer || Platform.OS !== "ios") {
-        return readStoredStepsForDay(date);
+function getDayBounds(date: Date) {
+    const start = startOfLocalDay(date);
+    const end = isSameLocalDay(date, new Date()) ? new Date() : addDays(start, 1);
+    return { start, end };
+}
+
+async function readStepsForDay(date: Date, source: StepHistorySource): Promise<number> {
+    if (source === "ios-pedometer") {
+        try {
+            const { start, end } = getDayBounds(date);
+            const result = await Pedometer.getStepCountAsync(start, end);
+            const steps = Math.max(0, Math.round(result.steps ?? 0));
+            await AsyncStorage.setItem(getStepStorageKey(date), String(steps));
+            return steps;
+        } catch (error) {
+            console.warn("Unable to read step history:", error);
+            return readStoredStepsForDay(date);
+        }
     }
 
-    try {
-        const start = startOfLocalDay(date);
-        const end = isSameLocalDay(date, new Date()) ? new Date() : addDays(start, 1);
-        const result = await Pedometer.getStepCountAsync(start, end);
-        const steps = Math.max(0, Math.round(result.steps ?? 0));
+    if (source === "android-health-connect") {
+        const { start, end } = getDayBounds(date);
+        const healthConnectSteps = await readStepsBetween(start, end);
+        const storedSteps = await readStoredStepsForDay(date);
+        // Health Connect only holds steps once some app writes them, so keep
+        // whichever is higher — that way the live steps we counted and cached
+        // locally are never lost when no provider is feeding Health Connect.
+        const steps = Math.max(healthConnectSteps ?? 0, storedSteps);
         await AsyncStorage.setItem(getStepStorageKey(date), String(steps));
         return steps;
-    } catch (error) {
-        console.warn("Unable to read step history:", error);
-        return readStoredStepsForDay(date);
     }
+
+    return readStoredStepsForDay(date);
 }
 
 function getDeltaText(current: number, previous: number, suffix = "") {
@@ -162,6 +190,9 @@ export default function StepCounterScreen() {
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
+    // Health Connect opens a full-screen permission sheet, so only auto-request
+    // it once per session; the status card lets the user retry deliberately.
+    const hasRequestedHealthConnectRef = useRef(false);
 
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
@@ -169,6 +200,7 @@ export default function StepCounterScreen() {
     const [weekData, setWeekData] = useState<WeekStepRecord[]>([]);
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
+    const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -190,28 +222,59 @@ export default function StepCounterScreen() {
         return nextGoal;
     }, []);
 
-    const refreshStepData = useCallback(async (showLoading = true, goal = stepGoalRef.current) => {
+    const refreshStepData = useCallback(async (
+        showLoading = true,
+        goal = stepGoalRef.current,
+        allowPermissionRequest = true,
+    ) => {
         if (showLoading) setIsLoading(true);
 
         try {
             const available = await Pedometer.isAvailableAsync();
             setIsAvailable(available);
 
-            let canReadPedometer = false;
+            // Live, on-screen step updates come from the device pedometer on both
+            // platforms; gate them on the motion / activity-recognition permission.
+            let canTrackLive = false;
             if (available) {
                 const currentPermission = await Pedometer.getPermissionsAsync();
                 const finalPermission = currentPermission.granted
                     ? currentPermission
-                    : await Pedometer.requestPermissionsAsync();
-                canReadPedometer = finalPermission.granted;
-                setPermissionGranted(canReadPedometer);
+                    : allowPermissionRequest
+                        ? await Pedometer.requestPermissionsAsync()
+                        : currentPermission;
+                canTrackLive = finalPermission.granted;
+                setPermissionGranted(canTrackLive);
             } else {
                 setPermissionGranted(false);
             }
 
+            // Pick the day-by-day history source. Android uses Health Connect so
+            // steps walked while AURA was closed are included.
+            let source: StepHistorySource = "stored";
+            let nextHealthConnectStatus: HealthConnectStatus = "unknown";
+
+            if (Platform.OS === "ios") {
+                if (canTrackLive) source = "ios-pedometer";
+            } else if (Platform.OS === "android") {
+                if (!(await isHealthConnectAvailable())) {
+                    nextHealthConnectStatus = "unavailable";
+                } else {
+                    let granted = await hasStepReadPermission();
+                    if (!granted && allowPermissionRequest && !hasRequestedHealthConnectRef.current) {
+                        hasRequestedHealthConnectRef.current = true;
+                        granted = await requestStepReadPermission();
+                    }
+                    nextHealthConnectStatus = granted ? "granted" : "denied";
+                    if (granted) source = "android-health-connect";
+                }
+            }
+
+            setHealthConnectStatus(nextHealthConnectStatus);
+
             const records = await Promise.all(
                 getLastSevenDates().map(async (date) => {
-                    const steps = await readStepsForDay(date, canReadPedometer);
+                    const steps = await readStepsForDay(date, source);
                     return {
                         day: DAY_LABELS[date.getDay()],
                         dateKey: getDateKey(date),
@@ -226,12 +289,22 @@ export default function StepCounterScreen() {
             setTodaySteps(nextTodaySteps);
             setWeekData(records);
 
-            if (!available) {
-                setStatusMessage("Step counter is not available on this device.");
-            } else if (!canReadPedometer) {
-                setStatusMessage("Allow step permission to track your steps.");
-            } else if (Platform.OS === "android") {
-                setStatusMessage("Android currently shows live steps while this screen is open. Full background history needs a native health-data source.");
+            if (Platform.OS === "ios") {
+                if (!available) {
+                    setStatusMessage("Step counter is not available on this device.");
+                } else if (!canTrackLive) {
+                    setStatusMessage("Allow step permission to track your steps.");
+                } else {
+                    setStatusMessage(null);
+                }
+            } else if (nextHealthConnectStatus === "granted") {
+                setStatusMessage(null);
+            } else if (nextHealthConnectStatus === "unavailable") {
+                setStatusMessage("Set up Health Connect to sync steps counted while AURA is closed. Live steps still show while this screen is open.");
+            } else if (nextHealthConnectStatus === "denied") {
+                setStatusMessage("Allow Health Connect access to include steps counted while AURA is closed.");
+            } else if (!canTrackLive) {
+                setStatusMessage("Allow the physical activity permission to track your steps.");
             } else {
                 setStatusMessage(null);
             }
@@ -312,7 +385,7 @@ export default function StepCounterScreen() {
     const handleRefresh = useCallback(async () => {
         setIsRefreshing(true);
         try {
-            await refreshStepData(false, stepGoalRef.current);
+            await refreshStepData(false, stepGoalRef.current, false);
             await startLiveStepWatcher();
         } finally {
             setIsRefreshing(false);
@@ -377,11 +450,21 @@ export default function StepCounterScreen() {
                 </View>
 
                 {statusMessage && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, marginBottom: spacing.lg, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
-                        <Ionicons name="information-circle" size={18} color={colors.accent} />
-                        <Text style={{ flex: 1, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18 }}>
-                            {statusMessage}
-                        </Text>
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, padding: spacing.md, marginBottom: spacing.lg, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+                        <Ionicons name="information-circle" size={18} color={colors.accent} style={{ marginTop: 1 }} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18 }}>
+                                {statusMessage}
+                            </Text>
+                            {Platform.OS === "android" &&
+                                (healthConnectStatus === "denied" || healthConnectStatus === "unavailable") ? (
+                                <TouchableOpacity onPress={openHealthConnectApp} hitSlop={8}>
+                                    <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12, marginTop: spacing.xs }}>
+                                        Open Health Connect
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
+                        </View>
                     </View>
                 )}
 
@@ -501,9 +584,13 @@ export default function StepCounterScreen() {
                         <MaterialCommunityIcons name="format-quote-close" size={20} color={colors.accent} />
                     </View>
                     <Text style={styles.motiveText}>
-                        {Platform.OS === "ios" && permissionGranted && isAvailable
-                            ? "AURA reads your device step history when this screen opens."
-                            : "For Android background step history, AURA needs a native health-data integration in a separate update."}
+                        {Platform.OS === "ios"
+                            ? (permissionGranted && isAvailable
+                                ? "AURA reads your device step history when this screen opens."
+                                : "Allow motion access so AURA can show your step history.")
+                            : (healthConnectStatus === "granted"
+                                ? "AURA syncs steps from Health Connect — including steps counted while the app is closed."
+                                : "Connect Health Connect to count steps while AURA is closed. Live steps still show while this screen is open.")}
                     </Text>
                 </View>
             </ScrollView>

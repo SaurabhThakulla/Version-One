@@ -31,7 +31,8 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "ACTIVITY_RECOGNITION"
+        "ACTIVITY_RECOGNITION",
+        "android.permission.health.READ_STEPS"
       ],
       "package": "com.aurax.fit"
     },
@@ -59,6 +60,15 @@
         "expo-sensors",
         {
           "motionPermission": "AURAX uses motion data to count your steps and show daily activity progress."
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
         }
       ],
       [

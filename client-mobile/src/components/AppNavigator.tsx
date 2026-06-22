@@ -157,18 +157,29 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                 name="UserProfile"
                 component={ThemeAwareUserProfileScreen}
             />
-            <Stack.Screen
-                name="SettingsScreen"
-                component={ThemeAwareSettingsScreen}
-                options={overlayStackScreenOptions}
-            />
 
             {token ? (
-                <Stack.Screen
-                    name="Main"
-                    component={ThemeAwareMainShell}
-                    options={{ sheetResizeAnimationEnabled: false }}
-                />
+                <>
+                    <Stack.Screen
+                        name="Main"
+                        component={ThemeAwareMainShell}
+                        options={{ sheetResizeAnimationEnabled: false }}
+                    />
+                    {/*
+                      SettingsScreen MUST be authenticated-only. If it's a shared
+                      route it stays a valid destination after logout, so clearing
+                      the token leaves the user stranded on it instead of returning
+                      to the landing screen. It's also a full-screen opaque page, so
+                      it must NOT be a transparentModal — a native modal presentation
+                      suppresses the RN <Modal>s rendered inside it. Present it as a
+                      card that slides up to keep the sheet-like feel.
+                    */}
+                    <Stack.Screen
+                        name="SettingsScreen"
+                        component={ThemeAwareSettingsScreen}
+                        options={{ ...stackScreenOptions, animation: "slide_from_bottom" }}
+                    />
+                </>
             ) : (
                 <>
                     {/* Landing — first screen for unauthenticated users */}

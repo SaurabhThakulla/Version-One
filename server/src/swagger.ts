@@ -12,7 +12,7 @@ const swaggerSpec = {
         { url: "https://version-one-1.onrender.com", description: "Production" },
     ],
     tags: [
-        { name: "Auth", description: "Sign up, log in, social login (Google / Facebook), and password reset via OTP" },
+        { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
         { name: "Categories", description: "Task categories" },
         { name: "Tasks", description: "Daily tasks and XP" },
@@ -377,10 +377,11 @@ const swaggerSpec = {
                 },
             },
         },
-        "/signup": {
+        "/auth/signup/send-otp": {
             post: {
                 tags: ["Auth"],
-                summary: "Create a new account",
+                summary: "Send a signup email-verification OTP",
+                description: "Generates a 6-digit OTP, stores it (expires in **5 minutes**), and emails it to the address via Resend. Must be called before `POST /signup`, which now requires the code. Returns 409 if the email is already registered.",
                 security: [],
                 requestBody: {
                     required: true,
@@ -388,11 +389,41 @@ const swaggerSpec = {
                         "application/json": {
                             schema: {
                                 type: "object",
-                                required: ["username", "email", "password"],
+                                required: ["email"],
                                 properties: {
-                                    username: { type: "string", minLength: 3, maxLength: 50 },
                                     email: { type: "string", format: "email" },
-                                    password: { type: "string", minLength: 6 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Verification code sent", content: { "application/json": { schema: { $ref: "#/components/schemas/SuccessMessage" } } } },
+                    400: { description: "Email is required", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    409: { description: "Email already in use", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    500: { description: "Email service not configured / internal error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    502: { description: "Couldn't send the verification email", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/signup": {
+            post: {
+                tags: ["Auth"],
+                summary: "Create a new account",
+                description: "Requires a valid `otp` from `POST /auth/signup/send-otp`. The code is single-use and consumed on success.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["username", "email", "password", "otp"],
+                                properties: {
+                                    username: { type: "string", minLength: 5, maxLength: 50 },
+                                    email: { type: "string", format: "email" },
+                                    password: { type: "string", minLength: 8 },
+                                    otp: { type: "string", minLength: 6, maxLength: 6, example: "482910", description: "6-digit code from /auth/signup/send-otp" },
                                 },
                             },
                         },
@@ -400,6 +431,7 @@ const swaggerSpec = {
                 },
                 responses: {
                     201: { description: "Account created", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    400: { description: "Missing, invalid or expired verification code", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                     409: { description: "Email already in use", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                     500: { description: "Internal server error", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                 },
