@@ -176,6 +176,18 @@ export const uploadProfileBanner = async (
     return response.data;
 };
 
+export const equipProfileBanner = async (
+    token: string,
+    bannerId: string | null
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.post(
+        "/profile/banner/equip",
+        { bannerId },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
 export const equipProfileFrame = async (
     token: string,
     frameId: string | null

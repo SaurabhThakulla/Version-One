@@ -2,7 +2,7 @@ import { db } from "../db/index.js";
 import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
@@ -11,18 +11,21 @@ import {
     uploadImageToCloudinary,
 } from "../services/cloudinary.service.js";
 import {
+    equipProfileBanner,
     equipProfileFrame,
     getProfileCustomization,
     ProfileCustomizationError,
     setProfileAvatarUrl,
     setProfileBannerUrl,
 } from "../services/profile-customization.service.js";
+import { requireAdmin } from "../middleware/role.middleware.js";
 
 export const ProfileRouter = express.Router();
 
+// Email is intentionally not editable — only the username can be changed.
+// Any `email` sent by older clients is ignored (non-strict object strips it).
 const updateProfileSchema = z.object({
     username: z.string().trim().min(3).max(50),
-    email: z.string().trim().email().max(254),
 });
 
 const updatePrivacySchema = z.object({
@@ -36,6 +39,10 @@ const uploadProfileImageSchema = z.object({
 
 const equipFrameSchema = z.object({
     frameId: z.string().uuid().nullable().optional(),
+}).strict();
+
+const equipBannerSchema = z.object({
+    bannerId: z.string().trim().min(1).max(120).nullable().optional(),
 }).strict();
 
 type PublicProfileParams = {
@@ -268,7 +275,10 @@ ProfileRouter.post("/avatar", async (req: Request, res: Response) => {
     }
 });
 
-ProfileRouter.post("/banner", async (req: Request, res: Response) => {
+// Custom banner uploads are restricted to admins (requireAdmin → 403 for
+// regular users). Regular users get banners through the shop: purchase, then
+// equip via /banner/equip below.
+ProfileRouter.post("/banner", requireAdmin, async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const { image, mimeType } = uploadProfileImageSchema.parse(req.body);
@@ -289,6 +299,26 @@ ProfileRouter.post("/banner", async (req: Request, res: Response) => {
             error,
             res,
             "Failed to update profile banner"
+        );
+    }
+});
+
+ProfileRouter.post("/banner/equip", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { bannerId } = equipBannerSchema.parse(req.body);
+        const customization = await equipProfileBanner(userId, bannerId ?? null);
+
+        return res.status(200).json({
+            success: true,
+            message: bannerId ? "Profile banner equipped" : "Profile banner removed",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to equip profile banner"
         );
     }
 });
@@ -317,26 +347,11 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const parsed = updateProfileSchema.parse(req.body);
-        const email = parsed.email.toLowerCase();
-
-        const [emailOwner] = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(and(eq(users.email, email), ne(users.id, userId)))
-            .limit(1);
-
-        if (emailOwner) {
-            return res.status(409).json({
-                success: false,
-                message: "Email is already in use",
-            });
-        }
 
         const [user] = await db
             .update(users)
             .set({
                 username: parsed.username,
-                email,
             })
             .where(eq(users.id, userId))
             .returning({
@@ -362,7 +377,7 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
         if (error instanceof ZodError) {
             return res.status(400).json({
                 success: false,
-                message: "Enter a valid username and email",
+                message: "Enter a valid username",
             });
         }
 

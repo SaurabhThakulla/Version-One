@@ -4,6 +4,8 @@ import { db } from "../db/index.js";
 import {
     coinTransactions,
     profileFrames,
+    shopBanners,
+    userBanners,
     userOwnedFrames,
     userProfile,
     users,
@@ -170,6 +172,67 @@ export const setProfileBannerUrl = async (userId: string, bannerUrl: string) => 
                 updatedAt: new Date(),
             },
         });
+
+    return getProfileCustomization(userId);
+};
+
+export const equipProfileBanner = async (
+    userId: string,
+    bannerId: string | null
+) => {
+    if (!bannerId) {
+        await db
+            .insert(userProfile)
+            .values({ userId, bannerUrl: null })
+            .onConflictDoUpdate({
+                target: userProfile.userId,
+                set: { bannerUrl: null, updatedAt: new Date() },
+            });
+
+        return getProfileCustomization(userId);
+    }
+
+    await db.transaction(async (tx) => {
+        const [banner] = await tx
+            .select({
+                id: shopBanners.id,
+                imageUrl: shopBanners.imageUrl,
+            })
+            .from(shopBanners)
+            .where(and(eq(shopBanners.id, bannerId), eq(shopBanners.active, true)))
+            .limit(1);
+
+        if (!banner) {
+            throw new ProfileCustomizationError("Banner not found", 404);
+        }
+
+        if (!banner.imageUrl) {
+            throw new ProfileCustomizationError("Banner image is unavailable", 409);
+        }
+
+        const [ownedBanner] = await tx
+            .select({ bannerId: userBanners.bannerId })
+            .from(userBanners)
+            .where(
+                and(
+                    eq(userBanners.userId, userId),
+                    eq(userBanners.bannerId, banner.id)
+                )
+            )
+            .limit(1);
+
+        if (!ownedBanner) {
+            throw new ProfileCustomizationError("Buy this banner before equipping it", 403);
+        }
+
+        await tx
+            .insert(userProfile)
+            .values({ userId, bannerUrl: banner.imageUrl })
+            .onConflictDoUpdate({
+                target: userProfile.userId,
+                set: { bannerUrl: banner.imageUrl, updatedAt: new Date() },
+            });
+    });
 
     return getProfileCustomization(userId);
 };

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deletePost, editPost, PostPayload } from "../../api/posts";
 import {
     deleteAccount,
+    equipProfileBanner,
     equipProfileFrame,
     ProfileImagePayload,
     updatePrivacy,
@@ -167,6 +168,22 @@ export function useEquipProfileFrameMutation() {
         },
         onSuccess: function () {
             invalidateProfileCustomization(queryClient);
+        },
+    });
+}
+
+export function useEquipProfileBannerMutation() {
+    const token = useAuthStore(function (state) {
+        return state.token;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (bannerId: string | null) {
+            return equipProfileBanner(requireToken(token), bannerId);
+        },
+        onSuccess: function () {
+            invalidateProfilePostData(queryClient);
         },
     });
 }

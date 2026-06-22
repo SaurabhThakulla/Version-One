@@ -28,6 +28,7 @@ import {
     useDeleteAccountMutation,
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
+    useEquipProfileBannerMutation,
     useEquipProfileFrameMutation,
     useUpdatePrivacyMutation,
     useUpdateProfileMutation,
@@ -35,13 +36,14 @@ import {
     useUploadProfileBannerMutation,
 } from "../../hooks/mutations/useProfileMutation";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
-import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
+import { useProfileFramesQuery, useShopQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { styles } from "../../styling/Page/profileStyles";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
+import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -82,6 +84,7 @@ export default function SettingsScreen() {
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
     const uploadBannerMutation = useUploadProfileBannerMutation();
+    const equipBannerMutation = useEquipProfileBannerMutation();
     const equipFrameMutation = useEquipProfileFrameMutation();
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const [view, setView] = useState<SettingsView>("settings");
@@ -106,6 +109,7 @@ export default function SettingsScreen() {
     const [isVotedPostsLoading, setIsVotedPostsLoading] = useState(false);
     const [votedPostsError, setVotedPostsError] = useState<string | null>(null);
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
+    const shopQuery = useShopQuery(isEditProfileVisible);
     const savingPost = editPostMutation.isPending;
 
     useEffect(() => {
@@ -153,6 +157,7 @@ export default function SettingsScreen() {
             updateProfileMutation.isPending ||
             uploadAvatarMutation.isPending ||
             uploadBannerMutation.isPending ||
+            equipBannerMutation.isPending ||
             equipFrameMutation.isPending
         ) {
             return;
@@ -165,17 +170,17 @@ export default function SettingsScreen() {
         if (!profile) return;
 
         const username = profileNameDraft.trim();
-        const email = profileEmailDraft.trim();
 
-        if (username.length < 3 || !email.includes("@")) {
-            setToastMsg("Enter a valid name and email.");
+        if (username.length < 3) {
+            setToastMsg("Enter a valid name (at least 3 characters).");
             return;
         }
 
         try {
             const response = await updateProfileMutation.mutateAsync({
                 username,
-                email,
+                // Email is locked — send the existing value; the server ignores it.
+                email: profile.email,
             });
             setToastMsg(response.message || "Profile updated");
             setIsEditProfileVisible(false);
@@ -199,6 +204,15 @@ export default function SettingsScreen() {
             setToastMsg(response.message || "Profile banner updated");
         } catch (error) {
             setToastMsg(getMutationMessage(error, "Could not upload banner."));
+        }
+    };
+
+    const handleEquipBanner = async (bannerId: string | null) => {
+        try {
+            const response = await equipBannerMutation.mutateAsync(bannerId);
+            setToastMsg(response.message || "Profile banner updated");
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not equip banner."));
         }
     };
 
@@ -439,6 +453,19 @@ export default function SettingsScreen() {
         updatedAt: post.updatedAt,
     }));
     const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
+    const ownedBanners = (shopQuery.data?.shop.banners ?? []).filter((banner) => banner.owned);
+    const activeOwnedBanner = ownedBanners.find(
+        (banner) => Boolean(banner.imageUrl) && banner.imageUrl === profile?.bannerUrl
+    );
+    const activeBannerLabel = activeOwnedBanner?.title ?? (profile?.bannerUrl ? "Custom banner" : "No banner");
+    const profilePreviewName = profileNameDraft.trim() || profile?.username || "You";
+    const profilePreviewEmail = profileEmailDraft.trim() || profile?.email || "";
+    const profilePreviewInitials = getInitials(profilePreviewName);
+    const isProfileStyleUpdating =
+        uploadAvatarMutation.isPending ||
+        uploadBannerMutation.isPending ||
+        equipBannerMutation.isPending ||
+        equipFrameMutation.isPending;
     const normalizedSettingsSearch = settingsSearchQuery.trim().toLowerCase();
     const matchesSettingsSearch = (...values: string[]) =>
         normalizedSettingsSearch.length === 0 ||
@@ -1049,7 +1076,7 @@ export default function SettingsScreen() {
                     <View style={styles.editProfileCard}>
                         <View style={styles.editProfileHeader}>
                             <View>
-                                <Text style={styles.editModalTitle}>Edit Profile</Text>
+                                <Text style={styles.editProfileTitle}>Edit Profile</Text>
                                 <Text style={styles.editProfileSubtitle}>
                                     Update your identity and profile style
                                 </Text>
@@ -1057,7 +1084,12 @@ export default function SettingsScreen() {
                             <TouchableOpacity
                                 accessibilityRole="button"
                                 accessibilityLabel="Close edit profile"
-                                style={styles.editProfileCloseButton}
+                                style={[
+                                    styles.editProfileCloseButton,
+                                    (isProfileStyleUpdating || updateProfileMutation.isPending) &&
+                                        styles.editProfileCloseButtonDisabled,
+                                ]}
+                                disabled={isProfileStyleUpdating || updateProfileMutation.isPending}
                                 onPress={closeEditProfile}
                             >
                                 <Ionicons name="close" size={18} color={colors.textSecondary} />
@@ -1069,103 +1101,361 @@ export default function SettingsScreen() {
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={styles.editProfileScroll}
                         >
-                            <TextInput
-                                value={profileNameDraft}
-                                onChangeText={setProfileNameDraft}
-                                placeholder="Name"
-                                placeholderTextColor={colors.textSecondary}
-                                style={styles.editInput}
-                            />
-                            <TextInput
-                                value={profileEmailDraft}
-                                onChangeText={setProfileEmailDraft}
-                                placeholder="Email"
-                                placeholderTextColor={colors.textSecondary}
-                                autoCapitalize="none"
-                                keyboardType="email-address"
-                                style={styles.editInput}
-                            />
+                            <View style={styles.editPreviewCard}>
+                                <View style={styles.editPreviewBanner}>
+                                    {profile?.bannerUrl ? (
+                                        <Image
+                                            source={{ uri: profile.bannerUrl }}
+                                            resizeMode="cover"
+                                            style={styles.editPreviewBannerImage}
+                                        />
+                                    ) : (
+                                        <View style={styles.editPreviewBannerEmpty}>
+                                            <Ionicons name="image-outline" size={22} color={colors.textSecondary} />
+                                        </View>
+                                    )}
+                                    <View style={styles.editPreviewScrim} />
+                                    <View style={styles.editPreviewTopRow}>
+                                        <View style={styles.editPreviewPill}>
+                                            <Ionicons name="image-outline" size={12} color={colors.accent} />
+                                            <Text style={styles.editPreviewPillText} numberOfLines={1}>
+                                                {activeBannerLabel}
+                                            </Text>
+                                        </View>
+                                        <View style={styles.editPreviewPill}>
+                                            <Ionicons name="albums-outline" size={12} color={colors.accent} />
+                                            <Text style={styles.editPreviewPillText}>
+                                                {ownedBanners.length} banners
+                                            </Text>
+                                        </View>
+                                    </View>
+                                </View>
+                                <View style={styles.editPreviewBody}>
+                                    <View style={styles.editPreviewAvatarWrap}>
+                                        <AvatarWithFrame
+                                            avatarUrl={profile?.avatarUrl}
+                                            frame={profile?.activeFrame}
+                                            initials={profilePreviewInitials}
+                                            size={64}
+                                        />
+                                    </View>
+                                    <View style={styles.editPreviewCopy}>
+                                        <Text style={styles.editPreviewName} numberOfLines={1}>
+                                            {profilePreviewName}
+                                        </Text>
+                                        <Text style={styles.editPreviewMeta} numberOfLines={1}>
+                                            {profilePreviewEmail}
+                                        </Text>
+                                        <View style={styles.editPreviewStatRow}>
+                                            <View style={styles.editPreviewStat}>
+                                                <Text style={styles.editPreviewStatValue}>{ownedFrames.length}</Text>
+                                                <Text style={styles.editPreviewStatLabel}>Frames</Text>
+                                            </View>
+                                            <View style={styles.editPreviewStat}>
+                                                <Text style={styles.editPreviewStatValue}>{ownedBanners.length}</Text>
+                                                <Text style={styles.editPreviewStatLabel}>Banners</Text>
+                                            </View>
+                                        </View>
+                                    </View>
+                                </View>
+                            </View>
+
+                            <View style={styles.editFieldGroup}>
+                                <View style={styles.customizationHeader}>
+                                    <View>
+                                        <Text style={styles.editProfileSectionTitle}>Profile Details</Text>
+                                        <Text style={styles.editProfileSectionSubtitle}>
+                                            Name and email update when you save
+                                        </Text>
+                                    </View>
+                                </View>
+                                <Text style={styles.editFieldLabel}>Name</Text>
+                                <TextInput
+                                    value={profileNameDraft}
+                                    onChangeText={setProfileNameDraft}
+                                    placeholder="Your name"
+                                    placeholderTextColor={colors.textSecondary}
+                                    style={styles.editInput}
+                                />
+                                <Text style={styles.editFieldLabel}>Email</Text>
+                                <View style={styles.editReadonlyField}>
+                                    <Text style={styles.editReadonlyText} numberOfLines={1}>
+                                        {profile?.email}
+                                    </Text>
+                                    <Ionicons
+                                        name="lock-closed"
+                                        size={14}
+                                        color={colors.textSecondary}
+                                    />
+                                </View>
+                            </View>
 
                             <View style={styles.uploadButtonRow}>
                                 <ImageUploadButton
-                                    label={uploadAvatarMutation.isPending ? "Uploading..." : "Avatar"}
+                                    label={uploadAvatarMutation.isPending ? "Uploading..." : "Upload avatar"}
                                     iconName="person-circle-outline"
                                     aspect={[1, 1]}
                                     disabled={uploadAvatarMutation.isPending}
                                     onImagePicked={handleAvatarPicked}
                                     onError={setToastMsg}
                                 />
-                                <ImageUploadButton
-                                    label={uploadBannerMutation.isPending ? "Uploading..." : "Banner"}
-                                    iconName="image-outline"
-                                    aspect={[16, 9]}
-                                    disabled={uploadBannerMutation.isPending}
-                                    onImagePicked={handleBannerPicked}
-                                    onError={setToastMsg}
-                                />
+                                {/* Banner uploading is web/admin-only (Shop Banners in
+                                    the dashboard); the app only equips purchased banners. */}
                             </View>
 
-                            <Text style={styles.editProfileSectionTitle}>Frames</Text>
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.catalogRow}
-                            >
+                            <View style={styles.customizationSection}>
+                                <View style={styles.customizationHeader}>
+                                    <View style={styles.customizationHeaderCopy}>
+                                        <Text style={styles.editProfileSectionTitle}>Banners</Text>
+                                        <Text style={styles.editProfileSectionSubtitle}>
+                                            {ownedBanners.length} owned, {activeBannerLabel} active
+                                        </Text>
+                                    </View>
+                                    <View style={styles.collectionCountPill}>
+                                        <Ionicons name="images-outline" size={13} color={colors.accent} />
+                                        <Text style={styles.collectionCountText}>{ownedBanners.length}</Text>
+                                    </View>
+                                </View>
+
                                 <TouchableOpacity
                                     activeOpacity={0.84}
                                     style={[
-                                        styles.catalogItem,
-                                        !profile?.activeFrame && styles.catalogItemSelected,
+                                        styles.clearStyleButton,
+                                        !profile?.bannerUrl && styles.clearStyleButtonActive,
                                     ]}
-                                    disabled={equipFrameMutation.isPending}
-                                    onPress={() => void handleEquipFrame(null)}
+                                    disabled={equipBannerMutation.isPending || !profile?.bannerUrl}
+                                    onPress={() => void handleEquipBanner(null)}
                                 >
-                                    <View style={styles.catalogEmptyThumb}>
-                                        <Ionicons name="remove" size={20} color={colors.textSecondary} />
+                                    <View style={styles.clearStyleIcon}>
+                                        <Ionicons
+                                            name={!profile?.bannerUrl ? "checkmark-circle" : "remove-circle-outline"}
+                                            size={18}
+                                            color={!profile?.bannerUrl ? colors.accent : colors.textSecondary}
+                                        />
                                     </View>
-                                    <Text style={styles.catalogItemText}>None</Text>
+                                    <View style={styles.clearStyleCopy}>
+                                        <Text style={styles.clearStyleTitle}>No banner</Text>
+                                        <Text style={styles.clearStyleSubtitle}>
+                                            Keep the default profile background
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.clearStyleActionText}>
+                                        {!profile?.bannerUrl ? "Active" : "Clear"}
+                                    </Text>
                                 </TouchableOpacity>
-                                {ownedFrames.map((frame) => (
+
+                                {shopQuery.isLoading ? (
+                                    <View style={styles.catalogLoadingRow}>
+                                        <ActivityIndicator color={colors.accent} size="small" />
+                                        <Text style={styles.catalogLoadingText}>Loading owned banners</Text>
+                                    </View>
+                                ) : null}
+
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.bannerCatalogRow}
+                                >
+                                    {ownedBanners.map((banner) => {
+                                        const isActive = Boolean(banner.imageUrl) && banner.imageUrl === profile?.bannerUrl;
+                                        const isUnavailable = !banner.imageUrl;
+                                        const isDisabled = equipBannerMutation.isPending || isActive || isUnavailable;
+
+                                        return (
+                                            <TouchableOpacity
+                                                key={banner.id}
+                                                activeOpacity={0.84}
+                                                style={[
+                                                    styles.bannerCatalogItem,
+                                                    isActive && styles.catalogItemSelected,
+                                                    isUnavailable && styles.catalogItemDisabled,
+                                                ]}
+                                                disabled={isDisabled}
+                                                onPress={() => void handleEquipBanner(banner.id)}
+                                            >
+                                                <View style={styles.bannerCatalogPreview}>
+                                                    {banner.imageUrl ? (
+                                                        <Image
+                                                            source={{ uri: banner.imageUrl }}
+                                                            resizeMode="cover"
+                                                            style={styles.bannerCatalogImage}
+                                                        />
+                                                    ) : (
+                                                        <View style={styles.bannerCatalogEmpty}>
+                                                            <Ionicons
+                                                                name="image-outline"
+                                                                size={22}
+                                                                color={colors.textSecondary}
+                                                            />
+                                                        </View>
+                                                    )}
+                                                    {isActive ? (
+                                                        <View style={styles.catalogActiveBadge}>
+                                                            <Ionicons name="checkmark" size={10} color={colors.onAccent} />
+                                                            <Text style={styles.catalogActiveBadgeText}>Active</Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
+                                                <Text style={styles.bannerCatalogTitle} numberOfLines={1}>
+                                                    {banner.title}
+                                                </Text>
+                                                <Text style={styles.bannerCatalogSubtitle} numberOfLines={2}>
+                                                    {isUnavailable ? "Image unavailable" : banner.subtitle}
+                                                </Text>
+                                                <View style={[
+                                                    styles.catalogActionPill,
+                                                    isActive && styles.catalogActionPillActive,
+                                                ]}>
+                                                    <Text style={[
+                                                        styles.catalogActionText,
+                                                        isActive && styles.catalogActionTextActive,
+                                                    ]}>
+                                                        {isActive ? "Active" : "Activate"}
+                                                    </Text>
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+                                {!shopQuery.isLoading && ownedBanners.length === 0 ? (
+                                    <View style={styles.catalogEmptyState}>
+                                        <Ionicons name="images-outline" size={18} color={colors.textSecondary} />
+                                        <Text style={styles.catalogEmptyText}>
+                                            No owned banners yet. Unlock one in the shop to activate it here.
+                                        </Text>
+                                    </View>
+                                ) : null}
+                            </View>
+
+                            <View style={styles.customizationSection}>
+                                <View style={styles.customizationHeader}>
+                                    <View style={styles.customizationHeaderCopy}>
+                                        <Text style={styles.editProfileSectionTitle}>Frames</Text>
+                                        <Text style={styles.editProfileSectionSubtitle}>
+                                            {ownedFrames.length} owned, {profile?.activeFrame?.name ?? "None"} active
+                                        </Text>
+                                    </View>
+                                    <View style={styles.collectionCountPill}>
+                                        <Ionicons name="scan-outline" size={13} color={colors.accent} />
+                                        <Text style={styles.collectionCountText}>{ownedFrames.length}</Text>
+                                    </View>
+                                </View>
+
+                                {profileFramesQuery.isLoading ? (
+                                    <View style={styles.catalogLoadingRow}>
+                                        <ActivityIndicator color={colors.accent} size="small" />
+                                        <Text style={styles.catalogLoadingText}>Loading owned frames</Text>
+                                    </View>
+                                ) : null}
+
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.catalogRow}
+                                >
                                     <TouchableOpacity
-                                        key={frame.id}
                                         activeOpacity={0.84}
                                         style={[
                                             styles.catalogItem,
-                                            profile?.activeFrame?.id === frame.id &&
-                                                styles.catalogItemSelected,
+                                            !profile?.activeFrame && styles.catalogItemSelected,
                                         ]}
-                                        disabled={equipFrameMutation.isPending}
-                                        onPress={() => void handleEquipFrame(frame.id)}
+                                        disabled={equipFrameMutation.isPending || !profile?.activeFrame}
+                                        onPress={() => void handleEquipFrame(null)}
                                     >
-                                        <View style={styles.catalogThumb}>
-                                            <Image
-                                                source={{ uri: frame.imageUrl }}
-                                                resizeMode="contain"
-                                                style={styles.catalogImage}
+                                        <View style={styles.catalogEmptyThumb}>
+                                            <Ionicons
+                                                name={!profile?.activeFrame ? "checkmark-circle" : "remove"}
+                                                size={20}
+                                                color={!profile?.activeFrame ? colors.accent : colors.textSecondary}
                                             />
                                         </View>
-                                        <Text style={styles.catalogItemText} numberOfLines={1}>
-                                            {frame.name}
-                                        </Text>
+                                        <Text style={styles.catalogItemText}>None</Text>
+                                        <View style={[
+                                            styles.catalogActionPill,
+                                            !profile?.activeFrame && styles.catalogActionPillActive,
+                                        ]}>
+                                            <Text style={[
+                                                styles.catalogActionText,
+                                                !profile?.activeFrame && styles.catalogActionTextActive,
+                                            ]}>
+                                                {!profile?.activeFrame ? "Active" : "Clear"}
+                                            </Text>
+                                        </View>
                                     </TouchableOpacity>
-                                ))}
-                            </ScrollView>
-                            {!profileFramesQuery.isLoading && ownedFrames.length === 0 ? (
-                                <Text style={styles.catalogEmptyText}>No owned frames yet.</Text>
-                            ) : null}
+                                    {ownedFrames.map((frame) => {
+                                        const isActive = profile?.activeFrame?.id === frame.id;
+
+                                        return (
+                                            <TouchableOpacity
+                                                key={frame.id}
+                                                activeOpacity={0.84}
+                                                style={[
+                                                    styles.catalogItem,
+                                                    isActive && styles.catalogItemSelected,
+                                                ]}
+                                                disabled={equipFrameMutation.isPending || isActive}
+                                                onPress={() => void handleEquipFrame(frame.id)}
+                                            >
+                                                <View style={styles.catalogThumb}>
+                                                    <Image
+                                                        source={{ uri: frame.imageUrl }}
+                                                        resizeMode="contain"
+                                                        style={styles.catalogImage}
+                                                    />
+                                                </View>
+                                                <Text style={styles.catalogItemText} numberOfLines={1}>
+                                                    {frame.name}
+                                                </Text>
+                                                <View style={[
+                                                    styles.catalogActionPill,
+                                                    isActive && styles.catalogActionPillActive,
+                                                ]}>
+                                                    <Text style={[
+                                                        styles.catalogActionText,
+                                                        isActive && styles.catalogActionTextActive,
+                                                    ]}>
+                                                        {isActive ? "Active" : "Activate"}
+                                                    </Text>
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+                                {!profileFramesQuery.isLoading && ownedFrames.length === 0 ? (
+                                    <View style={styles.catalogEmptyState}>
+                                        <Ionicons name="scan-outline" size={18} color={colors.textSecondary} />
+                                        <Text style={styles.catalogEmptyText}>
+                                            No owned frames yet. Unlock one in the shop to activate it here.
+                                        </Text>
+                                    </View>
+                                ) : null}
+                            </View>
                         </ScrollView>
 
                         <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditProfile}>
+                            <TouchableOpacity
+                                activeOpacity={0.88}
+                                style={styles.cancelEditButton}
+                                onPress={closeEditProfile}
+                            >
                                 <Text style={styles.cancelEditText}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                                style={styles.saveEditButton}
+                                activeOpacity={0.88}
+                                style={[
+                                    styles.saveEditButton,
+                                    updateProfileMutation.isPending && styles.saveEditButtonDisabled,
+                                ]}
                                 onPress={() => void handleSaveProfile()}
                                 disabled={updateProfileMutation.isPending}
                             >
+                                {updateProfileMutation.isPending ? (
+                                    <ActivityIndicator color={colors.onAccent} size="small" />
+                                ) : (
+                                    <Ionicons name="checkmark" size={17} color={colors.onAccent} />
+                                )}
                                 <Text style={styles.saveEditText}>
-                                    {updateProfileMutation.isPending ? "Saving..." : "Save"}
+                                    {updateProfileMutation.isPending ? "Saving..." : "Save changes"}
                                 </Text>
                             </TouchableOpacity>
                         </View>
