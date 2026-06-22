@@ -6,8 +6,8 @@ import * as Sentry from "@sentry/node";
 
 Sentry.init({
     // Set SENTRY_DSN (in .env locally and in the Render dashboard for prod).
-    // When unset, the SDK initializes in a disabled no-op mode — safe to ship.
-    dsn: process.env.SENTRY_DSN,
+    // Empty string when unset → the SDK initializes in a disabled no-op mode.
+    dsn: process.env.SENTRY_DSN ?? "",
 
     environment: process.env.NODE_ENV ?? "production",
 
