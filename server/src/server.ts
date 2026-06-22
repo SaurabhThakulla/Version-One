@@ -1,5 +1,6 @@
 import express from "express";
 import "dotenv/config";
+import * as Sentry from "@sentry/node";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
@@ -131,6 +132,10 @@ app.get("/health", (_req, res) => {
 app.get("/", (req, res) => {
     res.send("Server is Running");
 });
+
+// Sentry Express error handler — must be registered AFTER all routes.
+// Captures unhandled errors thrown in route handlers (5xx by default).
+Sentry.setupExpressErrorHandler(app);
 
 app.listen(process.env.PORT || 5000, () => {
     console.log("Server is Running on Port " + (process.env.PORT || 5000));

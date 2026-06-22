@@ -5,9 +5,9 @@
   "main": "index.ts",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "cross-env NODE_ENV=development tsx watch src/server.ts",
+    "dev": "cross-env NODE_ENV=development tsx watch --import ./src/instrument.ts src/server.ts",
     "build": "tsc",
-    "start": "cross-env NODE_ENV=production node dist/src/server.js",
+    "start": "cross-env NODE_ENV=production node --import ./dist/src/instrument.js dist/src/server.js",
     "drizzle": "drizzle-kit generate --config drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config drizzle.config.ts"
   },
@@ -16,6 +16,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@sentry/node": "^10.59.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
     "bcryptjs": "^3.0.3",

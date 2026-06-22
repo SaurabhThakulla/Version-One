@@ -74,5 +74,9 @@ module.exports = {
                     : productionAppIds.ios,
             },
         ],
+        // Sentry: wires native builds for crash reporting + source map upload.
+        // Upload runs at `eas build` only when SENTRY_AUTH_TOKEN (+ org/project,
+        // via sentry.properties or env) are set; otherwise it's a safe no-op.
+        "@sentry/react-native",
     ],
 };
