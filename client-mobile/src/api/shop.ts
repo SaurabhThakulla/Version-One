@@ -3,6 +3,13 @@ import api from "./axios";
 import type { ProfileCatalogItem } from "./profile";
 import type { UserRole } from "../types/user";
 
+export type MonthlyPurchaseLimit = {
+    allowed: boolean;
+    status: "available" | "pending" | "purchased";
+    resetAt: string;
+    usedAt: string | null;
+};
+
 export type MembershipPlan = {
     id: string;
     title: string;
@@ -12,12 +19,7 @@ export type MembershipPlan = {
     durationDays: number;
     benefits: string[];
     badge: string | null;
-    monthlyPurchaseLimit: {
-        allowed: boolean;
-        status: "available" | "pending" | "purchased";
-        resetAt: string;
-        usedAt: string | null;
-    } | null;
+    monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
 };
 
 export type ShopBanner = {
@@ -39,6 +41,7 @@ export type CoinPass = {
     title: string;
     priceCoins: number;
     durationDays: number;
+    monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
 };
 
 export type ActiveSubscription = {

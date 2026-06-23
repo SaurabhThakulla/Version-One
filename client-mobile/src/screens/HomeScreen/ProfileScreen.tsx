@@ -1325,7 +1325,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     expandedMetrics={exerciseDetail.expandedMetrics}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                    isFreemium={false}
+                    isFreemium={isFreemiumUser}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
                 />

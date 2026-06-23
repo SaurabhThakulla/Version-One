@@ -18,6 +18,9 @@ import { syncUserMembershipRole } from "./membership.service.js";
 const AD_REWARD_COINS = 10;
 const DAILY_AD_LIMIT = 7;
 const MONTHLY_LIMITED_WEEKLY_PLAN_ID = "weekly-membership";
+// The 3-Day Premium pass (the repurposed 'weekly' plan) bought with coins is
+// limited to one purchase per calendar month, resetting on the 1st.
+const MONTHLY_LIMITED_COIN_PASS_ID = "weekly";
 
 export class ShopServiceError extends Error {
     constructor(
@@ -78,6 +81,7 @@ export const getShop = async (userId: string) => {
         claimsToday,
         subscriptions,
         monthlyLimitedOrderRows,
+        monthlyCoinPassOrderRows,
     ] = await Promise.all([
             db
                 .select({ balance: userWallets.balance })
@@ -151,10 +155,29 @@ export const getShop = async (userId: string) => {
                 )
                 .orderBy(desc(membershipOrders.createdAt))
                 .limit(1),
+            db
+                .select({
+                    status: membershipOrders.status,
+                    createdAt: membershipOrders.createdAt,
+                })
+                .from(membershipOrders)
+                .where(
+                    and(
+                        eq(membershipOrders.userId, userId),
+                        eq(membershipOrders.planId, MONTHLY_LIMITED_COIN_PASS_ID),
+                        eq(membershipOrders.provider, "coins"),
+                        gte(membershipOrders.createdAt, monthStart),
+                        lt(membershipOrders.createdAt, nextMonthStart),
+                        eq(membershipOrders.status, "paid")
+                    )
+                )
+                .orderBy(desc(membershipOrders.createdAt))
+                .limit(1),
         ]);
 
     const ownedBannerIds = new Set(ownedRows.map((row) => row.bannerId));
     const monthlyLimitedOrder = monthlyLimitedOrderRows[0] ?? null;
+    const monthlyCoinPassOrder = monthlyCoinPassOrderRows[0] ?? null;
 
     return {
         userRole,
@@ -205,6 +228,12 @@ export const getShop = async (userId: string) => {
                 title: plan.title,
                 priceCoins: plan.priceCoins,
                 durationDays: plan.durationDays,
+                monthlyPurchaseLimit: {
+                    allowed: !monthlyCoinPassOrder,
+                    status: monthlyCoinPassOrder ? "purchased" : "available",
+                    resetAt: nextMonthStart.toISOString(),
+                    usedAt: monthlyCoinPassOrder?.createdAt.toISOString() ?? null,
+                },
             })),
         banners: bannerRows.map((banner) => ({
             id: banner.id,
@@ -756,6 +785,31 @@ export const purchaseMembershipWithCoins = async (
                 "Idempotency key was already used for another membership purchase",
                 409
             );
+        }
+
+        if (plan.id === MONTHLY_LIMITED_COIN_PASS_ID) {
+            const { monthStart, nextMonthStart } = getCalendarMonthWindow();
+            const [monthlyPassOrder] = await tx
+                .select({ id: membershipOrders.id })
+                .from(membershipOrders)
+                .where(
+                    and(
+                        eq(membershipOrders.userId, userId),
+                        eq(membershipOrders.planId, plan.id),
+                        eq(membershipOrders.provider, "coins"),
+                        gte(membershipOrders.createdAt, monthStart),
+                        lt(membershipOrders.createdAt, nextMonthStart),
+                        eq(membershipOrders.status, "paid")
+                    )
+                )
+                .limit(1);
+
+            if (monthlyPassOrder) {
+                throw new ShopServiceError(
+                    `You can buy this pass once per month. It resets on ${nextMonthStart.toISOString().slice(0, 10)}.`,
+                    409
+                );
+            }
         }
 
         if (wallet.balance < plan.priceCoins) {

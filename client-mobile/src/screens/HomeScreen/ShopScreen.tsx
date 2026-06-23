@@ -242,6 +242,10 @@ function CoinPassRow({
     disabled: boolean;
     onBuy: () => void;
 }) {
+    const monthlyLimit = pass.monthlyPurchaseLimit;
+    const isMonthlyLimitBlocked = Boolean(monthlyLimit && !monthlyLimit.allowed);
+    const resetLabel = monthlyLimit ? formatResetDate(monthlyLimit.resetAt) : "";
+
     return (
         <View style={styles.bannerCard}>
             <View style={styles.bannerPreview}>
@@ -254,21 +258,36 @@ function CoinPassRow({
             <View style={styles.bannerCopy}>
                 <Text style={styles.bannerTitle}>{pass.title}</Text>
                 <Text style={styles.bannerSubtitle}>
-                    Premium access for {formatDuration(pass.durationDays)}
+                    {isMonthlyLimitBlocked
+                        ? `Used this month · resets ${resetLabel}`
+                        : `Premium access for ${formatDuration(pass.durationDays)}`}
                 </Text>
             </View>
             <TouchableOpacity
                 activeOpacity={0.86}
                 style={[
                     styles.coinButton,
-                    (pending || disabled) && styles.buttonDisabled,
+                    (pending || disabled || isMonthlyLimitBlocked) &&
+                        styles.buttonDisabled,
                 ]}
                 onPress={onBuy}
-                disabled={pending || disabled}
+                disabled={pending || disabled || isMonthlyLimitBlocked}
             >
-                <CoinIcon size={18} />
+                {isMonthlyLimitBlocked ? (
+                    <Ionicons
+                        name="lock-closed-outline"
+                        size={18}
+                        color={colors.warning}
+                    />
+                ) : (
+                    <CoinIcon size={18} />
+                )}
                 <Text style={styles.coinButtonText}>
-                    {pending ? "..." : formatCoins(pass.priceCoins)}
+                    {isMonthlyLimitBlocked
+                        ? "Next month"
+                        : pending
+                          ? "..."
+                          : formatCoins(pass.priceCoins)}
                 </Text>
             </TouchableOpacity>
         </View>
