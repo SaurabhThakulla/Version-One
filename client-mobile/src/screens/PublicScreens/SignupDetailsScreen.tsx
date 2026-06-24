@@ -114,6 +114,7 @@ export default function SignupDetailsScreen() {
                         <CustomButton
                             title={isSubmitting ? "Sending code..." : "Continue"}
                             onPress={handleContinue}
+                            disabled={isSubmitting}
                         />
 
                         <View style={styles.stepRow}>

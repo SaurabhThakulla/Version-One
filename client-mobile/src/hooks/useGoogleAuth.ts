@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import { makeRedirectUri } from "expo-auth-session";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import api from "../api/axios";
 import type { User } from "../api/auth";
@@ -34,10 +34,13 @@ function getParam(url: string, key: string): string | null {
 export function useGoogleAuth() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const loadingRef = useRef(false);
     const setToken = useAuthStore((s) => s.setToken);
     const setUser = useAuthStore((s) => s.setUser);
 
     const signIn = useCallback(async () => {
+        if (loadingRef.current) return;
+
         setError(null);
 
         const baseUrl = api.defaults.baseURL?.replace(/\/$/, "");
@@ -47,6 +50,7 @@ export function useGoogleAuth() {
         }
 
         try {
+            loadingRef.current = true;
             setLoading(true);
 
             // exp://… in Expo Go, aurax://… in a dev/standalone build.
@@ -77,6 +81,7 @@ export function useGoogleAuth() {
         } catch {
             setError("Google sign-in failed. Please try again.");
         } finally {
+            loadingRef.current = false;
             setLoading(false);
         }
     }, [setToken, setUser]);

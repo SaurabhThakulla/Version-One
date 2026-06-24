@@ -285,6 +285,10 @@ export default function CreateActionCard({
             {isPostCard ? renderPostComposerCard() : renderStandardActionCard()}
 
             {/* ── Composer modal (FB "Create post" style) ── */}
+            {/* Mounted only while open so the heavy composer subtree isn't built
+                on every feed render. animationType is "none", so deferring the
+                mount changes no animation/UI behavior. */}
+            {showModal && (
             <Modal
                 visible={showModal}
                 transparent
@@ -493,6 +497,7 @@ export default function CreateActionCard({
                     </KeyboardAvoidingView>
                 </View>
             </Modal>
+            )}
         </>
     );
 }

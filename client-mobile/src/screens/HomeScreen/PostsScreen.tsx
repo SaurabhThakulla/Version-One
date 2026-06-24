@@ -27,6 +27,8 @@ import { addPost, getPosts, Post, POST_TAGS, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { useButtonLock } from "../../hooks/useButtonLock";
+import { useDebounce } from "../../hooks/useDebounce";
 import { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -108,10 +110,16 @@ export default function FeedScreen() {
     const token = useAuthStore((state) => state.token);
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
+    const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
+    const fetchingPostsRef = React.useRef(false);
+    const loadingMoreRef = React.useRef(false);
 
-    const normalizedQuery = searchQuery.trim().toLowerCase();
+    // Keep the input instant, but defer the list filtering to a debounced
+    // value so fast typing doesn't re-filter the whole feed on every keystroke.
+    const debouncedSearchQuery = useDebounce(searchQuery, 600);
+    const normalizedQuery = debouncedSearchQuery.trim().toLowerCase();
     const visiblePosts = normalizedQuery
         ? fetchedPosts.filter((post) =>
               [post.title, post.description, post.username]
@@ -129,7 +137,12 @@ export default function FeedScreen() {
             return;
         }
 
+        if (fetchingPostsRef.current) {
+            return;
+        }
+
         try {
+            fetchingPostsRef.current = true;
             setFetching(true);
             // Reset pagination state on fresh fetch
             setNextCursor(null);
@@ -144,15 +157,19 @@ export default function FeedScreen() {
         } catch (error) {
             console.error("Failed to fetch posts:", error);
         } finally {
+            fetchingPostsRef.current = false;
             setFetching(false);
         }
     }, [token]);
 
     const fetchMorePosts = useCallback(async () => {
-        // Guard: don't fetch if already loading, no more pages, or no cursor
-        if (loadingMore || !hasNextPage || !nextCursor || !token) return;
+        // Guard: don't fetch if already loading, no more pages, or no cursor.
+        // Check the ref (synchronous) so rapid scroll events can't fire several
+        // requests with the same cursor before `loadingMore` state updates.
+        if (loadingMoreRef.current || loadingMore || !hasNextPage || !nextCursor || !token) return;
 
         try {
+            loadingMoreRef.current = true;
             setLoadingMore(true);
             const response = await getPosts(token, nextCursor);
 
@@ -165,6 +182,7 @@ export default function FeedScreen() {
         } catch (error) {
             console.error("Failed to fetch more posts:", error);
         } finally {
+            loadingMoreRef.current = false;
             setLoadingMore(false);
         }
     }, [loadingMore, hasNextPage, nextCursor, token]);
@@ -268,7 +286,7 @@ export default function FeedScreen() {
         });
     };
 
-    const handleVote = async (postId: string) => {
+    const handleVote = (postId: string) => {
         if (!token) {
             setToastMsg("You must be logged in to vote");
             return;
@@ -279,66 +297,68 @@ export default function FeedScreen() {
             return;
         }
 
-        if (votingPostId === postId) {
+        if (isVotePending || votingPostId === postId) {
             return;
         }
 
-        const previousPosts = fetchedPosts;
+        void runVoteAction(async () => {
+            const previousPosts = fetchedPosts;
 
-        setFetchedPosts((prevPosts) =>
-            prevPosts.map((post) => {
-                if (post.id !== postId) {
-                    return post;
+            setVotingPostId(postId);
+            setFetchedPosts((prevPosts) =>
+                prevPosts.map((post) => {
+                    if (post.id !== postId) {
+                        return post;
+                    }
+
+                    return {
+                        ...post,
+                        userVoted: !post.userVoted,
+                        votes: post.userVoted ? post.votes - 1 : post.votes + 1,
+                    };
+                })
+            );
+
+            try {
+                const response = await votePost(token, postId);
+
+                if (!response.success) {
+                    setFetchedPosts(previousPosts);
+                    setToastMsg(response.message || "Failed to vote");
+                    return;
                 }
 
-                return {
-                    ...post,
-                    userVoted: !post.userVoted,
-                    votes: post.userVoted ? post.votes - 1 : post.votes + 1,
-                };
-            })
-        );
+                if (typeof response.userVoted === "boolean") {
+                    const serverUserVoted = response.userVoted;
 
-        try {
-            setVotingPostId(postId);
-            const response = await votePost(token, postId);
+                    setFetchedPosts((prevPosts) =>
+                        prevPosts.map((post) => {
+                            if (post.id !== postId) {
+                                return post;
+                            }
 
-            if (!response.success) {
+                            const voteChange = serverUserVoted === post.userVoted
+                                ? 0
+                                : serverUserVoted
+                                    ? 1
+                                    : -1;
+
+                            return {
+                                ...post,
+                                userVoted: serverUserVoted,
+                                votes: Math.max(post.votes + voteChange, 0),
+                            };
+                        })
+                    );
+                }
+            } catch (error) {
                 setFetchedPosts(previousPosts);
-                setToastMsg(response.message || "Failed to vote");
-                return;
+                const message = error instanceof Error ? error.message : "Failed to vote";
+                setToastMsg(message);
+            } finally {
+                setVotingPostId(null);
             }
-
-            if (typeof response.userVoted === "boolean") {
-                const serverUserVoted = response.userVoted;
-
-                setFetchedPosts((prevPosts) =>
-                    prevPosts.map((post) => {
-                        if (post.id !== postId) {
-                            return post;
-                        }
-
-                        const voteChange = serverUserVoted === post.userVoted
-                            ? 0
-                            : serverUserVoted
-                                ? 1
-                                : -1;
-
-                        return {
-                            ...post,
-                            userVoted: serverUserVoted,
-                            votes: Math.max(post.votes + voteChange, 0),
-                        };
-                    })
-                );
-            }
-        } catch (error) {
-            setFetchedPosts(previousPosts);
-            const message = error instanceof Error ? error.message : "Failed to vote";
-            setToastMsg(message);
-        } finally {
-            setVotingPostId(null);
-        }
+        });
     };
 
     return (
@@ -440,7 +460,7 @@ export default function FeedScreen() {
                                         voteControl={
                                             <VoteControl
                                                 isVoted={post.userVoted}
-                                                disabled={votingPostId === post.id}
+                                                disabled={isVotePending || votingPostId === post.id}
                                                 onPress={() => handleVote(post.id)}
                                             />
                                         }

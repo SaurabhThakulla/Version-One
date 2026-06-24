@@ -432,6 +432,7 @@ export default function ShopScreen() {
     }
 
     const handleChoosePlan = async (plan: MembershipPlan) => {
+        if (createOrderMutation.isPending) return;
         setPendingPlanId(plan.id);
 
         try {
@@ -450,6 +451,7 @@ export default function ShopScreen() {
     };
 
     const handleBuyCoinPass = async (pass: CoinPass) => {
+        if (purchaseMembershipMutation.isPending) return;
         setPendingCoinPassId(pass.id);
 
         try {
@@ -466,6 +468,7 @@ export default function ShopScreen() {
     };
 
     const handleBuyBanner = async (banner: ShopBanner) => {
+        if (purchaseBannerMutation.isPending) return;
         if (banner.owned) {
             setToastMsg("You already own this banner.");
             return;
@@ -487,6 +490,7 @@ export default function ShopScreen() {
     };
 
     const handleBuyFrame = async (frame: ProfileShopItem) => {
+        if (buyProfileFrameMutation.isPending) return;
         if (frame.owned) {
             setToastMsg("You already own this frame.");
             return;

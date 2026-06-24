@@ -34,6 +34,7 @@ export default function NewPasswordScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const handleReset = async () => {
+        if (isSubmitting) return;
         if (password.length < 8) {
             setToastMsg("Password must be at least 8 characters.");
             return;
@@ -112,6 +113,7 @@ export default function NewPasswordScreen() {
                             <CustomButton
                                 title={isSubmitting ? "Resetting..." : "Reset Password"}
                                 onPress={handleReset}
+                                disabled={isSubmitting}
                             />
                         </View>
 

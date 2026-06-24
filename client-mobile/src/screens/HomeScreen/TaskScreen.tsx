@@ -16,6 +16,7 @@ import Animated, {
     withSpring,
     withTiming,
 } from "react-native-reanimated";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,14 +26,16 @@ import CreateActionCard from "../../components/ui/CreateActionCard";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { Category } from "../../api/categories";
-import { Task } from "../../api/tasks";
+import { Task, type TasksResponse } from "../../api/tasks";
 import { useCategoriesQuery, useTasksQuery } from "../../hooks/queries/useTasksQuery";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useAddTaskMutation,
     useDeleteTaskMutation,
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
+import { useButtonLock } from "../../hooks/useButtonLock";
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 
@@ -41,6 +44,7 @@ type NavigationProp = NativeStackNavigationProp<any>;
 type TaskRowProps = {
     item: Task;
     isMutating: boolean;
+    isToggleLocked: boolean;
     onDelete: (taskId: string, taskTitle: string) => void;
     onToggle: (taskId: string, currentStatus: boolean) => void;
 };
@@ -48,6 +52,7 @@ type TaskRowProps = {
 const TaskRow = memo(function TaskRow({
     item,
     isMutating,
+    isToggleLocked,
     onDelete,
     onToggle,
 }: TaskRowProps) {
@@ -82,7 +87,7 @@ const TaskRow = memo(function TaskRow({
                     onLongPress={() => {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     }}
-                    disabled={isMutating || item.id.startsWith("temp-")}
+                    disabled={isMutating || isToggleLocked || item.id.startsWith("temp-")}
                 >
                     <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
                     <Animated.View style={animatedCheckStyle}>
@@ -111,6 +116,7 @@ export default function TaskScreen() {
     const route = useRoute<any>();
     const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.token);
+    const queryClient = useQueryClient();
 
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
     const [showModal, setShowModal] = useState(false);
@@ -122,6 +128,7 @@ export default function TaskScreen() {
     const addTaskMutation = useAddTaskMutation();
     const updateTaskMutation = useUpdateTaskMutation();
     const deleteTaskMutation = useDeleteTaskMutation();
+    const { isPending: isTaskTogglePending, runAction: runTaskToggleAction } = useButtonLock();
     const categories = useMemo(function () {
         return (categoriesQuery.data?.categories ?? []).map(function (cat: Category, index: number) {
             return {
@@ -168,28 +175,51 @@ export default function TaskScreen() {
         }
     };
 
-    const handleToggleTask = async (taskId: string, currentStatus: boolean) => {
-        if (!token) return;
+    const handleToggleTask = (taskId: string, currentStatus: boolean) => {
+        if (!token || !selectedCategoryId) return;
 
         if (taskId.startsWith("temp-")) {
             setToastMsg("Please wait for task sync");
             return;
         }
 
-        setMutatingTaskId(taskId);
-        try {
-            const response = await updateTaskMutation.mutateAsync({
-                taskId,
-                status: !currentStatus,
-            });
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to update task");
+        void runTaskToggleAction(async () => {
+            const nextStatus = !currentStatus;
+            const tasksQueryKey = queryKeys.tasks.byCategory(selectedCategoryId);
+            const previousTasks = queryClient.getQueryData<TasksResponse>(tasksQueryKey);
+
+            setMutatingTaskId(taskId);
+            if (previousTasks) {
+                queryClient.setQueryData<TasksResponse>(tasksQueryKey, {
+                    ...previousTasks,
+                    tasks: previousTasks.tasks.map((task) =>
+                        task.id === taskId
+                            ? { ...task, status: nextStatus }
+                            : task
+                    ),
+                });
             }
-        } catch (error) {
-            setToastMsg("Failed to update task");
-        } finally {
-            setMutatingTaskId(null);
-        }
+
+            try {
+                const response = await updateTaskMutation.mutateAsync({
+                    taskId,
+                    status: nextStatus,
+                });
+                if (!response.success) {
+                    if (previousTasks) {
+                        queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
+                    }
+                    setToastMsg(response.message || "Failed to update task");
+                }
+            } catch (error) {
+                if (previousTasks) {
+                    queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
+                }
+                setToastMsg("Failed to update task");
+            } finally {
+                setMutatingTaskId(null);
+            }
+        });
     };
 
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
@@ -318,6 +348,7 @@ export default function TaskScreen() {
                         <TaskRow
                             item={item}
                             isMutating={mutatingTaskId === item.id}
+                            isToggleLocked={isTaskTogglePending}
                             onDelete={handleDeleteTask}
                             onToggle={handleToggleTask}
                         />
@@ -414,7 +445,11 @@ export default function TaskScreen() {
                                     }}>
                                         <TouchableOpacity
                                             onPress={() => handleToggleTask(item.id, item.status)}
-                                            disabled={mutatingTaskId === item.id || item.id.startsWith("temp-")}
+                                            disabled={
+                                                mutatingTaskId === item.id ||
+                                                isTaskTogglePending ||
+                                                item.id.startsWith("temp-")
+                                            }
                                             style={{
                                                 width: 24,
                                                 height: 24,

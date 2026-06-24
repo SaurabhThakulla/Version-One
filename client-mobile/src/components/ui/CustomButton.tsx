@@ -14,11 +14,13 @@ import { colors, fonts, radii } from "../../styling/theme";
 type Props = {
     title: string;
     onPress?: () => void;
+    disabled?: boolean;
 };
 
 export default function CustomButton({
     title,
     onPress,
+    disabled = false,
 }: Props) {
     const scale = useSharedValue(1);
     const animatedStyle = useAnimatedStyle(() => ({
@@ -29,6 +31,7 @@ export default function CustomButton({
         <Animated.View style={animatedStyle}>
             <TouchableOpacity
                 onPress={onPress}
+                disabled={disabled}
                 onPressIn={() => {
                     scale.value = withSpring(0.97, { damping: 20, stiffness: 400 });
                 }}

@@ -29,6 +29,7 @@ export default function ForgotPasswordScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const handleSend = async () => {
+        if (isSubmitting) return;
         const trimmed = email.trim();
         if (!trimmed) {
             setToastMsg("Please enter your email address.");
@@ -97,6 +98,7 @@ export default function ForgotPasswordScreen() {
                             <CustomButton
                                 title={isSubmitting ? "Sending..." : "Send Reset Code"}
                                 onPress={handleSend}
+                                disabled={isSubmitting}
                             />
                         </View>
 

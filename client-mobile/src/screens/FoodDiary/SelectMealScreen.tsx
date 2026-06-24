@@ -50,6 +50,7 @@ import {
     useMyFoodDiaryFoodsQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { useDebounce } from "../../hooks/useDebounce";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
@@ -142,9 +143,12 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const { mealType, diaryDate, initialTab = "all", initialQuery = "", autoSelectFoodId } = route.params;
     const [activeTab, setActiveTab] = useState<FoodTab>(initialTab);
     const [searchValue, setSearchValue] = useState(initialQuery);
-    const [debouncedSearchValue, setDebouncedSearchValue] = useState(
-        initialQuery.trim().length >= 2 ? initialQuery.trim() : ""
-    );
+    // Typing stays instant; only queries with 2+ characters drive the food
+    // search API, debounced so we don't hit the backend on every keystroke.
+    const trimmedSearchValue = searchValue.trim();
+    const debouncedTrimmed = useDebounce(trimmedSearchValue, 500);
+    const debouncedSearchValue =
+        trimmedSearchValue.length < 2 ? "" : debouncedTrimmed;
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
@@ -162,7 +166,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const addFoodMutation = useAddSelectedFoodDiaryMealMutation(diaryDate);
     const logMealMutation = useLogFoodDiaryCustomMealMutation(diaryDate);
 
-    const normalizedSearchValue = searchValue.trim();
+    const normalizedSearchValue = trimmedSearchValue;
     const normalizedSearchLower = normalizedSearchValue.toLowerCase();
     const searchResults = foodSearchQuery.data?.foods ?? [];
     const suggestions = suggestionsQuery.data?.foods ?? [];
@@ -177,21 +181,6 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             * selectedQuantity
             / selectedServingOption.quantity
         : 0;
-
-    useEffect(() => {
-        const normalizedQuery = searchValue.trim();
-
-        if (normalizedQuery.length < 2) {
-            setDebouncedSearchValue("");
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            setDebouncedSearchValue(normalizedQuery);
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [searchValue]);
 
     const recentFoods = useMemo(() => {
         const foodsById = new Map<string, FoodDiarySearchResult>();

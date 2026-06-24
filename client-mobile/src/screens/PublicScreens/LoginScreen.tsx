@@ -51,6 +51,7 @@ export default function LoginScreen() {
     }, [googleError]);
 
     const handleLogin = async () => {
+        if (isSubmitting) return;
         if (!email || !password) {
             setToastMsg("Please fill in email and password.");
             return;
@@ -124,6 +125,7 @@ export default function LoginScreen() {
                         <CustomButton
                             title={isSubmitting ? "Logging in..." : "Login"}
                             onPress={handleLogin}
+                            disabled={isSubmitting}
                         />
 
                         <TouchableOpacity

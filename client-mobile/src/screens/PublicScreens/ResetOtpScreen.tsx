@@ -47,6 +47,7 @@ export default function ResetOtpScreen() {
     const isExpired = secondsLeft === 0;
 
     const handleVerify = async () => {
+        if (isSubmitting) return;
         if (otp.length < OTP_LENGTH) {
             setToastMsg(`Please enter the ${OTP_LENGTH}-digit code.`);
             return;
@@ -157,7 +158,7 @@ export default function ResetOtpScreen() {
                             (otp.length < OTP_LENGTH || isSubmitting) && styles.verifyBtnDisabled,
                         ]}
                         onPress={handleVerify}
-                        disabled={isSubmitting}
+                        disabled={otp.length < OTP_LENGTH || isSubmitting}
                         activeOpacity={otp.length === OTP_LENGTH ? 0.85 : 1}
                     >
                         <Text
