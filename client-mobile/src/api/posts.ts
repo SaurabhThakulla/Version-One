@@ -3,6 +3,26 @@ import api from "./axios";
 import type { ProfileCatalogItem, ProfilePost } from "./profile";
 import type { UserRole } from "../types/user";
 
+/**
+ * Fixed set of post tags. A post no longer has a free-text title — the user
+ * picks one of these tags, which is shown highlighted at the top of the post.
+ * Keep this list in sync with POST_TAGS in server/src/utils/zod.ts.
+ */
+export const POST_TAGS = [
+    "Workout",
+    "Nutrition",
+    "Progress",
+    "Question",
+    "Motivation",
+    "Recipe",
+    "Milestone",
+    "Advice",
+    "Recovery",
+    "General",
+] as const;
+
+export type PostTag = (typeof POST_TAGS)[number];
+
 export type AuthorProfileCustomization = {
     avatarUrl: string | null;
     bannerUrl: string | null;

@@ -49,7 +49,11 @@ export default function ProfilePostCard({
                 </View>
             ) : null}
 
-            <Text style={styles.postTitle}>{title}</Text>
+            <View style={styles.titleTagRow}>
+                <View style={styles.titleTag}>
+                    <Text style={styles.titleTagText}>{title}</Text>
+                </View>
+            </View>
             <Text style={styles.postDescription} numberOfLines={descriptionNumberOfLines}>
                 {description}
             </Text>
@@ -112,12 +116,26 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
         fontSize: 10,
     },
-    postTitle: {
-        color: colors.text,
-        fontSize: 13,
-        fontWeight: "600",
-        lineHeight: 20,
+    titleTagRow: {
+        flexDirection: "row",
         marginBottom: 6,
+    },
+    titleTag: {
+        alignSelf: "flex-start",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentStrong,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+    },
+    titleTagText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        fontWeight: "700",
+        letterSpacing: 0.4,
+        textTransform: "uppercase",
     },
     postDescription: {
         color: colors.textSecondary,

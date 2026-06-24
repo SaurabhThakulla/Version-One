@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopToast from "../TopToast";
+import TagSelector from "./TagSelector";
 import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/theme";
 
 const EMOJI_OPTIONS = ["😀", "🔥", "🎉", "👍", "❤️", "💡", "✅", "⭐"];
@@ -43,6 +44,11 @@ type Props = {
     modalTitle?: string;
     titleLabel?: string;
     titlePlaceholder?: string;
+    /**
+     * When provided, the title becomes a fixed set of selectable tag chips
+     * instead of a free-text input. The chosen tag is passed back as `title`.
+     */
+    titleOptions?: readonly string[];
     descriptionLabel?: string;
     descriptionPlaceholder?: string;
     titleMaxLength?: number;
@@ -70,6 +76,7 @@ export default function CreateActionCard({
     modalTitle,
     titleLabel = "Title",
     titlePlaceholder = "Enter a title",
+    titleOptions,
     descriptionLabel = "Description",
     descriptionPlaceholder = "Add a short description",
     titleMaxLength = 40,
@@ -91,6 +98,7 @@ export default function CreateActionCard({
     const [attachedImage, setAttachedImage] = useState<CreateActionImage | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
+    const isTagMode = !!titleOptions && titleOptions.length > 0;
 
     const resetForm = () => {
         setTitleValue("");
@@ -150,7 +158,11 @@ export default function CreateActionCard({
 
     const handleCreate = async () => {
         if (!titleValue.trim()) {
-            setToastMsg(`Please enter a ${titleLabel.toLowerCase()}.`);
+            setToastMsg(
+                isTagMode
+                    ? `Please select a ${titleLabel.toLowerCase()}.`
+                    : `Please enter a ${titleLabel.toLowerCase()}.`
+            );
             return;
         }
 
@@ -302,6 +314,7 @@ export default function CreateActionCard({
                                     disabled={loading}
                                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                     style={modalStyles.headerSideBtn}
+                                    activeOpacity={1}
                                 >
                                     <Ionicons name="close" size={26} color={colors.text} />
                                 </TouchableOpacity>
@@ -318,7 +331,7 @@ export default function CreateActionCard({
                                     ]}
                                     onPress={handleCreate}
                                     disabled={!canSubmit || loading}
-                                    activeOpacity={0.8}
+                                    activeOpacity={1}
                                 >
                                     {loading ? (
                                         <ActivityIndicator color={colors.onAccent} size="small" />
@@ -350,27 +363,44 @@ export default function CreateActionCard({
                                     </View>
                                 </View>
 
-                                {/* Title field — boxed with leading icon */}
+                                {/* Title field — a tag picker when titleOptions are
+                                    provided, otherwise a free-text input. */}
                                 <View style={modalStyles.fieldBox}>
                                     <View style={modalStyles.fieldHeader}>
                                         <View style={modalStyles.fieldIconWrap}>
-                                            <Ionicons name="text" size={14} color={accentColor} />
+                                            <Ionicons
+                                                name={isTagMode ? "pricetag" : "text"}
+                                                size={14}
+                                                color={accentColor}
+                                            />
                                         </View>
                                         <Text style={modalStyles.fieldLabel}>{titleLabel}</Text>
-                                        <Text style={modalStyles.charCount}>
-                                            {titleValue.length}/{titleMaxLength}
-                                        </Text>
+                                        {!isTagMode && (
+                                            <Text style={modalStyles.charCount}>
+                                                {titleValue.length}/{titleMaxLength}
+                                            </Text>
+                                        )}
                                     </View>
-                                    <TextInput
-                                        style={modalStyles.titleInput}
-                                        placeholder={titlePlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
-                                        value={titleValue}
-                                        onChangeText={setTitleValue}
-                                        editable={!loading}
-                                        maxLength={titleMaxLength}
-                                        autoFocus
-                                    />
+                                    {isTagMode ? (
+                                        <TagSelector
+                                            options={titleOptions!}
+                                            value={titleValue || null}
+                                            onChange={setTitleValue}
+                                            disabled={loading}
+                                            accentColor={accentColor}
+                                        />
+                                    ) : (
+                                        <TextInput
+                                            style={modalStyles.titleInput}
+                                            placeholder={titlePlaceholder}
+                                            placeholderTextColor={colors.textTertiary}
+                                            value={titleValue}
+                                            onChangeText={setTitleValue}
+                                            editable={!loading}
+                                            maxLength={titleMaxLength}
+                                            autoFocus
+                                        />
+                                    )}
                                 </View>
 
                                 {/* Description field — boxed with leading icon */}
@@ -408,7 +438,7 @@ export default function CreateActionCard({
                                         <TouchableOpacity
                                             style={modalStyles.imageRemoveBtn}
                                             onPress={() => setAttachedImage(null)}
-                                            activeOpacity={0.8}
+                                            activeOpacity={1}
                                         >
                                             <Ionicons name="close" size={16} color={colors.onAccent} />
                                         </TouchableOpacity>
@@ -423,7 +453,7 @@ export default function CreateActionCard({
                                                 key={emoji}
                                                 style={modalStyles.emojiOption}
                                                 onPress={() => handleEmojiPress(emoji)}
-                                                activeOpacity={0.7}
+                                                activeOpacity={1}
                                             >
                                                 <Text style={modalStyles.emojiOptionText}>{emoji}</Text>
                                             </TouchableOpacity>
@@ -441,7 +471,7 @@ export default function CreateActionCard({
                                             style={modalStyles.attachBtn}
                                             onPress={handlePickImage}
                                             disabled={loading}
-                                            activeOpacity={0.7}
+                                            activeOpacity={1}
                                         >
                                             <Ionicons name="image" size={22} color="#45BD62" />
                                         </TouchableOpacity>
@@ -453,7 +483,7 @@ export default function CreateActionCard({
                                         ]}
                                         onPress={() => setShowEmojiPicker((prev) => !prev)}
                                         disabled={loading}
-                                        activeOpacity={0.7}
+                                        activeOpacity={1}
                                     >
                                         <Ionicons name="happy" size={22} color="#F7B928" />
                                     </TouchableOpacity>

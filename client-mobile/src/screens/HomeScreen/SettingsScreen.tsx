@@ -16,13 +16,14 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getMyVotedPosts, type Post } from "../../api/posts";
+import { getMyVotedPosts, POST_TAGS, type Post } from "../../api/posts";
 import type { Profile, ProfileImagePayload } from "../../api/profile";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
 import ProfilePostsList, {
     ProfilePostListItem,
 } from "../../components/profile/ProfilePostsList";
+import TagSelector from "../../components/ui/TagSelector";
 import TopToast from "../../components/TopToast";
 import {
     useDeleteAccountMutation,
@@ -969,13 +970,15 @@ export default function SettingsScreen() {
                 <View style={styles.modalBackdrop}>
                     <View style={styles.editModalCard}>
                         <Text style={styles.editModalTitle}>Edit Post</Text>
-                        <TextInput
-                            value={editTitle}
-                            onChangeText={setEditTitle}
-                            placeholder="Post title"
-                            placeholderTextColor={colors.textSecondary}
-                            style={styles.editInput}
-                        />
+                        <Text style={styles.editFieldLabel}>Tag</Text>
+                        <View style={styles.editTagSelector}>
+                            <TagSelector
+                                options={POST_TAGS}
+                                value={editTitle || null}
+                                onChange={setEditTitle}
+                                disabled={savingPost}
+                            />
+                        </View>
                         <TextInput
                             value={editDescription}
                             onChangeText={setEditDescription}

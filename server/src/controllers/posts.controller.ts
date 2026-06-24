@@ -26,18 +26,6 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
         const { title, description, image, mimeType } = parse;
         const userId = req.userId!.id;
 
-        const existing = await db.select().from(posts).where(and(
-            eq(posts.title, title),
-            eq(posts.userId, userId)
-        ));
-
-        if (existing.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "Post already exist"
-            });
-        }
-
         let imageUrl: string | null = null;
         if (image) {
             const upload = await uploadImageToCloudinary({
@@ -105,18 +93,6 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
             return res.status(404).json({
                 success: false,
                 message: "Post not found"
-            });
-        }
-
-        const duplicateTitle = await db.select().from(posts).where(and(
-            eq(posts.title, title),
-            eq(posts.userId, userId)
-        ));
-
-        if (duplicateTitle.some((post) => post.id !== id)) {
-            return res.status(409).json({
-                success: false,
-                message: "Post already exist"
             });
         }
 

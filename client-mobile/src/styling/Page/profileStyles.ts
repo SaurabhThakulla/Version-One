@@ -1033,6 +1033,10 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
 
+    editTagSelector: {
+        marginBottom: 12,
+    },
+
     // Read-only field (e.g. email) — looks like an input but isn't editable.
     editReadonlyField: {
         minHeight: 50,

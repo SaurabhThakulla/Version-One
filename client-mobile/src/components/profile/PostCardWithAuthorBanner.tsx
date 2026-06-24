@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -6,12 +6,11 @@ import type { Post } from "../../api/posts";
 import { colors as themeColors, createThemedStyles, fonts } from "../../styling/theme";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
-import ProfileBanner from "./ProfileBanner";
 
 type Props = {
     post: Post;
     initials: string;
-    /** Primary "like" control (the animated ∞ vote button). */
+    /** Primary "like" control (the animated infinity vote button). */
     voteControl?: ReactNode;
     onAuthorPress?: () => void;
     onComment?: () => void;
@@ -20,10 +19,9 @@ type Props = {
     onMore?: () => void;
 };
 
-/** Instagram-style relative timestamp: "just now", "5m", "3h", "2d", "4w". */
 const formatRelativeTime = (iso: string) => {
     const then = new Date(iso).getTime();
-    if (Number.isNaN(then)) return "";
+    if (Number.isNaN(then)) return "now";
 
     const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
     if (seconds < 60) return "just now";
@@ -40,7 +38,10 @@ const formatRelativeTime = (iso: string) => {
     const weeks = Math.floor(days / 7);
     if (weeks < 5) return `${weeks}w`;
 
-    return new Date(iso).toLocaleDateString();
+    return new Date(iso).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+    });
 };
 
 const formatVotes = (votes: number) =>
@@ -51,53 +52,70 @@ export default function PostCardWithAuthorBanner({
     initials,
     voteControl,
     onAuthorPress,
-    onComment,
-    onShare,
     onSave,
     onMore,
 }: Props) {
+    const [isSaved, setIsSaved] = useState(false);
+    const hasDescription = post.description.trim().length > 0;
+    const handleSavePress = () => {
+        setIsSaved((current) => !current);
+        onSave?.();
+    };
+
     return (
         <View style={styles.card}>
-            <ProfileBanner bannerUrl={post.authorProfile?.bannerUrl} height={92}>
-                <View style={styles.headerContent}>
-                    <TouchableOpacity
-                        activeOpacity={0.74}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${post.username}'s profile`}
-                        onPress={onAuthorPress}
-                        style={styles.authorRow}
-                    >
-                        <AvatarWithFrame
-                            avatarUrl={post.authorProfile?.avatarUrl}
-                            frame={post.authorProfile?.activeFrame}
-                            initials={initials}
-                            size={44}
-                        />
-                        <View style={styles.authorCopy}>
-                            <View style={styles.authorNameRow}>
-                                <Text style={styles.authorName} numberOfLines={1}>
-                                    {post.username}
-                                </Text>
-                                <PremiumVerificationTick role={post.authorRole} size={14} />
-                            </View>
-                            <Text style={styles.postTime}>
-                                {formatRelativeTime(post.createdAt)}
+            <View style={styles.header}>
+                <TouchableOpacity
+                    activeOpacity={0.74}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${post.username}'s profile`}
+                    onPress={onAuthorPress}
+                    style={styles.authorRow}
+                >
+                    <AvatarWithFrame
+                        avatarUrl={post.authorProfile?.avatarUrl}
+                        frame={post.authorProfile?.activeFrame}
+                        initials={initials}
+                        size={44}
+                    />
+                    <View style={styles.authorCopy}>
+                        <View style={styles.authorNameRow}>
+                            <Text style={styles.authorName} numberOfLines={1}>
+                                {post.username}
                             </Text>
+                            <PremiumVerificationTick role={post.authorRole} size={14} />
                         </View>
-                    </TouchableOpacity>
+                        <Text style={styles.authorMeta} numberOfLines={1}>
+                            Community post • {formatRelativeTime(post.createdAt)}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
 
-                    <TouchableOpacity
-                        activeOpacity={0.7}
-                        accessibilityRole="button"
-                        accessibilityLabel="More options"
-                        onPress={onMore}
-                        style={styles.moreButton}
-                        hitSlop={8}
-                    >
-                        <Ionicons name="ellipsis-horizontal" size={18} color={themeColors.text} />
-                    </TouchableOpacity>
+                <View style={styles.headerRight}>
+                    <View style={styles.tag}>
+                        <Text style={styles.tagText}>{post.title}</Text>
+                    </View>
+
+                    {onMore ? (
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityLabel="More options"
+                            onPress={onMore}
+                            style={styles.moreButton}
+                            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                        >
+                            <Ionicons name="ellipsis-horizontal" size={18} color={themeColors.text} />
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
-            </ProfileBanner>
+            </View>
+
+            {hasDescription ? (
+                <View style={styles.body}>
+                    <Text style={styles.description}>{post.description}</Text>
+                </View>
+            ) : null}
 
             {post.imageUrl ? (
                 <Image
@@ -107,50 +125,32 @@ export default function PostCardWithAuthorBanner({
                 />
             ) : null}
 
-            <View style={styles.body}>
-                <Text style={styles.title}>{post.title}</Text>
-                <Text style={styles.description}>{post.description}</Text>
+            <View style={styles.socialSummary}>
+                <Text style={styles.voteCount}>{formatVotes(post.votes)}</Text>
             </View>
 
             <View style={styles.actionBar}>
-                <View style={styles.actionsLeft}>
-                    {voteControl}
-                    <TouchableOpacity
-                        style={styles.iconButton}
-                        onPress={onComment}
-                        activeOpacity={0.7}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel="Comment"
-                    >
-                        <Ionicons name="chatbubble-outline" size={23} color={themeColors.text} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={styles.iconButton}
-                        onPress={onShare}
-                        activeOpacity={0.7}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel="Share"
-                    >
-                        <Ionicons name="paper-plane-outline" size={23} color={themeColors.text} />
-                    </TouchableOpacity>
-                </View>
-
                 <TouchableOpacity
-                    style={styles.iconButton}
-                    onPress={onSave}
-                    activeOpacity={0.7}
-                    hitSlop={6}
+                    style={styles.saveButton}
+                    onPress={handleSavePress}
+                    activeOpacity={0.72}
+                    hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Save"
+                    accessibilityLabel="Save post"
                 >
-                    <Ionicons name="bookmark-outline" size={23} color={themeColors.text} />
+                    <Ionicons
+                        name={isSaved ? "bookmark" : "bookmark-outline"}
+                        size={19}
+                        color={isSaved ? themeColors.accent : themeColors.textSecondary}
+                    />
+                    <Text style={[styles.saveButtonText, isSaved && styles.saveButtonTextActive]}>
+                        {isSaved ? "Saved" : "Save"}
+                    </Text>
                 </TouchableOpacity>
-            </View>
 
-            <View style={styles.engagement}>
-                <Text style={styles.voteCount}>{formatVotes(post.votes)}</Text>
+                <View style={styles.voteAction}>
+                    {voteControl}
+                </View>
             </View>
         </View>
     );
@@ -164,19 +164,15 @@ const styles = createThemedStyles((colors) => ({
         borderColor: colors.border,
         backgroundColor: colors.card,
     },
-    media: {
-        width: "100%",
-        aspectRatio: 1,
-        backgroundColor: colors.surfaceMuted,
-    },
-    headerContent: {
-        minHeight: 92,
+    header: {
+        minHeight: 68,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 10,
         paddingHorizontal: 14,
-        paddingVertical: 12,
+        paddingTop: 12,
+        paddingBottom: 8,
     },
     authorRow: {
         flex: 1,
@@ -201,7 +197,7 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 14,
         fontWeight: "900",
     },
-    postTime: {
+    authorMeta: {
         marginTop: 2,
         color: colors.textTertiary,
         fontFamily: fonts.body,
@@ -214,16 +210,29 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
     body: {
-        paddingHorizontal: 15,
-        paddingTop: 14,
-        paddingBottom: 12,
+        paddingHorizontal: 14,
+        paddingTop: 4,
+        paddingBottom: 10,
     },
-    title: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 15,
-        lineHeight: 21,
-        marginBottom: 6,
+    headerRight: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    tag: {
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentStrong,
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+    },
+    tagText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        letterSpacing: 0.4,
+        textTransform: "uppercase",
     },
     description: {
         color: colors.textSecondary,
@@ -231,35 +240,56 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         lineHeight: 19,
     },
+    media: {
+        width: "100%",
+        aspectRatio: 1.35,
+        backgroundColor: colors.surfaceMuted,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: colors.borderSoft,
+    },
+    socialSummary: {
+        minHeight: 34,
+        paddingHorizontal: 14,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+    voteCount: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
     actionBar: {
+        minHeight: 46,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingHorizontal: 10,
         borderTopWidth: 1,
         borderTopColor: colors.borderSoft,
     },
-    actionsLeft: {
+    saveButton: {
+        minHeight: 36,
+        minWidth: 86,
+        paddingHorizontal: 10,
+        borderRadius: 8,
         flexDirection: "row",
         alignItems: "center",
+        justifyContent: "center",
         gap: 6,
     },
-    iconButton: {
-        width: 34,
-        height: 34,
-        display:"none",
+    saveButtonText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+    saveButtonTextActive: {
+        color: colors.accent,
+    },
+    voteAction: {
+        minWidth: 42,
+        minHeight: 36,
         alignItems: "center",
         justifyContent: "center",
-    },
-    engagement: {
-        paddingHorizontal: 15,
-        paddingBottom: 14,
-    },
-    voteCount: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 13,
-        fontWeight: "800",
     },
 }));

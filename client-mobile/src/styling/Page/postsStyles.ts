@@ -90,8 +90,6 @@ export const styles = createThemedStyles((colors) => ({
     searchBox: {
         height: 48,
         borderRadius: radii.input,
-        zIndex: -1,
-        display:"none",
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,

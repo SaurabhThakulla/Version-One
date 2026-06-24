@@ -23,7 +23,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
 import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
-import { addPost, getPosts, Post, votePost } from "../../api/posts";
+import { addPost, getPosts, Post, POST_TAGS, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
@@ -109,6 +109,15 @@ export default function FeedScreen() {
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
     const [refreshing, setRefreshing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const visiblePosts = normalizedQuery
+        ? fetchedPosts.filter((post) =>
+              [post.title, post.description, post.username]
+                  .some((field) => field.toLowerCase().includes(normalizedQuery))
+          )
+        : fetchedPosts;
 
     useEffect(() => {
         void fetchPostsData();
@@ -353,10 +362,25 @@ export default function FeedScreen() {
                     <View style={styles.searchBox}>
                         <Ionicons name="search" size={18} color={colors.textSecondary} />
                         <TextInput
-                            placeholder="Search workouts, diets, discussions..."
+                            placeholder="Search posts by tag, text, or author..."
                             placeholderTextColor={colors.textSecondary}
                             style={styles.searchInput}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            returnKeyType="search"
                         />
+                        {searchQuery.length > 0 ? (
+                            <TouchableOpacity
+                                onPress={() => setSearchQuery("")}
+                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                                accessibilityRole="button"
+                                accessibilityLabel="Clear search"
+                            >
+                                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        ) : null}
                     </View>
                 </View>
 
@@ -368,6 +392,9 @@ export default function FeedScreen() {
                         buttonText="Create Post"
                         eyebrow="Community Post"
                         helperText="Photos, progress, questions"
+                        titleLabel="Tag"
+                        titleOptions={POST_TAGS}
+                        descriptionLabel="What's on your mind?"
                         accentColor={colors.accent}
                         onCreate={handleCreatePost}
                         enableImageAttachment={true}
@@ -390,14 +417,16 @@ export default function FeedScreen() {
                 )}
 
                 <View style={styles.postsWrapper}>
-                    {fetchedPosts.length === 0 && !fetching ? (
+                    {visiblePosts.length === 0 && !fetching ? (
                         <View style={{ alignItems: "center", paddingVertical: 40 }}>
                             <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-                                No posts yet. Be the first to share!
+                                {normalizedQuery
+                                    ? "No posts match your search."
+                                    : "No posts yet. Be the first to share!"}
                             </Text>
                         </View>
                     ) : (
-                        fetchedPosts.map(function renderFeedItem(post, index) {
+                        visiblePosts.map(function renderFeedItem(post, index) {
                             const initials = getInitials(post.username);
                             const shouldShowNativeAd =
                                 isFreeUser && (index + 1) % 6 === 0;
