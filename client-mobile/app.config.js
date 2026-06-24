@@ -27,6 +27,25 @@ const requireProductionValue = (name, pattern) => {
     return value;
 };
 
+// iOS AdMob ids are optional for Android-only production builds. Use a
+// provided iOS app id when present (and valid), otherwise fall back to the
+// Google test iOS app id so the native plugin still receives a valid value.
+const resolveProductionIosAppId = () => {
+    const value = process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID?.trim() ?? "";
+
+    if (!value) {
+        return TEST_APP_IDS.ios;
+    }
+
+    if (!/^ca-app-pub-\d+~\d+$/.test(value)) {
+        throw new Error(
+            "EXPO_PUBLIC_ADMOB_IOS_APP_ID must be a valid AdMob app id when set."
+        );
+    }
+
+    return value;
+};
+
 const productionAppIds = {
     android: isProductionBuild
         ? requireProductionValue(
@@ -34,12 +53,7 @@ const productionAppIds = {
               /^ca-app-pub-\d+~\d+$/
           )
         : "",
-    ios: isProductionBuild
-        ? requireProductionValue(
-              "EXPO_PUBLIC_ADMOB_IOS_APP_ID",
-              /^ca-app-pub-\d+~\d+$/
-          )
-        : "",
+    ios: isProductionBuild ? resolveProductionIosAppId() : "",
 };
 
 if (isProductionBuild) {

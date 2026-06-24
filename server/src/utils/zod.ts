@@ -27,8 +27,24 @@ export const EditTask = z.object({
 export const UpdateTask = z.object({
     status:z.boolean()
 })
+// Fixed set of post tags. A post no longer has a free-text title — the user
+// picks one of these tags, which is shown highlighted at the top of the post.
+// Keep this list in sync with POST_TAGS in client-mobile/src/api/posts.ts.
+export const POST_TAGS = [
+    "Workout",
+    "Nutrition",
+    "Progress",
+    "Question",
+    "Motivation",
+    "Recipe",
+    "Milestone",
+    "Advice",
+    "Recovery",
+    "General",
+] as const;
+
 export const Posts = z.object({
-    title: z.string().trim().min(2).max(20),
+    title: z.enum(POST_TAGS),
     description: z.string().trim().min(2),
     image: z.string().trim().min(1).optional(),
     mimeType: z.string().trim().max(100).optional(),

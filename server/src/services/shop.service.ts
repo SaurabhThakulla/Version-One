@@ -15,8 +15,13 @@ import {
 import { getAdRewardVerificationMode } from "./admob-ssv.service.js";
 import { syncUserMembershipRole } from "./membership.service.js";
 
-const AD_REWARD_COINS = 10;
-const DAILY_AD_LIMIT = 7;
+const readPositiveIntEnv = (name: string, fallback: number) => {
+    const parsed = Number(process.env[name]);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+const AD_REWARD_COINS = readPositiveIntEnv("AD_REWARD_COINS", 10);
+const DAILY_AD_LIMIT = readPositiveIntEnv("DAILY_AD_REWARD_LIMIT", 5);
 const MONTHLY_LIMITED_WEEKLY_PLAN_ID = "weekly-membership";
 // The 3-Day Premium pass (the repurposed 'weekly' plan) bought with coins is
 // limited to one purchase per calendar month, resetting on the 1st.
