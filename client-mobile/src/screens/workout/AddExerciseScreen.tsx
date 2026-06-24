@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    FlatList,
     Modal,
     Pressable,
     ScrollView,
@@ -16,11 +17,17 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { WorkoutCatalogExercise } from "../../api/workout";
 import { useCreateWorkoutExerciseMutation } from "../../hooks/mutations/useWorkoutMutation";
+import { useDebounce } from "../../hooks/useDebounce";
 import {
     useWorkoutCatalogQuery,
     useWorkoutSplitQuery,
 } from "../../hooks/queries/useWorkoutQuery";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+
+// The catalog endpoint returns every exercise at once, so we render it in
+// windows of this size and grow as the user scrolls (client-side infinite
+// scroll) instead of mounting the whole list up front.
+const PAGE_SIZE = 10;
 
 type RouteParams = {
     splitId: string;
@@ -97,8 +104,11 @@ export default function AddExerciseScreen() {
         );
     }, [split?.exercises]);
 
+    // Input stays instant; the catalog filter runs off a debounced value so
+    // typing doesn't re-filter the whole catalog on every keystroke.
+    const debouncedSearch = useDebounce(search, 600);
     const filteredExercises = useMemo(() => {
-        const query = search.trim().toLowerCase();
+        const query = debouncedSearch.trim().toLowerCase();
         if (!query) {
             return catalogExercises;
         }
@@ -107,7 +117,30 @@ export default function AddExerciseScreen() {
             const haystack = `${exercise.name} ${exercise.equipment} ${getPrimaryTarget(exercise)}`.toLowerCase();
             return haystack.includes(query);
         });
-    }, [catalogExercises, search]);
+    }, [catalogExercises, debouncedSearch]);
+
+    // How many filtered rows are currently rendered. Grows on scroll.
+    const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+    // Reset the window to the top whenever the filtered results change
+    // (e.g. a new search) so the user doesn't keep a deep scroll offset.
+    useEffect(() => {
+        setVisibleCount(PAGE_SIZE);
+    }, [debouncedSearch]);
+
+    const visibleExercises = useMemo(
+        () => filteredExercises.slice(0, visibleCount),
+        [filteredExercises, visibleCount]
+    );
+    const hasMoreExercises = visibleCount < filteredExercises.length;
+
+    const handleLoadMore = useCallback(() => {
+        setVisibleCount((current) =>
+            current < filteredExercises.length
+                ? Math.min(current + PAGE_SIZE, filteredExercises.length)
+                : current
+        );
+    }, [filteredExercises.length]);
 
     const selectedExercises = catalogExercises.filter((exercise) => selectedIds[exercise.id]);
     const loading = catalogQuery.isLoading || splitQuery.isLoading;
@@ -200,68 +233,80 @@ export default function AddExerciseScreen() {
             ) : catalogQuery.isError || splitQuery.isError ? (
                 <Text style={styles.errorText}>Failed to load exercises</Text>
             ) : (
-                <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-                    {filteredExercises.length === 0 ? (
+                <FlatList
+                    data={visibleExercises}
+                    keyExtractor={(item) => item.id}
+                    style={styles.list}
+                    contentContainerStyle={styles.listContent}
+                    keyboardShouldPersistTaps="handled"
+                    removeClippedSubviews
+                    onEndReached={handleLoadMore}
+                    onEndReachedThreshold={0.5}
+                    extraData={{ selectedIds, existingCatalogIds, isAdding }}
+                    ListEmptyComponent={
                         <View style={styles.emptyState}>
                             <Ionicons name="barbell-outline" size={28} color={colors.accent} />
                             <Text style={styles.emptyTitle}>No exercises found</Text>
                         </View>
-                    ) : (
-                        filteredExercises.map((exercise) => {
-                            const isSelected = Boolean(selectedIds[exercise.id]);
-                            const isExisting = existingCatalogIds.has(exercise.id);
+                    }
+                    ListFooterComponent={
+                        hasMoreExercises ? (
+                            <ActivityIndicator color={colors.accent} style={{ paddingVertical: 16 }} />
+                        ) : null
+                    }
+                    renderItem={({ item }) => {
+                        const isSelected = Boolean(selectedIds[item.id]);
+                        const isExisting = existingCatalogIds.has(item.id);
 
-                            return (
-                                <View
-                                    key={exercise.id}
-                                    style={[
-                                        styles.exerciseRow,
-                                        isSelected && styles.exerciseRowSelected,
-                                        isExisting && styles.exerciseRowDisabled,
-                                    ]}
+                        return (
+                            <View
+                                style={[
+                                    styles.exerciseRow,
+                                    isSelected && styles.exerciseRowSelected,
+                                    isExisting && styles.exerciseRowDisabled,
+                                ]}
+                            >
+                                <TouchableOpacity
+                                    activeOpacity={0.86}
+                                    style={styles.exerciseSelectArea}
+                                    onPress={() => toggleExercise(item)}
+                                    disabled={isExisting || isAdding}
                                 >
-                                    <TouchableOpacity
-                                        activeOpacity={0.86}
-                                        style={styles.exerciseSelectArea}
-                                        onPress={() => toggleExercise(exercise)}
-                                        disabled={isExisting || isAdding}
-                                    >
-                                        <View style={styles.exerciseIcon}>
-                                            <Ionicons
-                                                name={isSelected ? "checkmark" : "barbell-outline"}
-                                                size={18}
-                                                color={isSelected ? colors.onAccent : colors.accent}
-                                            />
-                                        </View>
+                                    <View style={styles.exerciseIcon}>
+                                        <Ionicons
+                                            name={isSelected ? "checkmark" : "barbell-outline"}
+                                            size={18}
+                                            color={isSelected ? colors.onAccent : colors.accent}
+                                        />
+                                    </View>
 
-                                        <View style={styles.exerciseCopy}>
-                                            <Text style={styles.exerciseName}>{exercise.name}</Text>
-                                            <Text style={styles.exerciseMeta}>{getExerciseMeta(exercise)}</Text>
-                                        </View>
+                                    <View style={styles.exerciseCopy}>
+                                        <Text style={styles.exerciseName}>{item.name}</Text>
+                                        <Text style={styles.exerciseMeta}>{getExerciseMeta(item)}</Text>
+                                    </View>
 
-                                        {isExisting ? (
-                                            <Text style={styles.addedText}>Added</Text>
-                                        ) : (
-                                            <Ionicons
-                                                name={isSelected ? "checkmark-circle" : "ellipse-outline"}
-                                                size={22}
-                                                color={isSelected ? colors.accent : colors.textTertiary}
-                                            />
-                                        )}
-                                    </TouchableOpacity>
+                                    {isExisting ? (
+                                        <Text style={styles.addedText}>Added</Text>
+                                    ) : (
+                                        <Ionicons
+                                            name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                                            size={22}
+                                            color={isSelected ? colors.accent : colors.textTertiary}
+                                        />
+                                    )}
+                                </TouchableOpacity>
 
-                                    <TouchableOpacity
-                                        activeOpacity={0.82}
-                                        style={styles.detailIconButton}
-                                        onPress={() => setDetailExercise(exercise)}
-                                    >
-                                        <Ionicons name="information-circle-outline" size={22} color={colors.accent} />
-                                    </TouchableOpacity>
-                                </View>
-                            );
-                        })
-                    )}
-                </ScrollView>
+                                <TouchableOpacity
+                                    activeOpacity={0.82}
+                                    style={styles.detailIconButton}
+                                    onPress={() => setDetailExercise(item)}
+                                >
+                                    <Ionicons name="information-circle-outline" size={22} color={colors.accent} />
+                                </TouchableOpacity>
+                            </View>
+                        );
+                    }}
+                />
             )}
 
             <View style={styles.bottomBar}>
