@@ -1,5 +1,6 @@
 import { db } from "../db/index.js";
 import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
+import { foodDiary } from "../db/food.schema.js";
 import express from "express";
 import type { Request, Response } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
@@ -19,6 +20,11 @@ import {
     setProfileBannerUrl,
 } from "../services/profile-customization.service.js";
 import { requireAdmin } from "../middleware/role.middleware.js";
+import {
+    getCatalogExercisesWithTargets,
+    getWorkoutSplitDetails,
+    toNumber as toWorkoutNumber,
+} from "./workout/workout.service.js";
 
 export const ProfileRouter = express.Router();
 
@@ -47,6 +53,295 @@ const equipBannerSchema = z.object({
 
 type PublicProfileParams = {
     userId: string;
+};
+
+type ProfileMetric = {
+    label: string;
+    value: number;
+};
+
+type NutrientGroup = "macro" | "micro";
+
+type FoodDiaryNutrientSnapshot = {
+    macro?: {
+        calories?: number;
+        protein?: number;
+        carbs?: number;
+        fat?: number;
+        fiber?: number;
+        sugar?: number;
+    };
+    micro?: {
+        sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
+    };
+};
+
+const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
+const CHILD_MUSCLE_LABELS = [
+    "Chest",
+    "Lats",
+    "Traps",
+    "Lower Back",
+    "Quads",
+    "Hamstrings",
+    "Glutes",
+    "Calves",
+    "Front Delts",
+    "Side Delts",
+    "Biceps",
+    "Triceps",
+    "Forearms",
+    "Abs",
+];
+const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
+    chest: "Chest",
+    back: "Back",
+    legs: "Legs",
+    shoulders: "Shoulders",
+    arms: "Arms",
+    core: "Core",
+};
+const CHILD_PARENT_BY_LABEL: Record<string, string> = {
+    Chest: "Chest",
+    Pectorals: "Chest",
+    Lats: "Back",
+    Traps: "Back",
+    "Lower Back": "Back",
+    "Rear Delts": "Shoulders",
+    Quads: "Legs",
+    Hamstrings: "Legs",
+    Glutes: "Legs",
+    Calves: "Legs",
+    "Front Delts": "Shoulders",
+    "Side Delts": "Shoulders",
+    Biceps: "Arms",
+    Triceps: "Arms",
+    Forearms: "Arms",
+    Abs: "Core",
+    Obliques: "Core",
+};
+
+const NUTRIENT_TARGETS = {
+    fiber: 30,
+    sugar: 50,
+    sodium: 2300,
+    potassium: 3500,
+    calcium: 1000,
+    iron: 18,
+    vitaminA: 900,
+    vitaminC: 90,
+    vitaminD: 20,
+    vitaminB12: 2.4,
+};
+
+const EXPANDED_DIET_NUTRIENTS: Array<{
+    label: string;
+    group: NutrientGroup;
+    key: string;
+    target: number;
+}> = [
+    { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
+    { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
+    { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
+    { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
+    { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },
+    { label: "Iron", group: "micro", key: "iron", target: NUTRIENT_TARGETS.iron },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", target: NUTRIENT_TARGETS.vitaminA },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", target: NUTRIENT_TARGETS.vitaminC },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", target: NUTRIENT_TARGETS.vitaminD },
+    { label: "B12", group: "micro", key: "vitaminB12", target: NUTRIENT_TARGETS.vitaminB12 },
+];
+
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+const percentOfTarget = (value: number, target: number) =>
+    target ? Math.round(clampPercent((value / target) * 100)) : 0;
+
+const averagePercent = (values: number[]) => {
+    const availableValues = values.filter((value) => value > 0);
+    if (availableValues.length === 0) {
+        return 0;
+    }
+
+    return Math.round(
+        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
+    );
+};
+
+const addMetricValue = (
+    counts: Map<string, number>,
+    label: string | null | undefined,
+    value: number
+) => {
+    const normalized = label?.trim();
+    if (!normalized) {
+        return;
+    }
+
+    counts.set(normalized, (counts.get(normalized) ?? 0) + value);
+};
+
+const readNutrientNumber = (value: unknown) => {
+    const numberValue = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(numberValue) && numberValue > 0 ? numberValue : 0;
+};
+
+const getNutrientValue = (
+    snapshot: FoodDiaryNutrientSnapshot | null | undefined,
+    group: NutrientGroup,
+    key: string
+) => {
+    const groupValue = snapshot?.[group];
+
+    if (!groupValue || typeof groupValue !== "object") {
+        return 0;
+    }
+
+    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+};
+
+const buildPublicDietDetailMetrics = async (userId: string) => {
+    const meals = await db
+        .select({
+            calories: foodDiary.calories,
+            protein: foodDiary.protein,
+            carbs: foodDiary.carbs,
+            fat: foodDiary.fat,
+            nutrientsSnapshot: foodDiary.nutrientsSnapshot,
+        })
+        .from(foodDiary)
+        .where(and(eq(foodDiary.userId, userId), eq(foodDiary.diaryDate, getTodayKey())));
+
+    const proteinGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.protein), 0);
+    const carbsGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.carbs), 0);
+    const fatGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.fat), 0);
+    const caloriesConsumed = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.calories), 0);
+    const proteinCalories = proteinGrams * 4;
+    const carbsCalories = carbsGrams * 4;
+    const fatCalories = fatGrams * 9;
+    const macroCalories = proteinCalories + carbsCalories + fatCalories;
+    const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
+
+    const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
+        label: nutrient.label,
+        value: percentOfTarget(
+            meals.reduce(
+                (sum, meal) =>
+                    sum + getNutrientValue(
+                        meal.nutrientsSnapshot as FoodDiaryNutrientSnapshot | null | undefined,
+                        nutrient.group,
+                        nutrient.key
+                    ),
+                0
+            ),
+            nutrient.target
+        ),
+    }));
+    const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
+    const vitaminsScore = averagePercent([
+        valueByLabel.get("Vitamin A") ?? 0,
+        valueByLabel.get("Vitamin C") ?? 0,
+        valueByLabel.get("Vitamin D") ?? 0,
+        valueByLabel.get("B12") ?? 0,
+    ]);
+    const mineralsScore = averagePercent([
+        valueByLabel.get("Potassium") ?? 0,
+        valueByLabel.get("Calcium") ?? 0,
+        valueByLabel.get("Iron") ?? 0,
+        valueByLabel.get("Sodium") ?? 0,
+    ]);
+
+    return {
+        metrics: [
+            { label: "Protein", value: Math.round((proteinCalories / calorieBase) * 100) },
+            { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
+            { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
+            { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
+            { label: "Vitamins", value: vitaminsScore },
+            { label: "Minerals", value: mineralsScore },
+        ],
+        expandedMetrics,
+    };
+};
+
+const buildPublicExerciseDetailMetrics = async (userId: string) => {
+    const [splits, catalogExercises] = await Promise.all([
+        getWorkoutSplitDetails(userId),
+        getCatalogExercisesWithTargets(),
+    ]);
+    const parentCounts = new Map<string, number>();
+    const childCounts = new Map<string, number>();
+    const catalogById = new Map(catalogExercises.map((exercise) => [exercise.id, exercise]));
+    let totalWeight = 0;
+
+    splits.forEach((split) => {
+        split.exercises.forEach((exercise) => {
+            const catalogExercise = exercise.exerciseCatalogId
+                ? catalogById.get(exercise.exerciseCatalogId)
+                : null;
+
+            if (catalogExercise?.targets.length) {
+                catalogExercise.targets.forEach((target) => {
+                    const weight = target.percentage / 100;
+                    const muscle = target.muscleGroup;
+                    const parentLabel = muscle.parentSlug
+                        ? PARENT_MUSCLE_LABEL_BY_SLUG[muscle.parentSlug]
+                        : PARENT_MUSCLE_LABEL_BY_SLUG[muscle.slug];
+
+                    addMetricValue(parentCounts, parentLabel, weight);
+                    if (muscle.parentSlug) {
+                        addMetricValue(childCounts, muscle.name, weight);
+                    }
+                    totalWeight += weight;
+                });
+                return;
+            }
+
+            const targetLabel = exercise.targetMuscle?.trim();
+            if (!targetLabel) {
+                return;
+            }
+
+            if (PARENT_MUSCLE_LABELS.includes(targetLabel)) {
+                addMetricValue(parentCounts, targetLabel, 1);
+            } else {
+                addMetricValue(childCounts, targetLabel, 1);
+                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], 1);
+            }
+            totalWeight += 1;
+        });
+    });
+
+    const safeTotal = Math.max(totalWeight, 1);
+    const toMetric = (label: string): ProfileMetric => ({
+        label,
+        value: Math.round(((parentCounts.get(label) ?? childCounts.get(label) ?? 0) / safeTotal) * 100),
+    });
+    const knownLabels = new Set([...PARENT_MUSCLE_LABELS, ...CHILD_MUSCLE_LABELS]);
+    const dynamicLabels = Array.from(childCounts.keys())
+        .filter((label) => !knownLabels.has(label))
+        .sort((left, right) => (childCounts.get(right) ?? 0) - (childCounts.get(left) ?? 0));
+
+    return {
+        metrics: PARENT_MUSCLE_LABELS.map(toMetric),
+        expandedMetrics: [...CHILD_MUSCLE_LABELS, ...dynamicLabels].map(toMetric),
+    };
+};
+
+const getPublicProfileDetails = async (userId: string) => {
+    const [exerciseDetail, dietDetail] = await Promise.all([
+        buildPublicExerciseDetailMetrics(userId),
+        buildPublicDietDetailMetrics(userId),
+    ]);
+
+    return { exerciseDetail, dietDetail };
 };
 
 const handleProfileCustomizationError = (
@@ -423,25 +718,31 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             return res.status(400).json({ success: false, message: "Invalid user id" });
         }
 
-        const [user] = await db
-            .select({
-                id: users.id,
-                username: users.username,
-                role: users.role,
-                level: users.level,
-                xp: users.xp,
-                isPrivate: users.isPrivate,
-                createdAt: users.createdAt,
-            })
-            .from(users)
-            .where(eq(users.id, targetId))
-            .limit(1);
+        const [user, viewerRole] = await Promise.all([
+            db
+                .select({
+                    id: users.id,
+                    username: users.username,
+                    role: users.role,
+                    level: users.level,
+                    xp: users.xp,
+                    isPrivate: users.isPrivate,
+                    createdAt: users.createdAt,
+                })
+                .from(users)
+                .where(eq(users.id, targetId))
+                .limit(1)
+                .then((rows) => rows[0]),
+            syncUserMembershipRole(viewerId),
+        ]);
 
         if (!user) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
         const isOwnProfile = viewerId === user.id;
+        const canViewDetails =
+            isOwnProfile || viewerRole === "premium" || viewerRole === "admin";
         const { currentStreak, longestStreak } = await getStreaks(user.id);
         const customization = await getProfileCustomization(user.id);
 
@@ -461,7 +762,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         };
 
         // Private and not the owner → return the limited view only
-        if (user.isPrivate && !isOwnProfile) {
+        if (user.isPrivate && !isOwnProfile && viewerRole !== "admin") {
             return res.status(200).json({
                 success: true,
                 profile: { ...baseProfile, isAccessible: false },
@@ -470,7 +771,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
 
         // Public (or own) → return the full profile
         const xpForNextLevel = user.level * 100;
-        const [tasksDoneToday, weeklyActivity, userPosts] = await Promise.all([
+        const [tasksDoneToday, weeklyActivity, userPosts, details] = await Promise.all([
             getTasksDoneToday(user.id),
             getWeeklyActivity(user.id),
             db
@@ -487,6 +788,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 .where(eq(posts.userId, user.id))
                 .orderBy(desc(posts.createdAt))
                 .limit(10),
+            canViewDetails ? getPublicProfileDetails(user.id) : Promise.resolve(null),
         ]);
 
         return res.status(200).json({
@@ -500,6 +802,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 tasksDoneToday,
                 weeklyActivity,
                 posts: userPosts,
+                detailsUnlocked: canViewDetails,
+                ...(details ? details : {}),
             },
         });
     } catch (error) {
