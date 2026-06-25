@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { tasks, users } from "../db/schema.js";
@@ -9,27 +9,8 @@ import {
 } from "./hydration/hydration.controller.js";
 import { getNutritionSummaryPayload } from "./food/diary.controller.js";
 import { getOwnProfilePayload } from "./profile.controller.js";
-
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
-
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-// The client sends its local calendar date so the daily reset lands on the
-// user's own midnight rather than UTC. Fall back to UTC when it's missing or
-// malformed (older clients, tampering, non-string query values).
-const resolveTodayKey = (rawDate: unknown): string => {
-    if (typeof rawDate === "string" && ISO_DATE_PATTERN.test(rawDate)) {
-        const parsed = new Date(`${rawDate}T00:00:00Z`);
-        if (
-            !Number.isNaN(parsed.getTime()) &&
-            parsed.toISOString().slice(0, 10) === rawDate
-        ) {
-            return rawDate;
-        }
-    }
-
-    return getTodayKey();
-};
+import { getTaskSummary } from "../services/task-summary.service.js";
+import { resolveDateKey } from "../utils/date.js";
 
 const resetDailyTasksIfNeeded = async (userId: string, today: string) => db.transaction(
     async (tx) => {
@@ -58,25 +39,10 @@ const resetDailyTasksIfNeeded = async (userId: string, today: string) => db.tran
     }
 );
 
-const getTaskSummary = async (userId: string) => {
-    const [summary] = await db
-        .select({
-            total: sql<number>`count(*)`,
-            completed: sql<number>`COALESCE(SUM(CASE WHEN ${tasks.status} THEN 1 ELSE 0 END), 0)`,
-        })
-        .from(tasks)
-        .where(eq(tasks.userId, userId));
-
-    return {
-        total: Number(summary?.total ?? 0),
-        completed: Number(summary?.completed ?? 0),
-    };
-};
-
 export const getStartupSync = async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const today = resolveTodayKey(req.query.date);
+        const today = resolveDateKey(req.query.date);
 
         const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
 

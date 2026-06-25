@@ -29,6 +29,7 @@ export function useUpdateHydrationMutation() {
         },
         onSuccess: function (response: HydrationResponse) {
             queryClient.setQueryData(queryKeys.hydration, response);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
         },
     });
@@ -46,6 +47,7 @@ export function useSetHydrationGoalMutation() {
         },
         onSuccess: function (response: HydrationResponse) {
             queryClient.setQueryData(queryKeys.hydration, response);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
         },
     });

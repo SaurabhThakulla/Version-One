@@ -18,6 +18,7 @@ function requireToken(token: string | null) {
 }
 
 function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
 }

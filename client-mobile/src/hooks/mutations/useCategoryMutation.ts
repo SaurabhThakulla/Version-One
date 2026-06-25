@@ -18,6 +18,7 @@ function requireToken(token: string | null) {
 }
 
 function invalidateCategoryData(queryClient: ReturnType<typeof useQueryClient>) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.categories });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
 }

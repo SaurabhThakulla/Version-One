@@ -1,4 +1,10 @@
 export const queryKeys = {
+    home: {
+        all: ["home"] as const,
+        summary: function (date?: string | null) {
+            return ["home", "summary", date ?? "today"] as const;
+        },
+    },
     categories: ["categories"] as const,
     hydration: ["hydration"] as const,
     profile: ["profile"] as const,

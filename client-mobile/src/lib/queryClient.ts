@@ -42,6 +42,7 @@ const importantReadDefaults = {
 // ["food-diary"]) already covers its nested keys. Only list roots plus the
 // separately-prefixed food-diary keys that aren't nested under ["food-diary"].
 [
+    queryKeys.home.all,
     queryKeys.categories,
     queryKeys.hydration,
     queryKeys.profile,

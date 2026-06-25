@@ -33,6 +33,7 @@ function invalidateFoodDiaryData(
     queryClient: ReturnType<typeof useQueryClient>,
     date?: string
 ) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.byDate(date) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummary(date) });
 }
@@ -169,6 +170,9 @@ export function useSetCalorieGoalMutation() {
             );
             void queryClient.invalidateQueries({
                 queryKey: queryKeys.foodDiary.nutritionSummaries,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.home.all,
             });
             void queryClient.invalidateQueries({
                 queryKey: queryKeys.foodDiary.nutritionSummary(payload.effectiveDate),
