@@ -150,6 +150,39 @@ export const styles = createThemedStyles((colors) => ({
         marginHorizontal: -18,
     },
 
+    feedItem: {
+        marginHorizontal: -18,
+        marginBottom: 16,
+    },
+
+    nativeAdWrap: {
+        marginTop: 16,
+    },
+
+    emptyState: {
+        alignItems: "center",
+        paddingVertical: 40,
+        paddingHorizontal: 18,
+    },
+
+    emptyStateText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        textAlign: "center",
+    },
+
+    footerLoader: {
+        alignItems: "center",
+        paddingVertical: 20,
+    },
+
+    endOfFeedText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
     postCard: {
         backgroundColor: colors.card,
         borderWidth: 1,

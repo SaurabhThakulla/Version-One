@@ -12,6 +12,25 @@ import { getOwnProfilePayload } from "./profile.controller.js";
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+// The client sends its local calendar date so the daily reset lands on the
+// user's own midnight rather than UTC. Fall back to UTC when it's missing or
+// malformed (older clients, tampering, non-string query values).
+const resolveTodayKey = (rawDate: unknown): string => {
+    if (typeof rawDate === "string" && ISO_DATE_PATTERN.test(rawDate)) {
+        const parsed = new Date(`${rawDate}T00:00:00Z`);
+        if (
+            !Number.isNaN(parsed.getTime()) &&
+            parsed.toISOString().slice(0, 10) === rawDate
+        ) {
+            return rawDate;
+        }
+    }
+
+    return getTodayKey();
+};
+
 const resetDailyTasksIfNeeded = async (userId: string, today: string) => db.transaction(
     async (tx) => {
         const [resetUser] = await tx
@@ -57,7 +76,7 @@ const getTaskSummary = async (userId: string) => {
 export const getStartupSync = async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const today = getTodayKey();
+        const today = resolveTodayKey(req.query.date);
 
         const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
 

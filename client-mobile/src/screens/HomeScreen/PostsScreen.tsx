@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
     Animated,
@@ -8,35 +8,109 @@ import {
     View,
     ActivityIndicator,
     Easing,
-    NativeSyntheticEvent,
-    NativeScrollEvent,
     RefreshControl,
+    FlatList,
+    type ListRenderItemInfo,
 } from "react-native";
+import {
+    useInfiniteQuery,
+    useQueryClient,
+    type InfiniteData,
+} from "@tanstack/react-query";
 
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import CreateActionCard, { type CreateActionImage } from "../../components/ui/CreateActionCard";
 import NativeAdCard from "../../components/ads/NativeAdCard";
-import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
 import PostCardWithAuthorBanner, {
     PostCardSkeleton,
 } from "../../components/profile/PostCardWithAuthorBanner";
-import { addPost, getPosts, Post, POST_TAGS, votePost } from "../../api/posts";
+import { addPost, getPosts, POST_TAGS, votePost, type Post, type PostsResponse } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useButtonLock } from "../../hooks/useButtonLock";
 import { useDebounce } from "../../hooks/useDebounce";
-import { RootStackParamList } from "../../types/types";
+import { queryKeys } from "../../hooks/queries/queryKeys";
+import type { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const ACTIVE_VOTE_COLOR = "#38BDF8";
 const INACTIVE_VOTE_COLOR = "#FFFFFF";
+
+type PostsInfiniteData = InfiniteData<PostsResponse, string | null>;
+
+const createOptimisticPostsPage = (post: Post): PostsResponse => ({
+    success: true,
+    message: "Fetched posts",
+    posts: [post],
+    nextCursor: null,
+    hasNextPage: false,
+});
+
+const prependPostToPages = (
+    data: PostsInfiniteData | undefined,
+    post: Post
+): PostsInfiniteData => {
+    if (!data || data.pages.length === 0) {
+        return {
+            pages: [createOptimisticPostsPage(post)],
+            pageParams: [null],
+        };
+    }
+
+    const firstPage = data.pages[0]!;
+    const restPages = data.pages.slice(1);
+
+    return {
+        ...data,
+        pages: [
+            {
+                ...firstPage,
+                posts: [post, ...firstPage.posts],
+            },
+            ...restPages,
+        ],
+    };
+};
+
+const removePostFromPages = (
+    data: PostsInfiniteData | undefined,
+    postId: string
+): PostsInfiniteData | undefined => {
+    if (!data) return data;
+
+    return {
+        ...data,
+        pages: data.pages.map((page) => ({
+            ...page,
+            posts: page.posts.filter((post) => post.id !== postId),
+        })),
+    };
+};
+
+const updatePostInPages = (
+    data: PostsInfiniteData | undefined,
+    postId: string,
+    updatePost: (post: Post) => Post
+): PostsInfiniteData | undefined => {
+    if (!data) return data;
+
+    return {
+        ...data,
+        pages: data.pages.map((page) => ({
+            ...page,
+            posts: page.posts.map((post) => (
+                post.id === postId ? updatePost(post) : post
+            )),
+        })),
+    };
+};
 
 function VoteControl({
     isVoted,
@@ -101,119 +175,76 @@ function VoteControl({
 
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const [fetchedPosts, setFetchedPosts] = useState<Post[]>([]);
-    const [fetching, setFetching] = useState(true);
-    const [loadingMore, setLoadingMore] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const queryClient = useQueryClient();
     const [votingPostId, setVotingPostId] = useState<string | null>(null);
-    const [nextCursor, setNextCursor] = useState<string | null>(null);
-    const [hasNextPage, setHasNextPage] = useState(true);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
     const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();
-    const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
-    const fetchingPostsRef = React.useRef(false);
-    const loadingMoreRef = React.useRef(false);
+    const {
+        data: postsData,
+        fetchNextPage,
+        hasNextPage,
+        isFetchingNextPage,
+        isLoading,
+        isRefetching,
+        refetch,
+    } = useInfiniteQuery<
+        PostsResponse,
+        Error,
+        PostsInfiniteData,
+        typeof queryKeys.posts,
+        string | null
+    >({
+        queryKey: queryKeys.posts,
+        enabled: Boolean(token),
+        initialPageParam: null,
+        queryFn: ({ pageParam }) => {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getPosts(token, pageParam);
+        },
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    });
+
+    const fetchedPosts = useMemo(
+        () => postsData?.pages.flatMap((page) => page.posts) ?? [],
+        [postsData]
+    );
 
     // Keep the input instant, but defer the list filtering to a debounced
     // value so fast typing doesn't re-filter the whole feed on every keystroke.
     const debouncedSearchQuery = useDebounce(searchQuery, 600);
     const normalizedQuery = debouncedSearchQuery.trim().toLowerCase();
-    const visiblePosts = normalizedQuery
-        ? fetchedPosts.filter((post) =>
-              [post.title, post.description, post.username]
-                  .some((field) => field.toLowerCase().includes(normalizedQuery))
-          )
-        : fetchedPosts;
-
-    useEffect(() => {
-        void fetchPostsData();
-    }, [token]);
-
-    const fetchPostsData = useCallback(async () => {
-        if (!token) {
-            setFetching(false);
-            return;
-        }
-
-        if (fetchingPostsRef.current) {
-            return;
-        }
-
-        try {
-            fetchingPostsRef.current = true;
-            setFetching(true);
-            // Reset pagination state on fresh fetch
-            setNextCursor(null);
-            setHasNextPage(true);
-
-            const response = await getPosts(token);
-            if (response.success) {
-                setFetchedPosts(response.posts);
-                setNextCursor(response.nextCursor);
-                setHasNextPage(response.hasNextPage);
-            }
-        } catch (error) {
-            console.error("Failed to fetch posts:", error);
-        } finally {
-            fetchingPostsRef.current = false;
-            setFetching(false);
-        }
-    }, [token]);
-
-    const fetchMorePosts = useCallback(async () => {
-        // Guard: don't fetch if already loading, no more pages, or no cursor.
-        // Check the ref (synchronous) so rapid scroll events can't fire several
-        // requests with the same cursor before `loadingMore` state updates.
-        if (loadingMoreRef.current || loadingMore || !hasNextPage || !nextCursor || !token) return;
-
-        try {
-            loadingMoreRef.current = true;
-            setLoadingMore(true);
-            const response = await getPosts(token, nextCursor);
-
-            if (response.success) {
-                // Append new posts to existing list
-                setFetchedPosts(prev => [...prev, ...response.posts]);
-                setNextCursor(response.nextCursor);
-                setHasNextPage(response.hasNextPage);
-            }
-        } catch (error) {
-            console.error("Failed to fetch more posts:", error);
-        } finally {
-            loadingMoreRef.current = false;
-            setLoadingMore(false);
-        }
-    }, [loadingMore, hasNextPage, nextCursor, token]);
+    const visiblePosts = useMemo(
+        () => (
+            normalizedQuery
+                ? fetchedPosts.filter((post) =>
+                      [post.title, post.description, post.username]
+                          .some((field) => field.toLowerCase().includes(normalizedQuery))
+                  )
+                : fetchedPosts
+        ),
+        [fetchedPosts, normalizedQuery]
+    );
 
     const handleRefresh = useCallback(async () => {
-        if (refreshing) return;
+        if (!token) return;
 
-        try {
-            setRefreshing(true);
-            await fetchPostsData();
-        } finally {
-            setRefreshing(false);
+        await refetch();
+    }, [refetch, token]);
+
+    const handleEndReached = useCallback(() => {
+        if (!hasNextPage || isFetchingNextPage || isLoading) {
+            return;
         }
-    }, [fetchPostsData, refreshing]);
 
-    // Fires when user scrolls — triggers load when 80% down the page
-    const handleScroll = useCallback(
-        (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-            const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-
-            const percentScrolled =
-                (contentOffset.y + layoutMeasurement.height) / contentSize.height;
-
-            if (percentScrolled >= 0.8) {
-                fetchMorePosts();
-            }
-        },
-        [fetchMorePosts]
-    );
+        void fetchNextPage();
+    }, [fetchNextPage, hasNextPage, isFetchingNextPage, isLoading]);
 
     const handleCreatePost = async (
         title: string,
@@ -248,10 +279,13 @@ export default function FeedScreen() {
             updatedAt: now,
         };
 
-        setFetchedPosts((prev) => [optimisticPost, ...prev]);
+        await queryClient.cancelQueries({ queryKey: queryKeys.posts });
+        queryClient.setQueryData<PostsInfiniteData>(
+            queryKeys.posts,
+            (currentData) => prependPostToPages(currentData, optimisticPost)
+        );
 
         try {
-            setLoading(true);
             const response = await addPost(token, {
                 title: title.trim(),
                 description: description.trim(),
@@ -262,17 +296,21 @@ export default function FeedScreen() {
                 setToastMsg("Post created successfully!");
                 // Backend create endpoint does not return the created post entity.
                 // Reconcile optimistic temp ids with server ids after success.
-                void fetchPostsData();
+                void refetch();
             } else {
-                setFetchedPosts((prev) => prev.filter((post) => post.id !== optimisticPost.id));
+                queryClient.setQueryData<PostsInfiniteData>(
+                    queryKeys.posts,
+                    (currentData) => removePostFromPages(currentData, optimisticPost.id)
+                );
                 setToastMsg(response.message || "Failed to create post");
             }
         } catch (error) {
-            setFetchedPosts((prev) => prev.filter((post) => post.id !== optimisticPost.id));
+            queryClient.setQueryData<PostsInfiniteData>(
+                queryKeys.posts,
+                (currentData) => removePostFromPages(currentData, optimisticPost.id)
+            );
             const message = error instanceof Error ? error.message : "Failed to create post";
             setToastMsg(message);
-        } finally {
-            setLoading(false);
         }
     };
 
@@ -304,28 +342,24 @@ export default function FeedScreen() {
         }
 
         void runVoteAction(async () => {
-            const previousPosts = fetchedPosts;
+            const previousPostsData = queryClient.getQueryData<PostsInfiniteData>(queryKeys.posts);
 
+            await queryClient.cancelQueries({ queryKey: queryKeys.posts });
             setVotingPostId(postId);
-            setFetchedPosts((prevPosts) =>
-                prevPosts.map((post) => {
-                    if (post.id !== postId) {
-                        return post;
-                    }
-
-                    return {
-                        ...post,
-                        userVoted: !post.userVoted,
-                        votes: post.userVoted ? post.votes - 1 : post.votes + 1,
-                    };
-                })
+            queryClient.setQueryData<PostsInfiniteData>(
+                queryKeys.posts,
+                (currentData) => updatePostInPages(currentData, postId, (post) => ({
+                    ...post,
+                    userVoted: !post.userVoted,
+                    votes: post.userVoted ? post.votes - 1 : post.votes + 1,
+                }))
             );
 
             try {
                 const response = await votePost(token, postId);
 
                 if (!response.success) {
-                    setFetchedPosts(previousPosts);
+                    queryClient.setQueryData(queryKeys.posts, previousPostsData);
                     setToastMsg(response.message || "Failed to vote");
                     return;
                 }
@@ -333,12 +367,9 @@ export default function FeedScreen() {
                 if (typeof response.userVoted === "boolean") {
                     const serverUserVoted = response.userVoted;
 
-                    setFetchedPosts((prevPosts) =>
-                        prevPosts.map((post) => {
-                            if (post.id !== postId) {
-                                return post;
-                            }
-
+                    queryClient.setQueryData<PostsInfiniteData>(
+                        queryKeys.posts,
+                        (currentData) => updatePostInPages(currentData, postId, (post) => {
                             const voteChange = serverUserVoted === post.userVoted
                                 ? 0
                                 : serverUserVoted
@@ -354,7 +385,7 @@ export default function FeedScreen() {
                     );
                 }
             } catch (error) {
-                setFetchedPosts(previousPosts);
+                queryClient.setQueryData(queryKeys.posts, previousPostsData);
                 const message = error instanceof Error ? error.message : "Failed to vote";
                 setToastMsg(message);
             } finally {
@@ -363,14 +394,149 @@ export default function FeedScreen() {
         });
     };
 
+    const isInitialLoading = isLoading && fetchedPosts.length === 0;
+    const refreshing = isRefetching && !isFetchingNextPage;
+
+    const renderListHeader = () => (
+        <>
+            <View style={styles.searchWrapper}>
+                <View style={styles.searchBox}>
+                    <Ionicons name="search" size={18} color={colors.textSecondary} />
+                    <TextInput
+                        placeholder="Search posts by tag, text, or author..."
+                        placeholderTextColor={colors.textSecondary}
+                        style={styles.searchInput}
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        returnKeyType="search"
+                    />
+                    {searchQuery.length > 0 ? (
+                        <TouchableOpacity
+                            onPress={() => setSearchQuery("")}
+                            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Clear search"
+                        >
+                            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+            </View>
+
+            <View style={styles.createActionWrap}>
+                <CreateActionCard
+                    title="Add Post"
+                    description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
+                    iconName="message-plus-outline"
+                    buttonText="Create Post"
+                    eyebrow="Community Post"
+                    helperText="Photos, progress, questions"
+                    titleLabel="Tag"
+                    titleOptions={POST_TAGS}
+                    descriptionLabel="What's on your mind?"
+                    accentColor={colors.accent}
+                    onCreate={handleCreatePost}
+                    enableImageAttachment={true}
+                />
+            </View>
+
+            <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Hot Posts</Text>
+                <View style={styles.trendingBadge}>
+                    <Text style={styles.trendingText}>
+                        {isInitialLoading ? "Loading..." : "Trending Now"}
+                    </Text>
+                </View>
+            </View>
+        </>
+    );
+
+    const renderPostItem = ({ item, index }: ListRenderItemInfo<Post>) => {
+        const shouldShowNativeAd = isFreeUser && (index + 1) % 6 === 0;
+
+        return (
+            <View style={styles.feedItem}>
+                <PostCardWithAuthorBanner
+                    post={item}
+                    initials={getInitials(item.username)}
+                    onAuthorPress={() => openProfile(item)}
+                    voteControl={
+                        <VoteControl
+                            isVoted={item.userVoted}
+                            disabled={isVotePending || votingPostId === item.id}
+                            onPress={() => handleVote(item.id)}
+                        />
+                    }
+                />
+                {shouldShowNativeAd ? (
+                    <View style={styles.nativeAdWrap}>
+                        <NativeAdCard enabled={isFreeUser} />
+                    </View>
+                ) : null}
+            </View>
+        );
+    };
+
+    const renderEmptyState = () => (
+        <View style={styles.postsWrapper}>
+            {isInitialLoading ? (
+                [0, 1, 2].map((item) => (
+                    <PostCardSkeleton key={`post-card-skeleton-${item}`} />
+                ))
+            ) : (
+                <View style={styles.emptyState}>
+                    <Text style={styles.emptyStateText}>
+                        {normalizedQuery
+                            ? "No posts match your search."
+                            : "No posts yet. Be the first to share!"}
+                    </Text>
+                </View>
+            )}
+        </View>
+    );
+
+    const renderFooter = () => {
+        if (isFetchingNextPage) {
+            return (
+                <View style={styles.footerLoader}>
+                    <ActivityIndicator size="small" color={colors.accent} />
+                </View>
+            );
+        }
+
+        if (!hasNextPage && visiblePosts.length > 0) {
+            return (
+                <View style={styles.footerLoader}>
+                    <Text style={styles.endOfFeedText}>You're all caught up!</Text>
+                </View>
+            );
+        }
+
+        return null;
+    };
+
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            <SmoothScrollView
+            <FlatList
+                data={visiblePosts}
+                keyExtractor={(post) => post.id}
+                renderItem={renderPostItem}
                 contentContainerStyle={styles.scrollContainer}
-                onScroll={handleScroll}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                overScrollMode="never"
+                contentInsetAdjustmentBehavior="automatic"
+                ListHeaderComponent={renderListHeader}
+                ListEmptyComponent={renderEmptyState}
+                ListFooterComponent={renderFooter}
+                onEndReached={handleEndReached}
+                onEndReachedThreshold={0.6}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -379,118 +545,7 @@ export default function FeedScreen() {
                         colors={[colors.accent]}
                     />
                 }
-            >
-                <View style={styles.searchWrapper}>
-                    <View style={styles.searchBox}>
-                        <Ionicons name="search" size={18} color={colors.textSecondary} />
-                        <TextInput
-                            placeholder="Search posts by tag, text, or author..."
-                            placeholderTextColor={colors.textSecondary}
-                            style={styles.searchInput}
-                            value={searchQuery}
-                            onChangeText={setSearchQuery}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            returnKeyType="search"
-                        />
-                        {searchQuery.length > 0 ? (
-                            <TouchableOpacity
-                                onPress={() => setSearchQuery("")}
-                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                                accessibilityRole="button"
-                                accessibilityLabel="Clear search"
-                            >
-                                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                            </TouchableOpacity>
-                        ) : null}
-                    </View>
-                </View>
-
-                <View style={styles.createActionWrap}>
-                    <CreateActionCard
-                        title="Add Post"
-                        description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
-                        iconName="message-plus-outline"
-                        buttonText="Create Post"
-                        eyebrow="Community Post"
-                        helperText="Photos, progress, questions"
-                        titleLabel="Tag"
-                        titleOptions={POST_TAGS}
-                        descriptionLabel="What's on your mind?"
-                        accentColor={colors.accent}
-                        onCreate={handleCreatePost}
-                        enableImageAttachment={true}
-                    />
-                </View>
-
-                <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>Hot Posts</Text>
-                    <View style={styles.trendingBadge}>
-                        <Text style={styles.trendingText}>
-                            {fetching ? "Loading..." : "Trending Now"}
-                        </Text>
-                    </View>
-                </View>
-
-                <View style={styles.postsWrapper}>
-                    {fetching && fetchedPosts.length === 0 ? (
-                        [0, 1, 2].map((item) => (
-                            <PostCardSkeleton key={`post-card-skeleton-${item}`} />
-                        ))
-                    ) : visiblePosts.length === 0 ? (
-                        <View style={{ alignItems: "center", paddingVertical: 40 }}>
-                            <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-                                {normalizedQuery
-                                    ? "No posts match your search."
-                                    : "No posts yet. Be the first to share!"}
-                            </Text>
-                        </View>
-                    ) : (
-                        visiblePosts.map(function renderFeedItem(post, index) {
-                            const initials = getInitials(post.username);
-                            const shouldShowNativeAd =
-                                isFreeUser && (index + 1) % 6 === 0;
-
-                            return (
-                                <React.Fragment key={post.id}>
-                                    <PostCardWithAuthorBanner
-                                        post={post}
-                                        initials={initials}
-                                        onAuthorPress={() => openProfile(post)}
-                                        voteControl={
-                                            <VoteControl
-                                                isVoted={post.userVoted}
-                                                disabled={isVotePending || votingPostId === post.id}
-                                                onPress={() => handleVote(post.id)}
-                                            />
-                                        }
-                                    />
-                                    {shouldShowNativeAd ? (
-                                        <NativeAdCard enabled={isFreeUser} />
-                                    ) : null}
-                                </React.Fragment>
-                            );
-                        })
-                    )}
-                </View>
-
-                {/* Footer loader shown while fetching next page */}
-                {loadingMore && (
-                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <ActivityIndicator size="small" color={colors.accent} />
-                    </View>
-                )}
-
-                {/* End of feed message */}
-                {!hasNextPage && fetchedPosts.length > 0 && (
-                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                            You're all caught up!
-                        </Text>
-                    </View>
-                )}
-
-            </SmoothScrollView>
+            />
         </SafeAreaView>
     );
 }

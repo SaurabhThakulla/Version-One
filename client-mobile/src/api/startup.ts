@@ -18,8 +18,19 @@ export type StartupSyncResponse = {
     taskSummary?: StartupTaskSummary;
 };
 
+// The user's local calendar date (YYYY-MM-DD), so the server's daily reset
+// lands on their own midnight rather than UTC.
+const getLocalDateKey = (): string => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
 export const getStartupSync = async (token: string): Promise<StartupSyncResponse> => {
     const response = await api.get("/app/startup-sync", {
+        params: { date: getLocalDateKey() },
         headers: { Authorization: `Bearer ${token}` },
     });
 
