@@ -11,6 +11,10 @@ export const loginSchema = z.object({
     password: z.string().min(8)
 })
 
+export const refreshTokenSchema = z.object({
+    refreshToken: z.string().trim().min(1),
+})
+
 export const Category = z.object({
     title:z.string().trim().min(2).max(20)
 })

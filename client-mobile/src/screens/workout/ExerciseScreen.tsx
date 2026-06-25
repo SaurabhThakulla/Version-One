@@ -72,7 +72,7 @@ export default function WorkoutLogScreen() {
     const route = useRoute<any>();
     const params = route.params as RouteParams;
     const isReadOnly = params.mode === "view";
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore(function getUserId(state) {
         return state.user?.id;
     });

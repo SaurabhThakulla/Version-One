@@ -58,7 +58,7 @@ function StatCard({ icon, color, value, label }: StatCardProps) {
 
 export default function HydrationScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const hydrationQuery = useHydrationQuery();
     const updateHydrationMutation = useUpdateHydrationMutation();
     const setHydrationGoalMutation = useSetHydrationGoalMutation();

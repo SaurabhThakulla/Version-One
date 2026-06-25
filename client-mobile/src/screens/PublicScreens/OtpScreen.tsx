@@ -11,7 +11,7 @@ import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
-import { signup, sendSignupOtp } from "../../api/auth";
+import { getAuthAccessToken, signup, sendSignupOtp } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import TopToast from "../../components/TopToast";
 import { RootStackParamList } from "../../types/types";
@@ -34,8 +34,7 @@ export default function OtpScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const inputRef = useRef<TextInput>(null);
 
-    const setToken = useAuthStore((state) => state.setToken);
-    const setUser = useAuthStore((state) => state.setUser);
+    const setAuthSession = useAuthStore((state) => state.setAuthSession);
 
     const handleVerify = async () => {
         if (isSubmitting) return;
@@ -46,9 +45,13 @@ export default function OtpScreen() {
         try {
             setIsSubmitting(true);
             const response = await signup({ username, email, password, otp });
-            if (!response.token) throw new Error("Token missing");
-            if (response.user) await setUser(response.user);
-            await setToken(response.token);
+            const nextAccessToken = getAuthAccessToken(response);
+            if (!nextAccessToken) throw new Error("Token missing");
+            await setAuthSession({
+                accessToken: nextAccessToken,
+                refreshToken: response.refreshToken ?? null,
+                user: response.user ?? null,
+            });
             navigation.reset({ index: 0, routes: [{ name: "PreSignup" }] });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)

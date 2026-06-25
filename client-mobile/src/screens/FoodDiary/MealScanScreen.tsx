@@ -105,7 +105,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const { mealType, diaryDate } = route.params ?? {};
     const resolvedDate = diaryDate ?? getTodayKey();
     const isFocused = useIsFocused();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const [permission, requestPermission] = useCameraPermissions();
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
 

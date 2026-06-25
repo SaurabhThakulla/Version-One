@@ -24,10 +24,14 @@ export type LoginPayload = {
 export type AuthResponse = {
 	success: boolean;
 	message: string;
+	accessToken?: string;
+	refreshToken?: string;
 	token?: string;
 	user?: User;
 };
 
+export const getAuthAccessToken = (response: AuthResponse) =>
+	response.accessToken ?? response.token ?? null;
 
 export const login = async (data: { email: string; password: string }) => {
 	const response = await api.post<AuthResponse>("/login", data);

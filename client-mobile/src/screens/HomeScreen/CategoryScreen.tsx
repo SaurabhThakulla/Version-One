@@ -94,7 +94,7 @@ export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const categoriesQuery = useCategoriesQuery();
     const addCategoryMutation = useAddCategoryMutation();
     const deleteCategoryMutation = useDeleteCategoryMutation();

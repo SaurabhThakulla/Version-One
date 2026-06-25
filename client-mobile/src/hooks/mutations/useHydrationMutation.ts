@@ -19,7 +19,7 @@ function requireToken(token: string | null) {
 
 export function useUpdateHydrationMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -36,7 +36,7 @@ export function useUpdateHydrationMutation() {
 
 export function useSetHydrationGoalMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

@@ -24,7 +24,7 @@ function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
 
 export function useAddTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -40,7 +40,7 @@ export function useAddTaskMutation() {
 
 export function useUpdateTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -56,7 +56,7 @@ export function useUpdateTaskMutation() {
 
 export function useDeleteTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

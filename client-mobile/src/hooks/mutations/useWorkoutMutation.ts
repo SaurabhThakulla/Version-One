@@ -35,7 +35,7 @@ function invalidateWorkoutData(
 
 export function useCreateWorkoutSplitMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -51,7 +51,7 @@ export function useCreateWorkoutSplitMutation() {
 
 export function useDeleteWorkoutSplitMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -67,7 +67,7 @@ export function useDeleteWorkoutSplitMutation() {
 
 export function useStartWorkoutSessionMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -83,7 +83,7 @@ export function useStartWorkoutSessionMutation() {
 
 export function useCreateWorkoutExerciseMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -110,7 +110,7 @@ export function useCreateWorkoutExerciseMutation() {
 
 export function useCreateWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -136,7 +136,7 @@ export function useCreateWorkoutSetMutation() {
 
 export function useUpdateWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -162,7 +162,7 @@ export function useUpdateWorkoutSetMutation() {
 
 export function useDeleteWorkoutExerciseMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -178,7 +178,7 @@ export function useDeleteWorkoutExerciseMutation() {
 
 export function useDeleteWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -194,7 +194,7 @@ export function useDeleteWorkoutSetMutation() {
 
 export function useFinishWorkoutSessionMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

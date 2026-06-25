@@ -421,7 +421,7 @@ function SkeletonState() {
 
 export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const historyQuery = useWorkoutHistoryQuery();
     const [timeframe, setTimeframe] = useState<Timeframe>("Today");

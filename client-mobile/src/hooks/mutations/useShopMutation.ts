@@ -51,7 +51,7 @@ const retryTransientFailure = (failureCount: number, error: unknown) => {
 };
 
 export function useClaimAdRewardMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -63,7 +63,7 @@ export function useClaimAdRewardMutation() {
 }
 
 export function useCreateAdRewardSessionMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
 
     return useMutation({
         mutationFn: () => createAdRewardSession(requireToken(token)),
@@ -72,7 +72,7 @@ export function useCreateAdRewardSessionMutation() {
 }
 
 export function usePurchaseBannerMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
 
     return useMutation({
@@ -88,7 +88,7 @@ export function usePurchaseBannerMutation() {
 }
 
 export function useCreateMembershipOrderMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
 
     return useMutation({
         mutationFn: ({
@@ -102,7 +102,7 @@ export function useCreateMembershipOrderMutation() {
 }
 
 export function usePurchaseMembershipMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const setUser = useAuthStore((state) => state.setUser);
     const queryClient = useQueryClient();
@@ -147,7 +147,7 @@ export function usePurchaseMembershipMutation() {
 }
 
 export function useBuyProfileFrameMutation() {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
 
     return useMutation({

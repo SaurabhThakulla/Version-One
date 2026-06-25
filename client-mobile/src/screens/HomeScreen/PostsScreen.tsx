@@ -109,7 +109,7 @@ export default function FeedScreen() {
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [hasNextPage, setHasNextPage] = useState(true);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
     const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();

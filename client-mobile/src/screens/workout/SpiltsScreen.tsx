@@ -20,7 +20,7 @@ import { colors } from "../../styling/theme";
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
     const splitsQuery = useWorkoutSplitsQuery();
     const createSplitMutation = useCreateWorkoutSplitMutation();

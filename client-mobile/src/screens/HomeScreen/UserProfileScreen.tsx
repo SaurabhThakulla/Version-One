@@ -39,7 +39,7 @@ export default function UserProfileScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<ScreenRoute>();
     const { userId, username: initialUsername } = route.params;
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
 
     const [profile, setProfile] = useState<PublicProfile | null>(null);
     const [loading, setLoading] = useState(true);

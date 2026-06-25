@@ -7,7 +7,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useCategoriesQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -25,7 +25,7 @@ export function useCategoriesQuery() {
 
 export function useTasksQuery(categoryId?: string | null) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -43,7 +43,7 @@ export function useTasksQuery(categoryId?: string | null) {
 
 export function useOverallTaskCompletionQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({

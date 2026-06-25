@@ -149,7 +149,7 @@ const parseOptionalMacroGoal = (value: string) => {
 
 const DiaryScreen: React.FC = () => {
     const navigation = useNavigation<DiaryNavigation>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
     const [isCalorieGoalModalVisible, setIsCalorieGoalModalVisible] = useState(false);
     const [calorieGoalInput, setCalorieGoalInput] = useState("");

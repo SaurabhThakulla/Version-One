@@ -670,7 +670,7 @@ function DetailChartCard({
 export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const navigation = useNavigation<NavigationProp>();
     const insets = useSafeAreaInsets();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const isHydrated = useAuthStore((state) => state.isHydrated);
     const clearToken = useAuthStore((state) => state.clearToken);
     const colorScheme = useThemeStore((state) => state.scheme);

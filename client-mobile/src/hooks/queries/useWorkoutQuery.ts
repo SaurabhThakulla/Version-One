@@ -12,7 +12,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useWorkoutSplitsQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -30,7 +30,7 @@ export function useWorkoutSplitsQuery() {
 
 export function useWorkoutSplitQuery(splitId?: string | null) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -48,7 +48,7 @@ export function useWorkoutSplitQuery(splitId?: string | null) {
 
 export function useWorkoutSessionsQuery(enabled = true) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -66,7 +66,7 @@ export function useWorkoutSessionsQuery(enabled = true) {
 
 export function useWorkoutHistoryQuery(enabled = true) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -84,7 +84,7 @@ export function useWorkoutHistoryQuery(enabled = true) {
 
 export function useWorkoutCatalogQuery(enabled = true) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({

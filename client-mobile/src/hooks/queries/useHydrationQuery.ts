@@ -6,7 +6,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useHydrationQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({

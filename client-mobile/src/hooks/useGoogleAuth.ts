@@ -35,8 +35,7 @@ export function useGoogleAuth() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const loadingRef = useRef(false);
-    const setToken = useAuthStore((s) => s.setToken);
-    const setUser = useAuthStore((s) => s.setUser);
+    const setAuthSession = useAuthStore((s) => s.setAuthSession);
 
     const signIn = useCallback(async () => {
         if (loadingRef.current) return;
@@ -68,7 +67,8 @@ export function useGoogleAuth() {
                 return;
             }
 
-            const token = getParam(callbackUrl, "token");
+            const token = getParam(callbackUrl, "accessToken") ?? getParam(callbackUrl, "token");
+            const refreshToken = getParam(callbackUrl, "refreshToken");
             const userJson = getParam(callbackUrl, "user");
             if (!token || !userJson) {
                 setError("Google sign-in failed. No token received.");
@@ -76,15 +76,18 @@ export function useGoogleAuth() {
             }
 
             const user = JSON.parse(userJson) as User;
-            await setUser(user);
-            await setToken(token);
+            await setAuthSession({
+                accessToken: token,
+                refreshToken: refreshToken ?? null,
+                user,
+            });
         } catch {
             setError("Google sign-in failed. Please try again.");
         } finally {
             loadingRef.current = false;
             setLoading(false);
         }
-    }, [setToken, setUser]);
+    }, [setAuthSession]);
 
     return {
         signIn,

@@ -24,7 +24,7 @@ function invalidateCategoryData(queryClient: ReturnType<typeof useQueryClient>) 
 
 export function useAddCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -40,7 +40,7 @@ export function useAddCategoryMutation() {
 
 export function useDeleteCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -56,7 +56,7 @@ export function useDeleteCategoryMutation() {
 
 export function useUpdateCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

@@ -5,7 +5,7 @@ import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "./queryKeys";
 
 export function useShopQuery(enabled = true) {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const isHydrated = useAuthStore((state) => state.isHydrated);
 
     return useQuery({
@@ -22,7 +22,7 @@ export function useShopQuery(enabled = true) {
 }
 
 export function useProfileFramesQuery(enabled = true) {
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const isHydrated = useAuthStore((state) => state.isHydrated);
 
     return useQuery({

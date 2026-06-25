@@ -14,7 +14,7 @@ import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
-import { login } from "../../api/auth";
+import { getAuthAccessToken, login } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 import TopToast from "../../components/TopToast";
@@ -34,17 +34,16 @@ export default function LoginScreen() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-    const token = useAuthStore((state) => state.token);
-    const setToken = useAuthStore((state) => state.setToken);
-    const setUser = useAuthStore((state) => state.setUser);
+    const accessToken = useAuthStore((state) => state.accessToken);
+    const setAuthSession = useAuthStore((state) => state.setAuthSession);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
     useEffect(() => {
-        if (token) {
+        if (accessToken) {
             navigation.reset({ index: 0, routes: [{ name: "Main" }] });
         }
-    }, [token]);
+    }, [accessToken]);
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
@@ -59,9 +58,13 @@ export default function LoginScreen() {
         try {
             setIsSubmitting(true);
             const response = await login({ email, password });
-            if (!response.token) throw new Error("Token missing from login response");
-            if (response.user) await setUser(response.user);
-            await setToken(response.token);
+            const nextAccessToken = getAuthAccessToken(response);
+            if (!nextAccessToken) throw new Error("Token missing from login response");
+            await setAuthSession({
+                accessToken: nextAccessToken,
+                refreshToken: response.refreshToken ?? null,
+                user: response.user ?? null,
+            });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)
                 ? error.response?.data?.message ??

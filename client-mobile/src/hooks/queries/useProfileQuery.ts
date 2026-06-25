@@ -6,7 +6,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useProfileQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const isHydrated = useAuthStore(function (state) {
         return state.isHydrated;

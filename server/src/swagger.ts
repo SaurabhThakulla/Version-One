@@ -4,7 +4,7 @@ const swaggerSpec = {
         title: "Aurax API",
         version: "1.0.0",
         description:
-            "REST API for the Aura fitness & health tracking app. All protected endpoints require a Bearer JWT token obtained from `/login` or `/signup`.",
+            "REST API for the Aura fitness & health tracking app. All protected endpoints require a Bearer access token obtained from `/login`, `/signup`, or `/auth/refresh`.",
         contact: { name: "Aura" },
     },
     servers: [
@@ -68,8 +68,20 @@ const swaggerSpec = {
                 type: "object",
                 properties: {
                     success: { type: "boolean", example: true },
-                    token: { type: "string", description: "JWT (60 min expiry)" },
+                    accessToken: { type: "string", description: "Bearer access JWT" },
+                    refreshToken: { type: "string", description: "Longer-lived refresh JWT" },
+                    token: { type: "string", description: "Backward-compatible alias for accessToken" },
                     user: { $ref: "#/components/schemas/AuthUser" },
+                    message: { type: "string" },
+                },
+            },
+            RefreshResponse: {
+                type: "object",
+                properties: {
+                    success: { type: "boolean", example: true },
+                    accessToken: { type: "string", description: "Bearer access JWT" },
+                    refreshToken: { type: "string", description: "Longer-lived refresh JWT" },
+                    token: { type: "string", description: "Backward-compatible alias for accessToken" },
                     message: { type: "string" },
                 },
             },
@@ -460,6 +472,33 @@ const swaggerSpec = {
                 responses: {
                     200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
                     401: { description: "Invalid credentials", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                },
+            },
+        },
+        "/auth/refresh": {
+            post: {
+                tags: ["Auth"],
+                summary: "Refresh access token",
+                description: "Exchanges a valid refresh token for a fresh access token. The response also includes a new refresh token and the legacy `token` alias for older clients.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["refreshToken"],
+                                properties: {
+                                    refreshToken: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Token refreshed", content: { "application/json": { schema: { $ref: "#/components/schemas/RefreshResponse" } } } },
+                    400: { description: "Missing refresh token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
+                    401: { description: "Invalid or expired refresh token", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
                 },
             },
         },

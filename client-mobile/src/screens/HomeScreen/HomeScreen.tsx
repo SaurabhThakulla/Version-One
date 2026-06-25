@@ -208,7 +208,7 @@ export default function HomeScreen() {
     const navigation = useNavigation<NavigationProp>();
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const { isFreeUser } = useAdEligibility();
     const todayDate = getLocalDateKey();
     const hydrationQuery = useHydrationQuery();

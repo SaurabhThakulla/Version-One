@@ -115,7 +115,7 @@ export default function TaskScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<any>();
     const categoryIdFromRoute = route.params?.categoryId;
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
 
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);

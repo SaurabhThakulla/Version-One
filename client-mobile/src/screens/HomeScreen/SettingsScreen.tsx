@@ -73,7 +73,7 @@ function getInitials(username: string) {
 
 export default function SettingsScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const clearToken = useAuthStore((state) => state.clearToken);
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);

@@ -29,7 +29,10 @@ export const authmiddleware = (req: Request, res: Response, next: NextFunction) 
             if (
                 typeof decoded === "string" ||
                 typeof decoded.id !== "string" ||
-                !decoded.id
+                !decoded.id ||
+                // Refresh tokens are signed with the same secret when JWT_REFRESH_SECRET
+                // is unset; never accept one as an access/bearer credential.
+                decoded.type === "refresh"
             ) {
                 return res.status(401).json({ success: false, message: "Invalid token" })
             }

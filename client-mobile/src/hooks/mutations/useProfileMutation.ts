@@ -35,7 +35,7 @@ function invalidateProfileCustomization(queryClient: ReturnType<typeof useQueryC
 
 export function useEditProfilePostMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -51,7 +51,7 @@ export function useEditProfilePostMutation() {
 
 export function useDeleteProfilePostMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -67,7 +67,7 @@ export function useDeleteProfilePostMutation() {
 
 export function useDeleteAccountMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useMutation({
@@ -79,7 +79,7 @@ export function useDeleteAccountMutation() {
 
 export function useUpdatePrivacyMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -95,7 +95,7 @@ export function useUpdatePrivacyMutation() {
 
 export function useUpdateProfileMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const user = useAuthStore(function (state) {
         return state.user;
@@ -126,7 +126,7 @@ export function useUpdateProfileMutation() {
 
 export function useUploadProfileAvatarMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -142,7 +142,7 @@ export function useUploadProfileAvatarMutation() {
 
 export function useUploadProfileBannerMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -158,7 +158,7 @@ export function useUploadProfileBannerMutation() {
 
 export function useEquipProfileFrameMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -174,7 +174,7 @@ export function useEquipProfileFrameMutation() {
 
 export function useEquipProfileBannerMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

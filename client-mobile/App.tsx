@@ -89,9 +89,9 @@ function App() {
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [pendingToastMessage, setPendingToastMessage] = useState<string | null>(null);
-  const token = useAuthStore((state) => state.token);
+  const token = useAuthStore((state) => state.accessToken);
   const isHydrated = useAuthStore((state) => state.isHydrated);
-  const hydrateToken = useAuthStore((state) => state.hydrateToken);
+  const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const colorScheme = useThemeStore((state) => state.scheme);
   const isThemeHydrated = useThemeStore((state) => state.isHydrated);
   const hydrateTheme = useThemeStore((state) => state.hydrateTheme);
@@ -129,7 +129,7 @@ function App() {
 
   useEffect(() => {
     setupQueryFocusListener();
-    hydrateToken();
+    hydrateAuth();
     void hydrateTheme();
   }, []);
 

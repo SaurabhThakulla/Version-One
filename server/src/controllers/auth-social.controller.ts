@@ -5,19 +5,12 @@ import { eq } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
 import "dotenv/config";
+import { issueAuthTokens } from "../services/auth-token.service.js";
 
 const googleClient = new OAuth2Client();
 
 type GoogleProfile = { sub: string; email: string; name: string | undefined };
 type AppUser = { id: string; username: string; email: string; role: string };
-
-function issueToken(user: { id: string; email: string; role: string }) {
-    return jwt.sign(
-        { email: user.email, id: user.id, role: user.role },
-        process.env.JWT_SECRET as string,
-        { expiresIn: "60m" }
-    );
-}
 
 // Find-or-create the app user for a verified Google profile, then return the
 // public user shape. Shared by the POST token endpoint and the browser code flow.
@@ -92,10 +85,11 @@ export const googleLogin = async (req: Request, res: Response) => {
         }
 
         const user = await upsertGoogleUser(googleUser);
+        const authTokens = issueAuthTokens(user);
 
         return res.status(200).json({
             success: true,
-            token: issueToken(user),
+            ...authTokens,
             user,
             message: "Login successful",
         });
@@ -220,9 +214,14 @@ export const googleAuthCallback = async (req: Request, res: Response) => {
         }
 
         const user = await upsertGoogleUser({ sub: payload.sub, email: payload.email, name: payload.name });
-        const token = issueToken(user);
+        const authTokens = issueAuthTokens(user);
 
-        return redirectToApp(res, appendParams(returnUrl, { token, user: JSON.stringify(user) }));
+        return redirectToApp(res, appendParams(returnUrl, {
+            token: authTokens.token,
+            accessToken: authTokens.accessToken,
+            refreshToken: authTokens.refreshToken,
+            user: JSON.stringify(user),
+        }));
     } catch (error) {
         console.error("Google callback error:", error);
         return redirectToApp(res, appendParams(returnUrl, { error: "google_auth_failed" }));
@@ -275,11 +274,13 @@ export const facebookLogin = async (req: Request, res: Response) => {
         }
 
         await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+        const responseUser = { id: user.id, username: user.username, email: user.email, role: user.role };
+        const authTokens = issueAuthTokens(responseUser);
 
         return res.status(200).json({
             success: true,
-            token: issueToken(user),
-            user: { id: user.id, username: user.username, email: user.email, role: user.role },
+            ...authTokens,
+            user: responseUser,
             message: "Login successful",
         });
     } catch (error) {
