@@ -7,9 +7,10 @@ import "dotenv/config";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-// Minimum gap between OTP emails for one address. Mirrors the client's resend
-// timer so a re-submitted email can't fire a fresh code every few seconds.
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+// Minimum gap between OTP emails for one address. Kept just under the client's
+// 60s resend timer so the in-app Resend button is never rejected, while still
+// blocking rapid re-submits of the same email that would burn the send budget.
+const OTP_RESEND_COOLDOWN_MS = 50 * 1000;
 
 function generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();

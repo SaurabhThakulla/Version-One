@@ -1,13 +1,18 @@
 import { db } from "../db/index.js";
 import type { Request, Response } from "express";
 import { passwordResetOtps, users } from "../db/schema.js";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, desc } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { Resend } from "resend";
 import "dotenv/config";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+// Minimum gap between reset OTP emails for one address. Kept just under the
+// client's 60s resend timer so the in-app Resend button is never silently
+// skipped, while blocking rapid re-submits that would burn the send budget.
+const OTP_RESEND_COOLDOWN_MS = 50 * 1000;
 
 function generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
@@ -28,20 +33,28 @@ export const forgotPassword = async (req: Request, res: Response) => {
             return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
         }
 
-        // Invalidate any existing active OTPs for this email
-        await db.update(passwordResetOtps)
-            .set({ used: true })
-            .where(and(eq(passwordResetOtps.email, normalizedEmail), eq(passwordResetOtps.used, false)));
+        // Per-email resend cooldown. When a code was issued recently, silently
+        // skip the send and return the SAME generic response as every other
+        // path — so this never reveals the cooldown (or that the email exists)
+        // while still stopping rapid re-submits from burning the send budget.
+        const [latestOtp] = await db
+            .select({ createdAt: passwordResetOtps.createdAt })
+            .from(passwordResetOtps)
+            .where(eq(passwordResetOtps.email, normalizedEmail))
+            .orderBy(desc(passwordResetOtps.createdAt))
+            .limit(1);
 
-        const otp = generateOtp();
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
-
-        await db.insert(passwordResetOtps).values({ email: normalizedEmail, otp, expiresAt });
+        if (latestOtp && Date.now() - latestOtp.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+            return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
+        }
 
         if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
             console.error("Resend is not configured: RESEND_API_KEY/RESEND_FROM_EMAIL missing");
             return res.status(500).json({ success: false, message: "Email service is not configured" });
         }
+
+        const otp = generateOtp();
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
         // Race the send against a hard timeout so a hung/blocked outbound
         // request can't stall the response (and silently drop the email).
@@ -71,6 +84,14 @@ export const forgotPassword = async (req: Request, res: Response) => {
             console.error("Failed to send OTP email via Resend:", sendResult.error);
             return res.status(502).json({ success: false, message: "Couldn't send the OTP email. Please try again." });
         }
+
+        // Persist the code (and void earlier ones) only after the email was
+        // accepted, so a failed send doesn't start the cooldown or void a
+        // still-valid code the user may already have.
+        await db.update(passwordResetOtps)
+            .set({ used: true })
+            .where(and(eq(passwordResetOtps.email, normalizedEmail), eq(passwordResetOtps.used, false)));
+        await db.insert(passwordResetOtps).values({ email: normalizedEmail, otp, expiresAt });
 
         console.log(`OTP email accepted by Resend (id: ${sendResult?.data?.id}) for ${normalizedEmail}`);
         return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
