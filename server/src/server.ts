@@ -36,7 +36,7 @@ import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { handleAdmobSsvCallback, shopRouter } from "./controllers/shop/shop.controller.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
@@ -70,11 +70,11 @@ app.use("/posts/add-post", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
-app.post("/auth/signup/send-otp", authRateLimiter, signupRateLimiter, sendSignupOtp);
+app.post("/auth/signup/send-otp", authRateLimiter, sendOtpRateLimiter, sendSignupOtp);
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
 app.post("/login", authRateLimiter, login);
 app.post("/auth/refresh", authRateLimiter, refreshAuth);
-app.post("/auth/forgot-password", authRateLimiter, forgotPassword);
+app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPassword);
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
 app.post("/auth/reset-password", authRateLimiter, resetPassword);
 app.post("/auth/google", authRateLimiter, googleLogin);

@@ -19,6 +19,7 @@ import axios from "axios";
 const BRAND_TEAL = "#1B7A6B";
 const OTP_LENGTH = 6;
 const OTP_TIMEOUT_SECONDS = 5 * 60;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, "ResetOtp">;
@@ -33,11 +34,13 @@ export default function ResetOtpScreen() {
     const [isResending, setIsResending] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [secondsLeft, setSecondsLeft] = useState(OTP_TIMEOUT_SECONDS);
+    const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
     const inputRef = useRef<TextInput>(null);
 
     useEffect(() => {
         const id = setInterval(() => {
             setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+            setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
         }, 1000);
         return () => clearInterval(id);
     }, []);
@@ -45,6 +48,7 @@ export default function ResetOtpScreen() {
     const minutes = Math.floor(secondsLeft / 60);
     const seconds = String(secondsLeft % 60).padStart(2, "0");
     const isExpired = secondsLeft === 0;
+    const canResend = resendCooldown === 0 && !isResending;
 
     const handleVerify = async () => {
         if (isSubmitting) return;
@@ -71,15 +75,19 @@ export default function ResetOtpScreen() {
     };
 
     const handleResend = async () => {
-        if (isResending) return;
+        if (!canResend) return;
         try {
             setIsResending(true);
             setOtp("");
             await forgotPassword(email);
             setSecondsLeft(OTP_TIMEOUT_SECONDS);
+            setResendCooldown(RESEND_COOLDOWN_SECONDS);
             setToastMsg("A new code has been sent to your email.");
-        } catch {
-            setToastMsg("Failed to resend code. Please try again.");
+        } catch (error) {
+            const message = axios.isAxiosError<{ message?: string }>(error)
+                ? error.response?.data?.message ?? "Failed to resend code. Please try again."
+                : "Failed to resend code. Please try again.";
+            setToastMsg(message);
         } finally {
             setIsResending(false);
         }
@@ -173,9 +181,13 @@ export default function ResetOtpScreen() {
 
                     <View style={styles.resendRow}>
                         <Text style={styles.resendText}>Didn't receive the code?</Text>
-                        <TouchableOpacity onPress={handleResend} disabled={isResending}>
-                            <Text style={styles.resendLink}>
-                                {isResending ? " Sending..." : " Resend"}
+                        <TouchableOpacity onPress={handleResend} disabled={!canResend}>
+                            <Text style={[styles.resendLink, !canResend && styles.resendLinkDisabled]}>
+                                {isResending
+                                    ? " Sending..."
+                                    : resendCooldown > 0
+                                    ? ` Resend in ${resendCooldown}s`
+                                    : " Resend"}
                             </Text>
                         </TouchableOpacity>
                     </View>
@@ -327,6 +339,9 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         fontFamily: fonts.labelStrong,
         color: BRAND_TEAL,
+    },
+    resendLinkDisabled: {
+        color: colors.textMuted,
     },
     changeEmailRow: {
         alignItems: "center",

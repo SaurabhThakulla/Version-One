@@ -5,7 +5,7 @@ import {
     TextInput,
     StatusBar,
 } from "react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,6 +19,8 @@ import axios from "axios";
 
 const BRAND_TEAL = "#1B7A6B";
 const OTP_LENGTH = 6;
+const OTP_TIMEOUT_SECONDS = 5 * 60;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, "SignupOtp">;
@@ -32,9 +34,24 @@ export default function OtpScreen() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isResending, setIsResending] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [secondsLeft, setSecondsLeft] = useState(OTP_TIMEOUT_SECONDS);
+    const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
     const inputRef = useRef<TextInput>(null);
 
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
+
+    useEffect(() => {
+        const id = setInterval(() => {
+            setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+            setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+        return () => clearInterval(id);
+    }, []);
+
+    const minutes = Math.floor(secondsLeft / 60);
+    const seconds = String(secondsLeft % 60).padStart(2, "0");
+    const isExpired = secondsLeft === 0;
+    const canResend = resendCooldown === 0 && !isResending;
 
     const handleVerify = async () => {
         if (isSubmitting) return;
@@ -64,11 +81,13 @@ export default function OtpScreen() {
     };
 
     const handleResend = async () => {
-        if (isResending) return;
+        if (!canResend) return;
         try {
             setIsResending(true);
             setOtp("");
             await sendSignupOtp(email);
+            setSecondsLeft(OTP_TIMEOUT_SECONDS);
+            setResendCooldown(RESEND_COOLDOWN_SECONDS);
             setToastMsg("A new code has been sent to your email.");
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)
@@ -108,7 +127,9 @@ export default function OtpScreen() {
                 <View style={styles.card}>
                     <Text style={styles.cardTitle}>Enter Verification Code</Text>
                     <Text style={styles.cardSubtitle}>
-                        Enter the code sent to your email address
+                        {isExpired
+                            ? "Your code has expired. Tap Resend to get a new one."
+                            : `Enter the ${OTP_LENGTH}-digit code sent to your email. Expires in ${minutes}:${seconds}.`}
                     </Text>
 
                     {/* OTP Boxes — tap anywhere to focus hidden input */}
@@ -175,8 +196,14 @@ export default function OtpScreen() {
                     {/* Resend */}
                     <View style={styles.resendRow}>
                         <Text style={styles.resendText}>Didn't receive the code?</Text>
-                        <TouchableOpacity onPress={handleResend} disabled={isResending}>
-                            <Text style={styles.resendLink}>{isResending ? " Sending..." : " Resend"}</Text>
+                        <TouchableOpacity onPress={handleResend} disabled={!canResend}>
+                            <Text style={[styles.resendLink, !canResend && styles.resendLinkDisabled]}>
+                                {isResending
+                                    ? " Sending..."
+                                    : resendCooldown > 0
+                                    ? ` Resend in ${resendCooldown}s`
+                                    : " Resend"}
+                            </Text>
                         </TouchableOpacity>
                     </View>
 
@@ -335,6 +362,9 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         fontFamily: fonts.labelStrong,
         color: BRAND_TEAL,
+    },
+    resendLinkDisabled: {
+        color: colors.textMuted,
     },
 
     changeEmailRow: {
