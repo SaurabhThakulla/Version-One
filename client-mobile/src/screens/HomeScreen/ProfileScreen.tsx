@@ -80,6 +80,7 @@ type DetailChartCardProps = {
     isFreemium?: boolean;
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
+    normalizeGraphShape?: boolean;
 };
 
 type ProfileScreenProps = {
@@ -127,9 +128,11 @@ const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
 };
 const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     Chest: "Chest",
+    Pectorals: "Chest",
     Lats: "Back",
     Traps: "Back",
     "Lower Back": "Back",
+    "Rear Delts": "Shoulders",
     Quads: "Legs",
     Hamstrings: "Legs",
     Glutes: "Legs",
@@ -140,6 +143,7 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     Triceps: "Arms",
     Forearms: "Arms",
     Abs: "Core",
+    Obliques: "Core",
 };
 
 type FoodDiaryNutrientSnapshot = {
@@ -417,6 +421,53 @@ function getChartPoint(index: number, total: number, radius: number, center: num
     };
 }
 
+function getChartLabelPlacement(
+    index: number,
+    total: number,
+    radius: number,
+    center: number,
+    size: number,
+    text: string,
+    fontSize: number
+) {
+    const point = getChartPoint(index, total, radius, center);
+    const dx = point.x - center;
+    const dy = point.y - center;
+    const dist = Math.max(Math.hypot(dx, dy), 0.0001);
+    const cosDir = dx / dist;
+    const sinDir = dy / dist;
+
+    // Anchor follows each spoke's direction so labels sit at the end of their own
+    // axis line; a deadzone keeps the near-vertical (top/bottom) labels centered.
+    const horizontalDeadzone = 0.3;
+    let textAnchor: "start" | "middle" | "end" = "middle";
+    if (cosDir > horizontalDeadzone) {
+        textAnchor = "start";
+    } else if (cosDir < -horizontalDeadzone) {
+        textAnchor = "end";
+    }
+
+    // Keep each word on-canvas without snapping to a fixed column: a label only
+    // shifts inward when it would actually clip, and only by the amount needed.
+    const pad = 6;
+    const approxWidth = text.length * fontSize * 0.6;
+    let x = point.x;
+    if (textAnchor === "start") {
+        x = Math.max(pad, Math.min(point.x, size - pad - approxWidth));
+    } else if (textAnchor === "end") {
+        x = Math.min(size - pad, Math.max(point.x, pad + approxWidth));
+    } else {
+        x = Math.max(pad + approxWidth / 2, Math.min(size - pad - approxWidth / 2, point.x));
+    }
+
+    // Nudge vertically along the spoke: top labels lift slightly, bottom labels
+    // drop slightly, side labels stay visually centered on the axis end.
+    const verticalNudge = 4 + sinDir * 5;
+    const y = Math.max(12, Math.min(size - 10, point.y)) + verticalNudge;
+
+    return { x, y, textAnchor };
+}
+
 function DetailChartCard({
     title,
     subtitle,
@@ -429,11 +480,13 @@ function DetailChartCard({
     isFreemium = false,
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
+    normalizeGraphShape = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
-    const radius = 92;
-    const labelRadius = 122;
+    const radius = isExpanded ? 82 : 92;
+    const labelRadius = isExpanded ? 104 : 112;
+    const labelFontSize = isExpanded ? 9 : 12;
     const visibleTileMetrics = isExpanded
         ? showOnlyExpandedMetricsWhenExpanded
             ? expandedMetrics
@@ -441,9 +494,19 @@ function DetailChartCard({
         : metrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
+    const maxGraphValue = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
+    const graphShapeValues = graphMetrics.map((metric) => {
+        const value = clampPercent(metric.value);
+
+        if (!normalizeGraphShape || maxGraphValue <= 0) {
+            return value;
+        }
+
+        return (value / maxGraphValue) * 100;
+    });
     const shapePoints = graphMetrics
-        .map((metric, index) => {
-            const point = getChartPoint(index, total, radius * (clampPercent(metric.value) / 100), center);
+        .map((_, index) => {
+            const point = getChartPoint(index, total, radius * (graphShapeValues[index] / 100), center);
             return `${point.x},${point.y}`;
         })
         .join(" ");
@@ -502,31 +565,34 @@ function DetailChartCard({
                                 key={scale}
                                 points={points}
                                 fill="transparent"
-                                stroke={colors.borderSoft}
-                                strokeWidth={1}
+                                stroke={colors.borderStrong}
+                                strokeWidth={1.15}
                             />
                         );
                     })}
                     {graphMetrics.map((metric, index) => {
                         const edge = getChartPoint(index, total, radius, center);
-                        const label = getChartPoint(index, total, labelRadius, center);
-                        const anchor = label.x < center - 56
-                            ? "start"
-                            : label.x > center + 56
-                                ? "end"
-                                : "middle";
+                        const label = getChartLabelPlacement(
+                            index,
+                            total,
+                            labelRadius,
+                            center,
+                            size,
+                            metric.label,
+                            labelFontSize
+                        );
                         const metricKey = getMetricRenderKey(metric, index);
 
                         return (
                             <React.Fragment key={`axis-${metricKey}`}>
-                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderSoft} strokeWidth={1} />
+                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderStrong} strokeWidth={1.15} />
                                 <SvgText
                                     x={label.x}
-                                    y={label.y + 4}
+                                    y={label.y}
                                     fill={colors.text}
-                                    fontSize={isExpanded ? "9" : "12"}
+                                    fontSize={labelFontSize}
                                     fontWeight="500"
-                                    textAnchor={anchor}
+                                    textAnchor={label.textAnchor}
                                 >
                                     {metric.label}
                                 </SvgText>
@@ -1327,6 +1393,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     isFreemium={isFreemiumUser}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
+                    normalizeGraphShape
                 />
 
                 <DetailChartCard
