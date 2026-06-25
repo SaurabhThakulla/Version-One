@@ -210,26 +210,46 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
             return res.status(404).json({ success: false, message: "Catalog exercise not found" });
         }
 
-        const [exercise] = await db
-            .insert(workoutExercises)
-            .values({
-                splitId,
-                userId,
-                exerciseCatalogId: payload.exerciseCatalogId ?? null,
-                title: payload.title,
-                targetMuscle: payload.targetMuscle,
-                orderIndex: payload.orderIndex,
-            })
-            .returning();
+        // Every new exercise starts with one empty set so the user can log
+        // reps/weight right away without first tapping "Add Set". The set's
+        // logged values and completion are only persisted to a session when
+        // the workout is finished (see buildFinishExercises), so this default
+        // set never reaches workout history unless the user actually checks it.
+        const { exercise, defaultSet } = await db.transaction(async (tx) => {
+            const [createdExercise] = await tx
+                .insert(workoutExercises)
+                .values({
+                    splitId,
+                    userId,
+                    exerciseCatalogId: payload.exerciseCatalogId ?? null,
+                    title: payload.title,
+                    targetMuscle: payload.targetMuscle,
+                    orderIndex: payload.orderIndex,
+                })
+                .returning();
+
+            const [createdSet] = await tx
+                .insert(workoutSets)
+                .values({
+                    exerciseId: createdExercise!.id,
+                    userId,
+                    setNumber: 1,
+                    reps: 0,
+                    weight: "0",
+                })
+                .returning();
+
+            return { exercise: createdExercise!, defaultSet: createdSet! };
+        });
 
         return res.status(201).json({
             success: true,
             message: "Workout exercise created",
             exercise: {
                 ...exercise,
-                sets: [],
+                sets: [serializePlannedSet(defaultSet)],
             },
-            exerciseId: exercise!.id,
+            exerciseId: exercise.id,
         });
     } catch (error) {
         if (error instanceof ZodError) {
