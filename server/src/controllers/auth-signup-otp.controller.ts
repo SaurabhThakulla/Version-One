@@ -1,11 +1,15 @@
 import { db } from "../db/index.js";
 import type { Request, Response } from "express";
 import { signupOtps, users } from "../db/schema.js";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, desc } from "drizzle-orm";
 import { Resend } from "resend";
 import "dotenv/config";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+// Minimum gap between OTP emails for one address. Mirrors the client's resend
+// timer so a re-submitted email can't fire a fresh code every few seconds.
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
 function generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
@@ -27,20 +31,36 @@ export const sendSignupOtp = async (req: Request, res: Response) => {
             return res.status(409).json({ success: false, message: "Email already in use" });
         }
 
-        // Invalidate any existing active OTPs for this email
-        await db.update(signupOtps)
-            .set({ used: true })
-            .where(and(eq(signupOtps.email, normalizedEmail), eq(signupOtps.used, false)));
+        // Per-email resend cooldown: re-submitting the same email (e.g. coming
+        // back to the email step) would otherwise send a fresh code every time
+        // and quickly exhaust the OTP/email rate-limit budget. Based on the last
+        // code actually issued for this address.
+        const [latestOtp] = await db
+            .select({ createdAt: signupOtps.createdAt })
+            .from(signupOtps)
+            .where(eq(signupOtps.email, normalizedEmail))
+            .orderBy(desc(signupOtps.createdAt))
+            .limit(1);
 
-        const otp = generateOtp();
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
-
-        await db.insert(signupOtps).values({ email: normalizedEmail, otp, expiresAt });
+        if (latestOtp) {
+            const elapsedMs = Date.now() - latestOtp.createdAt.getTime();
+            if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+                const retryAfterSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000);
+                return res.status(429).json({
+                    success: false,
+                    message: `Please wait ${retryAfterSeconds}s before requesting another code.`,
+                    retryAfterSeconds,
+                });
+            }
+        }
 
         if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) {
             console.error("Resend is not configured: RESEND_API_KEY/RESEND_FROM_EMAIL missing");
             return res.status(500).json({ success: false, message: "Email service is not configured" });
         }
+
+        const otp = generateOtp();
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
         // Race the send against a hard timeout so a hung/blocked outbound
         // request can't stall the response (and silently drop the email).
@@ -70,6 +90,14 @@ export const sendSignupOtp = async (req: Request, res: Response) => {
             console.error("Failed to send signup OTP email via Resend:", sendResult.error);
             return res.status(502).json({ success: false, message: "Couldn't send the verification email. Please try again." });
         }
+
+        // Persist the code (and void earlier ones) only after the email was
+        // accepted, so a failed send doesn't start the resend cooldown or void a
+        // still-valid code the user may already have.
+        await db.update(signupOtps)
+            .set({ used: true })
+            .where(and(eq(signupOtps.email, normalizedEmail), eq(signupOtps.used, false)));
+        await db.insert(signupOtps).values({ email: normalizedEmail, otp, expiresAt });
 
         console.log(`Signup OTP email accepted by Resend (id: ${sendResult?.data?.id}) for ${normalizedEmail}`);
         return res.status(200).json({ success: true, message: "Verification code sent to your email" });

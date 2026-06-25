@@ -53,6 +53,13 @@ export default function SignupDetailsScreen() {
             await sendSignupOtp(email);
             navigation.navigate("SignupOtp", { email, username: trimmedUsername, password });
         } catch (error) {
+            // A 429 means a code was sent very recently and is still valid, so
+            // don't block the user — take them to the OTP step to enter the code
+            // they already received instead of sending (and charging) a new one.
+            if (axios.isAxiosError(error) && error.response?.status === 429) {
+                navigation.navigate("SignupOtp", { email, username: trimmedUsername, password });
+                return;
+            }
             const message = axios.isAxiosError<{ message?: string }>(error)
                 ? error.response?.data?.message ?? "Couldn't send the verification code. Try again."
                 : "Couldn't send the verification code. Try again.";

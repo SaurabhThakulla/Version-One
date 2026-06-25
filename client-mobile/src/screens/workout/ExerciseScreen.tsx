@@ -89,6 +89,10 @@ export default function WorkoutLogScreen() {
     const finishSessionMutation = useFinishWorkoutSessionMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
     const [saving, setSaving] = useState(false);
+    // Key (`${exerciseId}-${draftIndex}`) of the draft set currently being
+    // saved, so its check renders filled the instant it's tapped instead of
+    // only after the create round-trip resolves.
+    const [savingDraftKey, setSavingDraftKey] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [secondsElapsed, setSecondsElapsed] = useState(0);
     const [setDrafts, setSetDrafts] = useState<Record<string, SetDraft[]>>({});
@@ -294,6 +298,7 @@ export default function WorkoutLogScreen() {
 
         try {
             setSaving(true);
+            setSavingDraftKey(`${exercise.id}-${draftIndex}`);
             const response = await createSetMutation.mutateAsync({
                 splitId: params.splitId,
                 exerciseId: exercise.id,
@@ -332,10 +337,15 @@ export default function WorkoutLogScreen() {
                     [createdSet.id]: {
                         previousReps: String(createdSet.reps),
                         previousWeight: String(createdSet.weight),
-                        reps: "0",
+                        reps: String(createdSet.reps),
                         weight: String(createdSet.weight),
                     },
                 }));
+
+                // Tapping a set's check means "mark it done", so keep it checked
+                // once the create resolves — the user shouldn't have to tap the
+                // box a second time after the set is saved.
+                setCheckedSets((prev) => ({ ...prev, [createdSet.id]: true }));
             } else {
                 await refetchSplit();
             }
@@ -344,6 +354,7 @@ export default function WorkoutLogScreen() {
             setError("Failed to create set");
         } finally {
             setSaving(false);
+            setSavingDraftKey(null);
         }
     };
 
@@ -720,8 +731,19 @@ export default function WorkoutLogScreen() {
                                     weight: String(set.weight),
                                 });
 
+                                const isSetCompleted = isReadOnly
+                                    ? completedSetIds.has(set.id)
+                                    : Boolean(checkedSets[set.id]);
+
                                 return (
-                                    <View key={set.id} style={[styles.setRow, index % 2 === 1 && styles.setRowAlt]}>
+                                    <View
+                                        key={set.id}
+                                        style={[
+                                            styles.setRow,
+                                            index % 2 === 1 && styles.setRowAlt,
+                                            isSetCompleted && styles.setRowCompleted,
+                                        ]}
+                                    >
                                         {isReadOnly ? (
                                             <Text style={styles.setCell}>{set.setNumber}</Text>
                                         ) : (
@@ -790,10 +812,16 @@ export default function WorkoutLogScreen() {
 
                             {!isReadOnly && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
                                 const setNumber = exercise.sets.length + draftIndex + 1;
+                                const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
                                 return (
                                     <View
                                         key={`${exercise.id}-draft-${draftIndex}`}
-                                        style={[styles.setRow, styles.setRowDraft, (exercise.sets.length + draftIndex) % 2 === 1 && styles.setRowAlt]}
+                                        style={[
+                                            styles.setRow,
+                                            styles.setRowDraft,
+                                            (exercise.sets.length + draftIndex) % 2 === 1 && styles.setRowAlt,
+                                            isSavingDraft && styles.setRowCompleted,
+                                        ]}
                                     >
                                         <Text style={styles.setCell}>{setNumber}</Text>
                                         <Text style={styles.setCell}>New</Text>
@@ -818,7 +846,7 @@ export default function WorkoutLogScreen() {
                                         <View style={styles.setCheckWrap}>
                                             <TouchableOpacity
                                                 activeOpacity={0.86}
-                                                style={styles.checkCircle}
+                                                style={[styles.checkCircle, isSavingDraft && styles.checkCircleChecked]}
                                                 onPress={() => handleSaveDraftSet(exercise, draftIndex)}
                                                 disabled={saving}
                                             >
@@ -1110,6 +1138,10 @@ const styles = createThemedStyles((colors) => ({
     },
     setRowDraft: {
         backgroundColor: colors.accentSoft,
+    },
+    setRowCompleted: {
+        backgroundColor: colors.accentStrong,
+        borderTopColor: colors.accentBorder,
     },
     setCell: {
         color: colors.text,
