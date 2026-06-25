@@ -4,7 +4,7 @@ import {
 } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, View } from "react-native";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import {
   Sora_600SemiBold,
   Sora_700Bold,
@@ -23,7 +23,12 @@ import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
 import { resetDaily } from "./src/api/tasks";
-import { queryClient, setupQueryFocusListener } from "./src/lib/queryClient";
+import {
+  queryClient,
+  queryPersistOptions,
+  setupQueryFocusListener,
+  setupQueryOnlineListener,
+} from "./src/lib/queryClient";
 import { initializeGoogleMobileAds } from "./src/lib/googleMobileAds";
 import { getNavigationTheme } from "./src/styling/navigationTheme";
 import { useThemeStore } from "./src/store/themeStore";
@@ -129,6 +134,7 @@ function App() {
 
   useEffect(() => {
     setupQueryFocusListener();
+    setupQueryOnlineListener();
     hydrateAuth();
     void hydrateTheme();
   }, []);
@@ -245,7 +251,10 @@ function App() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={queryPersistOptions}
+    >
       <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
         <NavigationContainer
           ref={navigationRef}
@@ -261,7 +270,7 @@ function App() {
           <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
         </NavigationContainer>
       </View>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
 

@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
+import { clearPersistedQueryCache } from "../lib/queryClient";
 import type { UserRole } from "../types/user";
 
 const LEGACY_TOKEN_KEY = process.env.EXPO_PUBLIC_TOKEN_KEY?.trim() || "auth_token";
@@ -191,6 +192,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				deleteAccessTokenKeys(),
 				SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
 				SecureStore.deleteItemAsync(USER_KEY),
+				clearPersistedQueryCache(),
 			]);
 		} catch (err) {
 			// eslint-disable-next-line no-console
