@@ -30,7 +30,6 @@ import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
-import { normalizeLevel } from "../../styling/users_pugs/banner";
 import type { Profile, ProfileImagePayload } from "../../api/profile";
 import { getMyVotedPosts } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
@@ -1158,7 +1157,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         );
     }
 
-    const userLevel = normalizeLevel(profile?.level || 1);
+    const userLevel = Math.max(1, Math.floor(Number(profile?.level) || 1));
     const profileName = profile?.username || "User";
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
 

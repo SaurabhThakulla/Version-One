@@ -23,7 +23,10 @@
     "production": {
       "autoIncrement": true,
       "android": {
-        "buildType": "apk"
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
       }
     }
   },
