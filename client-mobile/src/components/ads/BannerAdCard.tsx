@@ -55,7 +55,7 @@ const styles = createThemedStyles((colors) => ({
         paddingBottom: 4,
         borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.homeCardBorder,
         backgroundColor: colors.card,
         overflow: "hidden",
     },

@@ -494,8 +494,10 @@ export default function HomeScreen() {
                 </View>
 
                 <View style={styles.featureGrid}>
-                    <View
+                    <TouchableOpacity
+                        onPress={handleWorkoutPress}
                         style={[styles.featureCard, styles.workoutFeatureCard, responsiveCardStyle]}
+                        
                     >
                         <View style={styles.featureBadgeDark}>
                             <Ionicons name="barbell-outline" size={14} color={colors.inverseText} />
@@ -513,9 +515,11 @@ export default function HomeScreen() {
                             onPress={handleWorkoutPress}
                             style={styles.featureButton}
                         />
-                    </View>
+                    </TouchableOpacity>
 
-                    <View style={[styles.featureCard, styles.nutritionFeatureCard, responsiveCardStyle]}>
+                    <TouchableOpacity
+                        onPress={handleNutritionPress}
+                        style={[styles.featureCard, styles.nutritionFeatureCard, responsiveCardStyle]}>
                         <View style={styles.featureBadge}>
                             <Ionicons name="leaf-outline" size={14} color={colors.accent} />
                             <Text style={styles.featureBadgeText}>Nutrition</Text>
@@ -540,7 +544,7 @@ export default function HomeScreen() {
                             onPress={handleNutritionPress}
                             style={styles.featureButton}
                         />
-                    </View>
+                    </TouchableOpacity>
                 </View>
 
                 <View style={styles.sectionHeaderRow}>
