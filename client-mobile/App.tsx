@@ -4,6 +4,7 @@ import {
 } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import {
   Sora_600SemiBold,
@@ -20,7 +21,10 @@ import {
 import TopToast from "./src/components/TopToast";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
+import ActiveWorkoutBubble from "./src/components/ActiveWorkoutBubble";
 import { useAuthStore } from "./src/store/authStore";
+import { useActiveWorkoutDraftStore } from "./src/store/activeWorkoutDraftStore";
+import { useWorkoutStore } from "./src/store/workoutStore";
 import { getStartupSync } from "./src/api/startup";
 import {
   queryClient,
@@ -96,12 +100,18 @@ function App() {
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
+  const activeWorkoutDraft = useActiveWorkoutDraftStore((state) => state.draft);
+  const hydrateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.hydrateWorkoutDraft);
+  const forceSaveWorkoutDraft = useActiveWorkoutDraftStore((state) => state.forceSaveWorkoutDraft);
+  const setActiveWorkout = useWorkoutStore((state) => state.setActiveWorkout);
+  const resetActiveWorkout = useWorkoutStore((state) => state.resetActiveWorkout);
   const colorScheme = useThemeStore((state) => state.scheme);
   const isThemeHydrated = useThemeStore((state) => state.isHydrated);
   const hydrateTheme = useThemeStore((state) => state.hydrateTheme);
   const pendingReminderAction = useRef<AuraReminderAction | null>(null);
   const pushRegisteredRef = useRef(false);
   const startupSyncKeyRef = useRef<string | null>(null);
+  const [currentRouteName, setCurrentRouteName] = useState<string | undefined>();
   const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
@@ -144,6 +154,7 @@ function App() {
           hydrateAuth(),
           hydrateTheme(),
         ]);
+        await hydrateWorkoutDraft(useAuthStore.getState().user?.id ?? null);
       } finally {
         if (isMounted) {
           setIsReady(true);
@@ -156,7 +167,21 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [hydrateAuth, hydrateTheme]);
+  }, [hydrateAuth, hydrateTheme, hydrateWorkoutDraft]);
+
+  useEffect(() => {
+    if (!isHydrated) {
+      return;
+    }
+
+    void hydrateWorkoutDraft(user?.id ?? null);
+  }, [hydrateWorkoutDraft, isHydrated, user?.id]);
+
+  useEffect(() => {
+    if (!token) {
+      resetActiveWorkout();
+    }
+  }, [resetActiveWorkout, token]);
 
   // Register this device for push once per session; the server upsert is
   // idempotent and we stop retrying after the first success.
@@ -197,10 +222,43 @@ function App() {
   }, [isHydrated, token, ensurePushRegistration]);
 
   useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        void forceSaveWorkoutDraft();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [forceSaveWorkoutDraft]);
+
+  useEffect(() => {
     return addAuraReminderActionListener((action) => {
       void handleAuraReminderAction(action);
     });
   }, [handleAuraReminderAction]);
+
+  const handleContinueWorkout = useCallback(() => {
+    if (!activeWorkoutDraft || !token || activeWorkoutDraft.userId !== user?.id || !navigationRef.isReady()) {
+      return;
+    }
+
+    setActiveWorkout({
+      splitId: activeWorkoutDraft.splitId,
+      splitTitle: activeWorkoutDraft.splitTitle,
+      sessionId: activeWorkoutDraft.sessionId,
+      startedAt: activeWorkoutDraft.startedAt,
+    });
+
+    navigationRef.navigate("WorkoutLogScreen", activeWorkoutDraft.routeParams);
+  }, [activeWorkoutDraft, setActiveWorkout, token, user?.id]);
+
+  const shouldShowActiveWorkoutBubble = Boolean(
+    token &&
+    user?.id &&
+    activeWorkoutDraft?.userId === user.id &&
+    currentRouteName !== "WorkoutLogScreen" &&
+    currentRouteName !== "WorkoutExerciseSelectScreen"
+  );
 
   useEffect(() => {
     if (isReady && token && pendingReminderAction.current) {
@@ -324,21 +382,31 @@ function App() {
       client={queryClient}
       persistOptions={queryPersistOptions}
     >
-      <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
-        <NavigationContainer
-          ref={navigationRef}
-          theme={navigationTheme}
-          onReady={() => {
-            navigationIntegration.registerNavigationContainer(navigationRef);
-            if (pendingReminderAction.current) {
-              void handleAuraReminderAction(pendingReminderAction.current);
-            }
-          }}
-        >
-          <AppNavigator token={token} />
-          <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
-        </NavigationContainer>
-      </View>
+      <SafeAreaProvider>
+        <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
+          <NavigationContainer
+            ref={navigationRef}
+            theme={navigationTheme}
+            onReady={() => {
+              navigationIntegration.registerNavigationContainer(navigationRef);
+              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+              if (pendingReminderAction.current) {
+                void handleAuraReminderAction(pendingReminderAction.current);
+              }
+            }}
+            onStateChange={() => {
+              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+            }}
+          >
+            <AppNavigator token={token} />
+            <ActiveWorkoutBubble
+              visible={shouldShowActiveWorkoutBubble}
+              onPress={handleContinueWorkout}
+            />
+            <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
+          </NavigationContainer>
+        </View>
+      </SafeAreaProvider>
     </PersistQueryClientProvider>
   );
 }

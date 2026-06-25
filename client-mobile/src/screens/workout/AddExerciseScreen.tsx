@@ -15,8 +15,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
-import { WorkoutCatalogExercise } from "../../api/workout";
+import { WorkoutCatalogExercise, WorkoutExercise } from "../../api/workout";
 import { useCreateWorkoutExerciseMutation } from "../../hooks/mutations/useWorkoutMutation";
+import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useDebounce } from "../../hooks/useDebounce";
 import {
     useWorkoutCatalogQuery,
@@ -81,6 +82,15 @@ function formatSlug(slug: string | null) {
         .join(" ");
 }
 
+function getSetEditDraft(set: WorkoutExercise["sets"][number]) {
+    return {
+        previousReps: String(set.reps),
+        previousWeight: String(set.weight),
+        reps: String(set.reps),
+        weight: String(set.weight),
+    };
+}
+
 export default function AddExerciseScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
@@ -88,6 +98,7 @@ export default function AddExerciseScreen() {
     const catalogQuery = useWorkoutCatalogQuery();
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const updateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.updateWorkoutDraft);
     const [search, setSearch] = useState("");
     const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
     const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -184,6 +195,39 @@ export default function AddExerciseScreen() {
 
                 if (!response.success) {
                     throw new Error(response.message || "Failed to add exercise");
+                }
+
+                if (response.exercise) {
+                    await updateWorkoutDraft((draft) => {
+                        if (draft.splitId !== split.id) {
+                            return null;
+                        }
+
+                        const currentSplit = draft.split ?? split;
+                        const splitTitle = currentSplit.title || params.splitTitle;
+                        const nextSetEditDrafts = { ...draft.setEditDrafts };
+                        response.exercise!.sets.forEach((set) => {
+                            nextSetEditDrafts[set.id] = getSetEditDraft(set);
+                        });
+
+                        return {
+                            splitId: currentSplit.id,
+                            splitTitle,
+                            split: {
+                                ...currentSplit,
+                                exercises: [
+                                    ...currentSplit.exercises.filter((item) => item.id !== response.exercise!.id),
+                                    response.exercise!,
+                                ],
+                            },
+                            setEditDrafts: nextSetEditDrafts,
+                            routeParams: {
+                                splitId: currentSplit.id,
+                                splitTitle,
+                                mode: "active" as const,
+                            },
+                        };
+                    }, { persistImmediately: true });
                 }
             }
 
@@ -735,4 +779,3 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
     },
 }));
-

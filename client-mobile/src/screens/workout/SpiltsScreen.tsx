@@ -6,6 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import { useAuthStore } from "../../store/authStore";
+import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
 import { WorkoutSplit } from "../../api/workout";
@@ -21,7 +22,11 @@ import { colors } from "../../styling/theme";
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
+    const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
+    const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
+    const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
     const splitsQuery = useWorkoutSplitsQuery();
     const createSplitMutation = useCreateWorkoutSplitMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
@@ -31,24 +36,31 @@ export default function WorkoutScreen() {
     const queryError = splitsQuery.isError ? "Failed to load workouts" : null;
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
+    const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const totalSets = splits.reduce(
         (count, split) => count + split.exercises.reduce((setCount, exercise) => setCount + exercise.sets.length, 0),
         0
     );
-    const hasActiveWorkout = Boolean(activeWorkout.splitId);
+    const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
+    const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
     const splitColors = [colors.accent];
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
-        if (!token || splits.length === 0) {
+        if (!token || !userId || splits.length === 0) {
             return;
         }
 
         const split = splits[0];
         if (!split) {
+            return;
+        }
+
+        if (hasActiveWorkout) {
+            setPendingStartSplit(split);
             return;
         }
 
@@ -61,6 +73,14 @@ export default function WorkoutScreen() {
                     sessionId: response.session.id,
                     startedAt: response.session.startedAt,
                 });
+                await startWorkoutDraft({
+                    userId,
+                    splitId: split.id,
+                    splitTitle: split.title,
+                    sessionId: response.session.id,
+                    startedAt: response.session.startedAt,
+                    split,
+                });
             }
         } catch (startError) {
             console.error("Failed to start workout session:", startError);
@@ -68,7 +88,7 @@ export default function WorkoutScreen() {
     };
 
     const handleStartRoutine = async (split: WorkoutSplit) => {
-        if (!token) {
+        if (!token || !userId) {
             return false;
         }
 
@@ -81,13 +101,82 @@ export default function WorkoutScreen() {
                     sessionId: response.session.id,
                     startedAt: response.session.startedAt,
                 });
+                await startWorkoutDraft({
+                    userId,
+                    splitId: split.id,
+                    splitTitle: split.title,
+                    sessionId: response.session.id,
+                    startedAt: response.session.startedAt,
+                    split,
+                });
                 return true;
             }
+            setError(response.message || "Failed to start routine");
         } catch (startError) {
             console.error("Failed to start routine:", startError);
+            setError("Failed to start routine");
         }
 
         return false;
+    };
+
+    const openActiveWorkout = () => {
+        if (activeDraftForUser) {
+            setActiveWorkout({
+                splitId: activeDraftForUser.splitId,
+                splitTitle: activeDraftForUser.splitTitle,
+                sessionId: activeDraftForUser.sessionId,
+                startedAt: activeDraftForUser.startedAt,
+            });
+            navigation.navigate("WorkoutLogScreen", activeDraftForUser.routeParams);
+            return;
+        }
+
+        if (activeWorkout.splitId) {
+            navigation.navigate("WorkoutLogScreen", {
+                splitId: activeWorkout.splitId,
+                splitTitle: activeWorkout.splitTitle ?? "Workout",
+                mode: "active",
+            });
+        }
+    };
+
+    const requestStartRoutine = async (split: WorkoutSplit) => {
+        if (hasActiveWorkout) {
+            setPendingStartSplit(split);
+            return;
+        }
+
+        const started = await handleStartRoutine(split);
+        if (started) {
+            navigation.navigate("WorkoutLogScreen", {
+                splitId: split.id,
+                splitTitle: split.title,
+                mode: "active",
+            });
+        }
+    };
+
+    const handleDiscardAndStartRoutine = async () => {
+        const split = pendingStartSplit;
+        if (!split || startSessionMutation.isPending) {
+            return;
+        }
+
+        if (activeDraftForUser) {
+            await clearWorkoutDraft(activeDraftForUser.userId);
+        }
+        resetActiveWorkout();
+        setPendingStartSplit(null);
+
+        const started = await handleStartRoutine(split);
+        if (started) {
+            navigation.navigate("WorkoutLogScreen", {
+                splitId: split.id,
+                splitTitle: split.title,
+                mode: "active",
+            });
+        }
     };
 
     const handleViewRoutine = (split: WorkoutSplit) => {
@@ -137,6 +226,9 @@ export default function WorkoutScreen() {
             if (response.success) {
                 if (activeWorkout.splitId === splitToDelete.id) {
                     resetActiveWorkout();
+                }
+                if (activeDraftForUser?.splitId === splitToDelete.id) {
+                    await clearWorkoutDraft(activeDraftForUser.userId);
                 }
                 setPendingDeleteSplit(null);
             } else {
@@ -295,14 +387,7 @@ export default function WorkoutScreen() {
                                                 startSessionMutation.isPending
                                             }
                                             onPress={async () => {
-                                                const started = await handleStartRoutine(split);
-                                                if (started) {
-                                                    navigation.navigate("WorkoutLogScreen", {
-                                                        splitId: split.id,
-                                                        splitTitle: split.title,
-                                                        mode: "active",
-                                                    });
-                                                }
+                                                await requestStartRoutine(split);
                                             }}
                                         >
                                             <Text style={styles.routineButtonText}>Start Split</Text>
@@ -322,6 +407,47 @@ export default function WorkoutScreen() {
                         })}
                     </View>
                 )}
+                <Modal
+                    visible={!!pendingStartSplit}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setPendingStartSplit(null)}
+                >
+                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Workout already active</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                                Continue "{activeDraftForUser?.splitTitle ?? activeWorkout.splitTitle ?? "your workout"}" or discard it before starting "{pendingStartSplit?.title}"?
+                            </Text>
+                            <View style={{ gap: 10 }}>
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        setPendingStartSplit(null);
+                                        openActiveWorkout();
+                                    }}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center" }}
+                                >
+                                    <Text style={{ color: colors.onAccent, fontWeight: "700" }}>Continue Workout</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        void handleDiscardAndStartRoutine();
+                                    }}
+                                    disabled={startSessionMutation.isPending}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", opacity: startSessionMutation.isPending ? 0.65 : 1 }}
+                                >
+                                    <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Discard & Start</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => setPendingStartSplit(null)}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center" }}
+                                >
+                                    <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                </Modal>
                 <Modal
                     visible={!!pendingDeleteSplit}
                     transparent
