@@ -18,11 +18,10 @@ import {
   DMSans_700Bold,
 } from "@expo-google-fonts/dm-sans";
 import TopToast from "./src/components/TopToast";
-import * as SecureStore from "expo-secure-store";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
 import { useAuthStore } from "./src/store/authStore";
-import { resetDaily } from "./src/api/tasks";
+import { getStartupSync } from "./src/api/startup";
 import {
   queryClient,
   queryPersistOptions,
@@ -93,8 +92,8 @@ function App() {
   });
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [pendingToastMessage, setPendingToastMessage] = useState<string | null>(null);
   const token = useAuthStore((state) => state.accessToken);
+  const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const colorScheme = useThemeStore((state) => state.scheme);
@@ -102,6 +101,7 @@ function App() {
   const hydrateTheme = useThemeStore((state) => state.hydrateTheme);
   const pendingReminderAction = useRef<AuraReminderAction | null>(null);
   const pushRegisteredRef = useRef(false);
+  const startupSyncKeyRef = useRef<string | null>(null);
   const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
@@ -133,11 +133,30 @@ function App() {
   }, [token]);
 
   useEffect(() => {
+    let isMounted = true;
+
     setupQueryFocusListener();
     setupQueryOnlineListener();
-    hydrateAuth();
-    void hydrateTheme();
-  }, []);
+
+    const runCriticalStartup = async () => {
+      try {
+        await Promise.all([
+          hydrateAuth(),
+          hydrateTheme(),
+        ]);
+      } finally {
+        if (isMounted) {
+          setIsReady(true);
+        }
+      }
+    };
+
+    void runCriticalStartup();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [hydrateAuth, hydrateTheme]);
 
   // Register this device for push once per session; the server upsert is
   // idempotent and we stop retrying after the first success.
@@ -194,51 +213,101 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (isHydrated) {
-      const doInit = async () => {
-        // perform one-time daily reset for tasks if needed
-        try {
-          const tokenVal = token;
-          const user = useAuthStore.getState().user;
-          if (tokenVal && user) {
-            const key = `last_tasks_reset_${user.id}`;
-            const last = await SecureStore.getItemAsync(key);
-            const today = new Date().toISOString().slice(0, 10);
-            if (last !== today) {
-              const res = await resetDaily(tokenVal);
-              await SecureStore.setItemAsync(key, today);
-              // store message for popup after app becomes ready
-              setPendingToastMessage(res?.message || "Tasks reset for the day");
-            }
-          }
-        } catch (err) {
-          // capture error message for popup (do not block startup)
-          // eslint-disable-next-line no-console
-          console.warn("Daily reset failed:", err);
-          setPendingToastMessage(err instanceof Error ? err.message : "Daily reset failed");
-        } finally {
-          const timer = setTimeout(() => {
-            setIsReady(true);
-          }, 3000);
+    if (!token || !user?.id) {
+      startupSyncKeyRef.current = null;
+      return;
+    }
 
-          return () => clearTimeout(timer);
+    if (
+      !isReady ||
+      !isHydrated ||
+      !isThemeHydrated ||
+      !soraLoaded ||
+      !dmSansLoaded
+    ) {
+      return;
+    }
+
+    if (startupSyncKeyRef.current === user.id) {
+      return;
+    }
+
+    startupSyncKeyRef.current = user.id;
+    let isCancelled = false;
+
+    const runStartupSync = async () => {
+      try {
+        const response = await getStartupSync(token);
+
+        if (!response.success) {
+          return;
         }
-      };
 
-      // invoke init
-      void doInit();
-    }
-  }, [isHydrated]);
+        if (response.profile) {
+          queryClient.setQueryData(queryKeys.profile, {
+            success: true,
+            profile: response.profile,
+          });
+        }
 
-  useEffect(() => {
-    if (isReady && pendingToastMessage) {
-      setStatusMsg(pendingToastMessage);
-      setPendingToastMessage(null);
-    }
-  }, [isReady, pendingToastMessage]);
+        if (response.hydration) {
+          queryClient.setQueryData(queryKeys.hydration, {
+            success: true,
+            message: "Fetched hydration",
+            hydration: response.hydration,
+          });
+        }
+
+        if (response.nutritionSummary) {
+          queryClient.setQueryData(
+            queryKeys.foodDiary.nutritionSummary(response.nutritionSummary.date),
+            response.nutritionSummary
+          );
+          queryClient.setQueryData(
+            queryKeys.foodDiary.nutritionSummary(),
+            response.nutritionSummary
+          );
+        }
+
+        if (response.taskSummary) {
+          queryClient.setQueryData(queryKeys.tasks.summary, response.taskSummary);
+        }
+
+        if (response.dailyTasksReset) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
+          if (!isCancelled) {
+            setStatusMsg(response.message || "Tasks reset for the day");
+          }
+        }
+      } catch (error) {
+        // The server reset + cache seed didn't happen — clear the guard so a
+        // later token/user change (e.g. a token refresh) can retry this session.
+        // Skip if this run was superseded, so we don't clobber a newer run's key.
+        if (!isCancelled) {
+          startupSyncKeyRef.current = null;
+        }
+        console.warn("Startup sync failed:", error);
+      }
+    };
+
+    void runStartupSync();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    dmSansLoaded,
+    isHydrated,
+    isReady,
+    isThemeHydrated,
+    soraLoaded,
+    token,
+    user?.id,
+  ]);
 
   if (
     !isReady ||
+    !isHydrated ||
     !isThemeHydrated ||
     !soraLoaded ||
     !dmSansLoaded

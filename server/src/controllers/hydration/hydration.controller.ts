@@ -25,7 +25,7 @@ const getLatestHydrationGoal = async (userId: string, beforeDate: string) => {
     return latestHydration?.goalMl ?? 0;
 };
 
-const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect) => {
+export const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect) => {
     const progressPercent = hydration.goalMl > 0
         ? Math.round((hydration.intakeMl / hydration.goalMl) * 100)
         : 0;
@@ -41,7 +41,7 @@ const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect) => {
     };
 };
 
-const getTodayHydration = async (userId: string) => {
+export const getTodayHydration = async (userId: string) => {
     const entryDate = getTodayKey();
     const existingHydration = await db
         .select()

@@ -133,76 +133,32 @@ async function getStreaks(userId: string) {
     };
 }
 
-ProfileRouter.get("/me", async (req: Request, res: Response) => {
-    try {
-        const userId = req.userId!.id;
-        await syncUserMembershipRole(userId);
+export const getOwnProfilePayload = async (userId: string) => {
+    await syncUserMembershipRole(userId);
 
-        // User base info
-        const userResult = await db
-            .select({
-                id: users.id,
-                username: users.username,
-                email: users.email,
-                role: users.role,
-                xp: users.xp,
-                level: users.level,
-                isPrivate: users.isPrivate,
-                createdAt: users.createdAt,
-            })
-            .from(users)
-            .where(eq(users.id, userId));
+    const [user] = await db
+        .select({
+            id: users.id,
+            username: users.username,
+            email: users.email,
+            role: users.role,
+            xp: users.xp,
+            level: users.level,
+            isPrivate: users.isPrivate,
+            createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, userId));
 
-        const user = userResult[0];
-        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+    if (!user) {
+        return null;
+    }
 
-        // Tasks done today
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-
-        const tasksDoneToday = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(tasks)
-            .where(
-                and(
-                    eq(tasks.userId, userId),
-                    eq(tasks.status, true),
-                    gte(tasks.createdAt, todayStart)
-                )
-            );
-
-        // Weekly activity — tasks completed per day for last 7 days
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
-
-        const weeklyActivity = await db
-            .select({
-                day: sql<string>`TO_CHAR(${tasks.createdAt}, 'Dy')`,
-                count: sql<number>`count(*)`,
-            })
-            .from(tasks)
-            .where(
-                and(
-                    eq(tasks.userId, userId),
-                    eq(tasks.status, true),
-                    gte(tasks.createdAt, sevenDaysAgo)
-                )
-            )
-            .groupBy(sql`TO_CHAR(${tasks.createdAt}, 'Dy'), DATE(${tasks.createdAt})`)
-            .orderBy(sql`DATE(${tasks.createdAt})`);
-
-        // Current streak
-        const streakResult = await db
-            .select({
-                currentStreak: sql<number>`MAX(${streaks.currentStreak})`,
-                longestStreak: sql<number>`MAX(${streaks.longestStreak})`,
-            })
-            .from(streaks)
-            .where(eq(streaks.userId, userId));
-
-        // User's posts
-        const userPosts = await db
+    const [tasksDoneToday, weeklyActivity, streakResult, userPosts, customization] = await Promise.all([
+        getTasksDoneToday(user.id),
+        getWeeklyActivity(user.id),
+        getStreaks(user.id),
+        db
             .select({
                 id: posts.id,
                 title: posts.title,
@@ -213,36 +169,40 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
                 updatedAt: posts.updatedAt,
             })
             .from(posts)
-            .where(eq(posts.userId, userId))
-            .orderBy(sql`${posts.createdAt} DESC`)
-            .limit(10);
+            .where(eq(posts.userId, user.id))
+            .orderBy(desc(posts.createdAt))
+            .limit(10),
+        getProfileCustomization(user.id),
+    ]);
 
-        // XP to next level (100 XP per level)
-        const xpForNextLevel = user.level * 100;
+    const xpForNextLevel = user.level * 100;
 
-        const customization = await getProfileCustomization(user.id);
+    return {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        avatarUrl: customization.avatarUrl,
+        bannerUrl: customization.bannerUrl,
+        activeFrame: customization.activeFrame,
+        xp: user.xp,
+        level: user.level,
+        isPrivate: user.isPrivate,
+        xpForNextLevel,
+        tasksDoneToday,
+        currentStreak: streakResult.currentStreak,
+        longestStreak: streakResult.longestStreak,
+        weeklyActivity,
+        posts: userPosts,
+    };
+};
 
-        return res.status(200).json({
-            success: true,
-            profile: {
-                id: user.id,
-                username: user.username,
-                email: user.email,
-                role: user.role,
-                avatarUrl: customization.avatarUrl,
-                bannerUrl: customization.bannerUrl,
-                activeFrame: customization.activeFrame,
-                xp: user.xp,
-                level: user.level,
-                isPrivate: user.isPrivate,
-                xpForNextLevel,
-                tasksDoneToday: Number(tasksDoneToday[0]?.count || 0),
-                currentStreak: Number(streakResult[0]?.currentStreak || 0),
-                longestStreak: Number(streakResult[0]?.longestStreak || 0),
-                weeklyActivity,
-                posts: userPosts,
-            },
-        });
+ProfileRouter.get("/me", async (req: Request, res: Response) => {
+    try {
+        const profile = await getOwnProfilePayload(req.userId!.id);
+        if (!profile) return res.status(404).json({ success: false, message: "User not found" });
+
+        return res.status(200).json({ success: true, profile });
 
     } catch (error) {
         console.error("Failed to fetch profile:", error);

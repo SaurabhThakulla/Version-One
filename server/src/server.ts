@@ -15,6 +15,7 @@ import {
     updateUserRole,
 } from "./controllers/web/admin.controller.js";
 import { getDashboardStats } from "./controllers/dashboard.controller.js";
+import { getStartupSync } from "./controllers/app.controller.js";
 import {
     broadcastPushNotification,
     registerPushNotificationToken,
@@ -106,6 +107,8 @@ app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
 app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
 app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
+
+app.get("/app/startup-sync", authmiddleware, apiRateLimiter, readRateLimiter, getStartupSync);
 
 // Push notification devices
 app.post("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, registerPushNotificationToken);

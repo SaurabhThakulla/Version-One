@@ -274,6 +274,13 @@
       "when": 1782155574609,
       "tag": "0038_weekly_cash_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1782159174609,
+      "tag": "0039_app_startup_sync",
+      "breakpoints": true
     }
   ]
 }

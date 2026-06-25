@@ -204,6 +204,25 @@ const getLatestNutritionGoal = async (userId: string, date: string) => {
     return goal ?? null;
 };
 
+export const getNutritionSummaryPayload = async (userId: string, date = getTodayKey()) => {
+    const meals = await getDiaryMeals(userId, date);
+    const goal = await getLatestNutritionGoal(userId, date);
+
+    return {
+        success: true,
+        message: "Fetched nutrition summary",
+        date,
+        caloriesConsumed: meals.reduce((sum, meal) => sum + meal.calories, 0),
+        calorieGoal: toNumber(goal?.calories),
+        proteinGrams: meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
+        carbsGrams: meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
+        fatGrams: meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
+        proteinGoal: toNumber(goal?.protein),
+        carbsGoal: toNumber(goal?.carbs),
+        fatGoal: toNumber(goal?.fat),
+    };
+};
+
 const parseDiaryPayload = (body: unknown) => {
     const canonical = insertFoodDiarySchema.safeParse(body);
     if (canonical.success) {
@@ -461,22 +480,8 @@ diaryRouter.get("/nutrition-summary", async (req: Request, res: Response) => {
         const userId = req.userId!.id;
         const query = dateQuerySchema.parse(req.query);
         const date = getDiaryDate(query.date);
-        const meals = await getDiaryMeals(userId, date);
-        const goal = await getLatestNutritionGoal(userId, date);
 
-        return res.status(200).json({
-            success: true,
-            message: "Fetched nutrition summary",
-            date,
-            caloriesConsumed: meals.reduce((sum, meal) => sum + meal.calories, 0),
-            calorieGoal: toNumber(goal?.calories),
-            proteinGrams: meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
-            carbsGrams: meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
-            fatGrams: meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
-            proteinGoal: toNumber(goal?.protein),
-            carbsGoal: toNumber(goal?.carbs),
-            fatGoal: toNumber(goal?.fat),
-        });
+        return res.status(200).json(await getNutritionSummaryPayload(userId, date));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid date" });
