@@ -97,6 +97,8 @@ export default function SettingsScreen() {
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
+    const [profileBannerDraftId, setProfileBannerDraftId] = useState<string | null | undefined>(undefined);
+    const [profileFrameDraftId, setProfileFrameDraftId] = useState<string | null | undefined>(undefined);
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
@@ -150,6 +152,8 @@ export default function SettingsScreen() {
     const handleEditProfile = () => {
         setProfileNameDraft(profile?.username ?? "");
         setProfileEmailDraft(profile?.email ?? "");
+        setProfileBannerDraftId(undefined);
+        setProfileFrameDraftId(undefined);
         setIsEditProfileVisible(true);
     };
 
@@ -177,12 +181,31 @@ export default function SettingsScreen() {
             return;
         }
 
+        const shouldEquipBanner =
+            profileBannerDraftId !== undefined &&
+            (profileBannerDraftId === null
+                ? Boolean(profile.bannerUrl)
+                : profileBannerDraftId !== activeOwnedBanner?.id);
+        const shouldEquipFrame =
+            profileFrameDraftId !== undefined &&
+            (profileFrameDraftId === null
+                ? Boolean(profile.activeFrame)
+                : profileFrameDraftId !== profile.activeFrame?.id);
+
         try {
             const response = await updateProfileMutation.mutateAsync({
                 username,
                 // Email is locked — send the existing value; the server ignores it.
                 email: profile.email,
             });
+
+            await Promise.all([
+                shouldEquipBanner ? equipBannerMutation.mutateAsync(profileBannerDraftId) : Promise.resolve(null),
+                shouldEquipFrame ? equipFrameMutation.mutateAsync(profileFrameDraftId) : Promise.resolve(null),
+            ]);
+
+            setProfileBannerDraftId(undefined);
+            setProfileFrameDraftId(undefined);
             setToastMsg(response.message || "Profile updated");
             setIsEditProfileVisible(false);
         } catch (error) {
@@ -208,22 +231,12 @@ export default function SettingsScreen() {
         }
     };
 
-    const handleEquipBanner = async (bannerId: string | null) => {
-        try {
-            const response = await equipBannerMutation.mutateAsync(bannerId);
-            setToastMsg(response.message || "Profile banner updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not equip banner."));
-        }
+    const handleSelectBanner = (bannerId: string | null) => {
+        setProfileBannerDraftId(bannerId);
     };
 
-    const handleEquipFrame = async (frameId: string | null) => {
-        try {
-            const response = await equipFrameMutation.mutateAsync(frameId);
-            setToastMsg(response.message || "Profile frame updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not equip frame."));
-        }
+    const handleSelectFrame = (frameId: string | null) => {
+        setProfileFrameDraftId(frameId);
     };
 
     const handleThemeToggle = (useDarkTheme: boolean) => {
@@ -458,15 +471,38 @@ export default function SettingsScreen() {
     const activeOwnedBanner = ownedBanners.find(
         (banner) => Boolean(banner.imageUrl) && banner.imageUrl === profile?.bannerUrl
     );
-    const activeBannerLabel = activeOwnedBanner?.title ?? (profile?.bannerUrl ? "Custom banner" : "No banner");
+    const selectedDraftBanner = profileBannerDraftId
+        ? ownedBanners.find((banner) => banner.id === profileBannerDraftId)
+        : null;
+    const profilePreviewBannerUrl =
+        profileBannerDraftId === undefined
+            ? profile?.bannerUrl ?? null
+            : selectedDraftBanner?.imageUrl ?? null;
+    const activeBannerLabel =
+        profileBannerDraftId === null
+            ? "No banner"
+            : selectedDraftBanner?.title ?? activeOwnedBanner?.title ?? (profile?.bannerUrl ? "Custom banner" : "No banner");
+    const selectedDraftFrame = profileFrameDraftId
+        ? ownedFrames.find((frame) => frame.id === profileFrameDraftId) ?? null
+        : null;
+    const profilePreviewFrame =
+        profileFrameDraftId === undefined
+            ? profile?.activeFrame ?? null
+            : selectedDraftFrame;
+    const activeFrameLabel = profilePreviewFrame?.name ?? "None";
+    const isNoBannerSelected = profilePreviewBannerUrl === null;
+    const isNoFrameSelected = profilePreviewFrame === null;
     const profilePreviewName = profileNameDraft.trim() || profile?.username || "You";
     const profilePreviewEmail = profileEmailDraft.trim() || profile?.email || "";
     const profilePreviewInitials = getInitials(profilePreviewName);
+    const isProfileSavePending =
+        updateProfileMutation.isPending ||
+        equipBannerMutation.isPending ||
+        equipFrameMutation.isPending;
     const isProfileStyleUpdating =
         uploadAvatarMutation.isPending ||
         uploadBannerMutation.isPending ||
-        equipBannerMutation.isPending ||
-        equipFrameMutation.isPending;
+        isProfileSavePending;
     const normalizedSettingsSearch = settingsSearchQuery.trim().toLowerCase();
     const matchesSettingsSearch = (...values: string[]) =>
         normalizedSettingsSearch.length === 0 ||
@@ -1093,10 +1129,9 @@ export default function SettingsScreen() {
                                 accessibilityLabel="Close edit profile"
                                 style={[
                                     styles.editProfileCloseButton,
-                                    (isProfileStyleUpdating || updateProfileMutation.isPending) &&
-                                        styles.editProfileCloseButtonDisabled,
+                                    isProfileStyleUpdating && styles.editProfileCloseButtonDisabled,
                                 ]}
-                                disabled={isProfileStyleUpdating || updateProfileMutation.isPending}
+                                disabled={isProfileStyleUpdating}
                                 onPress={closeEditProfile}
                             >
                                 <Ionicons name="close" size={18} color={colors.textSecondary} />
@@ -1110,9 +1145,9 @@ export default function SettingsScreen() {
                         >
                             <View style={styles.editPreviewCard}>
                                 <View style={styles.editPreviewBanner}>
-                                    {profile?.bannerUrl ? (
+                                    {profilePreviewBannerUrl ? (
                                         <Image
-                                            source={{ uri: profile.bannerUrl }}
+                                            source={{ uri: profilePreviewBannerUrl }}
                                             resizeMode="cover"
                                             style={styles.editPreviewBannerImage}
                                         />
@@ -1141,7 +1176,7 @@ export default function SettingsScreen() {
                                     <View style={styles.editPreviewAvatarWrap}>
                                         <AvatarWithFrame
                                             avatarUrl={profile?.avatarUrl}
-                                            frame={profile?.activeFrame}
+                                            frame={profilePreviewFrame}
                                             initials={profilePreviewInitials}
                                             size={64}
                                         />
@@ -1215,7 +1250,7 @@ export default function SettingsScreen() {
                                     <View style={styles.customizationHeaderCopy}>
                                         <Text style={styles.editProfileSectionTitle}>Banners</Text>
                                         <Text style={styles.editProfileSectionSubtitle}>
-                                            {ownedBanners.length} owned, {activeBannerLabel} active
+                                            {ownedBanners.length} owned, {activeBannerLabel} selected
                                         </Text>
                                     </View>
                                     <View style={styles.collectionCountPill}>
@@ -1228,16 +1263,16 @@ export default function SettingsScreen() {
                                     activeOpacity={0.84}
                                     style={[
                                         styles.clearStyleButton,
-                                        !profile?.bannerUrl && styles.clearStyleButtonActive,
+                                        isNoBannerSelected && styles.clearStyleButtonActive,
                                     ]}
-                                    disabled={equipBannerMutation.isPending || !profile?.bannerUrl}
-                                    onPress={() => void handleEquipBanner(null)}
+                                    disabled={isProfileSavePending || isNoBannerSelected}
+                                    onPress={() => handleSelectBanner(null)}
                                 >
                                     <View style={styles.clearStyleIcon}>
                                         <Ionicons
-                                            name={!profile?.bannerUrl ? "checkmark-circle" : "remove-circle-outline"}
+                                            name={isNoBannerSelected ? "checkmark-circle" : "remove-circle-outline"}
                                             size={18}
-                                            color={!profile?.bannerUrl ? colors.accent : colors.textSecondary}
+                                            color={isNoBannerSelected ? colors.accent : colors.textSecondary}
                                         />
                                     </View>
                                     <View style={styles.clearStyleCopy}>
@@ -1247,7 +1282,7 @@ export default function SettingsScreen() {
                                         </Text>
                                     </View>
                                     <Text style={styles.clearStyleActionText}>
-                                        {!profile?.bannerUrl ? "Active" : "Clear"}
+                                        {isNoBannerSelected ? "Selected" : "Clear"}
                                     </Text>
                                 </TouchableOpacity>
 
@@ -1264,9 +1299,12 @@ export default function SettingsScreen() {
                                     contentContainerStyle={styles.bannerCatalogRow}
                                 >
                                     {ownedBanners.map((banner) => {
-                                        const isActive = Boolean(banner.imageUrl) && banner.imageUrl === profile?.bannerUrl;
+                                        const isActive =
+                                            profileBannerDraftId === undefined
+                                                ? Boolean(banner.imageUrl) && banner.imageUrl === profile?.bannerUrl
+                                                : profileBannerDraftId === banner.id;
                                         const isUnavailable = !banner.imageUrl;
-                                        const isDisabled = equipBannerMutation.isPending || isActive || isUnavailable;
+                                        const isDisabled = isProfileSavePending || isActive || isUnavailable;
 
                                         return (
                                             <TouchableOpacity
@@ -1278,7 +1316,7 @@ export default function SettingsScreen() {
                                                     isUnavailable && styles.catalogItemDisabled,
                                                 ]}
                                                 disabled={isDisabled}
-                                                onPress={() => void handleEquipBanner(banner.id)}
+                                                onPress={() => handleSelectBanner(banner.id)}
                                             >
                                                 <View style={styles.bannerCatalogPreview}>
                                                     {banner.imageUrl ? (
@@ -1299,7 +1337,7 @@ export default function SettingsScreen() {
                                                     {isActive ? (
                                                         <View style={styles.catalogActiveBadge}>
                                                             <Ionicons name="checkmark" size={10} color={colors.onAccent} />
-                                                            <Text style={styles.catalogActiveBadgeText}>Active</Text>
+                                                            <Text style={styles.catalogActiveBadgeText}>Selected</Text>
                                                         </View>
                                                     ) : null}
                                                 </View>
@@ -1317,7 +1355,7 @@ export default function SettingsScreen() {
                                                         styles.catalogActionText,
                                                         isActive && styles.catalogActionTextActive,
                                                     ]}>
-                                                        {isActive ? "Active" : "Activate"}
+                                                        {isActive ? "Selected" : "Choose"}
                                                     </Text>
                                                 </View>
                                             </TouchableOpacity>
@@ -1339,7 +1377,7 @@ export default function SettingsScreen() {
                                     <View style={styles.customizationHeaderCopy}>
                                         <Text style={styles.editProfileSectionTitle}>Frames</Text>
                                         <Text style={styles.editProfileSectionSubtitle}>
-                                            {ownedFrames.length} owned, {profile?.activeFrame?.name ?? "None"} active
+                                            {ownedFrames.length} owned, {activeFrameLabel} selected
                                         </Text>
                                     </View>
                                     <View style={styles.collectionCountPill}>
@@ -1364,33 +1402,36 @@ export default function SettingsScreen() {
                                         activeOpacity={0.84}
                                         style={[
                                             styles.catalogItem,
-                                            !profile?.activeFrame && styles.catalogItemSelected,
+                                            isNoFrameSelected && styles.catalogItemSelected,
                                         ]}
-                                        disabled={equipFrameMutation.isPending || !profile?.activeFrame}
-                                        onPress={() => void handleEquipFrame(null)}
+                                        disabled={isProfileSavePending || isNoFrameSelected}
+                                        onPress={() => handleSelectFrame(null)}
                                     >
                                         <View style={styles.catalogEmptyThumb}>
                                             <Ionicons
-                                                name={!profile?.activeFrame ? "checkmark-circle" : "remove"}
+                                                name={isNoFrameSelected ? "checkmark-circle" : "remove"}
                                                 size={20}
-                                                color={!profile?.activeFrame ? colors.accent : colors.textSecondary}
+                                                color={isNoFrameSelected ? colors.accent : colors.textSecondary}
                                             />
                                         </View>
                                         <Text style={styles.catalogItemText}>None</Text>
                                         <View style={[
                                             styles.catalogActionPill,
-                                            !profile?.activeFrame && styles.catalogActionPillActive,
+                                            isNoFrameSelected && styles.catalogActionPillActive,
                                         ]}>
                                             <Text style={[
                                                 styles.catalogActionText,
-                                                !profile?.activeFrame && styles.catalogActionTextActive,
+                                                isNoFrameSelected && styles.catalogActionTextActive,
                                             ]}>
-                                                {!profile?.activeFrame ? "Active" : "Clear"}
+                                                {isNoFrameSelected ? "Selected" : "Clear"}
                                             </Text>
                                         </View>
                                     </TouchableOpacity>
                                     {ownedFrames.map((frame) => {
-                                        const isActive = profile?.activeFrame?.id === frame.id;
+                                        const isActive =
+                                            profileFrameDraftId === undefined
+                                                ? profile?.activeFrame?.id === frame.id
+                                                : profileFrameDraftId === frame.id;
 
                                         return (
                                             <TouchableOpacity
@@ -1400,8 +1441,8 @@ export default function SettingsScreen() {
                                                     styles.catalogItem,
                                                     isActive && styles.catalogItemSelected,
                                                 ]}
-                                                disabled={equipFrameMutation.isPending || isActive}
-                                                onPress={() => void handleEquipFrame(frame.id)}
+                                                disabled={isProfileSavePending || isActive}
+                                                onPress={() => handleSelectFrame(frame.id)}
                                             >
                                                 <View style={styles.catalogThumb}>
                                                     <Image
@@ -1421,7 +1462,7 @@ export default function SettingsScreen() {
                                                         styles.catalogActionText,
                                                         isActive && styles.catalogActionTextActive,
                                                     ]}>
-                                                        {isActive ? "Active" : "Activate"}
+                                                        {isActive ? "Selected" : "Choose"}
                                                     </Text>
                                                 </View>
                                             </TouchableOpacity>
@@ -1451,18 +1492,18 @@ export default function SettingsScreen() {
                                 activeOpacity={0.88}
                                 style={[
                                     styles.saveEditButton,
-                                    updateProfileMutation.isPending && styles.saveEditButtonDisabled,
+                                    isProfileSavePending && styles.saveEditButtonDisabled,
                                 ]}
                                 onPress={() => void handleSaveProfile()}
-                                disabled={updateProfileMutation.isPending}
+                                disabled={isProfileSavePending}
                             >
-                                {updateProfileMutation.isPending ? (
+                                {isProfileSavePending ? (
                                     <ActivityIndicator color={colors.onAccent} size="small" />
                                 ) : (
                                     <Ionicons name="checkmark" size={17} color={colors.onAccent} />
                                 )}
                                 <Text style={styles.saveEditText}>
-                                    {updateProfileMutation.isPending ? "Saving..." : "Save changes"}
+                                    {isProfileSavePending ? "Saving..." : "Save changes"}
                                 </Text>
                             </TouchableOpacity>
                         </View>
