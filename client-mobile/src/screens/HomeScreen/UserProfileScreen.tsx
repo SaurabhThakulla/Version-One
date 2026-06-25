@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
     Text,
     TouchableOpacity,
     View,
@@ -14,6 +13,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
 import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
+import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
@@ -90,9 +90,12 @@ export default function UserProfileScreen() {
         return (
             <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
                 {renderHeader()}
-                <View style={styles.centerFill}>
-                    <ActivityIndicator color={colors.accent} />
-                </View>
+                <SmoothScrollView
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <ProfileScreenSkeleton variant="public" />
+                </SmoothScrollView>
             </SafeAreaView>
         );
     }

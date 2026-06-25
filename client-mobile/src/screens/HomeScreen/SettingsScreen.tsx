@@ -941,9 +941,13 @@ export default function SettingsScreen() {
                                     )}
                                 </View>
                             ) : isVotedPostsLoading ? (
-                                <View style={styles.activityState}>
-                                    <ActivityIndicator color={colors.accent} />
-                                </View>
+                                <ProfilePostsList
+                                    title="My Votes"
+                                    countLabel="Loading"
+                                    emptyText=""
+                                    posts={[]}
+                                    isLoading
+                                />
                             ) : votedPostsError ? (
                                 <Text style={styles.activityStateText}>
                                     {votedPostsError}

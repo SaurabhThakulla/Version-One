@@ -22,7 +22,9 @@ import NativeAdCard from "../../components/ads/NativeAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
-import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
+import PostCardWithAuthorBanner, {
+    PostCardSkeleton,
+} from "../../components/profile/PostCardWithAuthorBanner";
 import { addPost, getPosts, Post, POST_TAGS, votePost } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
@@ -430,14 +432,12 @@ export default function FeedScreen() {
                     </View>
                 </View>
 
-                {fetching && (
-                    <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                        <ActivityIndicator size="large" color={colors.accent} />
-                    </View>
-                )}
-
                 <View style={styles.postsWrapper}>
-                    {visiblePosts.length === 0 && !fetching ? (
+                    {fetching && fetchedPosts.length === 0 ? (
+                        [0, 1, 2].map((item) => (
+                            <PostCardSkeleton key={`post-card-skeleton-${item}`} />
+                        ))
+                    ) : visiblePosts.length === 0 ? (
                         <View style={{ alignItems: "center", paddingVertical: 40 }}>
                             <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
                                 {normalizedQuery

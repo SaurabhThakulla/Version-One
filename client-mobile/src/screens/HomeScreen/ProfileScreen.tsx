@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import {
-    ActivityIndicator,
     Animated,
     Easing,
     Image,
@@ -25,11 +24,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
-import ProfilePostsList, {
-    ProfilePostListItem,
-} from "../../components/profile/ProfilePostsList";
+import type { ProfilePostListItem } from "../../components/profile/ProfilePostsList";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
+import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { normalizeLevel } from "../../styling/users_pugs/banner";
@@ -1136,11 +1134,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     if (loading) {
         return (
-            <SafeAreaView
-                style={[styles.container, { alignItems: "center", justifyContent: "center" }]}
-                edges={["left", "right"]}
-            >
-                <ActivityIndicator color={colors.accent} />
+            <SafeAreaView style={styles.container} edges={["left", "right"]}>
+                <SmoothScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.scrollContainer}
+                >
+                    <ProfileScreenSkeleton variant="self" />
+                </SmoothScrollView>
             </SafeAreaView>
         );
     }

@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import type { Post } from "../../api/posts";
 import { colors as themeColors, createThemedStyles, fonts } from "../../styling/theme";
+import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
 
@@ -156,6 +157,42 @@ export default function PostCardWithAuthorBanner({
     );
 }
 
+export function PostCardSkeleton({ showMedia = true }: { showMedia?: boolean }) {
+    return (
+        <SkeletonPulse style={styles.card}>
+            <View style={styles.header}>
+                <View style={styles.authorRow}>
+                    <SkeletonBlock style={styles.skeletonAvatar} radius={999} />
+                    <View style={styles.skeletonAuthorCopy}>
+                        <SkeletonBlock style={styles.skeletonName} />
+                        <SkeletonBlock style={styles.skeletonMeta} />
+                    </View>
+                </View>
+                <View style={styles.headerRight}>
+                    <SkeletonBlock style={styles.skeletonTag} radius={999} />
+                    <SkeletonBlock style={styles.skeletonIconButton} radius={8} />
+                </View>
+            </View>
+
+            <View style={styles.body}>
+                <SkeletonBlock style={styles.skeletonTextWide} />
+                <SkeletonBlock style={styles.skeletonTextMedium} />
+            </View>
+
+            {showMedia ? <SkeletonBlock style={styles.skeletonMedia} radius={0} /> : null}
+
+            <View style={styles.socialSummary}>
+                <SkeletonBlock style={styles.skeletonVoteCount} />
+            </View>
+
+            <View style={styles.actionBar}>
+                <SkeletonBlock style={styles.skeletonActionButton} radius={8} />
+                <SkeletonBlock style={styles.skeletonVoteButton} radius={8} />
+            </View>
+        </SkeletonPulse>
+    );
+}
+
 const styles = createThemedStyles((colors) => ({
     card: {
         overflow: "hidden",
@@ -291,5 +328,58 @@ const styles = createThemedStyles((colors) => ({
         minHeight: 36,
         alignItems: "center",
         justifyContent: "center",
+    },
+    skeletonAvatar: {
+        width: 44,
+        height: 44,
+    },
+    skeletonAuthorCopy: {
+        flex: 1,
+        minWidth: 0,
+        gap: 7,
+    },
+    skeletonName: {
+        width: "54%",
+        height: 13,
+    },
+    skeletonMeta: {
+        width: "72%",
+        height: 10,
+    },
+    skeletonTag: {
+        width: 74,
+        height: 27,
+    },
+    skeletonIconButton: {
+        width: 30,
+        height: 30,
+    },
+    skeletonTextWide: {
+        width: "88%",
+        height: 12,
+        marginBottom: 8,
+    },
+    skeletonTextMedium: {
+        width: "64%",
+        height: 12,
+    },
+    skeletonMedia: {
+        width: "100%",
+        aspectRatio: 1.35,
+        borderTopWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: colors.borderSoft,
+    },
+    skeletonVoteCount: {
+        width: 84,
+        height: 11,
+    },
+    skeletonActionButton: {
+        width: 86,
+        height: 36,
+    },
+    skeletonVoteButton: {
+        width: 42,
+        height: 36,
     },
 }));

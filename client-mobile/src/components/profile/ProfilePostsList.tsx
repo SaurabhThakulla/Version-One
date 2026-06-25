@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { createThemedStyles } from "../../styling/theme";
+import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import ProfilePostCard from "./ProfilePostCard";
 
 export type ProfilePostListItem = {
@@ -21,6 +22,8 @@ type Props = {
     countLabel: string;
     emptyText: string;
     posts: ProfilePostListItem[];
+    isLoading?: boolean;
+    skeletonCount?: number;
 };
 
 /**
@@ -33,7 +36,19 @@ export default function ProfilePostsList({
     countLabel,
     emptyText,
     posts,
+    isLoading = false,
+    skeletonCount = 3,
 }: Props) {
+    if (isLoading) {
+        return (
+            <ProfilePostsListSkeleton
+                title={title}
+                countLabel={countLabel}
+                skeletonCount={skeletonCount}
+            />
+        );
+    }
+
     return (
         <View style={styles.postsCard}>
             <View style={styles.postsHeader}>
@@ -59,6 +74,57 @@ export default function ProfilePostsList({
                 ))
             )}
         </View>
+    );
+}
+
+export function ProfilePostsListSkeleton({
+    title,
+    countLabel,
+    skeletonCount = 3,
+}: {
+    title?: string;
+    countLabel?: string;
+    skeletonCount?: number;
+}) {
+    return (
+        <SkeletonPulse style={styles.postsCard}>
+            <View style={styles.postsHeader}>
+                {title ? (
+                    <Text style={styles.postsTitle}>{title}</Text>
+                ) : (
+                    <SkeletonBlock style={styles.skeletonHeaderTitle} />
+                )}
+                {countLabel ? (
+                    <Text style={styles.postsCount}>{countLabel}</Text>
+                ) : (
+                    <SkeletonBlock style={styles.skeletonHeaderCount} />
+                )}
+            </View>
+
+            {Array.from({ length: skeletonCount }).map((_, index) => (
+                <View key={`post-skeleton-${index}`} style={styles.skeletonPostItem}>
+                    <View style={styles.skeletonTopRow}>
+                        <View style={styles.skeletonBadgeRow}>
+                            <SkeletonBlock style={styles.skeletonBadge} radius={6} />
+                            {index === 0 ? (
+                                <SkeletonBlock style={styles.skeletonSmallBadge} radius={6} />
+                            ) : null}
+                        </View>
+                        <SkeletonBlock style={styles.skeletonTime} />
+                    </View>
+                    <SkeletonBlock style={styles.skeletonTitlePill} radius={999} />
+                    <SkeletonBlock style={styles.skeletonDescriptionWide} />
+                    <SkeletonBlock style={styles.skeletonDescriptionMedium} />
+                    <View style={styles.skeletonMetaRow}>
+                        <View style={styles.skeletonActionsRow}>
+                            <SkeletonBlock style={styles.skeletonAction} radius={999} />
+                            <SkeletonBlock style={styles.skeletonAction} radius={999} />
+                        </View>
+                        <SkeletonBlock style={styles.skeletonVotes} />
+                    </View>
+                </View>
+            ))}
+        </SkeletonPulse>
     );
 }
 
@@ -88,5 +154,75 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
         textAlign: "center",
         paddingVertical: 20,
+    },
+    skeletonHeaderTitle: {
+        width: 86,
+        height: 15,
+    },
+    skeletonHeaderCount: {
+        width: 48,
+        height: 11,
+    },
+    skeletonPostItem: {
+        paddingVertical: 12,
+        borderTopWidth: 1,
+        borderTopColor: colors.borderSoft,
+    },
+    skeletonTopRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 8,
+    },
+    skeletonBadgeRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    skeletonBadge: {
+        width: 48,
+        height: 22,
+    },
+    skeletonSmallBadge: {
+        width: 54,
+        height: 22,
+    },
+    skeletonTime: {
+        width: 46,
+        height: 10,
+    },
+    skeletonTitlePill: {
+        width: 96,
+        height: 24,
+        marginBottom: 8,
+    },
+    skeletonDescriptionWide: {
+        width: "92%",
+        height: 11,
+        marginBottom: 7,
+    },
+    skeletonDescriptionMedium: {
+        width: "68%",
+        height: 11,
+        marginBottom: 10,
+    },
+    skeletonMetaRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+    skeletonActionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    skeletonAction: {
+        width: 50,
+        height: 26,
+    },
+    skeletonVotes: {
+        width: 42,
+        height: 10,
     },
 }));
