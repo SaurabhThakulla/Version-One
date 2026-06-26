@@ -1,6 +1,7 @@
 import api from "./axios";
 
 import type { UserRole } from "../types/user";
+import { getLocalDateKey } from "../utils/date";
 
 export type WeeklyDay = { day: string; count: number };
 
@@ -75,6 +76,9 @@ export type PublicProfile = {
     weeklyActivity?: WeeklyDay[];
     posts?: ProfilePost[];
     detailsUnlocked?: boolean;
+    // Whether the *viewer* (not the target) has premium — gates the in-card
+    // premium features so a freemium user can't unlock them via the own-profile path.
+    viewerIsPremium?: boolean;
     exerciseDetail?: ProfileDetailMetrics;
     dietDetail?: ProfileDetailMetrics;
 };
@@ -133,6 +137,7 @@ export const getUserProfile = async (
     userId: string
 ): Promise<PublicProfileResponse> => {
     const response = await api.get(`/profile/${userId}`, {
+        params: { date: getLocalDateKey() },
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

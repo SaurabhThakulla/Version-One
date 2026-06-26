@@ -43,6 +43,7 @@ import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
+import { getLocalDateKey } from "./src/utils/date";
 import * as Sentry from "@sentry/react-native";
 import { isRunningInExpoGo } from "expo";
 
@@ -125,7 +126,7 @@ function App() {
     if (action !== "view-steps") {
       if (action === "add-water") {
         try {
-          const response = await updateHydration(token, "increment");
+          const response = await updateHydration(token, "increment", getLocalDateKey());
           queryClient.setQueryData(queryKeys.hydration, response);
           void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
           setStatusMsg("Added 200 ml to today's water.");

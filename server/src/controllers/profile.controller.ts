@@ -7,6 +7,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
+import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
     CloudinaryUploadError,
     uploadImageToCloudinary,
@@ -159,7 +160,6 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
     { label: "B12", group: "micro", key: "vitaminB12", target: NUTRIENT_TARGETS.vitaminB12 },
 ];
 
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 const percentOfTarget = (value: number, target: number) =>
     target ? Math.round(clampPercent((value / target) * 100)) : 0;
@@ -207,7 +207,7 @@ const getNutrientValue = (
     return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
 };
 
-const buildPublicDietDetailMetrics = async (userId: string) => {
+const buildPublicDietDetailMetrics = async (userId: string, dateKey: string = getTodayKey()) => {
     const meals = await db
         .select({
             calories: foodDiary.calories,
@@ -217,7 +217,7 @@ const buildPublicDietDetailMetrics = async (userId: string) => {
             nutrientsSnapshot: foodDiary.nutrientsSnapshot,
         })
         .from(foodDiary)
-        .where(and(eq(foodDiary.userId, userId), eq(foodDiary.diaryDate, getTodayKey())));
+        .where(and(eq(foodDiary.userId, userId), eq(foodDiary.diaryDate, dateKey)));
 
     const proteinGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.protein), 0);
     const carbsGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.carbs), 0);
@@ -335,10 +335,10 @@ const buildPublicExerciseDetailMetrics = async (userId: string) => {
     };
 };
 
-const getPublicProfileDetails = async (userId: string) => {
+const getPublicProfileDetails = async (userId: string, dateKey: string) => {
     const [exerciseDetail, dietDetail] = await Promise.all([
         buildPublicExerciseDetailMetrics(userId),
-        buildPublicDietDetailMetrics(userId),
+        buildPublicDietDetailMetrics(userId, dateKey),
     ]);
 
     return { exerciseDetail, dietDetail };
@@ -741,8 +741,11 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         }
 
         const isOwnProfile = viewerId === user.id;
-        const canViewDetails =
-            isOwnProfile || viewerRole === "premium" || viewerRole === "admin";
+        // Premium UI inside the detail cards (expand + extended timeframes) is gated
+        // on the *viewer's* plan, never the target's. Own-profile unlocks viewing
+        // the cards, but a freemium viewer must still see them locked.
+        const viewerIsPremium = viewerRole === "premium" || viewerRole === "admin";
+        const canViewDetails = isOwnProfile || viewerIsPremium;
         const { currentStreak, longestStreak } = await getStreaks(user.id);
         const customization = await getProfileCustomization(user.id);
 
@@ -771,6 +774,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
 
         // Public (or own) → return the full profile
         const xpForNextLevel = user.level * 100;
+        // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
+        const dietDateKey = resolveDateKey(req.query.date);
         const [tasksDoneToday, weeklyActivity, userPosts, details] = await Promise.all([
             getTasksDoneToday(user.id),
             getWeeklyActivity(user.id),
@@ -788,7 +793,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 .where(eq(posts.userId, user.id))
                 .orderBy(desc(posts.createdAt))
                 .limit(10),
-            canViewDetails ? getPublicProfileDetails(user.id) : Promise.resolve(null),
+            canViewDetails ? getPublicProfileDetails(user.id, dietDateKey) : Promise.resolve(null),
         ]);
 
         return res.status(200).json({
@@ -803,6 +808,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 weeklyActivity,
                 posts: userPosts,
                 detailsUnlocked: canViewDetails,
+                viewerIsPremium,
                 ...(details ? details : {}),
             },
         });

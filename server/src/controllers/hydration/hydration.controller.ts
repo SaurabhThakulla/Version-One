@@ -6,13 +6,12 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { waterHydration } from "../../db/hydration.schema.js";
 import { hydrationGoalSchema, hydrationUpdateSchema } from "../../utils/hydration.zod.js";
+import { getTodayKey, resolveDateKey } from "../../utils/date.js";
 
 export const hydrationRouter = express.Router();
 
 const WATER_STEP_ML = 200;
 const INCREMENT_ACTIONS = new Set(["increment", "increase", "add"]);
-
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
 
 const getLatestHydrationGoal = async (userId: string, beforeDate: string) => {
     const [latestHydration] = await db
@@ -41,8 +40,7 @@ export const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect
     };
 };
 
-export const getTodayHydration = async (userId: string) => {
-    const entryDate = getTodayKey();
+export const getTodayHydration = async (userId: string, entryDate: string = getTodayKey()) => {
     const existingHydration = await db
         .select()
         .from(waterHydration)
@@ -77,8 +75,8 @@ export const getTodayHydration = async (userId: string) => {
     return hydration[0]!;
 };
 
-const updateWaterIntake = async (userId: string, action: string) => {
-    const hydration = await getTodayHydration(userId);
+const updateWaterIntake = async (userId: string, action: string, entryDate: string) => {
+    const hydration = await getTodayHydration(userId, entryDate);
     const isIncrement = INCREMENT_ACTIONS.has(action);
 
     const [updatedHydration] = await db
@@ -95,8 +93,8 @@ const updateWaterIntake = async (userId: string, action: string) => {
     return updatedHydration!;
 };
 
-const setWaterGoal = async (userId: string, goalMl: number) => {
-    const hydration = await getTodayHydration(userId);
+const setWaterGoal = async (userId: string, goalMl: number, entryDate: string) => {
+    const hydration = await getTodayHydration(userId, entryDate);
 
     const [updatedHydration] = await db
         .update(waterHydration)
@@ -113,7 +111,8 @@ const setWaterGoal = async (userId: string, goalMl: number) => {
 hydrationRouter.get("/", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const hydration = await getTodayHydration(userId);
+        const entryDate = resolveDateKey(req.query.date);
+        const hydration = await getTodayHydration(userId, entryDate);
 
         return res.status(200).json({
             success: true,
@@ -133,7 +132,8 @@ hydrationRouter.put("/update", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const payload = hydrationUpdateSchema.parse(req.body);
-        const hydration = await updateWaterIntake(userId, payload.action);
+        const entryDate = resolveDateKey(req.body?.date);
+        const hydration = await updateWaterIntake(userId, payload.action, entryDate);
 
         return res.status(200).json({
             success: true,
@@ -160,7 +160,8 @@ hydrationRouter.put("/goal", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const payload = hydrationGoalSchema.parse(req.body);
-        const hydration = await setWaterGoal(userId, payload.goalMl);
+        const entryDate = resolveDateKey(req.body?.date);
+        const hydration = await setWaterGoal(userId, payload.goalMl, entryDate);
 
         return res.status(200).json({
             success: true,
@@ -186,7 +187,8 @@ hydrationRouter.put("/goal", async (req: Request, res: Response) => {
 hydrationRouter.put("/add", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const hydration = await updateWaterIntake(userId, "increment");
+        const entryDate = resolveDateKey(req.body?.date);
+        const hydration = await updateWaterIntake(userId, "increment", entryDate);
 
         return res.status(200).json({
             success: true,
@@ -205,7 +207,8 @@ hydrationRouter.put("/add", async (req: Request, res: Response) => {
 hydrationRouter.put("/remove", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const hydration = await updateWaterIntake(userId, "decrement");
+        const entryDate = resolveDateKey(req.body?.date);
+        const hydration = await updateWaterIntake(userId, "decrement", entryDate);
 
         return res.status(200).json({
             success: true,

@@ -18,8 +18,12 @@ export type HydrationResponse = {
 
 export type HydrationAction = "increment" | "decrement";
 
-export const getHydration = async (token: string): Promise<HydrationResponse> => {
+export const getHydration = async (
+    token: string,
+    date: string
+): Promise<HydrationResponse> => {
     const response = await api.get("/hydration", {
+        params: { date },
         headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -28,9 +32,10 @@ export const getHydration = async (token: string): Promise<HydrationResponse> =>
 
 export const updateHydration = async (
     token: string,
-    action: HydrationAction
+    action: HydrationAction,
+    date: string
 ): Promise<HydrationResponse> => {
-    const response = await api.put("/hydration/update", { action }, {
+    const response = await api.put("/hydration/update", { action, date }, {
         headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -39,9 +44,10 @@ export const updateHydration = async (
 
 export const setHydrationGoal = async (
     token: string,
-    goalMl: number
+    goalMl: number,
+    date: string
 ): Promise<HydrationResponse> => {
-    const response = await api.put("/hydration/goal", { goalMl }, {
+    const response = await api.put("/hydration/goal", { goalMl, date }, {
         headers: { Authorization: `Bearer ${token}` },
     });
 

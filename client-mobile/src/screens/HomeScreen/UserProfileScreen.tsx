@@ -14,6 +14,7 @@ import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
 import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
+import TopToast from "../../components/TopToast";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
@@ -78,6 +79,7 @@ export default function UserProfileScreen() {
     const [error, setError] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const fetchProfile = useCallback(async () => {
         if (!token) return;
@@ -172,6 +174,7 @@ export default function UserProfileScreen() {
     return (
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
             {renderHeader()}
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
@@ -231,6 +234,8 @@ export default function UserProfileScreen() {
                                     expandedMetrics={exerciseDetail.expandedMetrics}
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
+                                    isFreemium={!profile.viewerIsPremium}
+                                    onUpgradePress={() => setToastMsg("User Dont have premium access.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                     normalizeGraphShape
                                 />
@@ -244,6 +249,8 @@ export default function UserProfileScreen() {
                                     expandedMetrics={dietDetail.expandedMetrics}
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
+                                    isFreemium={!profile.viewerIsPremium}
+                                    onUpgradePress={() => setToastMsg("You don't have premium access.")}
                                 />
                             </>
                         ) : (
