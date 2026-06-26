@@ -40,6 +40,8 @@ type Props = {
     image?: ImageSourcePropType;
     iconName?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
     variant?: ActionCardVariant;
+    avatarLabel?: string;
+    composerPlaceholder?: string;
 
     modalTitle?: string;
     titleLabel?: string;
@@ -72,6 +74,8 @@ export default function CreateActionCard({
     image,
     iconName = "shape-plus-outline",
     variant,
+    avatarLabel,
+    composerPlaceholder,
 
     modalTitle,
     titleLabel = "Title",
@@ -193,53 +197,35 @@ export default function CreateActionCard({
     );
 
     const renderPostComposerCard = () => (
-        <View style={[styles.card, style]}>
-            <View style={styles.composerRow}>
-                <View style={[styles.avatar, { backgroundColor: accentColor }]}> 
-                    {renderActionIcon(22, colors.onAccent, styles.avatarImage)}
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Create a community post"
+            style={[styles.card, style]}
+            onPress={openModal}
+            activeOpacity={0.86}
+        >
+            <View style={styles.composerMain}>
+                <View style={styles.avatar}>
+                    {avatarLabel ? (
+                        <Text style={styles.avatarText} numberOfLines={1}>
+                            {avatarLabel}
+                        </Text>
+                    ) : (
+                        renderActionIcon(22, colors.accent, styles.avatarImage)
+                    )}
                 </View>
 
-                <TouchableOpacity
-                    style={styles.composerInput}
-                    onPress={openModal}
-                    activeOpacity={0.7}
-                >
-                    <Text style={styles.composerPlaceholder}>{title}</Text>
-                </TouchableOpacity>
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.quickActionsRow}>
-                <View style={styles.composerShortcuts}>
-                    <TouchableOpacity
-                        style={styles.composerShortcut}
-                        onPress={openModal}
-                        activeOpacity={0.7}
-                    >
-                        <Ionicons name="image-outline" size={19} color="#45BD62" />
-                        <Text style={styles.composerShortcutText}>Photo</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.composerShortcut}
-                        onPress={openModal}
-                        activeOpacity={0.7}
-                    >
-                        <Ionicons name="happy-outline" size={19} color="#F7B928" />
-                        <Text style={styles.composerShortcutText}>Emoji</Text>
-                    </TouchableOpacity>
+                <View style={styles.composerInput}>
+                    <Text style={styles.composerPlaceholder} numberOfLines={2}>
+                        {composerPlaceholder ?? description}
+                    </Text>
                 </View>
-
-                <TouchableOpacity
-                    style={[styles.composerPostBtn, { backgroundColor: accentColor }]}
-                    onPress={openModal}
-                    activeOpacity={0.85}
-                >
-                    <Text style={styles.composerPostBtnText}>{buttonText}</Text>
-                </TouchableOpacity>
             </View>
-        </View>
+
+            <View style={styles.imageAction}>
+                <Ionicons name="image-outline" size={18} color={colors.accent} />
+            </View>
+        </TouchableOpacity>
     );
 
     const renderStandardActionCard = () => (
@@ -477,7 +463,7 @@ export default function CreateActionCard({
                                             disabled={loading}
                                             activeOpacity={1}
                                         >
-                                            <Ionicons name="image" size={22} color="#45BD62" />
+                                            <Ionicons name="image" size={22} color={colors.success} />
                                         </TouchableOpacity>
                                     )}
                                     <TouchableOpacity
@@ -489,7 +475,7 @@ export default function CreateActionCard({
                                         disabled={loading}
                                         activeOpacity={1}
                                     >
-                                        <Ionicons name="happy" size={22} color="#F7B928" />
+                                        <Ionicons name="happy" size={22} color={colors.warning} />
                                     </TouchableOpacity>
                                 </View>
                             </View>
@@ -606,16 +592,22 @@ const standardStyles = createThemedStyles((colors) => ({
 
 const styles = createThemedStyles((colors) => ({
     card: {
-        backgroundColor: colors.card,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        borderTopWidth: 1,
-        borderBottomWidth: 1,
-        borderColor: colors.border,
+        minHeight: 76,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        backgroundColor: colors.accent,
+        borderRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
         marginBottom: spacing.lg,
     },
 
-    composerRow: {
+    composerMain: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.sm,
@@ -625,8 +617,16 @@ const styles = createThemedStyles((colors) => ({
         width: 40,
         height: 40,
         borderRadius: 999,
+        backgroundColor: colors.card,
         alignItems: "center",
         justifyContent: "center",
+    },
+
+    avatarText: {
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        lineHeight: 19,
     },
 
     avatarImage: {
@@ -636,67 +636,30 @@ const styles = createThemedStyles((colors) => ({
 
     composerInput: {
         flex: 1,
-        height: 40,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
+        minHeight: 50,
+        borderRadius: radii.input,
+        backgroundColor: colors.card,
         paddingHorizontal: spacing.md,
+        paddingVertical: 8,
         justifyContent: "center",
     },
 
     composerPlaceholder: {
-        fontFamily: fonts.body,
-        fontSize: 14,
-        color: colors.textTertiary,
-    },
-
-    divider: {
-        height: 1,
-        backgroundColor: colors.border,
-        marginVertical: spacing.sm,
-    },
-
-    quickActionsRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: spacing.sm,
-    },
-
-    composerShortcuts: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.xs,
-    },
-
-    composerShortcut: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        paddingVertical: 6,
-        paddingHorizontal: 10,
-        borderRadius: radii.small,
-    },
-
-    composerShortcutText: {
         fontFamily: fonts.labelStrong,
         fontSize: 12,
-        color: colors.textTertiary,
+        lineHeight: 16,
+        color: colors.textMuted,
     },
 
-    composerPostBtn: {
-        paddingVertical: 8,
-        paddingHorizontal: 18,
-        borderRadius: radii.button,
+    imageAction: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
         alignItems: "center",
         justifyContent: "center",
-    },
-
-    composerPostBtnText: {
-        fontFamily: fonts.button,
-        fontSize: 13,
-        color: colors.onAccent,
     },
 }));
 

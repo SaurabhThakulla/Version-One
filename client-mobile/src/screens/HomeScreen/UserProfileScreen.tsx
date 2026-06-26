@@ -235,7 +235,7 @@ export default function UserProfileScreen() {
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
-                                    onUpgradePress={() => setToastMsg("User Dont have premium access.")}
+                                    onUpgradePress={() => setToastMsg("This User Dont have premium access.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                     normalizeGraphShape
                                 />

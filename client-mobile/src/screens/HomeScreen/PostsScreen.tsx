@@ -430,6 +430,9 @@ export default function FeedScreen() {
                     title="Add Post"
                     description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
                     iconName="message-plus-outline"
+                    variant="post"
+                    avatarLabel={getInitials(user?.username ?? "You")}
+                    composerPlaceholder="Share something with the community..."
                     buttonText="Create Post"
                     eyebrow="Community Post"
                     helperText="Photos, progress, questions"

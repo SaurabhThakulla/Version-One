@@ -108,9 +108,6 @@ export const styles = createThemedStyles((colors) => ({
 
     createActionWrap: {
         marginTop: 18,
-        // Match the edge-to-edge post cards below by cancelling the
-        // scrollContainer's horizontal padding for the composer too.
-        marginHorizontal: -18,
     },
 
     sectionHeader: {

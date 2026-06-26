@@ -375,6 +375,7 @@ export default function ShopScreen() {
     const createOrderMutation = useCreateMembershipOrderMutation();
     const purchaseMembershipMutation = usePurchaseMembershipMutation();
     const compactPlans = width < 680;
+    const showMembershipSection = false;
     const shop = shopQuery.data?.shop;
     const coinPasses = Array.isArray(shop?.coinPasses)
         ? shop.coinPasses
@@ -601,33 +602,39 @@ export default function ShopScreen() {
                                 />
                         </View>
 
-                        <View style={styles.sectionHeader}>
-                            <Text style={styles.sectionTitle}>Membership</Text>
-                            <Text style={styles.sectionSubtitle}>
-                                {shop.cashCheckoutEnabled
-                                    ? "Unlock premium features and maximize your progress."
-                                    : "Cash checkout is coming soon. Prices are shown for reference."}
-                            </Text>
-                        </View>
+                        {showMembershipSection ? (
+                            <>
+                                <View style={styles.sectionHeader}>
+                                    <Text style={styles.sectionTitle}>Membership</Text>
+                                    <Text style={styles.sectionSubtitle}>
+                                        {shop.cashCheckoutEnabled
+                                            ? "Unlock premium features and maximize your progress."
+                                            : "Cash checkout is coming soon. Prices are shown for reference."}
+                                    </Text>
+                                </View>
 
-                        <View style={styles.planGrid}>
-                            {shop.membershipPlans.map((plan) => (
-                                <PlanCard
-                                    key={plan.id}
-                                    plan={plan}
-                                    fullWidth={compactPlans}
-                                    pending={pendingPlanId === plan.id}
-                                    active={
-                                        shop.activeSubscription?.planId === plan.id
-                                    }
-                                    checkoutEnabled={Boolean(
-                                        shop.cashCheckoutEnabled
-                                    )}
-                                    onChoose={() => void handleChoosePlan(plan)}
-                                />
-                            ))}
-                        </View>
-
+                                <View style={styles.planGrid}>
+                                    {shop.membershipPlans.map((plan) => (
+                                        <PlanCard
+                                            key={plan.id}
+                                            plan={plan}
+                                            fullWidth={compactPlans}
+                                            pending={pendingPlanId === plan.id}
+                                            active={
+                                                shop.activeSubscription?.planId ===
+                                                plan.id
+                                            }
+                                            checkoutEnabled={Boolean(
+                                                shop.cashCheckoutEnabled
+                                            )}
+                                            onChoose={() =>
+                                                void handleChoosePlan(plan)
+                                            }
+                                        />
+                                    ))}
+                                </View>
+                            </>
+                        ) : null}
                         <View style={styles.sectionHeader}>
                             <Text style={styles.sectionTitle}>Coin Purchases</Text>
                             <Text style={styles.sectionSubtitle}>

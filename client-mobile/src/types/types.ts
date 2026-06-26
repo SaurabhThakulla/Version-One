@@ -27,7 +27,7 @@ export type RootStackParamList = {
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
-        initialTab?: "all" | "meals" | "recipes" | "foods";
+        initialTab?: "all" | "recent" | "meals" | "recipes" | "foods";
         // Set when arriving from the barcode scanner: seeds the search box and
         // auto-opens the serving selector for the matched food.
         initialQuery?: string;

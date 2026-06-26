@@ -577,7 +577,13 @@ const DiaryScreen: React.FC = () => {
                                 >
                                     {hasLoggedFood ? (
                                         <>
-                                            <View style={styles.loggedMealHeader}>
+                                            <TouchableOpacity
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`Add food to ${section.title}`}
+                                                activeOpacity={0.86}
+                                                style={styles.loggedMealHeader}
+                                                onPress={() => handleOpenAddFood(section.type, "all")}
+                                            >
                                                 <View style={styles.mealTitleRow}>
                                                     <View style={styles.mealIconWrap}>
                                                         <MealIcon color={colors.accent} size={17} />
@@ -603,7 +609,7 @@ const DiaryScreen: React.FC = () => {
                                                         of {formatRoundedNumber(section.recommendedCalories)}
                                                     </Text>
                                                 </View>
-                                            </View>
+                                            </TouchableOpacity>
 
                                             <View style={styles.foodList}>
                                                 {sectionMeals.map((food) => (
