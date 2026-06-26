@@ -18,6 +18,12 @@ export const queryKeys = {
         },
         summary: ["tasks", "summary"] as const,
     },
+    steps: {
+        all: ["steps"] as const,
+        caloriesByDate: function (date?: string | null) {
+            return ["steps", "calories", date ?? "today"] as const;
+        },
+    },
     workouts: {
         all: ["workouts"] as const,
         splits: ["workouts", "splits"] as const,

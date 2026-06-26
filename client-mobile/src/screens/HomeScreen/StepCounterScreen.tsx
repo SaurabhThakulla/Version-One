@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle } from "react-native-svg";
+import { Svg, Circle, Line, Polyline } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Pedometer } from "expo-sensors";
 
@@ -27,10 +27,17 @@ import {
     readStepsBetween,
     requestStepReadPermission,
 } from "../../services/health/healthConnectSteps";
+import {
+    estimateStepCalories,
+    getStepStorageKey as stepStorageKeyForDateKey,
+    readStoredStepsForDateKey,
+} from "../../services/health/stepHistory";
+import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
-type WeekStepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
-type MonthOption = { key: string; label: string; month: number; year: number };
+type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
+type StepRangeKey = "week" | "month" | "threeMonths" | "year";
+type StepRangeOption = { key: StepRangeKey; label: string; days: number; premium?: boolean };
 // Where a day's step total is read from. iOS reads CoreMotion history on open;
 // Android reads Health Connect so steps counted while the app was closed appear.
 type StepHistorySource = "ios-pedometer" | "android-health-connect" | "stored";
@@ -40,8 +47,16 @@ const DEFAULT_STEP_GOAL = 10000;
 const MIN_STEP_GOAL = 1000;
 const MAX_STEP_GOAL = 50000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
-const STEP_HISTORY_STORAGE_PREFIX = "aura_steps_";
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const STEP_RANGE_OPTIONS: StepRangeOption[] = [
+    { key: "week", label: "Week", days: 7 },
+    { key: "month", label: "Month", days: 30, premium: true },
+    { key: "threeMonths", label: "3 months", days: 90, premium: true },
+    { key: "year", label: "Year", days: 365, premium: true },
+];
+const CHART_WIDTH = 320;
+const CHART_HEIGHT = 132;
+const CHART_PADDING = 14;
 const radius = 84;
 const circumference = 2 * Math.PI * radius;
 
@@ -64,44 +79,29 @@ function getDateKey(date: Date) {
 }
 
 function getStepStorageKey(date: Date) {
-    return `${STEP_HISTORY_STORAGE_PREFIX}${getDateKey(date)}`;
+    return stepStorageKeyForDateKey(getDateKey(date));
 }
 
 function formatNumber(value: number) {
     return Math.max(0, Math.round(value)).toLocaleString("en-IN");
 }
 
-function getRecordType(date: Date, steps: number, goal: number): WeekStepRecord["type"] {
+function getRecordType(date: Date, steps: number, goal: number): StepRecord["type"] {
     if (isSameLocalDay(date, new Date())) return "today";
     return steps >= goal ? "done" : "low";
 }
 
 function estimateCalories(steps: number) {
-    return Math.round(steps * 0.045);
+    return estimateStepCalories(steps);
 }
 
 function estimateDistanceKm(steps: number) {
     return Number((steps * 0.0007).toFixed(1));
 }
 
-function getLastSevenDates() {
+function getRecentDates(days: number) {
     const today = startOfLocalDay(new Date());
-    return Array.from({ length: 7 }, (_item, index) => addDays(today, index - 6));
-}
-
-function getRecentMonthOptions() {
-    const today = new Date();
-
-    return Array.from({ length: 7 }, (_item, index) => {
-        const date = new Date(today.getFullYear(), today.getMonth() - 6 + index, 1);
-
-        return {
-            key: `${date.getFullYear()}-${date.getMonth()}`,
-            label: date.toLocaleDateString(undefined, { month: "short" }),
-            month: date.getMonth(),
-            year: date.getFullYear(),
-        } satisfies MonthOption;
-    });
+    return Array.from({ length: days }, (_item, index) => addDays(today, index - days + 1));
 }
 
 function parseDateKey(dateKey: string) {
@@ -109,45 +109,33 @@ function parseDateKey(dateKey: string) {
     return new Date(year, month - 1, day);
 }
 
-function getOrdinalDay(day: number) {
-    const remainder = day % 100;
-    if (remainder >= 11 && remainder <= 13) return `${day}th`;
-
-    if (day % 10 === 1) return `${day}st`;
-    if (day % 10 === 2) return `${day}nd`;
-    if (day % 10 === 3) return `${day}rd`;
-    return `${day}th`;
-}
-
-function getEstimatedPaceSplit(steps: number, day: number) {
-    if (steps <= 0) {
-        return { slowSteps: 0, briskSteps: 0, slowPercent: 0, briskPercent: 0 };
-    }
-
-    const briskPercent = Math.min(82, 58 + ((steps + day * 7) % 23));
-    const slowPercent = 100 - briskPercent;
-    const slowSteps = Math.round((steps * slowPercent) / 100);
-
-    return {
-        slowSteps,
-        briskSteps: steps - slowSteps,
-        slowPercent,
-        briskPercent,
-    };
-}
-
 async function readStoredStepsForDay(date: Date) {
-    const storedValue = await AsyncStorage.getItem(getStepStorageKey(date));
-    if (storedValue === null) return 0;
-
-    const parsedValue = Number(storedValue);
-    return Number.isFinite(parsedValue) ? Math.max(0, Math.round(parsedValue)) : 0;
+    return readStoredStepsForDateKey(getDateKey(date));
 }
 
 function getDayBounds(date: Date) {
     const start = startOfLocalDay(date);
     const end = isSameLocalDay(date, new Date()) ? new Date() : addDays(start, 1);
     return { start, end };
+}
+
+function getStepRangeOption(key: StepRangeKey) {
+    return STEP_RANGE_OPTIONS.find((option) => option.key === key) ?? STEP_RANGE_OPTIONS[0];
+}
+
+function formatDistance(value: number) {
+    if (value >= 100) {
+        return Math.round(value).toLocaleString("en-IN");
+    }
+
+    return value.toFixed(1);
+}
+
+function getRangeDateLabel(dateKey: string) {
+    return parseDateKey(dateKey).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+    });
 }
 
 async function readStepsForDay(date: Date, source: StepHistorySource): Promise<number> {
@@ -159,7 +147,6 @@ async function readStepsForDay(date: Date, source: StepHistorySource): Promise<n
             await AsyncStorage.setItem(getStepStorageKey(date), String(steps));
             return steps;
         } catch (error) {
-            console.warn("Unable to read step history:", error);
             return readStoredStepsForDay(date);
         }
     }
@@ -179,6 +166,24 @@ async function readStepsForDay(date: Date, source: StepHistorySource): Promise<n
     return readStoredStepsForDay(date);
 }
 
+async function readStepRecordsForDates(
+    dates: Date[],
+    source: StepHistorySource,
+    goal: number
+): Promise<StepRecord[]> {
+    return Promise.all(
+        dates.map(async (date) => {
+            const steps = await readStepsForDay(date, source);
+            return {
+                day: DAY_LABELS[date.getDay()],
+                dateKey: getDateKey(date),
+                steps,
+                type: getRecordType(date, steps, goal),
+            } satisfies StepRecord;
+        })
+    );
+}
+
 function getDeltaText(current: number, previous: number, suffix = "") {
     if (previous <= 0) return "No yesterday data yet";
     const diff = Number((current - previous).toFixed(1));
@@ -187,6 +192,7 @@ function getDeltaText(current: number, previous: number, suffix = "") {
 
 export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
+    const profileQuery = useProfileQuery();
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
@@ -197,17 +203,19 @@ export default function StepCounterScreen() {
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
     const [todaySteps, setTodaySteps] = useState(0);
-    const [weekData, setWeekData] = useState<WeekStepRecord[]>([]);
+    const [weekData, setWeekData] = useState<StepRecord[]>([]);
+    const [rangeData, setRangeData] = useState<StepRecord[]>([]);
+    const [selectedRangeKey, setSelectedRangeKey] = useState<StepRangeKey>("week");
+    const [historySource, setHistorySource] = useState<StepHistorySource>("stored");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
+    const [isRangeLoading, setIsRangeLoading] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    const monthOptions = getRecentMonthOptions();
-    const [selectedMonthKey, setSelectedMonthKey] = useState(
-        monthOptions[monthOptions.length - 1].key
-    );
+    const canUsePremiumRanges = profileQuery.data?.profile.role === "premium"
+        || profileQuery.data?.profile.role === "admin";
 
     const loadStepGoal = useCallback(async () => {
         const storedGoal = await AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY);
@@ -220,6 +228,28 @@ export default function StepCounterScreen() {
         setStepGoal(nextGoal);
         setGoalDraft(String(nextGoal));
         return nextGoal;
+    }, []);
+
+    const loadRangeData = useCallback(async (
+        rangeKey: StepRangeKey,
+        source: StepHistorySource,
+        goal: number,
+    ) => {
+        const range = getStepRangeOption(rangeKey);
+        setIsRangeLoading(true);
+
+        try {
+            const records = await readStepRecordsForDates(getRecentDates(range.days), source, goal);
+            setRangeData(records);
+
+            if (rangeKey === "week") {
+                setWeekData(records);
+            }
+        } catch (error) {
+            setStatusMessage("Unable to load walking records right now.");
+        } finally {
+            setIsRangeLoading(false);
+        }
     }, []);
 
     const refreshStepData = useCallback(async (
@@ -271,23 +301,19 @@ export default function StepCounterScreen() {
             }
 
             setHealthConnectStatus(nextHealthConnectStatus);
+            setHistorySource(source);
 
-            const records = await Promise.all(
-                getLastSevenDates().map(async (date) => {
-                    const steps = await readStepsForDay(date, source);
-                    return {
-                        day: DAY_LABELS[date.getDay()],
-                        dateKey: getDateKey(date),
-                        steps,
-                        type: getRecordType(date, steps, goal),
-                    } satisfies WeekStepRecord;
-                })
-            );
+            const records = await readStepRecordsForDates(getRecentDates(7), source, goal);
 
             const nextTodaySteps = records[records.length - 1]?.steps ?? 0;
             baseStepsRef.current = nextTodaySteps;
             setTodaySteps(nextTodaySteps);
             setWeekData(records);
+            if (selectedRangeKey === "week") {
+                setRangeData(records);
+            } else {
+                void loadRangeData(selectedRangeKey, source, goal);
+            }
 
             if (Platform.OS === "ios") {
                 if (!available) {
@@ -309,12 +335,11 @@ export default function StepCounterScreen() {
                 setStatusMessage(null);
             }
         } catch (error) {
-            console.warn("Unable to refresh step data:", error);
             setStatusMessage("Unable to sync steps right now. Pull down to try again.");
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [loadRangeData, selectedRangeKey]);
 
     const startLiveStepWatcher = useCallback(async (shouldStart: () => boolean = () => true) => {
         subscriptionRef.current?.remove();
@@ -344,6 +369,14 @@ export default function StepCounterScreen() {
                         type: getRecordType(new Date(), nextSteps, stepGoalRef.current),
                     };
                 }));
+                setRangeData((currentRecords) => currentRecords.map((record) => {
+                    if (record.dateKey !== todayKey) return record;
+                    return {
+                        ...record,
+                        steps: nextSteps,
+                        type: getRecordType(new Date(), nextSteps, stepGoalRef.current),
+                    };
+                }));
 
                 void AsyncStorage.setItem(getStepStorageKey(new Date()), String(nextSteps));
             });
@@ -355,7 +388,6 @@ export default function StepCounterScreen() {
 
             subscriptionRef.current = subscription;
         } catch (error) {
-            console.warn("Unable to start live step watcher:", error);
         }
     }, []);
 
@@ -408,20 +440,23 @@ export default function StepCounterScreen() {
         await refreshStepData(false, normalizedGoal);
     }, [goalDraft, refreshStepData]);
 
+    const handleRangePress = useCallback((range: StepRangeOption) => {
+        if (range.premium && !canUsePremiumRanges) {
+            setStatusMessage("Upgrade to premium to unlock month, 3-month, and year walking records.");
+            return;
+        }
+
+        setSelectedRangeKey(range.key);
+        void loadRangeData(range.key, historySource, stepGoalRef.current);
+    }, [canUsePremiumRanges, historySource, loadRangeData]);
+
     const progressPercent = Math.min(100, Math.max(0, (todaySteps / stepGoal) * 100 || 0));
     const strokeDashoffset = circumference - (circumference * progressPercent) / 100;
     const yesterdaySteps = weekData.length >= 2 ? weekData[weekData.length - 2].steps : 0;
     const caloriesBurned = estimateCalories(todaySteps);
     const distanceWalked = estimateDistanceKm(todaySteps);
-    const selectedMonth = monthOptions.find((month) => month.key === selectedMonthKey)
-        ?? monthOptions[monthOptions.length - 1];
-    const walkingRecords = weekData
-        .filter((record) => {
-            const date = parseDateKey(record.dateKey);
-            return date.getMonth() === selectedMonth.month && date.getFullYear() === selectedMonth.year;
-        })
-        .slice()
-        .reverse();
+    const selectedRange = getStepRangeOption(selectedRangeKey);
+    const chartRecords = rangeData.length > 0 ? rangeData : weekData;
 
     return (
         <SafeAreaView style={styles.container}>
@@ -519,7 +554,7 @@ export default function StepCounterScreen() {
                         <View>
                             <Text style={styles.walkingRecordsTitle}>Walking records</Text>
                             <Text style={styles.walkingRecordsSubtitle}>
-                                Daily pace breakdown estimate
+                                Steps graph with calories and distance
                             </Text>
                         </View>
                         <View style={styles.walkingRecordsIcon}>
@@ -530,53 +565,50 @@ export default function StepCounterScreen() {
                     <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.monthTabs}
+                        contentContainerStyle={styles.rangeTabs}
                     >
-                        {monthOptions.map((month) => {
-                            const isActive = month.key === selectedMonthKey;
+                        {STEP_RANGE_OPTIONS.map((range) => {
+                            const isActive = range.key === selectedRangeKey;
+                            const isLocked = Boolean(range.premium && !canUsePremiumRanges);
 
                             return (
                                 <TouchableOpacity
-                                    key={month.key}
+                                    key={range.key}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={isLocked ? `${range.label}, Premium only` : range.label}
                                     activeOpacity={0.78}
                                     style={[
-                                        styles.monthTab,
-                                        isActive && styles.monthTabActive,
+                                        styles.rangeTab,
+                                        isActive && styles.rangeTabActive,
+                                        isLocked && styles.rangeTabLocked,
                                     ]}
-                                    onPress={() => setSelectedMonthKey(month.key)}
+                                    onPress={() => handleRangePress(range)}
                                 >
                                     <Text
                                         style={[
-                                            styles.monthTabText,
-                                            isActive && styles.monthTabTextActive,
+                                            styles.rangeTabText,
+                                            isActive && styles.rangeTabTextActive,
                                         ]}
                                     >
-                                        {month.label}
+                                        {range.label}
                                     </Text>
+                                    {isLocked ? (
+                                        <View style={styles.rangePremiumPill}>
+                                            <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
+                                            <Text style={styles.rangePremiumText}>Premium</Text>
+                                        </View>
+                                    ) : null}
                                 </TouchableOpacity>
                             );
                         })}
                     </ScrollView>
 
-                    <View style={styles.recordsMonthHeader}>
-                        <Text style={styles.recordsMonthLabel}>
-                            {selectedMonth.month + 1}/{selectedMonth.year}
-                        </Text>
-                        <View style={styles.recordsMonthLine} />
-                    </View>
-
-                    {walkingRecords.length === 0 ? (
-                        <View style={styles.emptyRecords}>
-                            <Ionicons name="walk-outline" size={24} color={colors.textMuted} />
-                            <Text style={styles.emptyRecordsText}>
-                                No stored walking records for this month.
-                            </Text>
-                        </View>
-                    ) : (
-                        walkingRecords.map((record) => (
-                            <WalkingRecordRow key={record.dateKey} record={record} />
-                        ))
-                    )}
+                    <WalkingRecordGraph
+                        records={chartRecords}
+                        range={selectedRange}
+                        stepGoal={stepGoal}
+                        isLoading={isRangeLoading && chartRecords.length === 0}
+                    />
                 </View>
 
                 <View style={styles.motiveCard}>
@@ -598,6 +630,151 @@ export default function StepCounterScreen() {
     );
 }
 
+function WalkingRecordGraph({
+    records,
+    range,
+    stepGoal,
+    isLoading,
+}: {
+    records: StepRecord[];
+    range: StepRangeOption;
+    stepGoal: number;
+    isLoading: boolean;
+}) {
+    const totalSteps = records.reduce((sum, record) => sum + record.steps, 0);
+    const totalCalories = records.reduce((sum, record) => sum + estimateCalories(record.steps), 0);
+    const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
+    const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
+    const maxSteps = Math.max(stepGoal, ...records.map((record) => record.steps), 1);
+    const usableWidth = CHART_WIDTH - CHART_PADDING * 2;
+    const usableHeight = CHART_HEIGHT - CHART_PADDING * 2;
+    const points = records.map((record, index) => {
+        const x = records.length === 1
+            ? CHART_WIDTH / 2
+            : CHART_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
+        const y = CHART_PADDING + (1 - record.steps / maxSteps) * usableHeight;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    const goalY = CHART_PADDING + (1 - Math.min(stepGoal / maxSteps, 1)) * usableHeight;
+    const rangeDays = Math.max(records.length, range.days, 1);
+    const calorieTarget = estimateCalories(stepGoal * rangeDays);
+    const distanceTarget = stepGoal * 0.0007 * rangeDays;
+
+    return (
+        <View style={styles.recordGraphWrap}>
+            <View style={styles.recordGraphHeader}>
+                <View style={styles.recordGraphCopy}>
+                    <Text style={styles.recordGraphTitle}>{range.label} trend</Text>
+                    <Text style={styles.recordGraphMeta}>
+                        {formatNumber(totalSteps)} steps · {formatNumber(averageSteps)} avg/day
+                    </Text>
+                </View>
+                <View style={styles.recordGraphBadge}>
+                    <Text style={styles.recordGraphBadgeText}>
+                        {records[0] ? getRangeDateLabel(records[0].dateKey) : "--"} - {records[records.length - 1] ? getRangeDateLabel(records[records.length - 1].dateKey) : "--"}
+                    </Text>
+                </View>
+            </View>
+
+            <View style={styles.recordGraphCanvas}>
+                {isLoading ? (
+                    <ActivityIndicator color={colors.accent} />
+                ) : (
+                    <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
+                        {[0.25, 0.5, 0.75].map((line) => (
+                            <Line
+                                key={line}
+                                x1={CHART_PADDING}
+                                x2={CHART_WIDTH - CHART_PADDING}
+                                y1={CHART_PADDING + line * usableHeight}
+                                y2={CHART_PADDING + line * usableHeight}
+                                stroke={colors.border}
+                                strokeWidth="1"
+                                strokeDasharray="4 6"
+                            />
+                        ))}
+                        <Line
+                            x1={CHART_PADDING}
+                            x2={CHART_WIDTH - CHART_PADDING}
+                            y1={goalY}
+                            y2={goalY}
+                            stroke={colors.warning}
+                            strokeWidth="1.5"
+                            strokeDasharray="6 5"
+                        />
+                        {points ? (
+                            <Polyline
+                                points={points}
+                                fill="none"
+                                stroke={colors.accent}
+                                strokeWidth="3"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        ) : null}
+                    </Svg>
+                )}
+            </View>
+
+            <View style={styles.rangeMetricBars}>
+                <RangeMetricBar
+                    icon="flame-outline"
+                    label="Calories"
+                    value={`${formatNumber(totalCalories)} kcal`}
+                    percent={calorieTarget > 0 ? (totalCalories / calorieTarget) * 100 : 0}
+                    fillColor={colors.warning}
+                />
+                <RangeMetricBar
+                    icon="location-outline"
+                    label="Distance"
+                    value={`${formatDistance(totalDistance)} km`}
+                    percent={distanceTarget > 0 ? (totalDistance / distanceTarget) * 100 : 0}
+                    fillColor={colors.success}
+                />
+            </View>
+        </View>
+    );
+}
+
+function RangeMetricBar({
+    icon,
+    label,
+    value,
+    percent,
+    fillColor,
+}: {
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    value: string;
+    percent: number;
+    fillColor: string;
+}) {
+    const clampedPercent = Math.max(0, Math.min(100, percent));
+
+    return (
+        <View style={styles.rangeMetricBar}>
+            <View style={styles.rangeMetricBarHeader}>
+                <View style={styles.rangeMetricLabelWrap}>
+                    <Ionicons name={icon} size={16} color={fillColor} />
+                    <Text style={styles.rangeMetricLabel}>{label}</Text>
+                </View>
+                <Text style={styles.rangeMetricValue}>{value}</Text>
+            </View>
+            <View style={styles.rangeMetricTrack}>
+                <View
+                    style={[
+                        styles.rangeMetricFill,
+                        {
+                            width: `${clampedPercent}%`,
+                            backgroundColor: fillColor,
+                        },
+                    ]}
+                />
+            </View>
+        </View>
+    );
+}
+
 function StatCard({ icon, value, unit, label, delta }: { icon: keyof typeof Ionicons.glyphMap; value: string; unit: string; label: string; delta: string }) {
     return (
         <View style={[styles.statCard, styles.greenCard]}>
@@ -607,61 +784,6 @@ function StatCard({ icon, value, unit, label, delta }: { icon: keyof typeof Ioni
             <Text style={styles.statValue}>{value}<Text style={styles.greenUnit}>{unit}</Text></Text>
             <Text style={styles.statLabel}>{label}</Text>
             <Text style={styles.statDelta}>{delta}</Text>
-        </View>
-    );
-}
-
-function WalkingRecordRow({ record }: { record: WeekStepRecord }) {
-    const date = parseDateKey(record.dateKey);
-    const pace = getEstimatedPaceSplit(record.steps, date.getDate());
-    const distance = (record.steps * 0.00075).toFixed(2);
-    const calories = estimateCalories(record.steps);
-
-    return (
-        <View style={styles.walkingRecordRow}>
-            <View style={styles.recordTopRow}>
-                <View style={styles.recordStepsWrap}>
-                    <MaterialCommunityIcons name="walk" size={27} color={colors.textSecondary} />
-                    <Text style={styles.recordSteps}>{formatNumber(record.steps)}</Text>
-                    <Text style={styles.recordStepsUnit}>steps</Text>
-                </View>
-                <Text style={styles.recordDay}>{getOrdinalDay(date.getDate())}</Text>
-            </View>
-
-            <View style={styles.paceNumbersRow}>
-                <Text style={styles.paceNumber}>
-                    {formatNumber(pace.slowSteps)} · {pace.slowPercent}%
-                </Text>
-                <Text style={styles.paceNumber}>
-                    {formatNumber(pace.briskSteps)} · {pace.briskPercent}%
-                </Text>
-            </View>
-
-            <View style={styles.paceTrack}>
-                <View
-                    style={[
-                        styles.slowPaceFill,
-                        { width: `${pace.slowPercent}%` as any },
-                    ]}
-                />
-                <View style={styles.briskPaceFill} />
-            </View>
-
-            <View style={styles.paceLabelsRow}>
-                <Text style={styles.paceLabel}>Slow walking</Text>
-                <Text style={styles.paceLabel}>Brisk walking</Text>
-            </View>
-
-            <View style={styles.recordMetaRow}>
-                <View style={styles.recordMeta}>
-                    <Ionicons name="location-outline" size={19} color={colors.textMuted} />
-                    <Text style={styles.recordMetaText}>{distance} km</Text>
-                </View>
-                <View style={styles.recordMeta}>
-                    <Ionicons name="flame-outline" size={19} color={colors.textMuted} />
-                    <Text style={styles.recordMetaText}>{formatNumber(calories)} kcal</Text>
-                </View>
-            </View>
         </View>
     );
 }

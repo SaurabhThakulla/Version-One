@@ -255,144 +255,138 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: radii.input,
         backgroundColor: colors.accentSoft,
     },
-    monthTabs: {
+    rangeTabs: {
         paddingHorizontal: spacing.md,
         borderTopWidth: 1,
         borderBottomWidth: 1,
         borderColor: colors.border,
     },
-    monthTab: {
-        minWidth: 58,
+    rangeTab: {
+        minWidth: 86,
         alignItems: "center",
         paddingHorizontal: spacing.sm,
-        paddingVertical: 14,
+        paddingVertical: 12,
         borderBottomWidth: 3,
         borderBottomColor: "transparent",
     },
-    monthTabActive: {
+    rangeTabActive: {
         borderBottomColor: colors.accent,
     },
-    monthTabText: {
+    rangeTabLocked: {
+        opacity: 0.74,
+    },
+    rangeTabText: {
         color: colors.textMuted,
         fontFamily: fonts.bodyStrong,
         fontSize: 14,
     },
-    monthTabTextActive: {
+    rangeTabTextActive: {
         color: colors.text,
     },
-    recordsMonthHeader: {
+    rangePremiumPill: {
         flexDirection: "row",
         alignItems: "center",
-        gap: spacing.md,
+        gap: 3,
+        marginTop: 5,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+    rangePremiumText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 8,
+        textTransform: "uppercase",
+    },
+    recordGraphWrap: {
         paddingHorizontal: spacing.lg,
-        paddingTop: spacing.xl,
+        paddingTop: spacing.lg,
         paddingBottom: spacing.md,
-    },
-    recordsMonthLabel: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 13,
-    },
-    recordsMonthLine: {
-        flex: 1,
-        height: 1,
-        backgroundColor: colors.border,
-    },
-    walkingRecordRow: {
-        marginHorizontal: spacing.lg,
-        paddingVertical: spacing.lg,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
     },
-    recordTopRow: {
+    recordGraphHeader: {
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: "flex-start",
         justifyContent: "space-between",
+        gap: spacing.md,
+        marginBottom: spacing.md,
     },
-    recordStepsWrap: {
-        flexDirection: "row",
-        alignItems: "baseline",
-        gap: 7,
+    recordGraphCopy: {
+        flex: 1,
     },
-    recordSteps: {
+    recordGraphTitle: {
         color: colors.text,
-        fontFamily: fonts.display,
-        fontSize: 27,
-    },
-    recordStepsUnit: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
+        fontFamily: fonts.heading,
         fontSize: 15,
     },
-    recordDay: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 17,
-    },
-    paceNumbersRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginTop: spacing.lg,
-        marginBottom: spacing.sm,
-    },
-    paceNumber: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 13,
-    },
-    paceTrack: {
-        height: 7,
-        flexDirection: "row",
-        overflow: "hidden",
-        backgroundColor: colors.border,
-    },
-    slowPaceFill: {
-        height: "100%",
-        backgroundColor: colors.danger,
-    },
-    briskPaceFill: {
-        flex: 1,
-        height: "100%",
-        backgroundColor: colors.danger,
-    },
-    paceLabelsRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginTop: spacing.sm,
-    },
-    paceLabel: {
+    recordGraphMeta: {
+        marginTop: 3,
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 11,
     },
-    recordMetaRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: spacing.xxl,
-        marginTop: spacing.lg,
+    recordGraphBadge: {
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 5,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
     },
-    recordMeta: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.sm,
-    },
-    recordMetaText: {
+    recordGraphBadgeText: {
         color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 14,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
     },
-    emptyRecords: {
+    recordGraphCanvas: {
+        height: 132,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: spacing.lg,
+        borderRadius: radii.input,
+        overflow: "hidden",
+        backgroundColor: colors.surface,
+    },
+    rangeMetricBars: {
+        gap: spacing.md,
+    },
+    rangeMetricBar: {
+        gap: spacing.sm,
+    },
+    rangeMetricBarHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
+    },
+    rangeMetricLabelWrap: {
+        flexDirection: "row",
         alignItems: "center",
         gap: spacing.sm,
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.xxxl,
     },
-    emptyRecordsText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 12,
-        textAlign: "center",
+    rangeMetricLabel: {
+        color: colors.textSecondary,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 13,
+    },
+    rangeMetricValue: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
+    rangeMetricTrack: {
+        height: 8,
+        overflow: "hidden",
+        borderRadius: radii.pill,
+        backgroundColor: colors.border,
+    },
+    rangeMetricFill: {
+        height: "100%",
+        borderRadius: radii.pill,
     },
     motiveCard: {
         flexDirection: "row",

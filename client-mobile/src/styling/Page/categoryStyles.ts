@@ -12,20 +12,23 @@ export const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 18,
         paddingTop: 8,
         paddingBottom: 120,
+        alignItems: "stretch",
     },
 
     statsRow: {
         flexDirection: "row",
         gap: 10,
         marginVertical: 16,
+        alignItems: "center",
+        marginHorizontal: -18,
     },
 
     statCard: {
         flex: 1,
+        minWidth: 0,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
         padding: 12,
     },
 
@@ -51,6 +54,10 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 14,
     },
 
+    actionCard: {
+        marginHorizontal: -18,
+    },
+
     sectionHeader: {
         flexDirection: "row",
         alignItems: "center",
@@ -71,6 +78,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     categoryCard: {
+        width: "100%",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -78,6 +86,11 @@ export const styles = createThemedStyles((colors) => ({
         padding: 16,
         marginBottom: 12,
         overflow: "hidden",
+    },
+
+    categoryCardWrap: {
+        position: "relative",
+        marginHorizontal: -18,
     },
 
     backgroundGlowTop: {
