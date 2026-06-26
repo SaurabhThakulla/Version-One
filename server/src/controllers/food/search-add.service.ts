@@ -7,6 +7,7 @@ import {
     foodServingOptions,
 } from "../../db/food.schema.js";
 import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
+import { logWarning } from "../../utils/logger.js";
 import {
     convertMassToGrams,
     isMassUnit,
@@ -51,7 +52,7 @@ const getOpenFoodFactsBaseUrl = () => {
     try {
         return new URL(configured).toString().replace(/\/+$/, "");
     } catch {
-        console.warn("OPEN_FOOD_FACTS_BASE_URL is invalid; using the default");
+        logWarning("OPEN_FOOD_FACTS_BASE_URL is invalid; using the default");
         return DEFAULT_OPEN_FOOD_FACTS_BASE_URL;
     }
 };
@@ -229,13 +230,13 @@ const fetchOpenFoodFactsJson = async <Payload>(url: URL): Promise<Payload | null
         });
 
         if (!response.ok) {
-            console.warn(`Open Food Facts returned ${response.status}; using local results`);
+            logWarning(`Open Food Facts returned ${response.status}; using local results`);
             return null;
         }
 
         return await response.json() as Payload;
     } catch (error) {
-        console.warn("Open Food Facts request failed; using local results", error);
+        logWarning("Open Food Facts request failed; using local results", error);
         return null;
     } finally {
         clearTimeout(timeout);
@@ -543,7 +544,7 @@ const importOpenFoodFactsResults = async (
         try {
             importedFoods.push(await saveOpenFoodFactsFoodToStorage(userId, food));
         } catch (error) {
-            console.warn(`Could not import Open Food Facts product ${food.barcode}`, error);
+            logWarning(`Could not import Open Food Facts product ${food.barcode}`, error);
         }
     }
 
@@ -587,7 +588,7 @@ export const searchFoodOptions = async (userId: string, query: string) => {
     try {
         openFoods = await searchOpenFoodFacts(query);
     } catch (error) {
-        console.warn("Open Food Facts search mapping failed; using local results", error);
+        logWarning("Open Food Facts search mapping failed; using local results", error);
         return localResults;
     }
     if (openFoods.length === 0) {

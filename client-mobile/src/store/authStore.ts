@@ -109,8 +109,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 			]);
 		} catch (err) {
 			// Fail gracefully: in-memory auth still lets the current session proceed.
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore auth session write failed:", err);
 		} finally {
 			set((state) => ({
 				accessToken,
@@ -134,8 +132,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 					: persistString(REFRESH_TOKEN_KEY, refreshToken),
 			]);
 		} catch (err) {
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore token write failed:", err);
 		} finally {
 			set({
 				accessToken,
@@ -150,8 +146,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		try {
 			await persistUser(user);
 		} catch (err) {
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore user write failed:", err);
 		} finally {
 			set({ user });
 		}
@@ -174,8 +168,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 			});
 		} catch (err) {
 			// If SecureStore fails or hangs, ensure app still becomes ready.
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore auth hydration failed:", err);
 			set({
 				accessToken: null,
 				refreshToken: null,
@@ -195,8 +187,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				clearPersistedQueryCache(),
 			]);
 		} catch (err) {
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore auth clear failed:", err);
 		} finally {
 			set({
 				accessToken: null,

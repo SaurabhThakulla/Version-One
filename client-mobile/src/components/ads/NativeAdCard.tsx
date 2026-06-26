@@ -53,7 +53,6 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
                 setIsLoading(false);
             })
             .catch(function handleError(error) {
-                console.warn("Native ad failed to load:", error);
                 setIsLoading(false);
             });
 

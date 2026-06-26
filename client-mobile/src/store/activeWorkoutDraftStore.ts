@@ -146,7 +146,6 @@ function schedulePersist(draft: ActiveWorkoutDraft | null) {
     writeTimer = setTimeout(() => {
         writeTimer = null;
         void persistDraft(draft).catch((error) => {
-            console.warn("Failed to persist active workout draft:", error);
         });
     }, WRITE_DEBOUNCE_MS);
 }
@@ -266,7 +265,6 @@ export const useActiveWorkoutDraftStore = create<ActiveWorkoutDraftState>((set, 
             });
             return parsed;
         } catch (error) {
-            console.warn("Failed to hydrate active workout draft:", error);
             set({
                 draft: null,
                 isHydrated: true,
@@ -290,7 +288,6 @@ export const useActiveWorkoutDraftStore = create<ActiveWorkoutDraftState>((set, 
             try {
                 await AsyncStorage.removeItem(getStorageKey(targetUserId));
             } catch (error) {
-                console.warn("Failed to clear active workout draft:", error);
             }
         }
 

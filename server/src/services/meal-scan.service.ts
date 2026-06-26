@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
+import { logWarning } from "../utils/logger.js";
 
 // Meal scanning is a paid feature; usage is capped per calendar day (UTC).
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
@@ -310,8 +311,8 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
                 },
             };
         } catch (error) {
+            logWarning(`Meal scan via ${provider} failed`, error);
             lastError = error;
-            console.warn(`Meal scan via ${provider} failed:`, error);
         }
     }
 

@@ -15,7 +15,6 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     const googleMobileAds = getGoogleMobileAdsModule();
 
     function handleAdFailed(error: Error) {
-        console.warn("Banner ad failed to load:", error);
         setHasFailed(true);
     }
 

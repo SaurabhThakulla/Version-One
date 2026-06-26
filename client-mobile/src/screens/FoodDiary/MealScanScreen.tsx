@@ -153,7 +153,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 setResult(response.data.result);
                 setUsage(response.data.usage);
             } catch (error) {
-                console.warn("[MealScan] scan failed:", error);
                 setErrorMessage(getErrorMessage(error));
             } finally {
                 lockRef.current = false;
@@ -183,7 +182,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
             const base64 = await compressForScan(photo.uri, photo.width);
             await runScan(base64, "image/jpeg");
         } catch (error) {
-            console.warn("[MealScan] capture failed:", error);
             lockRef.current = false;
             setIsWorking(false);
             setErrorMessage("Could not capture the photo. Please try again.");
@@ -223,7 +221,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
             const base64 = await compressForScan(asset.uri, asset.width);
             await runScan(base64, "image/jpeg");
         } catch (error) {
-            console.warn("[MealScan] library pick failed:", error);
             lockRef.current = false;
             setErrorMessage("Could not open your photo library. Please try again.");
         }
@@ -262,7 +259,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
             navigation.goBack();
         } catch (error) {
-            console.warn("[MealScan] add to diary failed:", error);
             setIsAdding(false);
             setAddError("Could not add the meal to your diary. Please try again.");
         }

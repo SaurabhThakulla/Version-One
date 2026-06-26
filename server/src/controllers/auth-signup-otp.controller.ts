@@ -100,7 +100,6 @@ export const sendSignupOtp = async (req: Request, res: Response) => {
             .where(and(eq(signupOtps.email, normalizedEmail), eq(signupOtps.used, false)));
         await db.insert(signupOtps).values({ email: normalizedEmail, otp, expiresAt });
 
-        console.log(`Signup OTP email accepted by Resend (id: ${sendResult?.data?.id}) for ${normalizedEmail}`);
         return res.status(200).json({ success: true, message: "Verification code sent to your email" });
     } catch (error) {
         console.error("Send signup OTP error:", error);

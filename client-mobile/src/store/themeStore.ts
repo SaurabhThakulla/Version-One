@@ -29,7 +29,6 @@ export const useThemeStore = create<ThemeState>((set) => ({
             setActiveColorScheme(scheme);
             set({ scheme, isHydrated: true });
         } catch (error) {
-            console.warn("Could not load the saved app theme:", error);
             setActiveColorScheme("dark");
             set({ scheme: "dark", isHydrated: true });
         }
@@ -41,7 +40,6 @@ export const useThemeStore = create<ThemeState>((set) => ({
         try {
             await SecureStore.setItemAsync(THEME_KEY, scheme);
         } catch (error) {
-            console.warn("Could not save the app theme:", error);
         }
     },
 }));

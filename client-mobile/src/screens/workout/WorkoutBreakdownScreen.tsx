@@ -461,7 +461,6 @@ export default function WorkoutBreakdownScreen() {
                     setUsingCache(true);
                 }
             } catch (cacheError) {
-                console.warn("Unable to read workout cache:", cacheError);
             }
         };
 

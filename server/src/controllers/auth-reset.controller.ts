@@ -93,7 +93,6 @@ export const forgotPassword = async (req: Request, res: Response) => {
             .where(and(eq(passwordResetOtps.email, normalizedEmail), eq(passwordResetOtps.used, false)));
         await db.insert(passwordResetOtps).values({ email: normalizedEmail, otp, expiresAt });
 
-        console.log(`OTP email accepted by Resend (id: ${sendResult?.data?.id}) for ${normalizedEmail}`);
         return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
     } catch (error) {
         console.error("Forgot password error:", error);

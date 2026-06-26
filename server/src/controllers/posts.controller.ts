@@ -43,7 +43,6 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
             imageUrl,
         });
 
-        console.log(`User ${userId} created post`);
         return res.status(201).json({
             success: true,
             message: "Post has been created"
@@ -101,7 +100,6 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
             eq(posts.userId, userId)
         ));
 
-        console.log(`User ${userId} updated post ${id}`);
         return res.status(200).json({
             success: true,
             message: "Post updated"
@@ -326,7 +324,6 @@ PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Res
             eq(posts.userId, userId)
         ));
 
-        console.log(`User ${userId} deleted post ${id}`);
         return res.status(200).json({
             success: true,
             message: "Post deleted successfully"

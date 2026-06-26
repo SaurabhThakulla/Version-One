@@ -106,7 +106,6 @@ export default function RewardedAdButton({
             try {
                 session = await createRewardSessionRef.current();
             } catch (error) {
-                console.warn("Ad reward session could not be created:", error);
                 setStatus("error");
                 onMessageRef.current?.(
                     "Reward verification is unavailable right now."
@@ -158,7 +157,6 @@ export default function RewardedAdButton({
                         )
                     ).catch(
                         function handleRewardError(error) {
-                            console.warn("Reward could not be credited:", error);
                             onMessageRef.current?.(
                                 "Your reward could not be credited. Please try again."
                             );
@@ -183,8 +181,6 @@ export default function RewardedAdButton({
             unsubscribeError = ad.addAdEventListener(
                 googleMobileAds.AdEventType.ERROR,
                 function handleError(error) {
-                    console.warn("Rewarded ad failed to load:", error);
-
                     if (active) {
                         setStatus("error");
                         onMessageRef.current?.(
@@ -246,7 +242,6 @@ export default function RewardedAdButton({
         setStatus("showing");
 
         rewardedAd.show().catch(function handleShowError(error) {
-            console.warn("Rewarded ad could not be shown:", error);
             setStatus("error");
             onMessageRef.current?.(
                 "Ad could not be opened. Tap again to retry."

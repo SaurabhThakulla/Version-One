@@ -131,7 +131,6 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             lockRef.current = true;
             setErrorMessage(null);
             setIsLooking(true);
-            console.log("[BarcodeScanner] scanned barcode:", barcode);
 
             if (!token) {
                 setIsLooking(false);
@@ -142,16 +141,13 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             let result: PendingResult;
             try {
                 const response = await getFoodDiaryFoodByBarcode(token, barcode);
-                console.log("[BarcodeScanner] lookup response:", response);
                 const food = response.data.food;
                 result = { kind: "found", foodName: food.name, foodId: food.id };
             } catch (error) {
                 // 404 = product not found locally or on Open Food Facts → add manually.
                 if (axios.isAxiosError(error) && error.response?.status === 404) {
-                    console.log("[BarcodeScanner] not found, will add manually:", barcode);
                     result = { kind: "notFound", barcode };
                 } else {
-                    console.warn("[BarcodeScanner] lookup failed:", error);
                     setIsLooking(false);
                     setErrorMessage(getErrorMessage(error));
                     return;

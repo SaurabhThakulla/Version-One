@@ -11,7 +11,6 @@ const fallbackBaseUrl = Platform.OS === "android"
 	: "http://localhost:5000";
 
 const baseURL = process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackBaseUrl;
-console.log("[api] baseURL:", baseURL);
 
 const api = axios.create({
 	baseURL,

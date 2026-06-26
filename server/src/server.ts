@@ -144,5 +144,4 @@ app.get("/", (req, res) => {
 Sentry.setupExpressErrorHandler(app);
 
 app.listen(process.env.PORT || 5000, () => {
-    console.log("Server is Running on Port " + (process.env.PORT || 5000));
 });

@@ -175,7 +175,6 @@ export function addAuraReminderActionListener(
             clearLastNotificationResponse();
         }
     } catch (error) {
-        console.warn("Unable to read the last AURA reminder action:", error);
     }
 
     const subscription = addNotificationResponseReceivedListener((response) => {
@@ -206,7 +205,6 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
         return isNotificationPermissionGranted(requestedPermissions);
     } catch (error) {
-        console.warn("Unable to request notification permission:", error);
         throw error;
     }
 }
@@ -226,7 +224,6 @@ export async function createNotificationChannel(): Promise<void> {
             showBadge: false,
         });
     } catch (error) {
-        console.warn("Unable to create the AURA reminder channel:", error);
         throw error;
     }
 }
@@ -272,7 +269,6 @@ export async function startAuraReminderNotification(): Promise<void> {
             throw storageError;
         }
     } catch (error) {
-        console.warn("Unable to start the AURA reminder:", error);
         throw error;
     }
 }
@@ -295,7 +291,6 @@ export async function sendAuraReminderTestNotification(): Promise<void> {
                     : null,
         });
     } catch (error) {
-        console.warn("Unable to send the AURA test notification:", error);
         throw error;
     }
 }
@@ -310,7 +305,6 @@ export async function stopAuraReminderNotification(): Promise<void> {
             DISABLED_STORAGE_VALUE
         );
     } catch (error) {
-        console.warn("Unable to stop the AURA reminder:", error);
         throw error;
     }
 }
@@ -347,7 +341,6 @@ export async function getAuraReminderStatus(): Promise<boolean> {
 
         return true;
     } catch (error) {
-        console.warn("Unable to read the AURA reminder status:", error);
         return false;
     }
 }

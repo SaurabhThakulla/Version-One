@@ -738,7 +738,6 @@ export default function WorkoutLogScreen() {
                     return activeSession.id;
                 }
             } catch (lookupError) {
-                console.warn("Failed to recover workout session:", lookupError);
             }
 
             return null;
@@ -777,7 +776,6 @@ export default function WorkoutLogScreen() {
                     )
                 );
                 if (results.some((result) => result.status === "rejected")) {
-                    console.warn("Some workout sets failed to save before finishing");
                 }
             }
 

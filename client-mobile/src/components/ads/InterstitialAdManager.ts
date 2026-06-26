@@ -199,7 +199,6 @@ async function showAfterCompletion(
         await recordInterstitialShown(userId);
         return true;
     } catch (error) {
-        console.warn("Interstitial ad could not be shown:", error);
         isLoaded = false;
         isLoading = false;
         scheduleReload();

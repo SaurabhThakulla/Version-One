@@ -34,7 +34,6 @@ categoriesRouter.post('/add-categories', async (req: Request, res: Response) => 
            title,
            userid: userId
        })
-        console.log(`User ${userId} created category`)
        return res.status(201).json({
            success: true,
            message:"Category has been Created"
@@ -102,7 +101,6 @@ categoriesRouter.put("/update-categories/:id", async (req: Request<CategoryParam
             )
         )
 
-        console.log(`User ${userId} updated category ${id}`)
         return res.status(200).json({
             success: true,
             message: "Edited the category"
@@ -148,7 +146,6 @@ categoriesRouter.delete("/delete-categories/:id", async (req: Request<CategoryPa
                 
             )
         )
-        console.log(`User ${userId} deleted category ${id}`)
         return res.status(200).json({
             success: true,
             message: 'Deleted the category'

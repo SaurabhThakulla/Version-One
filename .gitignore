@@ -1,4 +1,7 @@
 node_modules
+builds/
+*.log
+*.err.log
 
 # env files (keep secrets local)
 .env

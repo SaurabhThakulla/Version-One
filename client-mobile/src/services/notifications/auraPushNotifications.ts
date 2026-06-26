@@ -111,7 +111,6 @@ export async function registerAuraPushNotifications(): Promise<string | null> {
 
         return expoPushToken;
     } catch (error) {
-        console.warn("Unable to register for AURA push notifications:", error);
         return null;
     }
 }
@@ -128,7 +127,6 @@ export async function unregisterAuraPushNotifications(): Promise<void> {
         await unregisterPushNotificationDevice(storedToken);
         await AsyncStorage.removeItem(AURA_PUSH_TOKEN_STORAGE_KEY);
     } catch (error) {
-        console.warn("Unable to unregister AURA push notifications:", error);
         throw error;
     }
 }

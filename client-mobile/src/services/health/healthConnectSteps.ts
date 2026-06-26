@@ -31,7 +31,6 @@ async function ensureInitialized(): Promise<boolean> {
 
     if (!initializePromise) {
         initializePromise = initialize().catch((error) => {
-            console.warn("Unable to initialize Health Connect:", error);
             // Clear the cached promise so a later call can retry initialization.
             initializePromise = null;
             return false;
@@ -54,7 +53,6 @@ export async function isHealthConnectAvailable(): Promise<boolean> {
         const status = await getSdkStatus();
         return status === SdkAvailabilityStatus.SDK_AVAILABLE;
     } catch (error) {
-        console.warn("Unable to read Health Connect availability:", error);
         return false;
     }
 }
@@ -77,7 +75,6 @@ export async function hasStepReadPermission(): Promise<boolean> {
         const granted = await getGrantedPermissions();
         return includesStepsRead(granted);
     } catch (error) {
-        console.warn("Unable to read Health Connect permissions:", error);
         return false;
     }
 }
@@ -92,7 +89,6 @@ export async function requestStepReadPermission(): Promise<boolean> {
         const granted = await requestPermission([STEPS_READ_PERMISSION]);
         return includesStepsRead(granted);
     } catch (error) {
-        console.warn("Unable to request Health Connect permission:", error);
         return false;
     }
 }
@@ -123,7 +119,6 @@ export async function readStepsBetween(
 
         return Math.max(0, Math.round(result.COUNT_TOTAL ?? 0));
     } catch (error) {
-        console.warn("Unable to read Health Connect steps:", error);
         return null;
     }
 }
@@ -137,6 +132,5 @@ export function openHealthConnectApp(): void {
     try {
         openHealthConnectSettings();
     } catch (error) {
-        console.warn("Unable to open Health Connect settings:", error);
     }
 }

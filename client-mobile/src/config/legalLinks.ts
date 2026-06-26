@@ -7,6 +7,5 @@ export const LEGAL_LINKS = {
 
 export const openLegalLink = (url: string) => {
     void Linking.openURL(url).catch((error) => {
-        console.warn("Could not open legal link", error);
     });
 };
