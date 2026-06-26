@@ -17,6 +17,7 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
+import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 
 const logo = require("../../../assets/logo.png");
 
@@ -110,9 +111,19 @@ export default function SignupScreen() {
 
                         <Text style={styles.termsText}>
                             By signing up, I agree to the{" "}
-                            <Text style={styles.termsLink}>Terms of Service</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
+                            >
+                                Terms and Conditions
+                            </Text>
                             {" "}and{" "}
-                            <Text style={styles.termsLink}>Privacy Policy</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
+                            >
+                                Privacy Policy
+                            </Text>
                             , including usage of Cookies
                         </Text>
 

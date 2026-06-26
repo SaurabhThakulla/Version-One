@@ -18,6 +18,7 @@ import TopToast from "../../components/TopToast";
 import { sendSignupOtp } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
+import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 
 const logo = require("../../../assets/logo.png");
 
@@ -134,9 +135,19 @@ export default function SignupDetailsScreen() {
 
                         <Text style={styles.termsText}>
                             By creating your account, you agree to our{" "}
-                            <Text style={styles.termsLink}>Terms of Service</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
+                            >
+                                Terms and Conditions
+                            </Text>
                             {" "}and{" "}
-                            <Text style={styles.termsLink}>Privacy Policy</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
+                            >
+                                Privacy Policy
+                            </Text>
                         </Text>
                     </SmoothScrollView>
                 </View>

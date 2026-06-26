@@ -21,6 +21,7 @@ import TopToast from "../../components/TopToast";
 import axios from "axios";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
+import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 
 const logo = require("../../../assets/logo.png");
 
@@ -173,9 +174,19 @@ export default function LoginScreen() {
 
                         <Text style={styles.termsText}>
                             By signing in, I agree to the{" "}
-                            <Text style={styles.termsLink}>Terms of Service</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
+                            >
+                                Terms and Conditions
+                            </Text>
                             {" "}and{" "}
-                            <Text style={styles.termsLink}>Privacy Policy</Text>
+                            <Text
+                                style={styles.termsLink}
+                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
+                            >
+                                Privacy Policy
+                            </Text>
                             , including usage of Cookies
                         </Text>
 
