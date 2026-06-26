@@ -21,6 +21,16 @@ export type ProfilePost = {
     updatedAt: string;
 };
 
+export type ProfileMetric = {
+    label: string;
+    value: number;
+};
+
+export type ProfileDetailMetrics = {
+    metrics: ProfileMetric[];
+    expandedMetrics: ProfileMetric[];
+};
+
 export type Profile = {
     id: string;
     username: string;
@@ -64,6 +74,9 @@ export type PublicProfile = {
     tasksDoneToday?: number;
     weeklyActivity?: WeeklyDay[];
     posts?: ProfilePost[];
+    detailsUnlocked?: boolean;
+    exerciseDetail?: ProfileDetailMetrics;
+    dietDetail?: ProfileDetailMetrics;
 };
 
 export type PublicProfileResponse = { success: boolean; profile: PublicProfile };

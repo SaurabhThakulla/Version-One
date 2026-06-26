@@ -61,7 +61,7 @@ import {
     stopAuraReminderNotification,
 } from "../../services/notifications/auraReminderNotification";
 
-type ProfileMetric = {
+export type ProfileMetric = {
     label: string;
     value: number;
 };
@@ -468,7 +468,7 @@ function getChartLabelPlacement(
     return { x, y, textAnchor };
 }
 
-function DetailChartCard({
+export function DetailChartCard({
     title,
     subtitle,
     tint,

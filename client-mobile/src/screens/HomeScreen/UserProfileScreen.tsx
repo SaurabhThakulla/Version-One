@@ -18,6 +18,7 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
+import { DetailChartCard } from "./ProfileScreen";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
@@ -35,6 +36,37 @@ function getInitials(name: string) {
     );
 }
 
+function LockedDetailCard({
+    title,
+    subtitle,
+    onUpgradePress,
+}: {
+    title: string;
+    subtitle: string;
+    onUpgradePress: () => void;
+}) {
+    return (
+        <View style={styles.lockedDetailCard}>
+            <View style={styles.lockedDetailIcon}>
+                <Ionicons name="lock-closed-outline" size={20} color={colors.accent} />
+            </View>
+            <View style={styles.lockedDetailCopy}>
+                <Text style={styles.lockedDetailTitle}>{title}</Text>
+                <Text style={styles.lockedDetailSubtitle}>{subtitle}</Text>
+            </View>
+            <TouchableOpacity
+                activeOpacity={0.84}
+                accessibilityRole="button"
+                accessibilityLabel={`Unlock ${title}`}
+                style={styles.lockedDetailButton}
+                onPress={onUpgradePress}
+            >
+                <Text style={styles.lockedDetailButtonText}>Premium</Text>
+            </TouchableOpacity>
+        </View>
+    );
+}
+
 export default function UserProfileScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<ScreenRoute>();
@@ -44,6 +76,8 @@ export default function UserProfileScreen() {
     const [profile, setProfile] = useState<PublicProfile | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
+    const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
+    const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
 
     const fetchProfile = useCallback(async () => {
         if (!token) return;
@@ -128,6 +162,12 @@ export default function UserProfileScreen() {
 
     const xpForNext = profile.xpForNextLevel ?? 0;
     const xpPercent = xpForNext > 0 ? Math.min(100, ((profile.xp ?? 0) / xpForNext) * 100) : 0;
+    const exerciseDetail = profile.exerciseDetail;
+    const dietDetail = profile.dietDetail;
+    const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
+    const handleUpgradePress = () => {
+        navigation.navigate("Main", { initialTab: "Shop" });
+    };
 
     return (
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
@@ -179,6 +219,47 @@ export default function UserProfileScreen() {
                                 <View style={[styles.xpFill, { width: `${xpPercent}%` as `${number}%` }]} />
                             </View>
                         </View>
+
+                        {canViewDetails && exerciseDetail && dietDetail ? (
+                            <>
+                                <DetailChartCard
+                                    title="Exercise Detail"
+                                    subtitle="Muscle focus balance"
+                                    tint={colors.accent}
+                                    fill={colors.accentSoft}
+                                    metrics={exerciseDetail.metrics}
+                                    expandedMetrics={exerciseDetail.expandedMetrics}
+                                    isExpanded={isExerciseDetailsExpanded}
+                                    onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
+                                    showOnlyExpandedMetricsWhenExpanded
+                                    normalizeGraphShape
+                                />
+
+                                <DetailChartCard
+                                    title="Diet Detail"
+                                    subtitle="Food diary nutrition balance"
+                                    tint={colors.accent}
+                                    fill={colors.accentSoft}
+                                    metrics={dietDetail.metrics}
+                                    expandedMetrics={dietDetail.expandedMetrics}
+                                    isExpanded={isDietDetailsExpanded}
+                                    onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <LockedDetailCard
+                                    title="Exercise Detail"
+                                    subtitle="Premium members can view another profile's muscle focus balance."
+                                    onUpgradePress={handleUpgradePress}
+                                />
+                                <LockedDetailCard
+                                    title="Diet Detail"
+                                    subtitle="Premium members can view another profile's nutrition balance."
+                                    onUpgradePress={handleUpgradePress}
+                                />
+                            </>
+                        )}
 
                         {/* Weekly activity */}
                         <View style={styles.sectionCard}>
@@ -374,6 +455,60 @@ const styles = createThemedStyles((colors) => ({
         borderColor: colors.border,
         padding: 18,
         gap: 14,
+    },
+    lockedDetailCard: {
+        minHeight: 112,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        backgroundColor: colors.card,
+        borderRadius: 0,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        padding: 18,
+    },
+    lockedDetailIcon: {
+        width: 42,
+        height: 42,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    lockedDetailCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    lockedDetailTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        color: colors.text,
+    },
+    lockedDetailSubtitle: {
+        marginTop: 4,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 17,
+        color: colors.textSecondary,
+    },
+    lockedDetailButton: {
+        minHeight: 34,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+        paddingHorizontal: 10,
+    },
+    lockedDetailButtonText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        color: colors.accent,
+        fontWeight: "900",
+        textTransform: "uppercase",
     },
     sectionTitle: {
         fontFamily: fonts.heading,
