@@ -17,6 +17,19 @@ export const servingUnitSchema = z.enum([
     "scoop",
     "packet",
 ]);
+
+export const foodCategoryValues = [
+    "fruits",
+    "vegetables",
+    "meat",
+    "dairy",
+    "grains",
+    "beverages",
+    "snacks",
+    "sweets",
+    "fast_food",
+    "other",
+] as const;
 // ----------------------
 // Nutrients (reusable)
 // ----------------------
@@ -60,7 +73,7 @@ export const insertFoodSchema = z.object({
     name: z.string().trim().min(1).max(100),
     brandname: z.string().trim().max(100).optional(),
     barcode: z.string().trim().min(1).max(50).optional(),
-    foodCategory: z.enum(["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]).default("other"),
+    foodCategory: z.enum(foodCategoryValues).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),
     nutrients: nutrientsSchema,
     servingUnit: servingUnitSchema.default("g"),

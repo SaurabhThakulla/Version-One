@@ -2001,6 +2001,48 @@ const swaggerSpec = {
             },
         },
         "/foods/admin/{foodId}": {
+            patch: {
+                tags: ["Food Admin"],
+                summary: "Update any food as admin",
+                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    name: { type: "string" },
+                                    brandname: { type: "string", nullable: true },
+                                    foodCategory: { type: "string", nullable: true },
+                                    servingSize: { oneOf: [{ type: "number" }, { type: "string" }] },
+                                    servingUnit: { type: "string" },
+                                    nutrients: {
+                                        type: "object",
+                                        properties: {
+                                            macro: {
+                                                type: "object",
+                                                properties: {
+                                                    calories: { type: "number", minimum: 0 },
+                                                    protein: { type: "number", minimum: 0 },
+                                                    carbs: { type: "number", minimum: 0 },
+                                                    fat: { type: "number", minimum: 0 },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Food updated" },
+                    400: { description: "Invalid input" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Food not found" },
+                },
+            },
             delete: {
                 tags: ["Food Admin"],
                 summary: "Delete any food as admin",
