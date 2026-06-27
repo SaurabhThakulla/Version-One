@@ -5,6 +5,7 @@ import { z, ZodError } from "zod";
 import {
     claimAdReward,
     createMembershipOrder,
+    creditPaddleMembershipPurchase,
     creditPaddleCoinPackPurchase,
     getShop,
     processVerifiedAdmobReward,
@@ -20,6 +21,7 @@ import {
 import {
     coinPackCheckoutSchema,
     coinPackIdSchema,
+    membershipCheckoutSchema,
     shopCatalogIdSchema,
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
@@ -27,8 +29,10 @@ import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
 import {
     createPaddleCoinPackCheckout,
     parsePaddleCoinPackPayment,
+    parsePaddleMembershipPayment,
     PaddleServiceError,
     syncPaddleCoinPackTransaction,
+    syncPaddleMembershipTransaction,
 } from "../../services/paddle.service.js";
 import {
     getProfileFramesShop,
@@ -242,23 +246,62 @@ shopRouter.post("/coin-packs/:coinPackId/checkout", async (req: Request, res: Re
     }
 });
 
+shopRouter.post("/memberships/paddle/:transactionId/sync", async (req: Request, res: Response) => {
+    try {
+        const transactionId = paddleTransactionIdSchema.parse(req.params.transactionId);
+        const result = await syncPaddleMembershipTransaction(req.userId!.id, transactionId);
+        const shop = result.payment
+            ? await creditPaddleMembershipPurchase(result.payment)
+            : await getShop(req.userId!.id);
+
+        return res.status(200).json({
+            success: true,
+            credited: Boolean(result.payment),
+            alreadyCredited: result.alreadyCredited,
+            status: result.status,
+            shop,
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to sync membership checkout");
+    }
+});
 shopRouter.post("/memberships/:planId/orders", async (req: Request, res: Response) => {
     try {
         const planId = shopCatalogIdSchema.parse(req.params.planId);
-        const { idempotencyKey } = shopIdempotencySchema.parse(req.body);
+        const checkoutRequest = membershipCheckoutSchema.parse(req.body);
         const order = await createMembershipOrder(
             req.userId!.id,
             planId,
-            idempotencyKey
+            checkoutRequest.idempotencyKey,
+            {
+                successUrl: checkoutRequest.successUrl,
+                cancelUrl: checkoutRequest.cancelUrl,
+            }
         );
+
+        if (order.mode === "demo" && order.demoPayment) {
+            const shop = await creditPaddleMembershipPurchase(order.demoPayment);
+            return res.status(201).json({
+                success: true,
+                message: "Premium membership activated.",
+                order,
+                checkoutUrl: order.checkoutUrl,
+                transactionId: order.transactionId,
+                mode: order.mode,
+                shop,
+            });
+        }
 
         return res.status(201).json({
             success: true,
-            message: "Membership order created. Payment checkout is not configured yet.",
+            message: "Membership checkout created.",
             order,
+            checkoutUrl: order.checkoutUrl,
+            transactionId: order.transactionId,
+            mode: order.mode,
         });
     } catch (error) {
-        return handleShopError(error, res, "Failed to create membership order");
+        return handleShopError(error, res, "Failed to create membership checkout");
     }
 });
 
@@ -290,21 +333,31 @@ export const handlePaddleWebhook = async (req: Request, res: Response) => {
         const rawBody = Buffer.isBuffer(req.body)
             ? req.body
             : Buffer.from(JSON.stringify(req.body ?? {}));
-        const payment = await parsePaddleCoinPackPayment(
-            rawBody,
-            req.headers["paddle-signature"]
-        );
+        const signature = req.headers["paddle-signature"];
+        const coinPayment = await parsePaddleCoinPackPayment(rawBody, signature);
 
-        if (!payment) {
-            return res.status(200).json({ success: true, ignored: true });
+        if (coinPayment) {
+            await creditPaddleCoinPackPurchase(coinPayment);
+            return res.status(200).json({
+                success: true,
+                credited: true,
+                purchase: "coins",
+                coins: coinPayment.coins,
+            });
         }
 
-        await creditPaddleCoinPackPurchase(payment);
-        return res.status(200).json({
-            success: true,
-            credited: true,
-            coins: payment.coins,
-        });
+        const membershipPayment = await parsePaddleMembershipPayment(rawBody, signature);
+        if (membershipPayment) {
+            await creditPaddleMembershipPurchase(membershipPayment);
+            return res.status(200).json({
+                success: true,
+                credited: true,
+                purchase: "membership",
+                planId: membershipPayment.planId,
+            });
+        }
+
+        return res.status(200).json({ success: true, ignored: true });
     } catch (error) {
         if (error instanceof PaddleServiceError || error instanceof ShopServiceError) {
             return res.status(error.statusCode).json({

@@ -15,7 +15,11 @@ import {
 } from "../db/schema.js";
 import { getAdRewardVerificationMode } from "./admob-ssv.service.js";
 import { syncUserMembershipRole } from "./membership.service.js";
-import { getPublicCoinPacks } from "./paddle.service.js";
+import {
+    createPaddleMembershipCheckout,
+    getPublicCoinPacks,
+    type PaddleMembershipPayment,
+} from "./paddle.service.js";
 
 const readPositiveIntEnv = (name: string, fallback: number) => {
     const parsed = Number(process.env[name]);
@@ -536,16 +540,17 @@ export const purchaseBanner = async (
 export const createMembershipOrder = async (
     userId: string,
     planId: string,
-    idempotencyKey: string
+    idempotencyKey: string,
+    options: { successUrl?: string | undefined; cancelUrl?: string | undefined } = {}
 ) => {
-    if (process.env.PAYMENT_CHECKOUT_ENABLED !== "true") {
+    if (process.env.PAYMENT_CHECKOUT_ENABLED !== "true" && process.env.PADDLE_DEMO_MODE !== "true") {
         throw new ShopServiceError(
             "Payment checkout is not available yet",
             503
         );
     }
 
-    const order = await db.transaction(async (tx) => {
+    const { order, plan } = await db.transaction(async (tx) => {
         const [existingOrder] = await tx
             .select()
             .from(membershipOrders)
@@ -565,7 +570,17 @@ export const createMembershipOrder = async (
                 );
             }
 
-            return existingOrder;
+            const [existingPlan] = await tx
+                .select()
+                .from(membershipPlans)
+                .where(eq(membershipPlans.id, existingOrder.planId))
+                .limit(1);
+
+            if (!existingPlan) {
+                throw new ShopServiceError("Membership plan not found", 404);
+            }
+
+            return { order: existingOrder, plan: existingPlan };
         }
 
         const [user] = await tx
@@ -626,6 +641,7 @@ export const createMembershipOrder = async (
                 amountMinor: plan.priceMinor,
                 currency: plan.currency,
                 idempotencyKey,
+                provider: "paddle",
             })
             .onConflictDoNothing({
                 target: [
@@ -636,7 +652,7 @@ export const createMembershipOrder = async (
             .returning();
 
         if (createdOrder) {
-            return createdOrder;
+            return { order: createdOrder, plan };
         }
 
         const [concurrentOrder] = await tx
@@ -664,8 +680,31 @@ export const createMembershipOrder = async (
             );
         }
 
-        return concurrentOrder;
+        return { order: concurrentOrder, plan };
     });
+
+    const checkout = await createPaddleMembershipCheckout({
+        userId,
+        plan: {
+            id: plan.id,
+            title: plan.title,
+            priceMinor: plan.priceMinor,
+            currency: plan.currency,
+            durationDays: plan.durationDays,
+        },
+        idempotencyKey,
+        successUrl: options.successUrl,
+        cancelUrl: options.cancelUrl,
+    });
+
+    await db
+        .update(membershipOrders)
+        .set({
+            provider: "paddle",
+            providerOrderId: checkout.transactionId,
+            updatedAt: new Date(),
+        })
+        .where(eq(membershipOrders.id, order.id));
 
     return {
         id: order.id,
@@ -674,7 +713,112 @@ export const createMembershipOrder = async (
         amountMinor: order.amountMinor,
         currency: order.currency,
         createdAt: order.createdAt,
+        checkoutUrl: checkout.checkoutUrl,
+        transactionId: checkout.transactionId,
+        mode: checkout.mode,
+        demoPayment: checkout.demoPayment,
     };
+};
+
+export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPayment) => {
+    await db.transaction(async (tx) => {
+        const [order] = await tx
+            .select()
+            .from(membershipOrders)
+            .where(eq(membershipOrders.providerOrderId, input.providerTransactionId))
+            .limit(1);
+
+        if (!order) {
+            throw new ShopServiceError("Membership order was not found for this Paddle transaction", 404);
+        }
+
+        if (order.userId !== input.userId) {
+            throw new ShopServiceError("Paddle membership transaction belongs to another user", 409);
+        }
+
+        if (order.planId !== input.planId) {
+            throw new ShopServiceError("Paddle membership transaction plan mismatch", 409);
+        }
+
+        if (order.status === "paid") {
+            return;
+        }
+
+        const [user] = await tx
+            .select({ role: users.role })
+            .from(users)
+            .where(eq(users.id, input.userId))
+            .for("update");
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
+        const [plan] = await tx
+            .select()
+            .from(membershipPlans)
+            .where(
+                and(
+                    eq(membershipPlans.id, input.planId),
+                    eq(membershipPlans.active, true)
+                )
+            )
+            .limit(1);
+
+        if (!plan) {
+            throw new ShopServiceError("Membership plan not found", 404);
+        }
+
+        await tx
+            .update(membershipOrders)
+            .set({
+                status: "paid",
+                provider: "paddle",
+                providerPaymentId: input.providerTransactionId,
+                updatedAt: new Date(),
+            })
+            .where(eq(membershipOrders.id, order.id));
+
+        const now = new Date();
+        const [latestSubscription] = await tx
+            .select({ endsAt: userSubscriptions.endsAt })
+            .from(userSubscriptions)
+            .where(
+                and(
+                    eq(userSubscriptions.userId, input.userId),
+                    eq(userSubscriptions.status, "active"),
+                    gt(userSubscriptions.endsAt, now)
+                )
+            )
+            .orderBy(desc(userSubscriptions.endsAt))
+            .limit(1);
+
+        const startsAt =
+            latestSubscription && latestSubscription.endsAt > now
+                ? latestSubscription.endsAt
+                : now;
+        const endsAt = new Date(startsAt);
+        endsAt.setUTCDate(endsAt.getUTCDate() + plan.durationDays);
+
+        await tx.insert(userSubscriptions).values({
+            userId: input.userId,
+            planId: plan.id,
+            orderId: order.id,
+            status: "active",
+            startsAt,
+            endsAt,
+            autoRenew: false,
+        });
+
+        if (user.role !== "admin") {
+            await tx
+                .update(users)
+                .set({ role: "premium" })
+                .where(eq(users.id, input.userId));
+        }
+    });
+
+    return getShop(input.userId);
 };
 
 export const purchaseMembershipWithCoins = async (

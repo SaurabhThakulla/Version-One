@@ -3,7 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "../db/index.js";
-import { paddleCoinOrders } from "../db/schema.js";
+import { membershipOrders, membershipPlans, paddleCoinOrders } from "../db/schema.js";
 
 export type CoinPack = {
     id: string;
@@ -27,12 +27,36 @@ type CreatePaddleCoinPackCheckoutInput = {
     cancelUrl?: string | undefined;
 };
 
+type MembershipCheckoutPlan = {
+    id: string;
+    title: string;
+    priceMinor: number;
+    currency: string;
+    durationDays: number;
+};
+
+type CreatePaddleMembershipCheckoutInput = {
+    userId: string;
+    plan: MembershipCheckoutPlan;
+    idempotencyKey: string;
+    successUrl?: string | undefined;
+    cancelUrl?: string | undefined;
+};
+
 export type PaddleCoinPackPayment = {
     userId: string;
     coinPackId: string;
     coins: number;
     amountMinor: number;
     currency: "USD";
+    providerTransactionId: string;
+    idempotencyKey: string;
+};
+
+export type PaddleMembershipPayment = {
+    userId: string;
+    planId: string;
+    durationDays: number;
     providerTransactionId: string;
     idempotencyKey: string;
 };
@@ -185,6 +209,37 @@ const withTransactionParams = (
     return parsed.toString();
 };
 
+const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
+    if (plan.id === "monthly" || (plan.durationDays >= 28 && plan.durationDays <= 31)) {
+        return process.env.PADDLE_MONTHLY_PRICE_ID?.trim() || "";
+    }
+
+    if (plan.id === "yearly" || plan.durationDays >= 360) {
+        return process.env.PADDLE_YEARLY_PRICE_ID?.trim() || "";
+    }
+
+    return "";
+};
+
+const withMembershipCheckoutParams = (url: string, plan: MembershipCheckoutPlan) => {
+    const parsed = new URL(url);
+    parsed.searchParams.set("purchase", "membership");
+    parsed.searchParams.set("plan", plan.id);
+    parsed.searchParams.set("duration_days", String(plan.durationDays));
+    return parsed.toString();
+};
+
+const withMembershipTransactionParams = (
+    url: string,
+    transactionId: string,
+    plan: MembershipCheckoutPlan
+) => {
+    const parsed = new URL(withMembershipCheckoutParams(url, plan));
+    parsed.searchParams.set("_ptxn", transactionId);
+    parsed.searchParams.set("transaction_id", transactionId);
+    return parsed.toString();
+};
+
 const COIN_PACKS: InternalCoinPack[] = [
     {
         id: "coins_100",
@@ -261,6 +316,34 @@ const buildCoinPackPaymentFromTransaction = (
         coins: pack.coins,
         amountMinor: pack.priceMinor,
         currency: pack.currency,
+        providerTransactionId,
+        idempotencyKey,
+    };
+};
+
+const buildMembershipPaymentFromTransaction = (
+    providerTransactionId: string,
+    customData: Record<string, unknown>,
+    order: typeof membershipOrders.$inferSelect,
+    plan: typeof membershipPlans.$inferSelect
+): PaddleMembershipPayment => {
+    const userId = typeof customData.userId === "string" ? customData.userId : order.userId;
+    const planId = typeof customData.planId === "string" ? customData.planId : order.planId;
+    const idempotencyKey =
+        typeof customData.idempotencyKey === "string" ? customData.idempotencyKey : order.idempotencyKey;
+    const customDurationDays = Number(customData.durationDays);
+    const durationDays = Number.isFinite(customDurationDays) && customDurationDays > 0
+        ? customDurationDays
+        : plan.durationDays;
+
+    if (!userId || !planId || !idempotencyKey || !Number.isFinite(durationDays)) {
+        throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
+    }
+
+    return {
+        userId,
+        planId,
+        durationDays,
         providerTransactionId,
         idempotencyKey,
     };
@@ -463,6 +546,120 @@ export const createPaddleCoinPackCheckout = async ({
     };
 };
 
+export const createPaddleMembershipCheckout = async ({
+    userId,
+    plan,
+    idempotencyKey,
+    successUrl,
+    cancelUrl,
+}: CreatePaddleMembershipCheckoutInput) => {
+    const safeSuccessUrl = withMembershipCheckoutParams(
+        sanitizeReturnUrl(successUrl, getDefaultSuccessUrl()),
+        plan
+    );
+    const safeCancelUrl = withMembershipCheckoutParams(
+        sanitizeReturnUrl(cancelUrl, getDefaultCancelUrl()),
+        plan
+    );
+
+    if (process.env.PADDLE_DEMO_MODE === "true") {
+        const transactionId = `demo_${randomUUID()}`;
+        return {
+            success: true,
+            checkoutUrl: safeSuccessUrl,
+            transactionId,
+            mode: "demo" as const,
+            demoPayment: {
+                userId,
+                planId: plan.id,
+                durationDays: plan.durationDays,
+                providerTransactionId: transactionId,
+                idempotencyKey,
+            } satisfies PaddleMembershipPayment,
+        };
+    }
+
+    if (process.env.PAYMENT_CHECKOUT_ENABLED !== "true") {
+        throw new PaddleServiceError("Payment checkout is not available yet", 503);
+    }
+
+    const apiKey = normalizePaddleApiKey(process.env.PADDLE_API_KEY);
+    if (!apiKey) {
+        throw new PaddleServiceError("Paddle API key is not configured", 503);
+    }
+
+    const priceId = getMembershipPriceId(plan);
+    if (!priceId) {
+        throw new PaddleServiceError("Paddle price id is not configured for this membership plan", 503);
+    }
+
+    const body: Record<string, unknown> = {
+        items: [{ price_id: priceId, quantity: 1 }],
+        collection_mode: "automatic",
+        custom_data: {
+            purchase: "membership",
+            userId,
+            planId: plan.id,
+            durationDays: plan.durationDays,
+            idempotencyKey,
+            successUrl: safeSuccessUrl,
+            cancelUrl: safeCancelUrl,
+        },
+    };
+
+    const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions`, {
+        method: "POST",
+        headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+    });
+
+    const paddlePayload = (await paddleResponse.json().catch(() => null)) as {
+        data?: { id?: string; checkout?: { url?: string } };
+        error?: { code?: string; detail?: string; message?: string; type?: string };
+    } | null;
+
+    if (!paddleResponse.ok) {
+        console.error("Paddle membership checkout creation failed", {
+            status: paddleResponse.status,
+            mode: PADDLE_ENV,
+            apiKeyPrefix: apiKey.slice(0, 16),
+            priceIdPrefix: priceId.slice(0, 8),
+            error: paddlePayload?.error,
+        });
+
+        throw new PaddleServiceError(
+            paddlePayload?.error?.detail ||
+                paddlePayload?.error?.message ||
+                "Paddle membership checkout could not be created",
+            502
+        );
+    }
+
+    const transactionId = paddlePayload?.data?.id;
+    const paddleCheckoutUrl = paddlePayload?.data?.checkout?.url;
+    if (!transactionId) {
+        throw new PaddleServiceError("Paddle did not return a transaction id", 502);
+    }
+
+    const configuredCheckoutUrl = getPaddleCheckoutUrl();
+    const checkoutUrl = configuredCheckoutUrl
+        ? withMembershipTransactionParams(configuredCheckoutUrl, transactionId, plan)
+        : paddleCheckoutUrl;
+    if (!checkoutUrl) {
+        throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
+    }
+
+    return {
+        success: true,
+        checkoutUrl,
+        transactionId,
+        mode: PADDLE_ENV,
+        cancelUrl: safeCancelUrl,
+    };
+};
 export const parsePaddleCoinPackPayment = async (
     rawBody: Buffer,
     signatureHeader: unknown
@@ -487,6 +684,11 @@ export const parsePaddleCoinPackPayment = async (
         throw new PaddleServiceError("Paddle webhook did not include a transaction id", 422);
     }
 
+    const customData = event.data?.custom_data ?? {};
+    if (customData.purchase === "membership" || customData.planId) {
+        return null;
+    }
+
     const [order] = await db
         .select()
         .from(paddleCoinOrders)
@@ -495,9 +697,56 @@ export const parsePaddleCoinPackPayment = async (
 
     return buildCoinPackPaymentFromTransaction(
         providerTransactionId,
-        event.data?.custom_data ?? {},
+        customData,
         order
     );
+};
+
+export const parsePaddleMembershipPayment = async (
+    rawBody: Buffer,
+    signatureHeader: unknown
+): Promise<PaddleMembershipPayment | null> => {
+    verifyPaddleWebhookSignature(rawBody, signatureHeader);
+
+    const event = JSON.parse(rawBody.toString("utf8")) as {
+        event_type?: string;
+        data?: {
+            id?: string;
+            custom_data?: Record<string, unknown>;
+        };
+    };
+
+    if (event.event_type !== "transaction.completed" && event.event_type !== "transaction.paid") {
+        return null;
+    }
+
+    const providerTransactionId = event.data?.id;
+    if (!providerTransactionId) {
+        throw new PaddleServiceError("Paddle webhook did not include a transaction id", 422);
+    }
+
+    const customData = event.data?.custom_data ?? {};
+    if (customData.purchase !== "membership" && !customData.planId) {
+        return null;
+    }
+
+    const userId = typeof customData.userId === "string" ? customData.userId : "";
+    const planId = typeof customData.planId === "string" ? customData.planId : "";
+    const idempotencyKey =
+        typeof customData.idempotencyKey === "string" ? customData.idempotencyKey : "";
+    const durationDays = Number(customData.durationDays);
+
+    if (!userId || !planId || !idempotencyKey || !Number.isFinite(durationDays)) {
+        throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
+    }
+
+    return {
+        userId,
+        planId,
+        durationDays,
+        providerTransactionId,
+        idempotencyKey,
+    };
 };
 
 export const syncPaddleCoinPackTransaction = async (
@@ -578,6 +827,94 @@ export const syncPaddleCoinPackTransaction = async (
     };
 };
 
+export const syncPaddleMembershipTransaction = async (
+    userId: string,
+    providerTransactionId: string
+): Promise<{
+    status: string;
+    alreadyCredited: boolean;
+    payment: PaddleMembershipPayment | null;
+}> => {
+    const transactionId = providerTransactionId.trim();
+    if (!/^txn_[A-Za-z0-9]+$/.test(transactionId)) {
+        throw new PaddleServiceError("Invalid Paddle transaction id", 400);
+    }
+
+    const [order] = await db
+        .select()
+        .from(membershipOrders)
+        .where(eq(membershipOrders.providerOrderId, transactionId))
+        .limit(1);
+
+    if (!order) {
+        throw new PaddleServiceError("Membership order was not found for this Paddle transaction", 404);
+    }
+
+    if (order.userId !== userId) {
+        throw new PaddleServiceError("Paddle transaction belongs to another user", 403);
+    }
+
+    if (order.status === "paid") {
+        return { status: "paid", alreadyCredited: true, payment: null };
+    }
+
+    const [plan] = await db
+        .select()
+        .from(membershipPlans)
+        .where(eq(membershipPlans.id, order.planId))
+        .limit(1);
+
+    if (!plan) {
+        throw new PaddleServiceError("Membership plan not found", 404);
+    }
+
+    const apiKey = normalizePaddleApiKey(process.env.PADDLE_API_KEY);
+    if (!apiKey) {
+        throw new PaddleServiceError("Paddle API key is not configured", 503);
+    }
+
+    const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions/${transactionId}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    const paddlePayload = (await paddleResponse.json().catch(() => null)) as PaddleTransactionPayload | null;
+
+    if (!paddleResponse.ok) {
+        console.error("Paddle membership transaction sync failed", {
+            status: paddleResponse.status,
+            mode: PADDLE_ENV,
+            transactionId,
+            error: paddlePayload?.error,
+        });
+
+        throw new PaddleServiceError(
+            paddlePayload?.error?.detail ||
+                paddlePayload?.error?.message ||
+                "Paddle membership transaction could not be verified",
+            502
+        );
+    }
+
+    const transaction = paddlePayload?.data;
+    if (!transaction?.id) {
+        throw new PaddleServiceError("Paddle did not return a transaction", 502);
+    }
+
+    const status = transaction.status ?? "unknown";
+    if (!PAID_TRANSACTION_STATUSES.has(status)) {
+        return { status, alreadyCredited: false, payment: null };
+    }
+
+    return {
+        status,
+        alreadyCredited: false,
+        payment: buildMembershipPaymentFromTransaction(
+            transaction.id,
+            transaction.custom_data ?? {},
+            order,
+            plan
+        ),
+    };
+};
 export const markPaddleCoinOrderFailed = async (providerTransactionId: string) => {
     await db
         .update(paddleCoinOrders)

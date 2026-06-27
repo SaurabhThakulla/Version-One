@@ -24,3 +24,7 @@ export const coinPackCheckoutSchema = shopIdempotencySchema.extend({
     successUrl: z.string().trim().url().max(500).optional(),
     cancelUrl: z.string().trim().url().max(500).optional(),
 }).strict();
+export const membershipCheckoutSchema = shopIdempotencySchema.extend({
+    successUrl: z.string().trim().url().max(500).optional(),
+    cancelUrl: z.string().trim().url().max(500).optional(),
+}).strict();
