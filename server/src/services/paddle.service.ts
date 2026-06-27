@@ -58,6 +58,7 @@ const normalizePaddleApiKey = (value: string | undefined) => {
 
     normalized = normalized
         .replace(/^PADDLE_API_KEY\s*=\s*/i, "")
+        .replace(/^Authorization\s*:\s*/i, "")
         .replace(/^Bearer\s+/i, "")
         .trim()
         .replace(/^["'`]+|["'`]+$/g, "")
