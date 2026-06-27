@@ -6,6 +6,7 @@ import {
     foodDiary,
     foodServingOptions,
 } from "../../db/food.schema.js";
+import { users } from "../../db/schema.js";
 import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
 import { logWarning } from "../../utils/logger.js";
 import {
@@ -41,6 +42,7 @@ type DiaryFood = Pick<
     "id" | "name" | "nutrients" | "servingSize" | "servingUnit"
 >;
 type StoredServingOption = typeof foodServingOptions.$inferSelect;
+type StoredFoodCreator = Pick<typeof users.$inferSelect, "id" | "username">;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 const getOpenFoodFactsBaseUrl = () => {
@@ -359,6 +361,32 @@ const loadServingOptionsByFoodId = async (
     return optionsByFoodId;
 };
 
+const loadCreatorsByUserId = async (
+    foods: Array<typeof FoodStorage.$inferSelect>
+): Promise<Map<string, StoredFoodCreator>> => {
+    const creatorsByUserId = new Map<string, StoredFoodCreator>();
+    const creatorIds = Array.from(new Set(
+        foods
+            .filter((food) => food.source === "user")
+            .map((food) => food.createdBy)
+    ));
+
+    if (creatorIds.length === 0) {
+        return creatorsByUserId;
+    }
+
+    const creators = await db
+        .select({
+            id: users.id,
+            username: users.username,
+        })
+        .from(users)
+        .where(inArray(users.id, creatorIds));
+
+    creators.forEach((creator) => creatorsByUserId.set(creator.id, creator));
+    return creatorsByUserId;
+};
+
 const getFoodBaseGramsForSearch = (
     food: typeof FoodStorage.$inferSelect,
     options: StoredServingOption[]
@@ -375,7 +403,8 @@ const getFoodBaseGramsForSearch = (
 
 const mapStoredFoodSearchResult = (
     food: typeof FoodStorage.$inferSelect,
-    storedOptions: StoredServingOption[]
+    storedOptions: StoredServingOption[],
+    creator: StoredFoodCreator | null = null
 ): FoodSearchResult => {
     const nutrients = food.nutrients as Nutrients;
     const baseFoodGrams = getFoodBaseGramsForSearch(food, storedOptions);
@@ -432,13 +461,23 @@ const mapStoredFoodSearchResult = (
         fatGrams: defaultNutrients.macro.fat,
         verification: food.verification,
         isVerified: food.verification === "verified",
+        creator: food.source === "user" && creator
+            ? {
+                id: creator.id,
+                username: creator.username,
+            }
+            : null,
     };
 };
 
 export const mapStoredFoods = async (foods: Array<typeof FoodStorage.$inferSelect>) => {
     const optionsByFoodId = await loadServingOptionsByFoodId(foods.map((food) => food.id));
-    return foods.map((food) => (
-        mapStoredFoodSearchResult(food, optionsByFoodId.get(food.id) ?? [])
+    const creatorsByUserId = await loadCreatorsByUserId(foods);
+
+    return foods.map((food) => mapStoredFoodSearchResult(
+        food,
+        optionsByFoodId.get(food.id) ?? [],
+        food.source === "user" ? creatorsByUserId.get(food.createdBy) ?? null : null
     ));
 };
 

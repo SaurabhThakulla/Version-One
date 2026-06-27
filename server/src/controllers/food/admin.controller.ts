@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -81,6 +81,56 @@ const isAdminUser = async (userId: string) => {
         .limit(1);
 
     return user?.role === "admin";
+};
+
+type AdminFoodRow = {
+    food: typeof FoodStorage.$inferSelect;
+    submittedBy: {
+        id: string | null;
+        username: string | null;
+        email: string | null;
+    } | null;
+};
+
+const withSubmitterApprovedFoodCounts = async (foods: AdminFoodRow[]) => {
+    const submitterIds = Array.from(new Set(
+        foods
+            .map((item) => item.submittedBy?.id)
+            .filter((id): id is string => Boolean(id))
+    ));
+
+    if (submitterIds.length === 0) {
+        return foods;
+    }
+
+    const counts = await db
+        .select({
+            userId: FoodStorage.createdBy,
+            approvedFoodCount: sql<number>`count(*)::int`,
+        })
+        .from(FoodStorage)
+        .where(and(
+            inArray(FoodStorage.createdBy, submitterIds),
+            eq(FoodStorage.source, "user"),
+            eq(FoodStorage.verification, "verified")
+        ))
+        .groupBy(FoodStorage.createdBy);
+
+    const countByUserId = new Map(
+        counts.map((count) => [count.userId, Number(count.approvedFoodCount) || 0])
+    );
+
+    return foods.map((item) => ({
+        ...item,
+        submittedBy: item.submittedBy
+            ? {
+                ...item.submittedBy,
+                approvedFoodCount: item.submittedBy.id
+                    ? countByUserId.get(item.submittedBy.id) ?? 0
+                    : 0,
+            }
+            : null,
+    }));
 };
 
 const updateVerification = async (
@@ -207,7 +257,7 @@ adminFoodRouter.get("/pending", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched pending foods",
-            foods,
+            foods: await withSubmitterApprovedFoodCounts(foods),
         });
     } catch (error) {
         console.error("Failed to fetch pending foods:", error);
@@ -245,7 +295,7 @@ adminFoodRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched foods",
-            foods,
+            foods: await withSubmitterApprovedFoodCounts(foods),
         });
     } catch (error) {
         if (error instanceof ZodError) {

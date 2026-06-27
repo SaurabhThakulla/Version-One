@@ -164,6 +164,17 @@ const withCheckoutParams = (url: string, pack: InternalCoinPack) => {
     return parsed.toString();
 };
 
+const withTransactionParams = (
+    url: string,
+    transactionId: string,
+    pack: InternalCoinPack
+) => {
+    const parsed = new URL(withCheckoutParams(url, pack));
+    parsed.searchParams.set("_ptxn", transactionId);
+    parsed.searchParams.set("transaction_id", transactionId);
+    return parsed.toString();
+};
+
 const COIN_PACKS: InternalCoinPack[] = [
     {
         id: "coins_100",
@@ -354,10 +365,6 @@ export const createPaddleCoinPackCheckout = async ({
         },
     };
 
-    if (configuredCheckoutUrl) {
-        body.checkout = { url: configuredCheckoutUrl };
-    }
-
     const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions`, {
         method: "POST",
         headers: {
@@ -390,9 +397,16 @@ export const createPaddleCoinPackCheckout = async ({
     }
 
     const transactionId = paddlePayload?.data?.id;
-    const checkoutUrl = paddlePayload?.data?.checkout?.url;
-    if (!transactionId || !checkoutUrl) {
-        throw new PaddleServiceError("Paddle did not return a transaction and checkout URL", 502);
+    const paddleCheckoutUrl = paddlePayload?.data?.checkout?.url;
+    if (!transactionId) {
+        throw new PaddleServiceError("Paddle did not return a transaction id", 502);
+    }
+
+    const checkoutUrl = configuredCheckoutUrl
+        ? withTransactionParams(configuredCheckoutUrl, transactionId, pack)
+        : paddleCheckoutUrl;
+    if (!checkoutUrl) {
+        throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
     }
 
     await upsertPendingCoinOrder({

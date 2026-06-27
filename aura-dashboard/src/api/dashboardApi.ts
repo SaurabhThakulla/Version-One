@@ -83,7 +83,7 @@ export type FoodRecord = {
     name: string;
     brandname: string | null;
     foodCategory: string | null;
-    source: "admin" | "user";
+    source: "admin" | "user" | "open_food_facts";
     verification: "verified" | "rejected" | "pending";
     visibility: "private" | "public";
     servingSize: string;
@@ -97,6 +97,10 @@ export type FoodRecord = {
         };
     };
     createdAt: string;
+    creator?: {
+        id: string;
+        username: string;
+    } | null;
 };
 
 export type AdminFood = {
@@ -105,6 +109,7 @@ export type AdminFood = {
         id: string;
         username: string;
         email: string;
+        approvedFoodCount: number;
     } | null;
 };
 

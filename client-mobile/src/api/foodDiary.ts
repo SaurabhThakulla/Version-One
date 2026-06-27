@@ -144,6 +144,11 @@ export type FoodDiaryServingOption = {
     isDefault: boolean;
 };
 
+export type FoodDiaryCreator = {
+    id: string;
+    username: string;
+};
+
 export type FoodDiarySearchResult = {
     id: string;
     source: "open_food_facts" | "food_storage";
@@ -160,12 +165,14 @@ export type FoodDiarySearchResult = {
     fatGrams: number;
     verification: "verified" | "rejected" | "pending";
     isVerified: boolean;
+    creator?: FoodDiaryCreator | null;
 };
 
 export type SearchFoodDiaryResponse = {
     success: boolean;
     message: string;
     foods: FoodDiarySearchResult[];
+    contributionCount?: number;
 };
 
 export type CreateCustomFoodDiaryPayload = {
@@ -372,6 +379,7 @@ export async function getMyFoodDiaryFoods(
     const response = await api.get<{
         success: boolean;
         message: string;
+        contributionCount: number;
         foods: Array<{
             searchResult?: FoodDiarySearchResult;
         }>;
@@ -382,6 +390,7 @@ export async function getMyFoodDiaryFoods(
     return {
         success: response.data.success,
         message: response.data.message,
+        contributionCount: response.data.contributionCount,
         foods: response.data.foods
             .map((food) => food.searchResult)
             .filter((food): food is FoodDiarySearchResult => food !== undefined),

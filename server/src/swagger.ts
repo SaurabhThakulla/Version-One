@@ -1858,7 +1858,7 @@ const swaggerSpec = {
             get: {
                 tags: ["Food"],
                 summary: "List all foods submitted by the current user",
-                responses: { 200: { description: "Submissions", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } } } },
+                responses: { 200: { description: "Submissions", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, contributionCount: { type: "integer", description: "Number of manually created user food submissions" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } } } },
             },
         },
         "/foods/{foodId}": {

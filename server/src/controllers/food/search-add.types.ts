@@ -99,6 +99,11 @@ export type FoodServingOption = {
     isDefault: boolean;
 };
 
+export type FoodCreator = {
+    id: string;
+    username: string;
+};
+
 export type FoodSearchResult = {
     id: string;
     source: "open_food_facts" | "food_storage";
@@ -115,6 +120,7 @@ export type FoodSearchResult = {
     fatGrams: number;
     verification: "verified" | "rejected" | "pending";
     isVerified: boolean;
+    creator: FoodCreator | null;
 };
 
 export type SearchAddInput = {

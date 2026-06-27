@@ -55,6 +55,10 @@ const formatNumber = (value: number) => (
 
 const formatCalories = (value: number) => Math.round(value).toLocaleString();
 
+const getCreatorLabel = (food: FoodDiarySearchResult) => (
+    food.creator?.username ? `Created by ${food.creator.username}` : null
+);
+
 const getErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         return error.response?.data?.message ?? "Could not save this recipe.";
@@ -300,6 +304,11 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                                                 {formatCalories(food.calories)} kcal per{" "}
                                                 {food.servingLabel}
                                             </Text>
+                                            {getCreatorLabel(food) ? (
+                                                <Text style={styles.foodCreator} numberOfLines={1}>
+                                                    {getCreatorLabel(food)}
+                                                </Text>
+                                            ) : null}
                                         </View>
                                         <Plus color={colors.accent} size={18} />
                                     </TouchableOpacity>
@@ -329,6 +338,11 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                                                     / item.option.quantity
                                                 )} kcal
                                             </Text>
+                                            {getCreatorLabel(item.food) ? (
+                                                <Text style={styles.foodCreator} numberOfLines={1}>
+                                                    {getCreatorLabel(item.food)}
+                                                </Text>
+                                            ) : null}
                                         </View>
                                         <TouchableOpacity
                                             accessibilityRole="button"
@@ -512,6 +526,7 @@ const styles = createThemedStyles((colors) => ({
         flexShrink: 1, color: colors.text, fontFamily: fonts.bodyStrong, fontSize: 12,
     },
     foodMeta: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
+    foodCreator: { marginTop: 2, color: colors.textTertiary, fontFamily: fonts.body, fontSize: 10 },
     emptyIngredients: {
         marginTop: spacing.md, minHeight: 90, borderRadius: radii.card,
         borderWidth: 1, borderStyle: "dashed", borderColor: colors.borderStrong,

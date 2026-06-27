@@ -89,6 +89,13 @@ const formatQuantity = (value: number) => (
 const formatCalories = (value: number) => Math.round(value).toLocaleString();
 
 const getFoodInitial = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";
+const getCreatorLabel = (food: FoodDiarySearchResult) => (
+    food.creator?.username ? `Created by ${food.creator.username}` : null
+);
+
+const formatContributionCount = (count: number) => (
+    `${count.toLocaleString()} food contribution${count === 1 ? "" : "s"}`
+);
 
 const getTodayDateKey = () => {
     const date = new Date();
@@ -369,6 +376,11 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 <View>
                     <Text style={styles.sectionEyebrow}>{MEAL_LABELS[selectedMealType]}</Text>
                     <Text style={styles.sectionTitle}>{title}</Text>
+                    {title === "My Foods" && myFoodsQuery.data?.contributionCount !== undefined ? (
+                        <Text style={styles.sectionMeta}>
+                            {formatContributionCount(myFoodsQuery.data.contributionCount)}
+                        </Text>
+                    ) : null}
                 </View>
 
                 {title === "History" ? (
@@ -422,6 +434,11 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             <Text style={styles.foodMeta} numberOfLines={1}>
                                 {formatCalories(food.calories)} kcal per {food.servingLabel}
                             </Text>
+                            {getCreatorLabel(food) ? (
+                                <Text style={styles.foodSubMeta} numberOfLines={1}>
+                                    {getCreatorLabel(food)}
+                                </Text>
+                            ) : null}
                         </View>
 
                         <View style={styles.addCircle}>
@@ -478,6 +495,11 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             <Text style={styles.foodCardCalories}>
                                 + {formatCalories(food.calories)} kcal
                             </Text>
+                            {getCreatorLabel(food) ? (
+                                <Text style={styles.foodCardCreator} numberOfLines={1}>
+                                    {getCreatorLabel(food)}
+                                </Text>
+                            ) : null}
                         </TouchableOpacity>
                     ))}
                 </ScrollView>
@@ -1251,6 +1273,12 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 18,
         fontWeight: "700",
     },
+    sectionMeta: {
+        marginTop: 2,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
     sortPill: {
         borderRadius: radii.pill,
         borderWidth: 1,
@@ -1312,7 +1340,7 @@ const styles = createThemedStyles((colors) => ({
     },
     foodCard: {
         width: 108,
-        minHeight: 116,
+        minHeight: 132,
         borderRadius: radii.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -1345,6 +1373,12 @@ const styles = createThemedStyles((colors) => ({
         color: colors.success,
         fontFamily: fonts.labelStrong,
         fontSize: 11,
+    },
+    foodCardCreator: {
+        marginTop: 2,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
     },
     foodRow: {
         marginBottom: spacing.sm,
