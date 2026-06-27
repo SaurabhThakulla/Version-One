@@ -368,10 +368,18 @@ export const createPaddleCoinPackCheckout = async ({
 
     const paddlePayload = (await paddleResponse.json().catch(() => null)) as {
         data?: { id?: string; checkout?: { url?: string } };
-        error?: { detail?: string; message?: string };
+        error?: { code?: string; detail?: string; message?: string; type?: string };
     } | null;
 
     if (!paddleResponse.ok) {
+        console.error("Paddle checkout creation failed", {
+            status: paddleResponse.status,
+            mode: PADDLE_ENV,
+            apiKeyPrefix: apiKey.slice(0, 16),
+            priceIdPrefix: pack.paddlePriceId.slice(0, 8),
+            error: paddlePayload?.error,
+        });
+
         throw new PaddleServiceError(
             paddlePayload?.error?.detail ||
                 paddlePayload?.error?.message ||
