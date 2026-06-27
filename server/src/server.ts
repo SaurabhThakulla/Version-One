@@ -35,7 +35,8 @@ import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
-import { handleAdmobSsvCallback, shopRouter } from "./controllers/shop/shop.controller.js";
+import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
+import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
@@ -62,6 +63,7 @@ app.use(cors({
 }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
+app.post("/payments/paddle/webhook", express.raw({ type: "application/json" }), handlePaddleWebhook);
 app.use(globalRateLimiter);
 // Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
 // JSON limit; parse its body with a larger cap before the global parser runs.

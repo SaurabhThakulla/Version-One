@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import {
     ActivityIndicator,
     Image,
+    Linking,
     Text,
     TouchableOpacity,
     useWindowDimensions,
@@ -509,6 +510,12 @@ export default function ShopScreen() {
         }
     };
 
+    const handleVisitWebsite = () => {
+        void Linking.openURL("https://dashboard.aurax.fit/login").catch(() => {
+            setToastMsg("Could not open the website.");
+        });
+    };
+
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <View style={styles.glowTop} />
@@ -537,6 +544,33 @@ export default function ShopScreen() {
                         </View>
                     </View>
                 </View>
+
+                <TouchableOpacity
+                    activeOpacity={0.86}
+                    style={styles.websiteNotice}
+                    onPress={handleVisitWebsite}
+                >
+                    <View style={styles.websiteNoticeIcon}>
+                        <Ionicons
+                            name="globe-outline"
+                            size={22}
+                            color={colors.accent}
+                        />
+                    </View>
+                    <View style={styles.websiteNoticeCopy}>
+                        <Text style={styles.websiteNoticeTitle}>
+                            Visit our website
+                        </Text>
+                        <Text style={styles.websiteNoticeText}>
+                            Open dashboard.aurax.fit/login for a better view.
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={20}
+                        color={colors.textTertiary}
+                    />
+                </TouchableOpacity>
 
                 {shopQuery.isLoading ? (
                     <View style={styles.stateCard}>

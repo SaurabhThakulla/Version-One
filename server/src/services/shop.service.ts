@@ -6,6 +6,7 @@ import {
     coinTransactions,
     membershipOrders,
     membershipPlans,
+    paddleCoinOrders,
     shopBanners,
     users,
     userBanners,
@@ -14,6 +15,7 @@ import {
 } from "../db/schema.js";
 import { getAdRewardVerificationMode } from "./admob-ssv.service.js";
 import { syncUserMembershipRole } from "./membership.service.js";
+import { getPublicCoinPacks } from "./paddle.service.js";
 
 const readPositiveIntEnv = (name: string, fallback: number) => {
     const parsed = Number(process.env[name]);
@@ -224,6 +226,7 @@ export const getShop = async (userId: string) => {
                           }
                         : null,
             })),
+        coinPacks: getPublicCoinPacks(),
         // The only "buy with coins" membership is the 3-Day Premium pass (the
         // repurposed 'weekly' plan). Title/duration come straight from the row.
         coinPasses: planRows
@@ -900,4 +903,166 @@ export const purchaseMembershipWithCoins = async (
     });
 
     return getShop(userId);
+};
+
+export const creditPaddleCoinPackPurchase = async (input: {
+    userId: string;
+    coinPackId: string;
+    coins: number;
+    amountMinor: number;
+    currency: "USD";
+    providerTransactionId: string;
+    idempotencyKey: string;
+}) => {
+    await db.transaction(async (tx) => {
+        const [user] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, input.userId))
+            .limit(1);
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
+        const [existingOrderForProvider] = await tx
+            .select({
+                userId: paddleCoinOrders.userId,
+                status: paddleCoinOrders.status,
+            })
+            .from(paddleCoinOrders)
+            .where(eq(paddleCoinOrders.providerTransactionId, input.providerTransactionId))
+            .limit(1);
+
+        if (existingOrderForProvider) {
+            if (existingOrderForProvider.userId !== input.userId) {
+                throw new ShopServiceError("Paddle transaction belongs to another user", 409);
+            }
+
+            if (existingOrderForProvider.status === "paid") {
+                return;
+            }
+        }
+
+        await tx
+            .insert(userWallets)
+            .values({ userId: input.userId })
+            .onConflictDoNothing();
+
+        const [wallet] = await tx
+            .select()
+            .from(userWallets)
+            .where(eq(userWallets.userId, input.userId))
+            .for("update");
+
+        if (!wallet) {
+            throw new ShopServiceError("Wallet could not be created", 500);
+        }
+
+        const [existingTransaction] = await tx
+            .select({ type: coinTransactions.type })
+            .from(coinTransactions)
+            .where(
+                and(
+                    eq(coinTransactions.userId, input.userId),
+                    eq(coinTransactions.idempotencyKey, input.idempotencyKey)
+                )
+            )
+            .limit(1);
+
+        if (existingTransaction) {
+            if (existingTransaction.type === "coin_purchase") {
+                await tx
+                    .update(paddleCoinOrders)
+                    .set({
+                        status: "paid",
+                        paidAt: new Date(),
+                        updatedAt: new Date(),
+                    })
+                    .where(eq(paddleCoinOrders.providerTransactionId, input.providerTransactionId));
+                return;
+            }
+
+            throw new ShopServiceError(
+                "Idempotency key was already used for another shop action",
+                409
+            );
+        }
+
+        await tx
+            .insert(paddleCoinOrders)
+            .values({
+                userId: input.userId,
+                coinPackId: input.coinPackId,
+                coins: input.coins,
+                amountMinor: input.amountMinor,
+                currency: input.currency,
+                status: "pending",
+                idempotencyKey: input.idempotencyKey,
+                providerTransactionId: input.providerTransactionId,
+            })
+            .onConflictDoNothing({
+                target: [paddleCoinOrders.userId, paddleCoinOrders.idempotencyKey],
+            });
+
+        const [order] = await tx
+            .select()
+            .from(paddleCoinOrders)
+            .where(
+                and(
+                    eq(paddleCoinOrders.userId, input.userId),
+                    eq(paddleCoinOrders.idempotencyKey, input.idempotencyKey)
+                )
+            )
+            .for("update");
+
+        if (!order) {
+            throw new ShopServiceError("Coin order could not be created", 500);
+        }
+
+        if (order.status === "paid") {
+            return;
+        }
+
+        if (order.coinPackId !== input.coinPackId || order.coins !== input.coins) {
+            throw new ShopServiceError(
+                "Idempotency key was already used for another coin pack",
+                409
+            );
+        }
+
+        const [updatedWallet] = await tx
+            .update(userWallets)
+            .set({
+                balance: sql`${userWallets.balance} + ${input.coins}`,
+                updatedAt: new Date(),
+            })
+            .where(eq(userWallets.userId, input.userId))
+            .returning({ balance: userWallets.balance });
+
+        if (!updatedWallet) {
+            throw new ShopServiceError("Wallet could not be updated", 500);
+        }
+
+        await tx.insert(coinTransactions).values({
+            userId: input.userId,
+            type: "coin_purchase",
+            amount: input.coins,
+            balanceAfter: updatedWallet.balance,
+            referenceId: input.providerTransactionId,
+            idempotencyKey: input.idempotencyKey,
+        });
+
+        await tx
+            .update(paddleCoinOrders)
+            .set({
+                status: "paid",
+                providerTransactionId: input.providerTransactionId,
+                paidAt: new Date(),
+                updatedAt: new Date(),
+            })
+            .where(eq(paddleCoinOrders.id, order.id));
+    });
+
+    return getShop(input.userId);
 };

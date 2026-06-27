@@ -5,6 +5,7 @@ import { z, ZodError } from "zod";
 import {
     claimAdReward,
     createMembershipOrder,
+    creditPaddleCoinPackPurchase,
     getShop,
     processVerifiedAdmobReward,
     purchaseMembershipWithCoins,
@@ -17,10 +18,17 @@ import {
     verifyAdmobRewardCallback,
 } from "../../services/admob-ssv.service.js";
 import {
+    coinPackCheckoutSchema,
+    coinPackIdSchema,
     shopCatalogIdSchema,
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
 import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
+import {
+    createPaddleCoinPackCheckout,
+    parsePaddleCoinPackPayment,
+    PaddleServiceError,
+} from "../../services/paddle.service.js";
 import {
     getProfileFramesShop,
     ProfileCustomizationError,
@@ -47,6 +55,13 @@ const handleShopError = (error: unknown, res: Response, fallbackMessage: string)
     }
 
     if (error instanceof ProfileCustomizationError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+        });
+    }
+
+    if (error instanceof PaddleServiceError) {
         return res.status(error.statusCode).json({
             success: false,
             message: error.message,
@@ -181,6 +196,27 @@ shopRouter.post("/banners/:bannerId/purchase", async (req: Request, res: Respons
     }
 });
 
+shopRouter.post("/coin-packs/:coinPackId/checkout", async (req: Request, res: Response) => {
+    try {
+        const coinPackId = coinPackIdSchema.parse(req.params.coinPackId);
+        const checkoutRequest = coinPackCheckoutSchema.parse(req.body);
+        const checkout = await createPaddleCoinPackCheckout({
+            userId: req.userId!.id,
+            coinPackId,
+            ...checkoutRequest,
+        });
+
+        if (checkout.mode === "demo" && checkout.demoPayment) {
+            const shop = await creditPaddleCoinPackPurchase(checkout.demoPayment);
+            return res.status(201).json({ ...checkout, shop });
+        }
+
+        return res.status(201).json(checkout);
+    } catch (error) {
+        return handleShopError(error, res, "Failed to create coin checkout");
+    }
+});
+
 shopRouter.post("/memberships/:planId/orders", async (req: Request, res: Response) => {
     try {
         const planId = shopCatalogIdSchema.parse(req.params.planId);
@@ -223,3 +259,39 @@ shopRouter.post(
         }
     }
 );
+
+export const handlePaddleWebhook = async (req: Request, res: Response) => {
+    try {
+        const rawBody = Buffer.isBuffer(req.body)
+            ? req.body
+            : Buffer.from(JSON.stringify(req.body ?? {}));
+        const payment = await parsePaddleCoinPackPayment(
+            rawBody,
+            req.headers["paddle-signature"]
+        );
+
+        if (!payment) {
+            return res.status(200).json({ success: true, ignored: true });
+        }
+
+        await creditPaddleCoinPackPurchase(payment);
+        return res.status(200).json({
+            success: true,
+            credited: true,
+            coins: payment.coins,
+        });
+    } catch (error) {
+        if (error instanceof PaddleServiceError || error instanceof ShopServiceError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message,
+            });
+        }
+
+        console.error("Failed to process Paddle webhook", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to process Paddle webhook",
+        });
+    }
+};

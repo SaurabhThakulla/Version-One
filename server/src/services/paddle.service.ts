@@ -1,0 +1,414 @@
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+
+import { and, eq } from "drizzle-orm";
+
+import { db } from "../db/index.js";
+import { paddleCoinOrders } from "../db/schema.js";
+
+export type CoinPack = {
+    id: string;
+    title: string;
+    priceMinor: number;
+    currency: "USD";
+    coins: number;
+    equivalentAds: number;
+    badge: string | null;
+};
+
+type InternalCoinPack = CoinPack & {
+    paddlePriceId: string;
+};
+
+type CreatePaddleCoinPackCheckoutInput = {
+    userId: string;
+    coinPackId: string;
+    idempotencyKey: string;
+    successUrl?: string | undefined;
+    cancelUrl?: string | undefined;
+};
+
+export type PaddleCoinPackPayment = {
+    userId: string;
+    coinPackId: string;
+    coins: number;
+    amountMinor: number;
+    currency: "USD";
+    providerTransactionId: string;
+    idempotencyKey: string;
+};
+
+export class PaddleServiceError extends Error {
+    constructor(
+        message: string,
+        readonly statusCode: number
+    ) {
+        super(message);
+    }
+}
+
+const PADDLE_ENV = process.env.PADDLE_ENV === "live" ? "live" : "sandbox";
+const PADDLE_API_BASE =
+    PADDLE_ENV === "live"
+        ? "https://api.paddle.com"
+        : "https://sandbox-api.paddle.com";
+
+const normalizePaddleApiKey = (value: string | undefined) => {
+    const trimmed = value?.trim();
+    if (!trimmed) return "";
+    return trimmed.replace(/^Bearer\s+/i, "").trim();
+};
+
+const getFrontendUrl = () =>
+    process.env.FRONTEND_URL?.trim() || "http://localhost:5173";
+
+const getDefaultSuccessUrl = () =>
+    process.env.PADDLE_SUCCESS_URL?.trim() ||
+    `${getFrontendUrl().replace(/\/$/, "")}/payment/success`;
+
+const getDefaultCancelUrl = () =>
+    process.env.PADDLE_CANCEL_URL?.trim() ||
+    `${getFrontendUrl().replace(/\/$/, "")}/payment/cancelled`;
+
+const readAllowedReturnOrigins = () => {
+    const origins = new Set<string>();
+
+    try {
+        origins.add(new URL(getFrontendUrl()).origin);
+    } catch {
+        // FRONTEND_URL validation belongs to deployment config; fall back below.
+    }
+
+    for (const rawOrigin of (process.env.PADDLE_ALLOWED_RETURN_ORIGINS || "").split(",")) {
+        const origin = rawOrigin.trim();
+        if (!origin) continue;
+        try {
+            origins.add(new URL(origin).origin);
+        } catch {
+            // Ignore malformed optional origins.
+        }
+    }
+
+    return origins;
+};
+
+const sanitizeReturnUrl = (value: string | undefined, fallback: string) => {
+    if (!value) return fallback;
+
+    try {
+        const requested = new URL(value);
+        if (readAllowedReturnOrigins().has(requested.origin)) {
+            return requested.toString();
+        }
+    } catch {
+        // Fall through to the configured fallback.
+    }
+
+    return fallback;
+};
+
+const withCheckoutParams = (url: string, pack: InternalCoinPack) => {
+    const parsed = new URL(url);
+    parsed.searchParams.set("purchase", "coins");
+    parsed.searchParams.set("pack", pack.id);
+    parsed.searchParams.set("coins", String(pack.coins));
+    return parsed.toString();
+};
+
+const COIN_PACKS: InternalCoinPack[] = [
+    {
+        id: "coins_100",
+        title: "Starter Pack",
+        priceMinor: 99,
+        currency: "USD",
+        coins: 100,
+        equivalentAds: 10,
+        badge: null,
+        paddlePriceId: process.env.PADDLE_PRICE_COINS_100?.trim() || "",
+    },
+    {
+        id: "coins_600",
+        title: "Boost Pack",
+        priceMinor: 499,
+        currency: "USD",
+        coins: 600,
+        equivalentAds: 60,
+        badge: "Best start",
+        paddlePriceId: process.env.PADDLE_PRICE_COINS_600?.trim() || "",
+    },
+    {
+        id: "coins_1300",
+        title: "Creator Pack",
+        priceMinor: 999,
+        currency: "USD",
+        coins: 1300,
+        equivalentAds: 130,
+        badge: "Popular",
+        paddlePriceId: process.env.PADDLE_PRICE_COINS_1300?.trim() || "",
+    },
+    {
+        id: "coins_4500",
+        title: "Power Pack",
+        priceMinor: 2999,
+        currency: "USD",
+        coins: 4500,
+        equivalentAds: 450,
+        badge: "Best value",
+        paddlePriceId: process.env.PADDLE_PRICE_COINS_4500?.trim() || "",
+    },
+];
+
+const toPublicCoinPack = ({ paddlePriceId: _paddlePriceId, ...pack }: InternalCoinPack) => pack;
+
+export const getPublicCoinPacks = (): CoinPack[] => COIN_PACKS.map(toPublicCoinPack);
+
+const getCoinPack = (coinPackId: string) => {
+    const pack = COIN_PACKS.find((item) => item.id === coinPackId);
+    if (!pack) {
+        throw new PaddleServiceError("Coin pack not found", 404);
+    }
+    return pack;
+};
+
+const parsePaddleSignatureHeader = (signatureHeader: string) => {
+    const parts = new Map<string, string>();
+    for (const rawPart of signatureHeader.split(";")) {
+        const [key, ...valueParts] = rawPart.split("=");
+        if (!key || valueParts.length === 0) continue;
+        parts.set(key.trim(), valueParts.join("=").trim());
+    }
+    return {
+        timestamp: parts.get("ts"),
+        signature: parts.get("h1"),
+    };
+};
+
+const verifyPaddleWebhookSignature = (rawBody: Buffer, signatureHeader: unknown) => {
+    const secret = process.env.PADDLE_WEBHOOK_SECRET?.trim();
+    if (!secret) {
+        throw new PaddleServiceError("Paddle webhook secret is not configured", 503);
+    }
+
+    if (typeof signatureHeader !== "string") {
+        throw new PaddleServiceError("Missing Paddle signature", 401);
+    }
+
+    const { timestamp, signature } = parsePaddleSignatureHeader(signatureHeader);
+    if (!timestamp || !signature) {
+        throw new PaddleServiceError("Invalid Paddle signature", 401);
+    }
+
+    const expectedHex = createHmac("sha256", secret)
+        .update(`${timestamp}:${rawBody.toString("utf8")}`)
+        .digest("hex");
+
+    const expected = Buffer.from(expectedHex, "hex");
+    const actual = Buffer.from(signature, "hex");
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+        throw new PaddleServiceError("Invalid Paddle signature", 401);
+    }
+};
+
+const upsertPendingCoinOrder = async (input: {
+    userId: string;
+    pack: InternalCoinPack;
+    idempotencyKey: string;
+    providerTransactionId: string;
+    checkoutUrl?: string | undefined;
+}) => {
+    await db
+        .insert(paddleCoinOrders)
+        .values({
+            userId: input.userId,
+            coinPackId: input.pack.id,
+            coins: input.pack.coins,
+            amountMinor: input.pack.priceMinor,
+            currency: input.pack.currency,
+            status: "pending",
+            idempotencyKey: input.idempotencyKey,
+            providerTransactionId: input.providerTransactionId,
+            checkoutUrl: input.checkoutUrl,
+        })
+        .onConflictDoUpdate({
+            target: [paddleCoinOrders.userId, paddleCoinOrders.idempotencyKey],
+            set: {
+                providerTransactionId: input.providerTransactionId,
+                checkoutUrl: input.checkoutUrl,
+                updatedAt: new Date(),
+            },
+        });
+};
+
+export const createPaddleCoinPackCheckout = async ({
+    userId,
+    coinPackId,
+    idempotencyKey,
+    successUrl,
+    cancelUrl,
+}: CreatePaddleCoinPackCheckoutInput) => {
+    const pack = getCoinPack(coinPackId);
+    const safeSuccessUrl = withCheckoutParams(sanitizeReturnUrl(successUrl, getDefaultSuccessUrl()), pack);
+    const safeCancelUrl = withCheckoutParams(sanitizeReturnUrl(cancelUrl, getDefaultCancelUrl()), pack);
+
+    if (process.env.PADDLE_DEMO_MODE === "true") {
+        const transactionId = `demo_${randomUUID()}`;
+        await upsertPendingCoinOrder({
+            userId,
+            pack,
+            idempotencyKey,
+            providerTransactionId: transactionId,
+            checkoutUrl: safeSuccessUrl,
+        });
+
+        return {
+            success: true,
+            checkoutUrl: safeSuccessUrl,
+            transactionId,
+            mode: "demo" as const,
+            coinPack: toPublicCoinPack(pack),
+            demoPayment: {
+                userId,
+                coinPackId: pack.id,
+                coins: pack.coins,
+                amountMinor: pack.priceMinor,
+                currency: pack.currency,
+                providerTransactionId: transactionId,
+                idempotencyKey,
+            } satisfies PaddleCoinPackPayment,
+        };
+    }
+
+    if (process.env.PAYMENT_CHECKOUT_ENABLED !== "true") {
+        throw new PaddleServiceError("Payment checkout is not available yet", 503);
+    }
+
+    const apiKey = normalizePaddleApiKey(process.env.PADDLE_API_KEY);
+    if (!apiKey) {
+        throw new PaddleServiceError("Paddle API key is not configured", 503);
+    }
+
+    if (!pack.paddlePriceId) {
+        throw new PaddleServiceError("Paddle price id is not configured for this coin pack", 503);
+    }
+
+    const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions`, {
+        method: "POST",
+        headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            items: [{ price_id: pack.paddlePriceId, quantity: 1 }],
+            collection_mode: "automatic",
+            custom_data: {
+                userId,
+                coinPackId: pack.id,
+                coins: pack.coins,
+                idempotencyKey,
+            },
+            checkout: {
+                url: safeSuccessUrl,
+            },
+        }),
+    });
+
+    const paddlePayload = (await paddleResponse.json().catch(() => null)) as {
+        data?: { id?: string; checkout?: { url?: string } };
+        error?: { detail?: string; message?: string };
+    } | null;
+
+    if (!paddleResponse.ok) {
+        throw new PaddleServiceError(
+            paddlePayload?.error?.detail ||
+                paddlePayload?.error?.message ||
+                "Paddle checkout could not be created",
+            502
+        );
+    }
+
+    const transactionId = paddlePayload?.data?.id;
+    const checkoutUrl = paddlePayload?.data?.checkout?.url;
+    if (!transactionId || !checkoutUrl) {
+        throw new PaddleServiceError("Paddle did not return a transaction and checkout URL", 502);
+    }
+
+    await upsertPendingCoinOrder({
+        userId,
+        pack,
+        idempotencyKey,
+        providerTransactionId: transactionId,
+        checkoutUrl,
+    });
+
+    return {
+        success: true,
+        checkoutUrl,
+        transactionId,
+        mode: PADDLE_ENV,
+        cancelUrl: safeCancelUrl,
+        coinPack: toPublicCoinPack(pack),
+    };
+};
+
+export const parsePaddleCoinPackPayment = async (
+    rawBody: Buffer,
+    signatureHeader: unknown
+): Promise<PaddleCoinPackPayment | null> => {
+    verifyPaddleWebhookSignature(rawBody, signatureHeader);
+
+    const event = JSON.parse(rawBody.toString("utf8")) as {
+        event_type?: string;
+        data?: {
+            id?: string;
+            status?: string;
+            custom_data?: Record<string, unknown>;
+        };
+    };
+
+    if (event.event_type !== "transaction.completed" && event.event_type !== "transaction.paid") {
+        return null;
+    }
+
+    const providerTransactionId = event.data?.id;
+    if (!providerTransactionId) {
+        throw new PaddleServiceError("Paddle webhook did not include a transaction id", 422);
+    }
+
+    const [order] = await db
+        .select()
+        .from(paddleCoinOrders)
+        .where(eq(paddleCoinOrders.providerTransactionId, providerTransactionId))
+        .limit(1);
+
+    const customData = event.data?.custom_data ?? {};
+    const userId = typeof customData.userId === "string" ? customData.userId : order?.userId;
+    const coinPackId = typeof customData.coinPackId === "string" ? customData.coinPackId : order?.coinPackId;
+    const idempotencyKey =
+        typeof customData.idempotencyKey === "string" ? customData.idempotencyKey : order?.idempotencyKey;
+
+    if (!userId || !coinPackId || !idempotencyKey) {
+        throw new PaddleServiceError("Paddle webhook is missing coin order metadata", 422);
+    }
+
+    const pack = getCoinPack(coinPackId);
+    return {
+        userId,
+        coinPackId: pack.id,
+        coins: pack.coins,
+        amountMinor: pack.priceMinor,
+        currency: pack.currency,
+        providerTransactionId,
+        idempotencyKey,
+    };
+};
+
+export const markPaddleCoinOrderFailed = async (providerTransactionId: string) => {
+    await db
+        .update(paddleCoinOrders)
+        .set({ status: "failed", updatedAt: new Date() })
+        .where(
+            and(
+                eq(paddleCoinOrders.providerTransactionId, providerTransactionId),
+                eq(paddleCoinOrders.status, "pending")
+            )
+        );
+};

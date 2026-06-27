@@ -281,6 +281,20 @@
       "when": 1782159174609,
       "tag": "0039_app_startup_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1782595200000,
+      "tag": "0040_paddle_coin_purchase_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1782595201000,
+      "tag": "0041_paddle_coin_orders",
+      "breakpoints": true
     }
   ]
 }

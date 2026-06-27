@@ -21,6 +21,7 @@ export const coinTransactionType = pgEnum("coin_transaction_type", [
     "banner_purchase",
     "frame_purchase",
     "membership_purchase",
+    "coin_purchase",
     "refund",
     "admin_adjustment",
 ]);
@@ -35,6 +36,13 @@ export const membershipOrderStatus = pgEnum("membership_order_status", [
 export const subscriptionStatus = pgEnum("subscription_status", [
     "active",
     "expired",
+    "cancelled",
+]);
+
+export const paddleCoinOrderStatus = pgEnum("paddle_coin_order_status", [
+    "pending",
+    "paid",
+    "failed",
     "cancelled",
 ]);
 
@@ -120,6 +128,40 @@ export const coinTransactions = pgTable(
         check("coin_transactions_balance_nonnegative", sql`${table.balanceAfter} >= 0`),
     ]
 );
+export const paddleCoinOrders = pgTable(
+    "paddle_coin_orders",
+    {
+        id: uuid("order_id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        coinPackId: text("coin_pack_id").notNull(),
+        coins: integer("coins").notNull(),
+        amountMinor: integer("amount_minor").notNull(),
+        currency: text("currency").notNull().default("USD"),
+        status: paddleCoinOrderStatus("status").notNull().default("pending"),
+        idempotencyKey: text("idempotency_key").notNull(),
+        providerTransactionId: text("provider_transaction_id"),
+        checkoutUrl: text("checkout_url"),
+        paidAt: timestamp("paid_at"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        uniqueIndex("paddle_coin_orders_user_idempotency_idx").on(
+            table.userId,
+            table.idempotencyKey
+        ),
+        uniqueIndex("paddle_coin_orders_provider_transaction_idx")
+            .on(table.providerTransactionId)
+            .where(sql`${table.providerTransactionId} is not null`),
+        index("paddle_coin_orders_user_created_idx").on(table.userId, table.createdAt),
+        check("paddle_coin_orders_coins_positive", sql`${table.coins} > 0`),
+        check("paddle_coin_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
+        check("paddle_coin_orders_currency_valid", sql`${table.currency} = 'USD'`),
+    ]
+);
+
 
 export const adRewardClaims = pgTable(
     "ad_reward_claims",
