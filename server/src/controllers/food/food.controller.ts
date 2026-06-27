@@ -45,6 +45,25 @@ const getCurrentUserRole = async (userId: string) => {
     return currentUser?.role ?? null;
 };
 
+type FoodCreatorRow = {
+    id: string | null;
+    username: string | null;
+} | null;
+
+const serializeFoodWithCreator = (
+    food: typeof FoodStorage.$inferSelect,
+    creator?: FoodCreatorRow
+) => ({
+    ...food,
+    isVerified: food.verification === "verified",
+    creator: food.source === "user" && creator?.id && creator.username
+        ? {
+            id: creator.id,
+            username: creator.username,
+        }
+        : null,
+});
+
 const findDuplicateFood = async (
     userId: string,
     food: { name: string; brandname: string | null; barcode: string | null },
@@ -213,8 +232,15 @@ foodRouter.get("/", async (req: Request, res: Response) => {
         ].filter((filter) => filter !== undefined);
 
         const foods = await db
-            .select()
+            .select({
+                food: FoodStorage,
+                creator: {
+                    id: users.id,
+                    username: users.username,
+                },
+            })
             .from(FoodStorage)
+            .leftJoin(users, eq(FoodStorage.createdBy, users.id))
             .where(and(...filters))
             .orderBy(desc(FoodStorage.createdAt))
             .limit(query.limit);
@@ -222,10 +248,7 @@ foodRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched foods",
-            foods: foods.map((food) => ({
-                ...food,
-                isVerified: food.verification === "verified",
-            })),
+            foods: foods.map(({ food, creator }) => serializeFoodWithCreator(food, creator)),
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -251,6 +274,7 @@ foodRouter.get("/my-submissions", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched food submissions",
+            contributionCount: foods.filter((food) => food.source === "user").length,
             foods: foods.map((food) => ({
                 ...food,
                 isVerified: food.verification === "verified",
@@ -274,9 +298,16 @@ foodRouter.get("/:foodId", async (req: Request<FoodParams>, res: Response) => {
             return res.status(400).json({ success: false, message: "Invalid id" });
         }
 
-        const [food] = await db
-            .select()
+        const [row] = await db
+            .select({
+                food: FoodStorage,
+                creator: {
+                    id: users.id,
+                    username: users.username,
+                },
+            })
             .from(FoodStorage)
+            .leftJoin(users, eq(FoodStorage.createdBy, users.id))
             .where(and(
                 eq(FoodStorage.id, foodId),
                 or(
@@ -289,17 +320,14 @@ foodRouter.get("/:foodId", async (req: Request<FoodParams>, res: Response) => {
             ))
             .limit(1);
 
-        if (!food) {
+        if (!row) {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
         return res.status(200).json({
             success: true,
             message: "Fetched food",
-            food: {
-                ...food,
-                isVerified: food.verification === "verified",
-            },
+            food: serializeFoodWithCreator(row.food, row.creator),
         });
     } catch (error) {
         console.error("Failed to fetch food:", error);

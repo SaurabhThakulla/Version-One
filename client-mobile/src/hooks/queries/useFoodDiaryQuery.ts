@@ -12,7 +12,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useFoodDiaryQuery(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -30,7 +30,7 @@ export function useFoodDiaryQuery(date?: string) {
 
 export function useFoodDiaryCustomMealsQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -48,7 +48,7 @@ export function useFoodDiaryCustomMealsQuery() {
 
 export function useMyFoodDiaryFoodsQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -66,7 +66,7 @@ export function useMyFoodDiaryFoodsQuery() {
 
 export function useNutritionSummaryQuery(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -84,7 +84,7 @@ export function useNutritionSummaryQuery(date?: string) {
 
 export function useFoodDiaryFoodSearchQuery(query?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const normalizedQuery = query?.trim() ?? "";
 

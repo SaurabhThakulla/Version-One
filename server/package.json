@@ -5,9 +5,9 @@
   "main": "index.ts",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "cross-env NODE_ENV=development tsx watch src/server.ts",
+    "dev": "tsx watch --import ./src/instrument.ts src/server.ts",
     "build": "tsc",
-    "start": "cross-env NODE_ENV=production node dist/src/server.js",
+    "start": "node --import ./dist/src/instrument.js dist/src/server.js",
     "drizzle": "drizzle-kit generate --config drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config drizzle.config.ts"
   },
@@ -16,28 +16,32 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@sentry/node": "10.12.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^25.9.4",
+    "@types/pg": "^8.20.0",
+    "@types/swagger-ui-express": "^4.1.8",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "expo-server-sdk": "^6.1.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.5.2",
+    "google-auth-library": "^10.7.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.20.0",
+    "resend": "^6.14.0",
+    "swagger-ui-express": "^5.0.1",
+    "typescript": "^6.0.3",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^25.6.0",
-    "@types/pg": "^8.20.0",
-    "cross-env": "^10.1.0",
-    "drizzle-kit": "^0.31.10",
     "ts-node-dev": "^2.0.0",
-    "tsx": "^4.22.3",
-    "typescript": "^6.0.3"
+    "tsx": "^4.22.3"
   }
 }

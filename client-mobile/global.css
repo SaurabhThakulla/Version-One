@@ -10,7 +10,7 @@
   --text: #ecf1ff;
   --muted: #8e9bb6;
 
-  --neon: #b8f84f;
+  --neon: #75b6ff;
   --blue: #75b6ff;
   --violet: #a772ff;
 
@@ -162,14 +162,14 @@ ol {
 }
 
 .btn-primary {
-  background: linear-gradient(145deg, #c4ff6c, #98df3b);
-  color: #081108;
+  background: linear-gradient(145deg, #a8d5ff, #5aaeff);
+  color: #071525;
   font-weight: 700;
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(184, 248, 79, 0.2);
+  box-shadow: 0 10px 24px rgba(117, 182, 255, 0.2);
 }
 
 .btn-secondary {
@@ -197,7 +197,7 @@ ol {
 
 .input:focus {
   border-color: var(--neon);
-  box-shadow: 0 0 0 4px rgba(184, 248, 79, 0.12);
+  box-shadow: 0 0 0 4px rgba(117, 182, 255, 0.12);
 }
 
 /* =========================

@@ -33,8 +33,17 @@ const searchSchema = z.object({
     query: z.string().trim().min(2).max(100),
 });
 
+// EAN-8 (8), UPC-A (12), EAN-13 (13), and ITF-14/GTIN-14 (14) are the standard
+// retail food barcode lengths. UPC-E codes are expanded to 12 digits by the scanner.
+const VALID_BARCODE_LENGTHS = new Set([8, 12, 13, 14]);
 const barcodeSchema = z.object({
-    barcode: z.string().trim().min(4).max(50).regex(/^\d+$/),
+    barcode: z
+        .string()
+        .trim()
+        .regex(/^\d+$/, "Barcode must contain digits only")
+        .refine((value) => VALID_BARCODE_LENGTHS.has(value.length), {
+            message: "Barcode must be 8, 12, 13, or 14 digits",
+        }),
 });
 
 const addSelectedSchema = z.object({

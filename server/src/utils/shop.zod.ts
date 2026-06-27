@@ -8,15 +8,18 @@ export const shopCatalogIdSchema = z
     .string()
     .trim()
     .min(1)
-    .max(80);
-
-export const shopCoinPackIdSchema = z
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export const coinPackIdSchema = z
     .string()
     .trim()
-    .min(1)
-    .max(80);
+    .regex(/^coins_(100|600|1300|4500)$/);
 
 export const coinPackCheckoutSchema = shopIdempotencySchema.extend({
-    successUrl: z.string().url().optional(),
-    cancelUrl: z.string().url().optional(),
+    successUrl: z.string().trim().url().max(500).optional(),
+    cancelUrl: z.string().trim().url().max(500).optional(),
+}).strict();
+export const membershipCheckoutSchema = shopIdempotencySchema.extend({
+    successUrl: z.string().trim().url().max(500).optional(),
+    cancelUrl: z.string().trim().url().max(500).optional(),
 }).strict();

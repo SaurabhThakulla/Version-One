@@ -204,6 +204,25 @@ const getLatestNutritionGoal = async (userId: string, date: string) => {
     return goal ?? null;
 };
 
+export const getNutritionSummaryPayload = async (userId: string, date = getTodayKey()) => {
+    const meals = await getDiaryMeals(userId, date);
+    const goal = await getLatestNutritionGoal(userId, date);
+
+    return {
+        success: true,
+        message: "Fetched nutrition summary",
+        date,
+        caloriesConsumed: meals.reduce((sum, meal) => sum + meal.calories, 0),
+        calorieGoal: toNumber(goal?.calories),
+        proteinGrams: meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
+        carbsGrams: meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
+        fatGrams: meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
+        proteinGoal: toNumber(goal?.protein),
+        carbsGoal: toNumber(goal?.carbs),
+        fatGoal: toNumber(goal?.fat),
+    };
+};
+
 const parseDiaryPayload = (body: unknown) => {
     const canonical = insertFoodDiarySchema.safeParse(body);
     if (canonical.success) {
@@ -461,19 +480,8 @@ diaryRouter.get("/nutrition-summary", async (req: Request, res: Response) => {
         const userId = req.userId!.id;
         const query = dateQuerySchema.parse(req.query);
         const date = getDiaryDate(query.date);
-        const meals = await getDiaryMeals(userId, date);
-        const goal = await getLatestNutritionGoal(userId, date);
 
-        return res.status(200).json({
-            success: true,
-            message: "Fetched nutrition summary",
-            date,
-            caloriesConsumed: meals.reduce((sum, meal) => sum + meal.calories, 0),
-            calorieGoal: toNumber(goal?.calories),
-            proteinGrams: meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
-            carbsGrams: meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
-            fatGrams: meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
-        });
+        return res.status(200).json(await getNutritionSummaryPayload(userId, date));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid date" });
@@ -512,19 +520,23 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
         const userId = req.userId!.id;
         const parsed = insertNutritionGoalSchema.parse(req.body);
         const [existingGoal] = await db
-            .select({ id: userNutritionGoals.id })
+            .select()
             .from(userNutritionGoals)
             .where(and(
                 eq(userNutritionGoals.userId, userId),
                 eq(userNutritionGoals.effectiveDate, parsed.effectiveDate)
             ))
             .limit(1);
+        const inheritedGoal = existingGoal ?? await getLatestNutritionGoal(
+            userId,
+            parsed.effectiveDate
+        );
 
         const values = {
             calories: parsed.calories.toString(),
-            protein: parsed.protein.toString(),
-            carbs: parsed.carbs.toString(),
-            fat: parsed.fat.toString(),
+            protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
+            carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
+            fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
             fiber: parsed.fiber?.toString() ?? null,
             sugar: parsed.sugar?.toString() ?? null,
             effectiveDate: parsed.effectiveDate,
@@ -546,6 +558,10 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             success: true,
             message: "Nutrition goal saved",
             goal,
+            calorieGoal: toNumber(goal?.calories),
+            proteinGoal: toNumber(goal?.protein),
+            carbsGoal: toNumber(goal?.carbs),
+            fatGoal: toNumber(goal?.fat),
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -574,11 +590,17 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
             parsed.effectiveDate
         );
         const calories = parsed.calories.toString();
+        const macroUpdates = {
+            ...(parsed.protein === undefined ? {} : { protein: parsed.protein.toString() }),
+            ...(parsed.carbs === undefined ? {} : { carbs: parsed.carbs.toString() }),
+            ...(parsed.fat === undefined ? {} : { fat: parsed.fat.toString() }),
+        };
         const [goal] = existingGoal
             ? await db
                 .update(userNutritionGoals)
                 .set({
                     calories,
+                    ...macroUpdates,
                     updatedAt: new Date(),
                 })
                 .where(eq(userNutritionGoals.id, existingGoal.id))
@@ -588,9 +610,9 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
                 .values({
                     userId,
                     calories,
-                    protein: inheritedGoal?.protein ?? "0",
-                    carbs: inheritedGoal?.carbs ?? "0",
-                    fat: inheritedGoal?.fat ?? "0",
+                    protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
+                    carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
+                    fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
                     fiber: inheritedGoal?.fiber ?? null,
                     sugar: inheritedGoal?.sugar ?? null,
                     effectiveDate: parsed.effectiveDate,
@@ -601,6 +623,9 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
             success: true,
             message: "Calorie goal saved",
             calorieGoal: toNumber(goal?.calories),
+            proteinGoal: toNumber(goal?.protein),
+            carbsGoal: toNumber(goal?.carbs),
+            fatGoal: toNumber(goal?.fat),
         });
     } catch (error) {
         if (error instanceof ZodError) {

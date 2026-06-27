@@ -1,15 +1,28 @@
 export const queryKeys = {
+    home: {
+        all: ["home"] as const,
+        summary: function (date?: string | null) {
+            return ["home", "summary", date ?? "today"] as const;
+        },
+    },
     categories: ["categories"] as const,
     hydration: ["hydration"] as const,
     profile: ["profile"] as const,
     posts: ["posts"] as const,
     shop: ["shop", "hardened-v4"] as const,
+    profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
         byCategory: function (categoryId?: string | null) {
             return ["tasks", "category", categoryId ?? "none"] as const;
         },
         summary: ["tasks", "summary"] as const,
+    },
+    steps: {
+        all: ["steps"] as const,
+        caloriesByDate: function (date?: string | null) {
+            return ["steps", "calories", date ?? "today"] as const;
+        },
     },
     workouts: {
         all: ["workouts"] as const,
@@ -19,6 +32,7 @@ export const queryKeys = {
         },
         sessions: ["workouts", "sessions"] as const,
         history: ["workouts", "history"] as const,
+        catalog: ["workouts", "catalog"] as const,
     },
     foodDiary: {
         all: ["food-diary"] as const,

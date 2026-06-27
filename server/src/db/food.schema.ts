@@ -9,6 +9,8 @@ export const visibility = pgEnum("food_visibility", ["private", "public"]);
 export const servingUnit = pgEnum("serving_unit", ["g", "kg", "oz", "lb", "ml", "l", "fl_oz", "cup", "tbsp", "tsp", "piece", "slice", "serving", "scoop", "packet"]);
 export const foodCategory = pgEnum("food_category", ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]);
 export const mealType = pgEnum("meal_type", ["breakfast","lunch","dinner","snack",]);
+export const mealScanStatus = pgEnum("meal_scan_status", ["pending", "success", "failed"]);
+export const mealScanProvider = pgEnum("meal_scan_provider", ["gemini", "groq"]);
 type Nutrients = {
     macro: {
         calories: number;
@@ -161,4 +163,19 @@ export const userNutritionGoals = pgTable("user_nutrition_goals", {
 }, (t) => [
     index("nutritiongoals_userid_idx").on(t.userId),
     index("nutritiongoals_userid_effectivedate_idx").on(t.userId, t.effectiveDate),
+]);
+
+export const mealScans = pgTable("meal_scans", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    imageUrl: text("image_url"),
+    status: mealScanStatus("status").default("pending").notNull(),
+    aiProvider: mealScanProvider("ai_provider").notNull(),
+    rawAiResponse: jsonb("raw_ai_response"),
+    parsedResult: jsonb("parsed_result"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+    index("mealscans_userid_idx").on(t.userId),
+    index("mealscans_userid_createdat_idx").on(t.userId, t.createdAt),
 ]);

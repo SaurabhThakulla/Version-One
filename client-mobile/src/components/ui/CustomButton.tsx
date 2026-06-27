@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import {
     Text,
     TouchableOpacity,
@@ -13,11 +14,13 @@ import { colors, fonts, radii } from "../../styling/theme";
 type Props = {
     title: string;
     onPress?: () => void;
+    disabled?: boolean;
 };
 
 export default function CustomButton({
     title,
     onPress,
+    disabled = false,
 }: Props) {
     const scale = useSharedValue(1);
     const animatedStyle = useAnimatedStyle(() => ({
@@ -28,6 +31,7 @@ export default function CustomButton({
         <Animated.View style={animatedStyle}>
             <TouchableOpacity
                 onPress={onPress}
+                disabled={disabled}
                 onPressIn={() => {
                     scale.value = withSpring(0.97, { damping: 20, stiffness: 400 });
                 }}
@@ -45,7 +49,7 @@ export default function CustomButton({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     button: {
         height: 52,
         minWidth: 120,
@@ -57,8 +61,8 @@ const styles = StyleSheet.create({
     },
 
     text: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
     },
-});
+}));

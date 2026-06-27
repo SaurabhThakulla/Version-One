@@ -177,6 +177,18 @@ export const signupRateLimiter = createRateLimiter({
     keyGenerator: (req) => `ip:${getIpKey(req)}`,
 });
 
+// Dedicated budget for OTP-send (resend) requests across both the signup and
+// password-reset flows, so resends don't consume the signup-completion budget
+// above. Keyed by IP to bound email-bombing from one source; authRateLimiter
+// still caps per IP+email on top of this.
+export const sendOtpRateLimiter = createRateLimiter({
+    identifier: "send-otp",
+    windowMs: 15 * MINUTE_MS,
+    limit: 8,
+    context: "OTP requests",
+    keyGenerator: (req) => `ip:${getIpKey(req)}`,
+});
+
 export const categoryRateLimiter = createRateLimiter({
     identifier: "categories",
     windowMs: 1 * MINUTE_MS,
@@ -264,8 +276,15 @@ export const foodSearchRateLimiter = createRateLimiter({
 export const foodSubmissionRateLimiter = createRateLimiter({
     identifier: "food-submissions",
     windowMs: 1 * HOUR_MS,
-    limit: 10,
+    limit: 100,
     context: "food submissions",
+});
+
+export const mealScanRateLimiter = createRateLimiter({
+    identifier: "meal-scan",
+    windowMs: 1 * MINUTE_MS,
+    limit: 100,
+    context: "meal scan requests",
 });
 
 export const strictWriteRateLimiter = createRateLimiter({
@@ -306,6 +325,7 @@ export const rateLimiters = {
     auth: authRateLimiter,
     login: loginRateLimiter,
     signup: signupRateLimiter,
+    sendOtp: sendOtpRateLimiter,
     categories: categoryRateLimiter,
     tasks: taskRateLimiter,
     workouts: workoutRateLimiter,
@@ -319,6 +339,7 @@ export const rateLimiters = {
     foodDiary: foodDiaryRateLimiter,
     foodSearch: foodSearchRateLimiter,
     foodSubmission: foodSubmissionRateLimiter,
+    mealScan: mealScanRateLimiter,
     strictWrite: strictWriteRateLimiter,
     shop: shopRateLimiter,
     watchAds: watchAdsRateLimiter,

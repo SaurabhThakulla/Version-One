@@ -40,6 +40,13 @@ export type FoodDiaryNutrients = {
     };
     micro: {
         sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
     };
 };
 
@@ -85,10 +92,16 @@ export type NutritionSummaryResponse = {
     proteinGrams: number;
     carbsGrams: number;
     fatGrams: number;
+    proteinGoal: number;
+    carbsGoal: number;
+    fatGoal: number;
 };
 
 export type SetCalorieGoalPayload = {
     calories: number;
+    protein?: number;
+    carbs?: number;
+    fat?: number;
     effectiveDate: string;
 };
 
@@ -96,6 +109,9 @@ export type SetCalorieGoalResponse = {
     success: boolean;
     message: string;
     calorieGoal: number;
+    proteinGoal: number;
+    carbsGoal: number;
+    fatGoal: number;
 };
 
 export type FoodDiaryPayload = {
@@ -105,6 +121,7 @@ export type FoodDiaryPayload = {
     carbsGrams?: number;
     fatGrams?: number;
     date?: string;
+    mealType?: FoodDiaryMeal["mealType"];
 };
 
 export type SearchAddFoodDiaryPayload = {
@@ -127,6 +144,11 @@ export type FoodDiaryServingOption = {
     isDefault: boolean;
 };
 
+export type FoodDiaryCreator = {
+    id: string;
+    username: string;
+};
+
 export type FoodDiarySearchResult = {
     id: string;
     source: "open_food_facts" | "food_storage";
@@ -143,17 +165,20 @@ export type FoodDiarySearchResult = {
     fatGrams: number;
     verification: "verified" | "rejected" | "pending";
     isVerified: boolean;
+    creator?: FoodDiaryCreator | null;
 };
 
 export type SearchFoodDiaryResponse = {
     success: boolean;
     message: string;
     foods: FoodDiarySearchResult[];
+    contributionCount?: number;
 };
 
 export type CreateCustomFoodDiaryPayload = {
     name: string;
     brandname?: string;
+    barcode?: string;
     foodCategory: FoodDiaryCategory;
     visibility: "private" | "public";
     nutrients: FoodDiaryNutrients;
@@ -259,12 +284,26 @@ export type LogFoodDiaryCustomMealPayload = {
     diaryDate: string;
 };
 
+export type BarcodeFood = {
+    id: string;
+    name: string;
+    brandname: string | null;
+    barcode: string | null;
+    foodCategory: FoodDiaryCategory | null;
+    source: "admin" | "user" | "open_food_facts";
+    verification: "verified" | "rejected" | "pending";
+    visibility: "private" | "public";
+    servingSize: string;
+    servingUnit: FoodDiaryServingUnit;
+    nutrients: FoodDiaryNutrients;
+};
+
 export type BarcodeFoodDiaryResponse = {
     success: boolean;
     message: string;
     data: {
         source: "open_food_facts" | "food_storage";
-        food: unknown;
+        food: BarcodeFood;
     };
 };
 
@@ -293,7 +332,7 @@ export async function setCalorieGoal(
     token: string,
     payload: SetCalorieGoalPayload
 ): Promise<SetCalorieGoalResponse> {
-    const response = await api.put("/foods/nutrition-goal/calories", payload, {
+    const response = await api.put("/foods/nutrition-goal", payload, {
         headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -340,6 +379,7 @@ export async function getMyFoodDiaryFoods(
     const response = await api.get<{
         success: boolean;
         message: string;
+        contributionCount: number;
         foods: Array<{
             searchResult?: FoodDiarySearchResult;
         }>;
@@ -350,6 +390,7 @@ export async function getMyFoodDiaryFoods(
     return {
         success: response.data.success,
         message: response.data.message,
+        contributionCount: response.data.contributionCount,
         foods: response.data.foods
             .map((food) => food.searchResult)
             .filter((food): food is FoodDiarySearchResult => food !== undefined),

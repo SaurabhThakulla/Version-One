@@ -35,7 +35,7 @@ function invalidateWorkoutData(
 
 export function useCreateWorkoutSplitMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -51,7 +51,7 @@ export function useCreateWorkoutSplitMutation() {
 
 export function useDeleteWorkoutSplitMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -67,7 +67,7 @@ export function useDeleteWorkoutSplitMutation() {
 
 export function useStartWorkoutSessionMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -83,18 +83,20 @@ export function useStartWorkoutSessionMutation() {
 
 export function useCreateWorkoutExerciseMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (payload: {
             splitId: string;
+            exerciseCatalogId?: string | null;
             title: string;
             targetMuscle?: string;
             orderIndex?: number;
         }) {
             return createWorkoutExercise(requireToken(token), payload.splitId, {
+                exerciseCatalogId: payload.exerciseCatalogId,
                 title: payload.title,
                 targetMuscle: payload.targetMuscle,
                 orderIndex: payload.orderIndex,
@@ -108,7 +110,7 @@ export function useCreateWorkoutExerciseMutation() {
 
 export function useCreateWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -119,13 +121,11 @@ export function useCreateWorkoutSetMutation() {
             setNumber: number;
             reps: number;
             weight?: number;
-            completed?: boolean;
         }) {
             return createWorkoutSet(requireToken(token), payload.exerciseId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
-                completed: payload.completed,
             });
         },
         onSuccess: function (_response, payload) {
@@ -136,7 +136,7 @@ export function useCreateWorkoutSetMutation() {
 
 export function useUpdateWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -147,13 +147,11 @@ export function useUpdateWorkoutSetMutation() {
             setNumber?: number;
             reps?: number;
             weight?: number;
-            completed?: boolean;
         }) {
             return updateWorkoutSet(requireToken(token), payload.setId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
-                completed: payload.completed,
             });
         },
         onSuccess: function (_response, payload) {
@@ -164,7 +162,7 @@ export function useUpdateWorkoutSetMutation() {
 
 export function useDeleteWorkoutExerciseMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -180,7 +178,7 @@ export function useDeleteWorkoutExerciseMutation() {
 
 export function useDeleteWorkoutSetMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -196,7 +194,7 @@ export function useDeleteWorkoutSetMutation() {
 
 export function useFinishWorkoutSessionMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

@@ -1,23 +1,120 @@
-export const colors = {
-    background: "#0A0A0A",
-    card: "#111111",
-    elevated: "#1A1A1A",
-    surface: "#1C1C1E",
-    border: "#2C2C2E",
-    borderStrong: "#3A3A3C",
+import { Platform, StyleSheet } from "react-native";
+import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
+
+const dark = {
+    // True-black dark surfaces; accents stay blue below.
+    background: "#000000",
+    card: "#000000",
+    elevated: "#000000",
+    surface: "#000000",
+    surfaceMuted: "#000000",
+    border: "#2C2C30",
+    borderStrong: "#3C3C42",
     text: "#FFFFFF",
-    textSecondary: "#EBEBF5CC",
-    textTertiary: "#EBEBF599",
-    textMuted: "#8E8E93",
-    inactive: "#48484A",
-    accent: "#C8FF00",
-    accentSoft: "rgba(200, 255, 0, 0.10)",
-    accentBorder: "rgba(200, 255, 0, 0.26)",
-    success: "#30D158",
-    warning: "#FFD60A",
-    danger: "#FF453A",
-    overlay: "rgba(0, 0, 0, 0.72)",
+    textSecondary: "#F4F4F5",
+    textTertiary: "#E4E4E7",
+    textMuted: "#A1A1AA",
+    inactive: "#3C3C42",
+    accent: "#60A5FA",
+    accentSecondary: "#A8D5FF",
+    onAccent: "#071525",
+    onAccentMuted: "rgba(7, 21, 37, 0.72)",
+    onAccentSoft: "rgba(7, 21, 37, 0.14)",
+    inverseSurface: "#000000",
+    inverseText: "#FFFFFF",
+    accentSoft: "rgba(96, 165, 250, 0.12)",
+    accentStrong: "rgba(96, 165, 250, 0.18)",
+    accentBorder: "#294D73",
+    homeCardBorder: "#60A5FA",
+    success: "#80D65F",
+    successSoft: "rgba(128, 214, 95, 0.10)",
+    successBorder: "rgba(128, 214, 95, 0.32)",
+    warning: "#F6B44B",
+    warningSoft: "rgba(246, 180, 75, 0.10)",
+    warningBorder: "rgba(246, 180, 75, 0.32)",
+    danger: "#FF6E6C",
+    onDanger: "#000000",
+    dangerSoft: "rgba(255, 110, 108, 0.10)",
+    dangerBorder: "rgba(255, 110, 108, 0.28)",
+    borderSoft: "rgba(255, 255, 255, 0.08)",
+    textSoft: "rgba(255, 255, 255, 0.82)",
+    overlay: "rgba(0, 0, 0, 0.82)",
+    overlaySoft: "rgba(0, 0, 0, 0.55)",
 } as const;
+
+const light = {
+    background: "#F3F7FC",
+    card: "#FFFFFF",
+    elevated: "#FFFFFF",
+    surface: "#FFFFFF",
+    surfaceMuted: "#EAF1F8",
+    border: "#D6E1ED",
+    borderStrong: "#BCCCDD",
+    text: "#000000",
+    textSecondary: "#1F2937",
+    textTertiary: "#374151",
+    textMuted: "#5B6472",
+    inactive: "#BCCCDD",
+    accent: "#2563EB",
+    accentSecondary: "#75B6FF",
+    onAccent: "#071525",
+    onAccentMuted: "rgba(7, 21, 37, 0.72)",
+    onAccentSoft: "rgba(7, 21, 37, 0.12)",
+    inverseSurface: "#0D1526",
+    inverseText: "#FFFFFF",
+    accentSoft: "rgba(74, 159, 232, 0.10)",
+    accentStrong: "rgba(74, 159, 232, 0.14)",
+    accentBorder: "#A9CFF0",
+    homeCardBorder: "#000000",
+    success: "#3D8C28",
+    successSoft: "rgba(61, 140, 40, 0.10)",
+    successBorder: "rgba(61, 140, 40, 0.28)",
+    warning: "#B87820",
+    warningSoft: "rgba(184, 120, 32, 0.10)",
+    warningBorder: "rgba(184, 120, 32, 0.28)",
+    danger: "#C94040",
+    onDanger: "#FFFFFF",
+    dangerSoft: "rgba(201, 64, 64, 0.10)",
+    dangerBorder: "rgba(201, 64, 64, 0.24)",
+    borderSoft: "rgba(170, 188, 207, 0.50)",
+    textSoft: "rgba(0, 0, 0, 0.72)",
+    overlay: "rgba(20, 32, 51, 0.72)",
+    overlaySoft: "rgba(20, 32, 51, 0.44)",
+} as const;
+
+export const themes = { dark, light } as const;
+
+export type ColorScheme = keyof typeof themes;
+export type AppColors = {
+    [Key in keyof typeof dark]: string;
+};
+
+type NamedStyles<T> = {
+    [Key in keyof T]: ViewStyle | TextStyle | ImageStyle;
+};
+
+let activeColorScheme: ColorScheme = "dark";
+
+export const getColors = (scheme: ColorScheme): AppColors => themes[scheme];
+
+export const getActiveColorScheme = () => activeColorScheme;
+
+export const setActiveColorScheme = (scheme: ColorScheme) => {
+    activeColorScheme = scheme;
+};
+
+export const getStatusBarStyle = () =>
+    activeColorScheme === "dark" ? "light-content" as const : "dark-content" as const;
+
+export const colors = new Proxy({} as AppColors, {
+    get: (_target, property: keyof AppColors) =>
+        getColors(activeColorScheme)[property],
+    ownKeys: () => Reflect.ownKeys(getColors(activeColorScheme)),
+    getOwnPropertyDescriptor: () => ({
+        enumerable: true,
+        configurable: true,
+    }),
+});
 
 export const spacing = {
     xs: 4,
@@ -50,16 +147,28 @@ export const fonts = {
     bodyStrong: "DMSans_700Bold",
 } as const;
 
+export const textRenderingFix: TextStyle = Platform.select<TextStyle>({
+    android: {
+        textShadowColor: "transparent",
+        textShadowOffset: { width: 0, height: 0 },
+        textShadowRadius: 0,
+        includeFontPadding: false,
+    },
+    default: {},
+});
+
 export const type = {
     display: {
         fontFamily: fonts.display,
         fontSize: 28,
         lineHeight: 36,
+        ...textRenderingFix,
     },
     heading: {
         fontFamily: fonts.heading,
         fontSize: 20,
         lineHeight: 28,
+        ...textRenderingFix,
     },
     label: {
         fontFamily: fonts.labelStrong,
@@ -67,41 +176,85 @@ export const type = {
         lineHeight: 18,
         letterSpacing: 0.6,
         textTransform: "uppercase" as const,
+        ...textRenderingFix,
     },
     body: {
         fontFamily: fonts.body,
         fontSize: 15,
         lineHeight: 22,
+        ...textRenderingFix,
     },
     caption: {
         fontFamily: fonts.body,
         fontSize: 12,
         lineHeight: 16,
+        ...textRenderingFix,
     },
 } as const;
 
 export const cardStyle = {
-    backgroundColor: colors.card,
+    get backgroundColor() {
+        return colors.card;
+    },
     borderWidth: 1,
-    borderColor: colors.border,
+    get borderColor() {
+        return colors.border;
+    },
     borderRadius: radii.card,
-} as const;
+};
 
 export const inputStyle = {
     minHeight: 48,
     borderRadius: radii.input,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    color: colors.text,
-} as const;
+    ...textRenderingFix,
+    get borderColor() {
+        return colors.border;
+    },
+    get backgroundColor() {
+        return colors.surface;
+    },
+    get color() {
+        return colors.text;
+    },
+};
 
-export const theme = {
-    colors,
+export const createThemedStyles = <
+    T extends NamedStyles<T>,
+>(
+    createStyles: (activeColors: AppColors) => T
+): T => {
+    const cache = new Map<ColorScheme, T>();
+
+    const getStyles = () => {
+        const scheme = getActiveColorScheme();
+        const cachedStyles = cache.get(scheme);
+
+        if (cachedStyles) {
+            return cachedStyles;
+        }
+
+        const nextStyles = StyleSheet.create(createStyles(getColors(scheme))) as T;
+        cache.set(scheme, nextStyles);
+        return nextStyles;
+    };
+
+    return new Proxy({} as T, {
+        get: (_target, property) => getStyles()[property as keyof T],
+        ownKeys: () => Reflect.ownKeys(getStyles()),
+        getOwnPropertyDescriptor: () => ({
+            enumerable: true,
+            configurable: true,
+        }),
+    });
+};
+
+export const getTheme = (scheme = getActiveColorScheme()) => ({
+    colors: getColors(scheme),
     spacing,
     radii,
     fonts,
     type,
-} as const;
+});
 
-export type AppTheme = typeof theme;
+export type AppTheme = ReturnType<typeof getTheme>;

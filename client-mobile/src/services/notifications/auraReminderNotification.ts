@@ -32,9 +32,10 @@ import scheduleNotificationAsync from "expo-notifications/build/scheduleNotifica
 import setNotificationCategoryAsync from "expo-notifications/build/setNotificationCategoryAsync";
 import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
 import { Platform } from "react-native";
+import { colors } from "../../styling/theme";
 
 export const AURA_REMINDER_STORAGE_KEY = "aura_reminder_enabled";
-export const REMINDER_INTERVAL_SECONDS = 15 * 60;
+export const REMINDER_INTERVAL_SECONDS = 3 * 60 * 60;
 
 const AURA_REMINDER_NOTIFICATION_ID = "aura-reminder-notification";
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
@@ -102,7 +103,7 @@ function getAuraReminderContent(isTest = false): NotificationContentInput {
         categoryIdentifier: AURA_REMINDER_CATEGORY_ID,
         sound: false,
         priority: AndroidNotificationPriority.HIGH,
-        color: "#C8FF00",
+        color: colors.accent,
         autoDismiss: true,
         sticky: false,
     };
@@ -174,7 +175,6 @@ export function addAuraReminderActionListener(
             clearLastNotificationResponse();
         }
     } catch (error) {
-        console.warn("Unable to read the last AURA reminder action:", error);
     }
 
     const subscription = addNotificationResponseReceivedListener((response) => {
@@ -205,7 +205,6 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
         return isNotificationPermissionGranted(requestedPermissions);
     } catch (error) {
-        console.warn("Unable to request notification permission:", error);
         throw error;
     }
 }
@@ -225,7 +224,6 @@ export async function createNotificationChannel(): Promise<void> {
             showBadge: false,
         });
     } catch (error) {
-        console.warn("Unable to create the AURA reminder channel:", error);
         throw error;
     }
 }
@@ -271,7 +269,6 @@ export async function startAuraReminderNotification(): Promise<void> {
             throw storageError;
         }
     } catch (error) {
-        console.warn("Unable to start the AURA reminder:", error);
         throw error;
     }
 }
@@ -294,7 +291,6 @@ export async function sendAuraReminderTestNotification(): Promise<void> {
                     : null,
         });
     } catch (error) {
-        console.warn("Unable to send the AURA test notification:", error);
         throw error;
     }
 }
@@ -309,7 +305,6 @@ export async function stopAuraReminderNotification(): Promise<void> {
             DISABLED_STORAGE_VALUE
         );
     } catch (error) {
-        console.warn("Unable to stop the AURA reminder:", error);
         throw error;
     }
 }
@@ -346,7 +341,6 @@ export async function getAuraReminderStatus(): Promise<boolean> {
 
         return true;
     } catch (error) {
-        console.warn("Unable to read the AURA reminder status:", error);
         return false;
     }
 }

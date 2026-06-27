@@ -18,13 +18,14 @@ function requireToken(token: string | null) {
 }
 
 function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
 }
 
 export function useAddTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -40,7 +41,7 @@ export function useAddTaskMutation() {
 
 export function useUpdateTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -56,7 +57,7 @@ export function useUpdateTaskMutation() {
 
 export function useDeleteTaskMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

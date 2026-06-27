@@ -17,6 +17,19 @@ export const servingUnitSchema = z.enum([
     "scoop",
     "packet",
 ]);
+
+export const foodCategoryValues = [
+    "fruits",
+    "vegetables",
+    "meat",
+    "dairy",
+    "grains",
+    "beverages",
+    "snacks",
+    "sweets",
+    "fast_food",
+    "other",
+] as const;
 // ----------------------
 // Nutrients (reusable)
 // ----------------------
@@ -60,7 +73,7 @@ export const insertFoodSchema = z.object({
     name: z.string().trim().min(1).max(100),
     brandname: z.string().trim().max(100).optional(),
     barcode: z.string().trim().min(1).max(50).optional(),
-    foodCategory: z.enum(["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]).default("other"),
+    foodCategory: z.enum(foodCategoryValues).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),
     nutrients: nutrientsSchema,
     servingUnit: servingUnitSchema.default("g"),
@@ -130,9 +143,9 @@ export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().r
 // ----------------------
 export const insertNutritionGoalSchema = z.object({
     calories: z.number().positive(),
-    protein: z.number().min(0),
-    carbs: z.number().min(0),
-    fat: z.number().min(0),
+    protein: z.number().min(0).optional(),
+    carbs: z.number().min(0).optional(),
+    fat: z.number().min(0).optional(),
     fiber: z.number().min(0).optional(),
     sugar: z.number().min(0).optional(),
     effectiveDate: z.string().date(),
@@ -140,6 +153,9 @@ export const insertNutritionGoalSchema = z.object({
 
 export const setCalorieGoalSchema = z.object({
     calories: z.number().positive(),
+    protein: z.number().min(0).optional(),
+    carbs: z.number().min(0).optional(),
+    fat: z.number().min(0).optional(),
     effectiveDate: z.string().date(),
 });
 

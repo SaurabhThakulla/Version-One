@@ -1,14 +1,43 @@
 import api from "./axios";
 
+import type { ProfileCatalogItem, ProfilePost } from "./profile";
 import type { UserRole } from "../types/user";
+
+/**
+ * Fixed set of post tags. A post no longer has a free-text title — the user
+ * picks one of these tags, which is shown highlighted at the top of the post.
+ * Keep this list in sync with POST_TAGS in server/src/utils/zod.ts.
+ */
+export const POST_TAGS = [
+    "Workout",
+    "Nutrition",
+    "Progress",
+    "Question",
+    "Motivation",
+    "Recipe",
+    "Milestone",
+    "Advice",
+    "Recovery",
+    "General",
+] as const;
+
+export type PostTag = (typeof POST_TAGS)[number];
+
+export type AuthorProfileCustomization = {
+    avatarUrl: string | null;
+    bannerUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
+};
 
 export type Post = {
     id: string;
     title: string;
     description: string;
+    imageUrl: string | null;
     userId: string;
     username: string;
     authorRole: UserRole | null;
+    authorProfile: AuthorProfileCustomization;
     votes: number;
     score: number;
     userVoted: boolean;
@@ -19,6 +48,9 @@ export type Post = {
 export type PostPayload = {
     title: string;
     description: string;
+    /** Base64-encoded image (no data: prefix), uploaded to Cloudinary server-side. */
+    image?: string;
+    mimeType?: string;
 };
 
 export type PostsResponse = {
@@ -35,6 +67,12 @@ export type PostResponse = {
     userVoted?: boolean;
 };
 
+export type UserPostsResponse = {
+    success: boolean;
+    message: string;
+    posts: ProfilePost[];
+};
+
 // GET /posts/get-posts
 export const getPosts = async (
     token: string,
@@ -45,6 +83,15 @@ export const getPosts = async (
     if (cursor) params.append("cursor", cursor);
 
     const response = await api.get(`/posts/get-posts?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getMyVotedPosts = async (
+    token: string
+): Promise<UserPostsResponse> => {
+    const response = await api.get("/posts/my-votes", {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

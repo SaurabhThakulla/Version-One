@@ -1,4 +1,5 @@
-import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean, index, primaryKey, check, date } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
 
@@ -6,11 +7,33 @@ export const users = pgTable("users", {
     id: uuid("id").primaryKey().defaultRandom(),
     username: text("username").notNull(),
     email: text("email").notNull().unique(),
-    password: text("password").notNull(),
+    password: text("password"),
+    googleId: text("google_id").unique(),
+    facebookId: text("facebook_id").unique(),
     role: userRole("role").notNull().default("freemium"),
     xp: integer("xp").notNull().default(0),
     level: integer("level").notNull().default(1),
+    isPrivate: boolean("is_private").notNull().default(false),
+    lastTaskResetDate: date("last_task_reset_date"),
     lastLoginAt: timestamp("last_login_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const passwordResetOtps = pgTable("password_reset_otps", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    otp: text("otp").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    used: boolean("used").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const signupOtps = pgTable("signup_otps", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    otp: text("otp").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    used: boolean("used").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -38,6 +61,7 @@ export const posts = pgTable("posts", {
         .notNull(),
     title: text("title").notNull(),
     description: text("description").notNull(),
+    imageUrl: text("image_url"),
     votes: integer("votes").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -53,6 +77,56 @@ export const postVotes = pgTable("post_votes", {
         .notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const profileFrames = pgTable(
+    "profile_frames",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        name: text("name").notNull(),
+        imageUrl: text("image_url").notNull(),
+        priceCoins: integer("price_coins").notNull().default(0),
+        isActive: boolean("is_active").notNull().default(true),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("profile_frames_active_idx").on(table.isActive),
+        check(
+            "profile_frames_price_coins_nonnegative",
+            sql`${table.priceCoins} >= 0`
+        ),
+    ]
+);
+
+export const userProfile = pgTable("user_profile", {
+    userId: uuid("user_id")
+        .primaryKey()
+        .references(() => users.id, { onDelete: "cascade" }),
+    avatarUrl: text("avatar_url"),
+    bannerUrl: text("banner_url"),
+    activeFrameId: uuid("active_frame_id").references(() => profileFrames.id, {
+        onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const userOwnedFrames = pgTable(
+    "user_owned_frames",
+    {
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        frameId: uuid("frame_id")
+            .references(() => profileFrames.id, { onDelete: "cascade" })
+            .notNull(),
+        purchasedAt: timestamp("purchased_at").notNull().defaultNow(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.userId, table.frameId] }),
+        index("user_owned_frames_user_idx").on(table.userId),
+    ]
+);
 
 export const category = pgTable("category", {
     id: uuid("category_id").primaryKey().defaultRandom(),

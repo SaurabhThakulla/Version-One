@@ -1,0 +1,80 @@
+import api from "./axios";
+
+// One food item detected in a meal photo. Macros are AI estimates for the
+// serving shown. `quantity` is a human label like "1 cup" when provided.
+export type MealScanItem = {
+    name: string;
+    quantity?: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+};
+
+export type MealScanMacros = {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+};
+
+export type MealScanResult = {
+    items: MealScanItem[];
+    totals: MealScanMacros;
+    notes?: string;
+};
+
+export type MealScanUsage = {
+    used: number;
+    limit: number;
+    remaining: number;
+};
+
+export type MealScanResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        scanId: string;
+        status: string;
+        provider: string;
+        result: MealScanResult;
+        usage: MealScanUsage;
+    };
+};
+
+export type MealScanUsageResponse = {
+    success: boolean;
+    message: string;
+    data: MealScanUsage;
+};
+
+// `image` is base64 (optionally a `data:<mime>;base64,` URL). `mimeType` lets the
+// server label raw base64 that has no data-URL prefix.
+export type MealScanPayload = {
+    image: string;
+    mimeType?: string;
+    imageUrl?: string;
+};
+
+export async function scanMeal(
+    token: string,
+    payload: MealScanPayload
+): Promise<MealScanResponse> {
+    const response = await api.post("/food/meal-scan", payload, {
+        headers: { Authorization: `Bearer ${token}` },
+        // AI analysis can take longer than the client's default 10s timeout.
+        timeout: 30000,
+    });
+
+    return response.data;
+}
+
+export async function getMealScanUsage(
+    token: string
+): Promise<MealScanUsageResponse> {
+    const response = await api.get("/food/meal-scan/usage", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}

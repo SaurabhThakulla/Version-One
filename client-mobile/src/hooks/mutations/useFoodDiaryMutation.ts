@@ -12,6 +12,7 @@ import {
     FoodDiaryPayload,
     logFoodDiaryCustomMeal,
     LogFoodDiaryCustomMealPayload,
+    NutritionSummaryResponse,
     searchAndAddFoodDiaryMeal,
     SearchAddFoodDiaryPayload,
     setCalorieGoal,
@@ -32,13 +33,14 @@ function invalidateFoodDiaryData(
     queryClient: ReturnType<typeof useQueryClient>,
     date?: string
 ) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.byDate(date) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummary(date) });
 }
 
 export function useAddFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -54,7 +56,7 @@ export function useAddFoodDiaryMealMutation(date?: string) {
 
 export function useSearchAddFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -70,7 +72,7 @@ export function useSearchAddFoodDiaryMealMutation(date?: string) {
 
 export function useAddSelectedFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -86,7 +88,7 @@ export function useAddSelectedFoodDiaryMealMutation(date?: string) {
 
 export function useCreateFoodDiaryCustomMealMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -104,7 +106,7 @@ export function useCreateFoodDiaryCustomMealMutation() {
 
 export function useCreateCustomFoodDiaryFoodMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -125,7 +127,7 @@ export function useCreateCustomFoodDiaryFoodMutation() {
 
 export function useLogFoodDiaryCustomMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -141,7 +143,7 @@ export function useLogFoodDiaryCustomMealMutation(date?: string) {
 
 export function useSetCalorieGoalMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -149,9 +151,31 @@ export function useSetCalorieGoalMutation() {
         mutationFn: function (payload: SetCalorieGoalPayload) {
             return setCalorieGoal(requireToken(token), payload);
         },
-        onSuccess: function () {
+        onSuccess: function (response, payload) {
+            queryClient.setQueryData<NutritionSummaryResponse | undefined>(
+                queryKeys.foodDiary.nutritionSummary(payload.effectiveDate),
+                function (current) {
+                    if (!current) {
+                        return current;
+                    }
+
+                    return {
+                        ...current,
+                        calorieGoal: response.calorieGoal,
+                        proteinGoal: response.proteinGoal,
+                        carbsGoal: response.carbsGoal,
+                        fatGoal: response.fatGoal,
+                    };
+                }
+            );
             void queryClient.invalidateQueries({
                 queryKey: queryKeys.foodDiary.nutritionSummaries,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.home.all,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.foodDiary.nutritionSummary(payload.effectiveDate),
             });
         },
     });
@@ -159,7 +183,7 @@ export function useSetCalorieGoalMutation() {
 
 export function useDeleteFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

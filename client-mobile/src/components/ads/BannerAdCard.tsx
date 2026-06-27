@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -14,7 +15,6 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     const googleMobileAds = getGoogleMobileAdsModule();
 
     function handleAdFailed(error: Error) {
-        console.warn("Banner ad failed to load:", error);
         setHasFailed(true);
     }
 
@@ -47,14 +47,14 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     card: {
         marginTop: 14,
         paddingTop: 8,
         paddingBottom: 4,
         borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.homeCardBorder,
         backgroundColor: colors.card,
         overflow: "hidden",
     },
@@ -73,4 +73,4 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         overflow: "hidden",
     },
-});
+}));

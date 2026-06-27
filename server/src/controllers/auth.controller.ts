@@ -1,16 +1,23 @@
 import { db } from "../db/index.js"
 import type { Request, Response } from "express";
-import { category, posts, users } from "../db/schema.js"
+import { users } from "../db/schema.js"
 import { eq } from "drizzle-orm";
-import { loginSchema, signupSchema } from "../utils/zod.js";
+import { loginSchema, refreshTokenSchema, signupSchema } from "../utils/zod.js";
+import { consumeSignupOtp } from "./auth-signup-otp.controller.js";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken"
 import "dotenv/config"
+import { issueAuthTokens, verifyRefreshToken } from "../services/auth-token.service.js";
 
 export const signup = async (req: Request, res: Response) => {
     try {
         signupSchema.parse(req.body)
-        const { username, email, password } = req.body
+        const { username, email, password, otp } = req.body
+        if (!otp || typeof otp !== "string") {
+            return res.status(400).json({
+                success: false,
+                message: 'Verification code is required'
+            })
+        }
         const normalizedEmail = email.trim().toLowerCase();
         const search = await db.select().from(users).where(eq(users.email, normalizedEmail));
         const foundUser = search[0];
@@ -18,6 +25,14 @@ export const signup = async (req: Request, res: Response) => {
             return res.status(409).json({
                 success: false,
                 message: 'Email already in use'
+            })
+        }
+
+        const otpValid = await consumeSignupOtp(normalizedEmail, otp);
+        if (!otpValid) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid or expired verification code'
             })
         }
 
@@ -43,10 +58,10 @@ export const signup = async (req: Request, res: Response) => {
             return res.status(500).json({ success: false, message: 'failed to create the user' })
         }
         
-        const token = jwt.sign({ email: user.email, id: user.id, role: user.role }, process.env.JWT_SECRET as string, { expiresIn: "60m" })
+        const authTokens = issueAuthTokens(user);
            return  res.status(201).json({
                success: true,
-               token,
+               ...authTokens,
                user: {
                    id: user.id,
                    username: user.username,
@@ -77,6 +92,12 @@ export const login = async (req: Request, res: Response) => {
                 message: "Email or password is wrong"
             })
         }
+        if (!founduser.password) {
+            return res.status(401).json({
+                success: false,
+                message: "This account uses social login. Please sign in with Google or Facebook."
+            })
+        }
         const isPasswordValid = await bcrypt.compare(password, founduser.password);
         if (!isPasswordValid) {
             return res.status(401).json({
@@ -90,10 +111,10 @@ export const login = async (req: Request, res: Response) => {
             .set({ lastLoginAt: new Date() })
             .where(eq(users.id, founduser.id));
 
-        const token = jwt.sign({ email: founduser.email, id: founduser.id, role: founduser.role }, process.env.JWT_SECRET as string, { expiresIn: "60m" })
+        const authTokens = issueAuthTokens(founduser);
         return res.status(200).json({
             success: true,
-            token,
+            ...authTokens,
             user: {
                 id: founduser.id,
                 username: founduser.username,
@@ -109,3 +130,46 @@ export const login = async (req: Request, res: Response) => {
         })
     }
 }
+
+export const refreshAuth = async (req: Request, res: Response) => {
+    try {
+        const parsed = refreshTokenSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                message: "Refresh token is required",
+            });
+        }
+
+        let refreshPayload;
+        try {
+            refreshPayload = verifyRefreshToken(parsed.data.refreshToken);
+        } catch {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid or expired refresh token",
+            });
+        }
+
+        const user = (await db.select().from(users).where(eq(users.id, refreshPayload.id)))[0];
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid refresh token",
+            });
+        }
+
+        const authTokens = issueAuthTokens(user);
+        return res.status(200).json({
+            success: true,
+            ...authTokens,
+            message: "Token refreshed",
+        });
+    } catch (error) {
+        console.error("Failed to refresh auth token:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to refresh token",
+        });
+    }
+};

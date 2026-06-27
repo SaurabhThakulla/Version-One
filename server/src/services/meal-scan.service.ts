@@ -1,0 +1,348 @@
+import { and, count, desc, eq, gte, ne } from "drizzle-orm";
+import { z } from "zod";
+
+import { db } from "../db/index.js";
+import { mealScans } from "../db/food.schema.js";
+import { logWarning } from "../utils/logger.js";
+
+// Meal scanning is a paid feature; usage is capped per calendar day (UTC).
+const DEFAULT_DAILY_SCAN_LIMIT = 10;
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const DEFAULT_AI_TIMEOUT_MS = 20000;
+const HISTORY_LIMIT = 20;
+
+type MealScanProvider = "gemini" | "groq";
+
+export class DailyScanLimitError extends Error {
+    constructor(public readonly limit: number) {
+        super(`Daily meal scan limit of ${limit} reached`);
+    }
+}
+
+export class MealScanProviderError extends Error {}
+
+export type MealScanInput = {
+    image: string;
+    mimeType?: string | undefined;
+    imageUrl?: string | undefined;
+};
+
+const macroSchema = z.object({
+    calories: z.coerce.number().nonnegative(),
+    protein: z.coerce.number().nonnegative(),
+    carbs: z.coerce.number().nonnegative(),
+    fat: z.coerce.number().nonnegative(),
+});
+
+const mealItemSchema = macroSchema.extend({
+    name: z.string().trim().min(1),
+    quantity: z.string().trim().optional(),
+});
+
+const parsedResultSchema = z.object({
+    items: z.array(mealItemSchema).min(1),
+    totals: macroSchema,
+    notes: z.string().trim().optional(),
+});
+
+export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
+
+const SCAN_PROMPT = [
+    "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
+    "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
+    "estimate calories (kcal), protein (g), carbs (g) and fat (g) for each item.",
+    "Respond with STRICT JSON only, no markdown, matching this shape:",
+    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number}],',
+    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number},"notes":string}',
+    "totals must be the sum of the items. If the image contains no food, return an empty notes",
+    "explaining that and a single item with zeroed macros named \"unknown\".",
+].join(" ");
+
+const getDailyScanLimit = () => {
+    const configured = Number(process.env.MEAL_SCAN_DAILY_LIMIT);
+    return Number.isInteger(configured) && configured > 0
+        ? configured
+        : DEFAULT_DAILY_SCAN_LIMIT;
+};
+
+const getAiTimeout = () => {
+    const configured = Number(process.env.MEAL_SCAN_AI_TIMEOUT_MS);
+    return Number.isFinite(configured) && configured > 0
+        ? configured
+        : DEFAULT_AI_TIMEOUT_MS;
+};
+
+const getStartOfTodayUtc = () => {
+    const start = new Date();
+    start.setUTCHours(0, 0, 0, 0);
+    return start;
+};
+
+// Strips an optional `data:<mime>;base64,` prefix and returns the raw payload.
+const parseImageInput = (image: string, fallbackMimeType?: string) => {
+    const trimmed = image.trim();
+    const dataUrlMatch = trimmed.match(/^data:(.+?);base64,(.*)$/s);
+    if (dataUrlMatch) {
+        return {
+            mimeType: dataUrlMatch[1] ?? fallbackMimeType?.trim() ?? "image/jpeg",
+            base64: dataUrlMatch[2] ?? "",
+        };
+    }
+
+    return {
+        mimeType: fallbackMimeType?.trim() || "image/jpeg",
+        base64: trimmed,
+    };
+};
+
+const extractJson = (text: string): unknown => {
+    const trimmed = text.trim();
+    try {
+        return JSON.parse(trimmed);
+    } catch {
+        const firstBrace = trimmed.indexOf("{");
+        const lastBrace = trimmed.lastIndexOf("}");
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+            return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+        }
+        throw new MealScanProviderError("AI provider returned a non-JSON response");
+    }
+};
+
+const fetchWithTimeout = async (url: string, init: RequestInit) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), getAiTimeout());
+    try {
+        return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+        clearTimeout(timeout);
+    }
+};
+
+type ProviderResponse = { text: string; raw: unknown };
+
+const callGemini = async (mimeType: string, base64: string): Promise<ProviderResponse> => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+        throw new MealScanProviderError("Gemini is not configured");
+    }
+
+    const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+    const response = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify({
+                contents: [
+                    {
+                        parts: [
+                            { text: SCAN_PROMPT },
+                            { inline_data: { mime_type: mimeType, data: base64 } },
+                        ],
+                    },
+                ],
+                generationConfig: {
+                    temperature: 0.2,
+                    responseMimeType: "application/json",
+                },
+            }),
+        }
+    );
+
+    const raw = await response.json().catch(() => null);
+    if (!response.ok) {
+        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
+        throw new MealScanProviderError(`Gemini request failed (${response.status}): ${detail}`);
+    }
+
+    const text = (raw as any)?.candidates?.[0]?.content?.parts
+        ?.map((part: { text?: string }) => part?.text ?? "")
+        .join("")
+        .trim();
+    if (!text) {
+        throw new MealScanProviderError("Gemini returned an empty response");
+    }
+
+    return { text, raw };
+};
+
+const callGroq = async (mimeType: string, base64: string): Promise<ProviderResponse> => {
+    const apiKey = process.env.GROQ_API_KEY?.trim();
+    if (!apiKey) {
+        throw new MealScanProviderError("Groq is not configured");
+    }
+
+    const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+    const response = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            response_format: { type: "json_object" },
+            messages: [
+                {
+                    role: "user",
+                    content: [
+                        { type: "text", text: SCAN_PROMPT },
+                        {
+                            type: "image_url",
+                            image_url: { url: `data:${mimeType};base64,${base64}` },
+                        },
+                    ],
+                },
+            ],
+        }),
+    });
+
+    const raw = await response.json().catch(() => null);
+    if (!response.ok) {
+        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
+        throw new MealScanProviderError(`Groq request failed (${response.status}): ${detail}`);
+    }
+
+    const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
+    if (!text) {
+        throw new MealScanProviderError("Groq returned an empty response");
+    }
+
+    return { text, raw };
+};
+
+const PROVIDER_CALLERS: Record<MealScanProvider, (mimeType: string, base64: string) => Promise<ProviderResponse>> = {
+    gemini: callGemini,
+    groq: callGroq,
+};
+
+// Providers are tried in order; the first to return a valid response wins, the
+// rest act as fallbacks. Only providers with a configured API key are attempted.
+const getProviderOrder = (): MealScanProvider[] => {
+    const order: MealScanProvider[] = [];
+    if (process.env.GEMINI_API_KEY?.trim()) {
+        order.push("gemini");
+    }
+    if (process.env.GROQ_API_KEY?.trim()) {
+        order.push("groq");
+    }
+    return order;
+};
+
+export const getDailyScanUsage = async (userId: string) => {
+    const limit = getDailyScanLimit();
+    const [row] = await db
+        .select({ value: count() })
+        .from(mealScans)
+        .where(and(
+            eq(mealScans.userId, userId),
+            ne(mealScans.status, "failed"),
+            gte(mealScans.createdAt, getStartOfTodayUtc())
+        ));
+
+    const used = Number(row?.value ?? 0);
+    return { used, limit, remaining: Math.max(0, limit - used) };
+};
+
+export const scanMeal = async (userId: string, input: MealScanInput) => {
+    const providerOrder = getProviderOrder();
+    const primaryProvider = providerOrder[0];
+    if (!primaryProvider) {
+        throw new MealScanProviderError("No AI provider is configured for meal scanning");
+    }
+
+    // Enforce the per-day cap before consuming a scan.
+    const usage = await getDailyScanUsage(userId);
+    if (usage.used >= usage.limit) {
+        throw new DailyScanLimitError(usage.limit);
+    }
+
+    const { mimeType, base64 } = parseImageInput(input.image, input.mimeType);
+
+    const [scan] = await db
+        .insert(mealScans)
+        .values({
+            userId,
+            imageUrl: input.imageUrl ?? null,
+            status: "pending",
+            aiProvider: primaryProvider,
+        })
+        .returning();
+
+    if (!scan) {
+        throw new Error("Could not create meal scan record");
+    }
+
+    let lastRaw: unknown = null;
+    let lastError: unknown = null;
+
+    for (const provider of providerOrder) {
+        try {
+            const { text, raw } = await PROVIDER_CALLERS[provider]!(mimeType, base64);
+            lastRaw = raw;
+            const parsed = parsedResultSchema.parse(extractJson(text));
+
+            const [updated] = await db
+                .update(mealScans)
+                .set({
+                    status: "success",
+                    aiProvider: provider,
+                    rawAiResponse: raw,
+                    parsedResult: parsed,
+                    updatedAt: new Date(),
+                })
+                .where(eq(mealScans.id, scan.id))
+                .returning();
+
+            return {
+                scan: updated ?? scan,
+                provider,
+                result: parsed,
+                usage: {
+                    limit: usage.limit,
+                    used: usage.used + 1,
+                    remaining: Math.max(0, usage.limit - (usage.used + 1)),
+                },
+            };
+        } catch (error) {
+            logWarning(`Meal scan via ${provider} failed`, error);
+            lastError = error;
+        }
+    }
+
+    await db
+        .update(mealScans)
+        .set({
+            status: "failed",
+            rawAiResponse: lastRaw,
+            updatedAt: new Date(),
+        })
+        .where(eq(mealScans.id, scan.id));
+
+    throw new MealScanProviderError(
+        lastError instanceof Error
+            ? `Meal scan failed: ${lastError.message}`
+            : "Meal scan failed"
+    );
+};
+
+export const getMealScanHistory = async (userId: string) =>
+    db
+        .select({
+            id: mealScans.id,
+            imageUrl: mealScans.imageUrl,
+            status: mealScans.status,
+            aiProvider: mealScans.aiProvider,
+            parsedResult: mealScans.parsedResult,
+            createdAt: mealScans.createdAt,
+        })
+        .from(mealScans)
+        .where(eq(mealScans.userId, userId))
+        .orderBy(desc(mealScans.createdAt))
+        .limit(HISTORY_LIMIT);
