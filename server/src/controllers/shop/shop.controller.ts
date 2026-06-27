@@ -14,6 +14,10 @@ import {
     ShopServiceError,
 } from "../../services/shop.service.js";
 import {
+    createCoinPackCheckout,
+    listCoinPacks,
+} from "../../services/paddle.service.js";
+import {
     AdmobSsvError,
     createAdRewardSession,
     verifyAdmobRewardCallback,
@@ -23,6 +27,7 @@ import {
     coinPackIdSchema,
     membershipCheckoutSchema,
     shopCatalogIdSchema,
+    shopCoinPackIdSchema,
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
 import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
