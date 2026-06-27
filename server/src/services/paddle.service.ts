@@ -59,7 +59,7 @@ const normalizePaddleApiKey = (value: string | undefined) => {
 };
 
 const getFrontendUrl = () =>
-    process.env.FRONTEND_URL?.trim() || "http://localhost:5173";
+    process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit";
 
 const getDefaultSuccessUrl = () =>
     process.env.PADDLE_SUCCESS_URL?.trim() ||
@@ -68,6 +68,8 @@ const getDefaultSuccessUrl = () =>
 const getDefaultCancelUrl = () =>
     process.env.PADDLE_CANCEL_URL?.trim() ||
     `${getFrontendUrl().replace(/\/$/, "")}/payment/cancelled`;
+
+const getPaddleCheckoutUrl = () => process.env.PADDLE_CHECKOUT_URL?.trim();
 
 const readAllowedReturnOrigins = () => {
     const origins = new Set<string>();
@@ -290,25 +292,31 @@ export const createPaddleCoinPackCheckout = async ({
         throw new PaddleServiceError("Paddle price id is not configured for this coin pack", 503);
     }
 
+    const configuredCheckoutUrl = getPaddleCheckoutUrl();
+    const body: Record<string, unknown> = {
+        items: [{ price_id: pack.paddlePriceId, quantity: 1 }],
+        collection_mode: "automatic",
+        custom_data: {
+            userId,
+            coinPackId: pack.id,
+            coins: pack.coins,
+            idempotencyKey,
+            successUrl: safeSuccessUrl,
+            cancelUrl: safeCancelUrl,
+        },
+    };
+
+    if (configuredCheckoutUrl) {
+        body.checkout = { url: configuredCheckoutUrl };
+    }
+
     const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions`, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-            items: [{ price_id: pack.paddlePriceId, quantity: 1 }],
-            collection_mode: "automatic",
-            custom_data: {
-                userId,
-                coinPackId: pack.id,
-                coins: pack.coins,
-                idempotencyKey,
-            },
-            checkout: {
-                url: safeSuccessUrl,
-            },
-        }),
+        body: JSON.stringify(body),
     });
 
     const paddlePayload = (await paddleResponse.json().catch(() => null)) as {
