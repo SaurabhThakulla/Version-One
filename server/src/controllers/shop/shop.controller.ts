@@ -12,12 +12,18 @@ import {
     ShopServiceError,
 } from "../../services/shop.service.js";
 import {
+    createCoinPackCheckout,
+    listCoinPacks,
+} from "../../services/paddle.service.js";
+import {
     AdmobSsvError,
     createAdRewardSession,
     verifyAdmobRewardCallback,
 } from "../../services/admob-ssv.service.js";
 import {
+    coinPackCheckoutSchema,
     shopCatalogIdSchema,
+    shopCoinPackIdSchema,
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
 import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
@@ -59,6 +65,22 @@ shopRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({ success: true, shop });
     } catch (error) {
         return handleShopError(error, res, "Failed to fetch shop");
+    }
+});
+
+shopRouter.get("/coin-packs", (_req: Request, res: Response) => {
+    return res.status(200).json({ success: true, coinPacks: listCoinPacks() });
+});
+
+shopRouter.post("/coin-packs/:coinPackId/checkout", async (req: Request, res: Response) => {
+    try {
+        const coinPackId = shopCoinPackIdSchema.parse(req.params.coinPackId);
+        const body = coinPackCheckoutSchema.parse(req.body);
+        const checkout = await createCoinPackCheckout(req.userId!.id, coinPackId, body);
+
+        return res.status(200).json(checkout);
+    } catch (error) {
+        return handleShopError(error, res, "Failed to create coin checkout");
     }
 });
 
