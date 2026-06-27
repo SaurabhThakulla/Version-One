@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import { useState } from "react";
 import {
     Text,
@@ -71,7 +72,7 @@ export default function CustomInput({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     wrapper: {
         marginBottom: spacing.lg,
     },
@@ -108,4 +109,4 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         paddingHorizontal: 8,
     },
-});
+}));

@@ -3,9 +3,10 @@ import express from "express"
 import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
-import { posts, users, postVotes } from "../db/schema.js";
+import { posts, users, postVotes, userProfile, profileFrames } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
+import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -22,28 +23,26 @@ type GetPostsQuery = {
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
     try {
         const parse = Posts.parse(req.body)
-        const { title, description } = parse;
+        const { title, description, image, mimeType } = parse;
         const userId = req.userId!.id;
 
-        const existing = await db.select().from(posts).where(and(
-            eq(posts.title, title),
-            eq(posts.userId, userId)
-        ));
-
-        if (existing.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "Post already exist"
+        let imageUrl: string | null = null;
+        if (image) {
+            const upload = await uploadImageToCloudinary({
+                image,
+                mimeType,
+                folder: "aura/posts",
             });
+            imageUrl = upload.secureUrl;
         }
 
         await db.insert(posts).values({
             title,
             userId,
-            description
+            description,
+            imageUrl,
         });
 
-        console.log(`User ${userId} created post`);
         return res.status(201).json({
             success: true,
             message: "Post has been created"
@@ -55,6 +54,13 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
             return res.status(400).json({
                 success: false,
                 message: "Invalid Input"
+            });
+        }
+
+        if (error instanceof CloudinaryUploadError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
             });
         }
 
@@ -89,24 +95,11 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
             });
         }
 
-        const duplicateTitle = await db.select().from(posts).where(and(
-            eq(posts.title, title),
-            eq(posts.userId, userId)
-        ));
-
-        if (duplicateTitle.some((post) => post.id !== id)) {
-            return res.status(409).json({
-                success: false,
-                message: "Post already exist"
-            });
-        }
-
         await db.update(posts).set({ title, description, updatedAt: new Date() }).where(and(
             eq(posts.id, id),
             eq(posts.userId, userId)
         ));
 
-        console.log(`User ${userId} updated post ${id}`);
         return res.status(200).json({
             success: true,
             message: "Post updated"
@@ -136,6 +129,7 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 userId: posts.userId,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
@@ -159,6 +153,39 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
     }
 });
 
+PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const votedPostList = await db
+            .select({
+                id: posts.id,
+                title: posts.title,
+                description: posts.description,
+                imageUrl: posts.imageUrl,
+                userId: posts.userId,
+                votes: posts.votes,
+                createdAt: posts.createdAt,
+                updatedAt: posts.updatedAt,
+            })
+            .from(postVotes)
+            .innerJoin(posts, eq(postVotes.postId, posts.id))
+            .where(eq(postVotes.userId, userId))
+            .orderBy(desc(postVotes.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            posts: votedPostList,
+            message: "Fetched voted posts",
+        });
+    } catch (error) {
+        console.error("Failed to fetch voted posts:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch voted posts",
+        });
+    }
+});
+
 PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown, unknown, GetPostsQuery>, res: Response) => {
     try {
         const currentUserId = req.userId!.id;
@@ -176,9 +203,16 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 userId: posts.userId,
                 username: users.username,
                 authorRole: users.role,
+                authorAvatarUrl: userProfile.avatarUrl,
+                authorBannerUrl: userProfile.bannerUrl,
+                authorFrameId: profileFrames.id,
+                authorFrameName: profileFrames.name,
+                authorFrameImageUrl: profileFrames.imageUrl,
+                authorFramePriceCoins: profileFrames.priceCoins,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
@@ -193,6 +227,8 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
             })
             .from(posts)
             .leftJoin(users, eq(posts.userId, users.id))
+            .leftJoin(userProfile, eq(posts.userId, userProfile.userId))
+            .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
             .leftJoin(
                 postVotes,
                 and(
@@ -212,6 +248,34 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
 
         const hasNextPage = postList.length > limit;
         const pagePosts = hasNextPage ? postList.slice(0, limit) : postList;
+        const postsWithAuthorProfiles = pagePosts.map((post) => {
+            const {
+                authorAvatarUrl,
+                authorBannerUrl,
+                authorFrameId,
+                authorFrameName,
+                authorFrameImageUrl,
+                authorFramePriceCoins,
+                ...postFields
+            } = post;
+
+            return {
+                ...postFields,
+                authorProfile: {
+                    avatarUrl: authorAvatarUrl,
+                    bannerUrl: authorBannerUrl,
+                    activeFrame:
+                        authorFrameId && authorFrameName && authorFrameImageUrl
+                            ? {
+                                  id: authorFrameId,
+                                  name: authorFrameName,
+                                  imageUrl: authorFrameImageUrl,
+                                  priceCoins: authorFramePriceCoins ?? 0,
+                              }
+                            : null,
+                },
+            };
+        });
 
         const nextCursor = hasNextPage
             ? pagePosts[pagePosts.length - 1]!.score
@@ -219,7 +283,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
 
         return res.status(200).json({
             success: true,
-            posts: pagePosts,
+            posts: postsWithAuthorProfiles,
             nextCursor,
             hasNextPage,
             message: "Fetched posts",
@@ -260,7 +324,6 @@ PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Res
             eq(posts.userId, userId)
         ));
 
-        console.log(`User ${userId} deleted post ${id}`);
         return res.status(200).json({
             success: true,
             message: "Post deleted successfully"

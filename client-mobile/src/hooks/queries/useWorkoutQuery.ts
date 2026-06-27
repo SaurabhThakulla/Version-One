@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import {
     getCompletedWorkoutHistory,
+    getWorkoutCatalog,
     getWorkoutSessions,
     getWorkoutSplit,
     getWorkoutSplits,
@@ -11,7 +12,7 @@ import { queryKeys } from "./queryKeys";
 
 export function useWorkoutSplitsQuery() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -29,7 +30,7 @@ export function useWorkoutSplitsQuery() {
 
 export function useWorkoutSplitQuery(splitId?: string | null) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -47,7 +48,7 @@ export function useWorkoutSplitQuery(splitId?: string | null) {
 
 export function useWorkoutSessionsQuery(enabled = true) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
@@ -63,20 +64,38 @@ export function useWorkoutSessionsQuery(enabled = true) {
     });
 }
 
-export function useWorkoutHistoryQuery() {
+export function useWorkoutHistoryQuery(enabled = true) {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
 
     return useQuery({
         queryKey: queryKeys.workouts.history,
-        enabled: Boolean(token),
+        enabled: Boolean(enabled && token),
         queryFn: function () {
             if (!token) {
                 throw new Error("Missing auth token");
             }
 
             return getCompletedWorkoutHistory(token);
+        },
+    });
+}
+
+export function useWorkoutCatalogQuery(enabled = true) {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+
+    return useQuery({
+        queryKey: queryKeys.workouts.catalog,
+        enabled: Boolean(enabled && token),
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getWorkoutCatalog(token);
         },
     });
 }

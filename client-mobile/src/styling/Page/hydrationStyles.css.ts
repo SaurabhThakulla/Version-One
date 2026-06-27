@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -142,7 +143,7 @@ export const styles = StyleSheet.create({
         borderTopRightRadius: 10,
         backgroundColor: colors.elevated,
         borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.14)",
+        borderColor: colors.border,
     },
     bottleNeck: {
         width: 68,
@@ -151,7 +152,7 @@ export const styles = StyleSheet.create({
         borderTopRightRadius: 14,
         backgroundColor: colors.elevated,
         borderWidth: 1,
-        borderColor: "rgba(143, 215, 255, 0.24)",
+        borderColor: colors.accentBorder,
     },
     bottleBody: {
         width: 128,
@@ -186,7 +187,7 @@ export const styles = StyleSheet.create({
         width: 12,
         height: 78,
         borderRadius: 999,
-        backgroundColor: "rgba(255, 255, 255, 0.18)",
+        backgroundColor: colors.borderSoft,
     },
     actionRow: {
         marginTop: 22,
@@ -205,8 +206,8 @@ export const styles = StyleSheet.create({
         borderWidth: 1,
     },
     minusButton: {
-        backgroundColor: "rgba(255, 137, 97, 0.12)",
-        borderColor: "rgba(255, 137, 97, 0.3)",
+        backgroundColor: colors.dangerSoft,
+        borderColor: colors.dangerBorder,
     },
     plusButton: {
         backgroundColor: colors.accentSoft,
@@ -285,14 +286,14 @@ export const styles = StyleSheet.create({
         opacity: 0.55,
     },
     saveGoalText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 14,
         fontWeight: "900",
     },
     feedbackText: {
         marginTop: 10,
-        color: "#FFB199",
+        color: colors.danger,
         fontSize: 12,
         fontWeight: "700",
     },
@@ -388,7 +389,7 @@ export const styles = StyleSheet.create({
         ...StyleSheet.absoluteFillObject,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(5, 10, 20, 0.52)",
+        backgroundColor: colors.overlaySoft,
         borderRadius: 24,
     },
-});
+}));

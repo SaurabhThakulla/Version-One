@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -52,7 +53,6 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
                 setIsLoading(false);
             })
             .catch(function handleError(error) {
-                console.warn("Native ad failed to load:", error);
                 setIsLoading(false);
             });
 
@@ -144,7 +144,7 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     loadingCard: {
         minHeight: 92,
         borderRadius: radii.card,
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 7,
         paddingVertical: 4,
         borderRadius: 6,
-        color: colors.background,
+        color: colors.onAccent,
         backgroundColor: colors.accent,
         fontFamily: fonts.labelStrong,
         fontSize: 9,
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 10,
         borderRadius: radii.button,
-        color: colors.background,
+        color: colors.onAccent,
         backgroundColor: colors.accent,
         fontFamily: fonts.button,
         fontSize: 12,
@@ -233,4 +233,4 @@ const styles = StyleSheet.create({
         textAlign: "center",
         overflow: "hidden",
     },
-});
+}));

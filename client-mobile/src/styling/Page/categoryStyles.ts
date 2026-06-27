@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -11,20 +12,23 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 18,
         paddingTop: 8,
         paddingBottom: 120,
+        alignItems: "stretch",
     },
 
     statsRow: {
         flexDirection: "row",
         gap: 10,
         marginVertical: 16,
+        alignItems: "center",
+        marginHorizontal: -18,
     },
 
     statCard: {
         flex: 1,
+        minWidth: 0,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
         padding: 12,
     },
 
@@ -50,6 +54,10 @@ export const styles = StyleSheet.create({
         lineHeight: 14,
     },
 
+    actionCard: {
+        marginHorizontal: -18,
+    },
+
     sectionHeader: {
         flexDirection: "row",
         alignItems: "center",
@@ -70,6 +78,7 @@ export const styles = StyleSheet.create({
     },
 
     categoryCard: {
+        width: "100%",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -77,6 +86,11 @@ export const styles = StyleSheet.create({
         padding: 16,
         marginBottom: 12,
         overflow: "hidden",
+    },
+
+    categoryCardWrap: {
+        position: "relative",
+        marginHorizontal: -18,
     },
 
     backgroundGlowTop: {
@@ -134,7 +148,7 @@ export const styles = StyleSheet.create({
     },
 
     categoryIconText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.labelStrong,
         fontSize: 13,
     },
@@ -193,4 +207,4 @@ export const styles = StyleSheet.create({
         fontFamily: fonts.body,
         fontSize: 10,
     },
-});
+}));

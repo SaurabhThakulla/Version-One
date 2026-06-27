@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     wrapper: {
         position: "absolute",
         left: 0,
@@ -87,4 +88,4 @@ export const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
-});
+}));

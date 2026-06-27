@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../styling/theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
     Animated,
@@ -29,6 +30,8 @@ type QuickActionModalProps = {
     onOpenHome: () => void;
     onOpenSteps: () => void;
     onOpenHydration: () => void;
+    onOpenBarcodeScan: () => void;
+    onOpenMealScan: () => void;
 };
 
 type PrimaryAction = {
@@ -61,6 +64,8 @@ export default function QuickActionModal({
     onOpenHome,
     onOpenSteps,
     onOpenHydration,
+    onOpenBarcodeScan,
+    onOpenMealScan,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const [isClosing, setIsClosing] = useState(false);
@@ -136,7 +141,7 @@ export default function QuickActionModal({
             icon: "qrcode-scan",
             color: colors.accent,
             glow: colors.accentSoft,
-            action: onOpenTasks,
+            action: onOpenBarcodeScan,
         },
         {
             title: "Voice Log",
@@ -148,11 +153,11 @@ export default function QuickActionModal({
         },
         {
             title: "Meal Scan",
-            subtitle: "Open nutrition tracking",
+            subtitle: "Snap a photo for AI macros",
             icon: "camera-outline",
             color: colors.accent,
             glow: colors.accentSoft,
-            action: onOpenDiary,
+            action: onOpenMealScan,
         },
     ];
 
@@ -280,7 +285,7 @@ export default function QuickActionModal({
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     modalRoot: {
         flex: 1,
         justifyContent: "flex-end",
@@ -327,7 +332,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.05)",
+        borderColor: colors.border,
     },
 
     primaryCopy: {
@@ -419,7 +424,7 @@ const styles = StyleSheet.create({
         height: 10,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "rgba(142, 155, 185, 0.36)",
-        backgroundColor: "rgba(142, 155, 185, 0.08)",
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
     },
-});
+}));

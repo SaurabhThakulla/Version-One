@@ -1,13 +1,14 @@
+import { createThemedStyles } from "../styling/theme";
 import React, { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
   Modal,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import { colors, fonts, radii } from "../styling/theme";
+import { fonts, radii } from "../styling/theme";
 
 export type TopToastAction = {
   label: string;
@@ -17,13 +18,15 @@ export type TopToastAction = {
 
 type Props = {
   message?: string | null;
+  /** Optional heading shown above the message in confirmation dialogs. */
+  title?: string | null;
   duration?: number;
   onHide?: () => void;
   actions?: TopToastAction[];
 };
 
-export default function TopToast({ message, duration = 3000, onHide, actions }: Props) {
-  const anim = useRef(new Animated.Value(-80)).current;
+export default function TopToast({ message, title, duration = 3000, onHide, actions }: Props) {
+  const progress = useRef(new Animated.Value(0)).current;
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onHideRef = useRef(onHide);
   const hasActions = Boolean(actions?.length);
@@ -38,15 +41,15 @@ export default function TopToast({ message, duration = 3000, onHide, actions }: 
       timeoutRef.current = null;
     }
 
-    Animated.timing(anim, {
-      toValue: -80,
-      duration: 250,
-      useNativeDriver: false,
+    Animated.timing(progress, {
+      toValue: 0,
+      duration: 180,
+      useNativeDriver: true,
     }).start(() => {
       onHideRef.current?.();
       afterHide?.();
     });
-  }, [anim]);
+  }, [progress]);
 
   useEffect(() => {
     if (!message) return;
@@ -56,11 +59,13 @@ export default function TopToast({ message, duration = 3000, onHide, actions }: 
       timeoutRef.current = null;
     }
 
-    Animated.timing(anim, {
-      toValue: 110,
-      duration: 300,
-      useNativeDriver: false,
+    Animated.spring(progress, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 9,
+      tension: 80,
     }).start(() => {
+      // Confirmation dialogs stay until the user chooses; plain toasts fade out.
       if (!hasActions) {
         timeoutRef.current = setTimeout(() => dismiss(), duration);
       }
@@ -72,98 +77,205 @@ export default function TopToast({ message, duration = 3000, onHide, actions }: 
         timeoutRef.current = null;
       }
     };
-  }, [message, duration, anim, dismiss, hasActions]);
+  }, [message, duration, progress, dismiss, hasActions]);
 
   if (!message) return null;
 
-  return (
-    <Modal transparent visible={!!message} animationType="none">
-      <Animated.View style={[styles.container, { bottom: anim }]}>
-        <Text style={styles.text}>{message}</Text>
-        {hasActions ? (
-          <View style={styles.actions}>
-            {actions?.map((action) => (
-              <TouchableOpacity
-                key={action.label}
-                activeOpacity={0.84}
-                style={[
-                  styles.actionButton,
-                  action.variant === "danger" && styles.dangerActionButton,
-                  action.variant === "secondary" && styles.secondaryActionButton,
-                ]}
-                onPress={() => dismiss(action.onPress)}
-              >
-                <Text
-                  style={[
-                    styles.actionText,
-                    action.variant === "danger" && styles.dangerActionText,
-                    action.variant === "secondary" && styles.secondaryActionText,
+  // ── Confirmation dialog — centered card with a dimmed backdrop ──
+  if (hasActions) {
+    return (
+      <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => dismiss()}>
+        <Animated.View style={[styles.dialogBackdrop, { opacity: progress }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
+          <Animated.View
+            style={[
+              styles.dialogCard,
+              {
+                opacity: progress,
+                transform: [
+                  { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+                ],
+              },
+            ]}
+          >
+            {title ? <Text style={styles.dialogTitle}>{title}</Text> : null}
+            <Text style={[styles.dialogMessage, !title && styles.dialogMessageOnly]}>{message}</Text>
+            <View style={styles.dialogActions}>
+              {actions?.map((action) => (
+                <Pressable
+                  key={action.label}
+                  android_ripple={{ color: "rgba(127,127,127,0.18)" }}
+                  style={({ pressed }) => [
+                    styles.dialogButton,
+                    action.variant === "danger" && styles.dangerButton,
+                    action.variant === "secondary" && styles.secondaryButton,
+                    pressed && styles.buttonPressed,
                   ]}
+                  onPress={() => dismiss(action.onPress)}
                 >
-                  {action.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : null}
+                  <Text
+                    style={[
+                      styles.dialogButtonText,
+                      action.variant === "danger" && styles.dangerButtonText,
+                      action.variant === "secondary" && styles.secondaryButtonText,
+                    ]}
+                  >
+                    {action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
+    );
+  }
+
+  // ── Plain message toast — floating banner that auto-dismisses ──
+  return (
+    <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => dismiss()}>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          styles.bannerWrap,
+          {
+            opacity: progress,
+            transform: [
+              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+            ],
+          },
+        ]}
+      >
+        <View style={styles.banner}>
+          <View style={styles.bannerAccent} />
+          <Text style={styles.bannerText}>{message}</Text>
+        </View>
       </Animated.View>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    zIndex: 9999,
+const styles = createThemedStyles((colors) => ({
+  // Confirmation dialog
+  dialogBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+  dialogCard: {
+    width: "100%",
+    maxWidth: 360,
     backgroundColor: colors.elevated,
-    paddingVertical: 20,
-    paddingHorizontal: 14,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingTop: 24,
+    paddingBottom: 18,
+    paddingHorizontal: 22,
+    shadowColor: "#000",
+    shadowOpacity: 0.28,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 12,
+  },
+  dialogTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 19,
+    letterSpacing: -0.3,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  dialogMessage: {
+    color: colors.textMuted,
+    fontFamily: fonts.body,
+    fontSize: 14.5,
+    lineHeight: 21,
+    textAlign: "center",
+    marginBottom: 22,
+  },
+  dialogMessageOnly: {
+    color: colors.text,
+    fontFamily: fonts.bodyStrong,
+    fontSize: 16,
+    marginTop: 2,
+  },
+  dialogActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  dialogButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: radii.button,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accent,
+    overflow: "hidden",
+  },
+  dialogButtonText: {
+    color: colors.onAccent,
+    fontFamily: fonts.button,
+    fontSize: 14.5,
+    fontWeight: "700",
+  },
+  secondaryButton: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  secondaryButtonText: {
+    color: colors.text,
+  },
+  dangerButton: {
+    backgroundColor: colors.danger,
+  },
+  dangerButtonText: {
+    color: colors.onDanger,
+  },
+  buttonPressed: {
+    opacity: 0.85,
+  },
+
+  // Plain message banner
+  bannerWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 56,
+    alignItems: "center",
+    paddingHorizontal: 16,
+  },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    maxWidth: 480,
+    backgroundColor: colors.elevated,
     borderRadius: radii.button,
     borderWidth: 1,
     borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
-  text: {
+  bannerAccent: {
+    width: 4,
+    alignSelf: "stretch",
+    borderRadius: 2,
+    backgroundColor: colors.accent,
+  },
+  bannerText: {
+    flexShrink: 1,
     color: colors.text,
     fontFamily: fonts.bodyStrong,
     fontSize: 14,
     fontWeight: "600",
   },
-  actions: {
-    marginTop: 14,
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 10,
-  },
-  actionButton: {
-    minWidth: 92,
-    borderRadius: radii.button,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    alignItems: "center",
-    backgroundColor: colors.accent,
-  },
-  secondaryActionButton: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  dangerActionButton: {
-    backgroundColor: colors.danger,
-  },
-  actionText: {
-    color: colors.background,
-    fontFamily: fonts.button,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  secondaryActionText: {
-    color: colors.text,
-  },
-  dangerActionText: {
-    color: "#260707",
-  },
-});
+}));

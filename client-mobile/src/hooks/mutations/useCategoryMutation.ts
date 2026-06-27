@@ -18,13 +18,14 @@ function requireToken(token: string | null) {
 }
 
 function invalidateCategoryData(queryClient: ReturnType<typeof useQueryClient>) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.categories });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
 }
 
 export function useAddCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -40,7 +41,7 @@ export function useAddCategoryMutation() {
 
 export function useDeleteCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 
@@ -56,7 +57,7 @@ export function useDeleteCategoryMutation() {
 
 export function useUpdateCategoryMutation() {
     const token = useAuthStore(function (state) {
-        return state.token;
+        return state.accessToken;
     });
     const queryClient = useQueryClient();
 

@@ -1,6 +1,8 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -36,7 +38,7 @@ import {
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useFoodDiaryFoodSearchQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateRecipeScreen">;
 
@@ -53,12 +55,21 @@ const formatNumber = (value: number) => (
 
 const formatCalories = (value: number) => Math.round(value).toLocaleString();
 
+const getCreatorLabel = (food: FoodDiarySearchResult) => (
+    food.creator?.username ? `Created by ${food.creator.username}` : null
+);
+
 const getErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
         return error.response?.data?.message ?? "Could not save this recipe.";
     }
 
     return "Could not save this recipe.";
+};
+
+const runAfterKeyboardDismiss = (navigate: () => void) => {
+    Keyboard.dismiss();
+    requestAnimationFrame(navigate);
 };
 
 export default function CreateRecipeScreen({ navigation, route }: Props) {
@@ -186,21 +197,25 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                 mealType,
                 diaryDate,
             });
-            navigation.pop(2);
+            runAfterKeyboardDismiss(() => navigation.pop(2));
         } catch {
             setFeedback("Recipe was saved, but could not be added. Tap below to retry.");
         }
     };
 
+    const handleGoBack = () => {
+        runAfterKeyboardDismiss(() => navigation.goBack());
+    };
+
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     style={styles.backButton}
-                    onPress={() => navigation.goBack()}
+                    onPress={handleGoBack}
                 >
                     <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>
@@ -289,6 +304,11 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                                                 {formatCalories(food.calories)} kcal per{" "}
                                                 {food.servingLabel}
                                             </Text>
+                                            {getCreatorLabel(food) ? (
+                                                <Text style={styles.foodCreator} numberOfLines={1}>
+                                                    {getCreatorLabel(food)}
+                                                </Text>
+                                            ) : null}
                                         </View>
                                         <Plus color={colors.accent} size={18} />
                                     </TouchableOpacity>
@@ -318,6 +338,11 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                                                     / item.option.quantity
                                                 )} kcal
                                             </Text>
+                                            {getCreatorLabel(item.food) ? (
+                                                <Text style={styles.foodCreator} numberOfLines={1}>
+                                                    {getCreatorLabel(item.food)}
+                                                </Text>
+                                            ) : null}
                                         </View>
                                         <TouchableOpacity
                                             accessibilityRole="button"
@@ -355,10 +380,10 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                         onPress={() => void saveRecipe()}
                     >
                         {isSaving ? (
-                            <ActivityIndicator color={colors.background} />
+                            <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <>
-                                <Save color={colors.background} size={18} />
+                                <Save color={colors.onAccent} size={18} />
                                 <Text style={styles.saveButtonText}>
                                     {savedRecipeId ? "Retry Add to Diary" : "Save Recipe & Add"}
                                 </Text>
@@ -437,7 +462,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                             style={styles.addIngredientButton}
                             onPress={addIngredient}
                         >
-                            <Plus color={colors.background} size={18} />
+                            <Plus color={colors.onAccent} size={18} />
                             <Text style={styles.addIngredientText}>Add Ingredient</Text>
                         </TouchableOpacity>
                     </View>
@@ -447,7 +472,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg },
     flex: { flex: 1 },
     header: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: spacing.md },
@@ -501,6 +526,7 @@ const styles = StyleSheet.create({
         flexShrink: 1, color: colors.text, fontFamily: fonts.bodyStrong, fontSize: 12,
     },
     foodMeta: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
+    foodCreator: { marginTop: 2, color: colors.textTertiary, fontFamily: fonts.body, fontSize: 10 },
     emptyIngredients: {
         marginTop: spacing.md, minHeight: 90, borderRadius: radii.card,
         borderWidth: 1, borderStyle: "dashed", borderColor: colors.borderStrong,
@@ -540,7 +566,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     saveButtonText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
     },
     disabled: { opacity: 0.65 },
     modalBackdrop: {
@@ -576,6 +602,6 @@ const styles = StyleSheet.create({
         gap: spacing.sm, backgroundColor: colors.accent,
     },
     addIngredientText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 12, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 12, fontWeight: "700",
     },
-});
+}));

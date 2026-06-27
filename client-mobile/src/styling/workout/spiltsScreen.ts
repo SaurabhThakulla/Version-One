@@ -1,6 +1,7 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from 'react-native';
 import { colors, fonts, radii, spacing, type } from "../theme";
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -66,9 +67,9 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 999,
-        backgroundColor: "rgba(200,255,77,0.12)",
+        backgroundColor: colors.accentStrong,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.26)",
+        borderColor: colors.accentBorder,
     },
     heroBadgeText: {
         color: colors.accent,
@@ -78,20 +79,20 @@ export const styles = StyleSheet.create({
         letterSpacing: 0.7,
     },
     heroMiniStat: {
-        color: "#9BACD3",
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: "700",
         textTransform: "uppercase",
     },
     heroTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 28,
         fontWeight: "900",
         marginBottom: 8,
         lineHeight: 34,
     },
     heroCopy: {
-        color: "#9BACD3",
+        color: colors.textSecondary,
         fontSize: 14,
         lineHeight: 20,
         marginBottom: 16,
@@ -106,24 +107,24 @@ export const styles = StyleSheet.create({
         paddingVertical: 12,
         paddingHorizontal: 12,
         borderRadius: 16,
-        backgroundColor: "#111A2B",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "#22304A",
+        borderColor: colors.border,
     },
     heroStatLabel: {
-        color: "#7D8AA8",
+        color: colors.textSecondary,
         fontSize: 11,
         fontWeight: "700",
         textTransform: "uppercase",
         marginBottom: 4,
     },
     heroStatValue: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 22,
         fontWeight: "900",
     },
     heroStatValueSmall: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 16,
         fontWeight: "900",
     },
@@ -133,9 +134,9 @@ export const styles = StyleSheet.create({
         gap: 12,
         borderRadius: 16,
         padding: 12,
-        backgroundColor: "#132010",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.34)",
+        borderColor: colors.accentBorder,
         marginBottom: 12,
     },
     activeBannerIcon: {
@@ -144,20 +145,20 @@ export const styles = StyleSheet.create({
         borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(200,255,77,0.12)",
+        backgroundColor: colors.accentStrong,
     },
     activeBannerCopy: {
         flex: 1,
     },
     activeLabel: {
-        color: "#8DAA72",
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: "700",
         textTransform: "uppercase",
         marginBottom: 4,
     },
     activeValue: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "800",
     },
@@ -171,7 +172,7 @@ export const styles = StyleSheet.create({
         borderRadius: 20,
     },
     primaryButtonText: {
-        color: "#08110A",
+        color: colors.onAccent,
         fontSize: 18,
         fontWeight: "800",
     },
@@ -191,7 +192,7 @@ export const styles = StyleSheet.create({
         color: colors.text,
     },
     sectionSubtitle: {
-        color: "#7D8AA8",
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -212,7 +213,7 @@ export const styles = StyleSheet.create({
         gap: 10,
     },
     breakdownButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
     },
@@ -265,7 +266,7 @@ export const styles = StyleSheet.create({
         overflow: "hidden",
         textAlign: "center",
         textAlignVertical: "center",
-        color: "#08110A",
+        color: colors.onAccent,
         backgroundColor: colors.accent,
         fontSize: 15,
         fontWeight: "900",
@@ -305,7 +306,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     routineIconText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.labelStrong,
         fontWeight: "800",
         fontSize: 13,
@@ -335,9 +336,9 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 6,
         borderRadius: 999,
-        backgroundColor: "rgba(200,255,77,0.12)",
+        backgroundColor: colors.accentStrong,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.25)",
+        borderColor: colors.accentBorder,
     },
     countPillText: {
         color: colors.accent,
@@ -376,9 +377,9 @@ export const styles = StyleSheet.create({
         borderRadius: 14,
         paddingHorizontal: 10,
         paddingVertical: 8,
-        backgroundColor: "#0D1525",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "#20304E",
+        borderColor: colors.border,
     },
     moreButton: {
         position: "absolute",
@@ -391,7 +392,7 @@ export const styles = StyleSheet.create({
         backgroundColor: "transparent",
     },
     exerciseSummary: {
-        color: "#D5DEEF",
+        color: colors.text,
         fontSize: 13,
         lineHeight: 18,
     },
@@ -484,7 +485,7 @@ export const styles = StyleSheet.create({
         alignItems: "center",
     },
     routineButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 14,
     },
@@ -494,16 +495,16 @@ export const styles = StyleSheet.create({
         paddingVertical: 14,
         borderRadius: 16,
         alignItems: "center",
-        backgroundColor: "#171F31",
+        backgroundColor: colors.card,
     },
     resetButtonText: {
-        color: "#D5DEEF",
+        color: colors.text,
         fontSize: 14,
         fontWeight: "700",
     },
     errorText: {
-        color: "#FF8A8A",
+        color: colors.danger,
         marginHorizontal: 16,
         marginTop: 10,
     },
-});
+}));

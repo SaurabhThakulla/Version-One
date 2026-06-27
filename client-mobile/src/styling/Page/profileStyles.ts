@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, spacing, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
 
     container: {
         flex: 1,
@@ -9,15 +10,16 @@ export const styles = StyleSheet.create({
     },
 
     scrollContainer: {
-        padding: 16,
+        paddingTop: 16,
+        paddingHorizontal: 0,
         paddingBottom: 120,
     },
 
     heroCard: {
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        borderRadius: radii.card,
+        borderColor: colors.border,
+        borderRadius: 0,
         padding: 10,
         marginBottom: 12,
         overflow: "hidden",
@@ -82,7 +84,7 @@ export const styles = StyleSheet.create({
     },
 
     avatarText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.heading,
         fontSize: 20,
         fontWeight: "800",
@@ -129,7 +131,7 @@ export const styles = StyleSheet.create({
     },
 
     tasksDone: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 11,
     },
 
@@ -144,7 +146,7 @@ export const styles = StyleSheet.create({
     },
 
     xpText: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 10,
     },
 
@@ -175,16 +177,16 @@ export const styles = StyleSheet.create({
     },
 
     miniCard: {
-        flex: 1,
+        width: "48%",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
     },
 
     cardLabel: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 9,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -192,7 +194,7 @@ export const styles = StyleSheet.create({
     },
 
     cardValue: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 32,
         fontWeight: "800",
         marginBottom: 10,
@@ -202,7 +204,7 @@ export const styles = StyleSheet.create({
         height: 4,
         borderRadius: 999,
         overflow: "hidden",
-        backgroundColor: "rgba(255,255,255,0.06)",
+        backgroundColor: colors.borderSoft,
         marginBottom: 6,
     },
 
@@ -213,7 +215,7 @@ export const styles = StyleSheet.create({
     },
 
     subText: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 10,
     },
 
@@ -221,7 +223,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: spacing.lg,
         marginBottom: 12,
         overflow: "hidden",
@@ -236,13 +238,13 @@ export const styles = StyleSheet.create({
     },
 
     detailTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 16,
         fontWeight: "800",
     },
 
     detailSubtitle: {
-        color: "#8C97B2",
+        color: colors.textSecondary,
         fontSize: 11,
         marginTop: 3,
     },
@@ -252,7 +254,7 @@ export const styles = StyleSheet.create({
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 4,
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surfaceMuted,
     },
 
     detailBadgeText: {
@@ -287,7 +289,24 @@ export const styles = StyleSheet.create({
         fontSize: 14,
         textAlign: "center",
     },
+    moreDetailsPremiumPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
 
+    moreDetailsPremiumPillText: {
+        color: colors.accent,
+        fontSize: 9,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
     timeframeModalRoot: {
         flex: 1,
         justifyContent: "flex-end",
@@ -359,6 +378,35 @@ export const styles = StyleSheet.create({
         fontFamily: fonts.bodyStrong,
     },
 
+    premiumTimeframeOptionLocked: {
+        opacity: 0.72,
+    },
+
+    premiumTimeframeOptionRight: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    premiumTimeframePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    premiumTimeframePillText: {
+        color: colors.accent,
+        fontSize: 9,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
+
     metricGrid: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -369,14 +417,14 @@ export const styles = StyleSheet.create({
         width: "48%",
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
-        backgroundColor: "rgba(5,10,20,0.38)",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
         paddingHorizontal: 10,
         paddingVertical: 9,
     },
 
     metricLabel: {
-        color: "#8C97B2",
+        color: colors.textSecondary,
         fontSize: 10,
         fontWeight: "700",
         textTransform: "uppercase",
@@ -412,7 +460,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
         marginBottom: 12,
     },
@@ -424,13 +472,13 @@ export const styles = StyleSheet.create({
     },
 
     chartTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "700",
     },
 
     chartSub: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 11,
     },
 
@@ -451,7 +499,7 @@ export const styles = StyleSheet.create({
     barTrack: {
         flex: 1,
         width: "100%",
-        backgroundColor: "rgba(255,255,255,0.05)",
+        backgroundColor: colors.borderSoft,
         borderRadius: 6,
         justifyContent: "flex-end",
         overflow: "hidden",
@@ -474,7 +522,7 @@ export const styles = StyleSheet.create({
     },
 
     barDay: {
-        color: "#ade0a0",
+        color: colors.success,
         fontSize: 9,
     },
 
@@ -486,7 +534,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 16,
     },
 
@@ -497,20 +545,52 @@ export const styles = StyleSheet.create({
     },
 
     postsTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "700",
     },
 
     postsCount: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 11,
+    },
+
+    settingsFeedList: {
+        gap: 16,
+        marginHorizontal: -spacing.lg,
+    },
+
+    settingsFeedHeader: {
+        paddingHorizontal: spacing.lg,
+    },
+
+    settingsFeedItem: {
+        backgroundColor: colors.card,
+    },
+
+    settingsFeedActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: 8,
+        paddingHorizontal: 14,
+        paddingTop: 10,
+        paddingBottom: 14,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    emptyText: {
+        color: colors.textSecondary,
+        textAlign: "center",
+        paddingVertical: 20,
     },
 
     postItem: {
         paddingVertical: 12,
         borderTopWidth: 1,
-        borderTopColor: "rgba(255,255,255,0.05)",
+        borderTopColor: colors.borderSoft,
     },
 
     postTopRow: {
@@ -527,9 +607,9 @@ export const styles = StyleSheet.create({
     },
 
     postTag: {
-        backgroundColor: "rgba(200,245,59,0.08)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(200,245,59,0.15)",
+        borderColor: colors.accentStrong,
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 3,
@@ -544,9 +624,9 @@ export const styles = StyleSheet.create({
     },
 
     editedTag: {
-        backgroundColor: "rgba(121,168,255,0.10)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(121,168,255,0.20)",
+        borderColor: colors.accentStrong,
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 3,
@@ -560,21 +640,21 @@ export const styles = StyleSheet.create({
     },
 
     dietTag: {
-        backgroundColor: "rgba(80,140,255,0.08)",
-        borderColor: "rgba(80,140,255,0.15)",
+        backgroundColor: colors.accentSoft,
+        borderColor: colors.accentStrong,
     },
 
     dietTagText: {
-        color: "#6B9FFF",
+        color: colors.accent,
     },
 
     postTime: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 10,
     },
 
     postTitle: {
-        color: "#F0F4FF",
+        color: colors.text,
         fontSize: 13,
         fontWeight: "600",
         lineHeight: 20,
@@ -582,7 +662,7 @@ export const styles = StyleSheet.create({
     },
 
     postDescription: {
-        color: "#A8B4CE",
+        color: colors.textSecondary,
         fontSize: 11,
         lineHeight: 17,
         marginBottom: 8,
@@ -604,8 +684,8 @@ export const styles = StyleSheet.create({
     postActionButton: {
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: "rgba(200,255,77,0.18)",
-        backgroundColor: "rgba(200,255,77,0.08)",
+        borderColor: colors.accentStrong,
+        backgroundColor: colors.accentSoft,
         paddingHorizontal: 10,
         paddingVertical: 5,
     },
@@ -617,12 +697,12 @@ export const styles = StyleSheet.create({
     },
 
     deletePostButton: {
-        borderColor: "rgba(255,107,107,0.22)",
-        backgroundColor: "rgba(255,107,107,0.08)",
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
     },
 
     deletePostText: {
-        color: "#FF8A8A",
+        color: colors.danger,
     },
 
     votes: {
@@ -638,36 +718,347 @@ export const styles = StyleSheet.create({
 
     modalBackdrop: {
         flex: 1,
-        backgroundColor: "rgba(5,10,20,0.74)",
+        backgroundColor: colors.overlay,
         justifyContent: "center",
         padding: spacing.lg,
     },
 
     editModalCard: {
-        backgroundColor: "#0A0F1B",
+        backgroundColor: colors.card,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.10)",
+        borderColor: colors.border,
         padding: 18,
     },
 
+    editProfileCard: {
+        maxHeight: "90%",
+        backgroundColor: colors.card,
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 20,
+        shadowColor: "#000",
+        shadowOpacity: 0.32,
+        shadowRadius: 28,
+        shadowOffset: { width: 0, height: 14 },
+        elevation: 18,
+    },
+
+    editProfileTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+        fontWeight: "900",
+        letterSpacing: -0.2,
+    },
+
+    editProfileHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 14,
+    },
+
+    settingsDetailCard: {
+        width: "100%",
+        maxHeight: "86%",
+        backgroundColor: colors.card,
+        borderRadius: 0,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+    },
+
+    settingsDetailHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 14,
+    },
+
+    settingsDetailCopy: {
+        flex: 1,
+    },
+
+    settingsDetailTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        fontWeight: "800",
+    },
+
+    settingsDetailSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    settingsDetailScroll: {
+        paddingBottom: 2,
+    },
+
+    activityBackButton: {
+        alignSelf: "flex-start",
+        minHeight: 36,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        marginBottom: 12,
+        paddingHorizontal: 10,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    activityBackText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        fontWeight: "800",
+    },
+
+    activityState: {
+        minHeight: 120,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    activityStateText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 20,
+        textAlign: "center",
+        paddingVertical: 28,
+    },
+
+    editProfileSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    editProfileCloseButton: {
+        width: 34,
+        height: 34,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    editProfileCloseButtonDisabled: {
+        opacity: 0.5,
+    },
+
+    editProfileScroll: {
+        paddingBottom: 8,
+    },
+
+    editPreviewCard: {
+        overflow: "hidden",
+        marginBottom: 14,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+    },
+
+    editPreviewBanner: {
+        minHeight: 112,
+        backgroundColor: colors.elevated,
+    },
+
+    editPreviewBannerImage: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        width: "100%",
+        height: "100%",
+    },
+
+    editPreviewBannerEmpty: {
+        flex: 1,
+        minHeight: 112,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    editPreviewScrim: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        backgroundColor: colors.overlaySoft,
+        opacity: 0.34,
+    },
+
+    editPreviewTopRow: {
+        position: "absolute",
+        top: 10,
+        left: 10,
+        right: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+    },
+
+    editPreviewPill: {
+        maxWidth: "48%",
+        minHeight: 28,
+        flexDirection: "row",
+        alignItems: "center",
+        flexShrink: 1,
+        gap: 5,
+        paddingHorizontal: 9,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.card,
+    },
+
+    editPreviewPillText: {
+        flexShrink: 1,
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        fontWeight: "800",
+    },
+
+    editPreviewBody: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingBottom: 12,
+        marginTop: -30,
+    },
+
+    editPreviewAvatarWrap: {
+        padding: 3,
+        borderRadius: 999,
+        backgroundColor: colors.card,
+    },
+
+    editPreviewCopy: {
+        flex: 1,
+        paddingTop: 32,
+    },
+
+    editPreviewName: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        fontWeight: "900",
+    },
+
+    editPreviewMeta: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
+    editPreviewStatRow: {
+        flexDirection: "row",
+        gap: 8,
+        marginTop: 9,
+    },
+
+    editPreviewStat: {
+        minWidth: 76,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        paddingHorizontal: 9,
+        paddingVertical: 7,
+    },
+
+    editPreviewStatValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        fontWeight: "900",
+    },
+
+    editPreviewStatLabel: {
+        marginTop: 1,
+        color: colors.textSecondary,
+        fontFamily: fonts.label,
+        fontSize: 9,
+        textTransform: "uppercase",
+    },
+
     editModalTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 18,
         fontWeight: "800",
         marginBottom: 14,
     },
 
+    editFieldLabel: {
+        marginBottom: 6,
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "800",
+        textTransform: "uppercase",
+        letterSpacing: 0.5,
+    },
+
     editInput: {
+        minHeight: 50,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.10)",
-        backgroundColor: "rgba(255,255,255,0.04)",
-        color: "#F5F7FF",
-        paddingHorizontal: 12,
-        paddingVertical: 11,
-        fontSize: 13,
-        marginBottom: 10,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        color: colors.text,
+        fontFamily: fonts.body,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+        fontSize: 15,
+        marginBottom: 12,
+    },
+
+    editTagSelector: {
+        marginBottom: 12,
+    },
+
+    // Read-only field (e.g. email) — looks like an input but isn't editable.
+    editReadonlyField: {
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+        marginBottom: 12,
+        opacity: 0.8,
+    },
+
+    editReadonlyText: {
+        flex: 1,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
 
     editTextArea: {
@@ -675,49 +1066,389 @@ export const styles = StyleSheet.create({
         lineHeight: 18,
     },
 
-    editActions: {
+    uploadButtonRow: {
         flexDirection: "row",
-        justifyContent: "flex-end",
+        flexWrap: "wrap",
         gap: 10,
-        marginTop: 4,
+        marginBottom: 14,
     },
 
-    cancelEditButton: {
-        borderRadius: 12,
-        backgroundColor: "#152033",
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+    editFieldGroup: {
+        marginBottom: 14,
     },
 
-    cancelEditText: {
-        color: "#F5F7FF",
-        fontWeight: "700",
-    },
-
-    saveEditButton: {
-        borderRadius: 12,
-        backgroundColor: colors.accent,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-    },
-
-    saveEditText: {
-        color: "#08110A",
+    editProfileSectionTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 14,
         fontWeight: "800",
     },
 
+    editProfileSectionSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        lineHeight: 16,
+    },
+
+    customizationSection: {
+        marginBottom: 16,
+        paddingTop: 2,
+    },
+
+    customizationHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 10,
+    },
+
+    customizationHeaderCopy: {
+        flex: 1,
+    },
+
+    collectionCountPill: {
+        minWidth: 48,
+        minHeight: 28,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+        paddingHorizontal: 9,
+    },
+
+    collectionCountText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "900",
+    },
+
+    catalogRow: {
+        gap: 10,
+        paddingRight: 4,
+        paddingBottom: 4,
+    },
+
+    catalogItem: {
+        width: 92,
+        minHeight: 132,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        padding: 9,
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
+    catalogItemSelected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    catalogItemDisabled: {
+        opacity: 0.56,
+    },
+
+    catalogThumb: {
+        width: 58,
+        height: 58,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    catalogEmptyThumb: {
+        width: 58,
+        height: 58,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    catalogImage: {
+        width: "86%",
+        height: "86%",
+    },
+
+    catalogItemText: {
+        width: "100%",
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textAlign: "center",
+    },
+
+    catalogActionPill: {
+        minHeight: 24,
+        alignItems: "center",
+        justifyContent: "center",
+        alignSelf: "stretch",
+        marginTop: 7,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        paddingHorizontal: 8,
+    },
+
+    catalogActionPillActive: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accent,
+    },
+
+    catalogActionText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        fontWeight: "800",
+        textTransform: "uppercase",
+    },
+
+    catalogActionTextActive: {
+        color: colors.onAccent,
+    },
+
+    clearStyleButton: {
+        minHeight: 64,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        marginBottom: 10,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        padding: 11,
+    },
+
+    clearStyleButtonActive: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    clearStyleIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    clearStyleCopy: {
+        flex: 1,
+    },
+
+    clearStyleTitle: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        fontWeight: "800",
+    },
+
+    clearStyleSubtitle: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
+    clearStyleActionText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
+
+    catalogLoadingRow: {
+        minHeight: 42,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        marginBottom: 8,
+    },
+
+    catalogLoadingText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    bannerCatalogRow: {
+        gap: 10,
+        paddingRight: 4,
+        paddingBottom: 4,
+    },
+
+    bannerCatalogItem: {
+        width: 184,
+        minHeight: 188,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        padding: 9,
+    },
+
+    bannerCatalogPreview: {
+        height: 82,
+        overflow: "hidden",
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    bannerCatalogImage: {
+        width: "100%",
+        height: "100%",
+    },
+
+    bannerCatalogEmpty: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    catalogActiveBadge: {
+        position: "absolute",
+        right: 7,
+        top: 7,
+        minHeight: 22,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        borderRadius: 999,
+        backgroundColor: colors.accent,
+        paddingHorizontal: 7,
+    },
+
+    catalogActiveBadgeText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        fontWeight: "900",
+        textTransform: "uppercase",
+    },
+
+    bannerCatalogTitle: {
+        marginTop: 9,
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        fontWeight: "800",
+    },
+
+    bannerCatalogSubtitle: {
+        minHeight: 34,
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        lineHeight: 16,
+    },
+
+    catalogEmptyState: {
+        minHeight: 56,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+
+    catalogEmptyText: {
+        flex: 1,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    editActions: {
+        flexDirection: "row",
+        gap: 10,
+        marginTop: 16,
+        paddingTop: 14,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+    },
+
+    cancelEditButton: {
+        flex: 1,
+        minHeight: 50,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+        paddingHorizontal: 16,
+    },
+
+    cancelEditText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+        fontWeight: "800",
+    },
+
+    saveEditButton: {
+        flex: 1.5,
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderRadius: 14,
+        backgroundColor: colors.accent,
+        paddingHorizontal: 16,
+    },
+
+    saveEditButtonDisabled: {
+        opacity: 0.6,
+    },
+
+    saveEditText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+        fontWeight: "900",
+        letterSpacing: 0.2,
+    },
+
     deleteConfirmText: {
-        color: "#A8B4CE",
+        color: colors.textSecondary,
         fontSize: 13,
         lineHeight: 20,
         marginBottom: 12,
     },
 
     deleteConfirmTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 14,
         fontWeight: "800",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.surfaceMuted,
         borderRadius: 12,
         paddingHorizontal: 12,
         paddingVertical: 10,
@@ -726,20 +1457,19 @@ export const styles = StyleSheet.create({
 
     confirmDeleteButton: {
         borderRadius: 12,
-        backgroundColor: "#FF6B6B",
+        backgroundColor: colors.danger,
         paddingHorizontal: 16,
         paddingVertical: 10,
     },
 
     confirmDeleteText: {
-        color: "#260707",
+        color: colors.onDanger,
         fontWeight: "800",
     },
 
     settingsModalRoot: {
         flex: 1,
-        justifyContent: "flex-end",
-        backgroundColor: "rgba(2,6,14,0.58)",
+        backgroundColor: colors.card,
     },
 
     settingsBackdropPressable: {
@@ -751,14 +1481,8 @@ export const styles = StyleSheet.create({
     },
 
     settingsSheet: {
-        paddingHorizontal: spacing.lg,
-        paddingTop: spacing.md,
-        borderTopLeftRadius: radii.large,
-        borderTopRightRadius: radii.large,
+        flex: 1,
         backgroundColor: colors.card,
-        borderWidth: 1,
-        borderBottomWidth: 0,
-        borderColor: colors.border,
     },
 
     settingsHandle: {
@@ -766,18 +1490,32 @@ export const styles = StyleSheet.create({
         width: 44,
         height: 4,
         borderRadius: 999,
-        backgroundColor: "rgba(174,184,208,0.42)",
+        backgroundColor: colors.textSecondary,
         marginBottom: 16,
     },
 
     settingsSheetHeader: {
-        marginBottom: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 52,
+        paddingHorizontal: 6,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.borderSoft,
+    },
+
+    settingsHeaderBackButton: {
+        width: 42,
+        height: 42,
+        alignItems: "center",
+        justifyContent: "center",
     },
 
     settingsSheetTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 21,
+        fontWeight: "800",
     },
 
     settingsSheetSubtitle: {
@@ -787,27 +1525,65 @@ export const styles = StyleSheet.create({
         fontSize: 12,
     },
 
-    settingsAction: {
-        minHeight: 66,
+    settingsSearchBar: {
+        minHeight: 38,
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
+        gap: 8,
+        marginTop: 10,
+        marginHorizontal: spacing.lg,
         paddingHorizontal: 12,
-        paddingVertical: 10,
-        marginBottom: 10,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.elevated,
+        borderRadius: 10,
+        backgroundColor: colors.borderSoft,
+    },
+
+    settingsSearchInput: {
+        flex: 1,
+        minHeight: 38,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 15,
+        paddingVertical: 0,
+    },
+
+    settingsEmptySearchText: {
+        marginTop: 28,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        textAlign: "center",
+    },
+
+    settingsContent: {
+        paddingHorizontal: spacing.lg,
+        paddingBottom: 40,
+    },
+
+    settingsSectionTitle: {
+        marginTop: 24,
+        marginBottom: 5,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+        fontWeight: "800",
+    },
+
+    settingsAction: {
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.borderSoft,
+        backgroundColor: colors.card,
     },
 
     settingsActionIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: radii.button,
+        width: 30,
+        height: 30,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
     },
 
     settingsActionCopy: {
@@ -816,15 +1592,15 @@ export const styles = StyleSheet.create({
 
     settingsActionTitle: {
         color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 14,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
 
     settingsActionSubtitle: {
         marginTop: 3,
-        color: colors.textTertiary,
+        color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 11,
+        fontSize: 12,
     },
 
     settingsTestAction: {
@@ -836,16 +1612,16 @@ export const styles = StyleSheet.create({
     },
 
     logoutAction: {
-        borderColor: "rgba(255,138,138,0.16)",
-        backgroundColor: "rgba(255,138,138,0.06)",
+        borderBottomColor: colors.borderSoft,
+        backgroundColor: colors.card,
     },
 
     logoutActionIcon: {
-        backgroundColor: "rgba(255,138,138,0.12)",
+        backgroundColor: "transparent",
     },
 
     logoutActionTitle: {
-        color: "#FF8A8A",
+        color: colors.danger,
     },
 
-});
+}));

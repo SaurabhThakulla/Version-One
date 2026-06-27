@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -91,6 +92,45 @@ export const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: "900",
     },
+    websiteNotice: {
+        marginTop: 16,
+        minHeight: 72,
+        borderRadius: radii.card,
+        paddingHorizontal: 13,
+        paddingVertical: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 11,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    websiteNoticeIcon: {
+        width: 44,
+        height: 44,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    websiteNoticeCopy: {
+        flex: 1,
+    },
+    websiteNoticeTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 14,
+        fontWeight: "900",
+    },
+    websiteNoticeText: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 17,
+    },
     stateCard: {
         minHeight: 130,
         marginTop: 20,
@@ -126,7 +166,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     retryButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "900",
@@ -134,12 +174,12 @@ export const styles = StyleSheet.create({
     coinIcon: {
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#FFD45A",
+        backgroundColor: colors.warning,
         borderWidth: 1,
-        borderColor: "#F1B935",
+        borderColor: colors.warning,
     },
     coinIconText: {
-        color: "#3A2800",
+        color: colors.onAccent,
         fontWeight: "900",
     },
     adCard: {
@@ -198,7 +238,7 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     adButtonText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "900",
@@ -223,7 +263,7 @@ export const styles = StyleSheet.create({
     },
     sectionSubtitle: {
         marginTop: 5,
-        color: "#91A2C3",
+        color: colors.textSecondary,
         fontSize: 12,
         lineHeight: 17,
     },
@@ -261,13 +301,13 @@ export const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     popularBadgeText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontSize: 10,
         fontWeight: "900",
     },
     planTitle: {
         paddingRight: 54,
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 15,
         fontWeight: "900",
     },
@@ -287,13 +327,53 @@ export const styles = StyleSheet.create({
         borderRadius: 999,
         paddingHorizontal: 9,
         paddingVertical: 5,
-        backgroundColor: "rgba(255,255,255,0.06)",
+        backgroundColor: colors.surfaceMuted,
     },
     durationText: {
-        color: "#B9C8E8",
+        color: colors.textSecondary,
         fontSize: 11,
         fontWeight: "700",
         textTransform: "capitalize",
+    },
+    planStatusBox: {
+        minHeight: 54,
+        marginTop: 12,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        paddingHorizontal: 10,
+        paddingVertical: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    planStatusBoxAvailable: {
+        borderColor: colors.successBorder,
+        backgroundColor: colors.successSoft,
+    },
+    planStatusBoxLocked: {
+        borderColor: colors.warningBorder,
+        backgroundColor: colors.warningSoft,
+    },
+    planStatusCopy: {
+        flex: 1,
+    },
+    planStatusTitle: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        fontWeight: "900",
+    },
+    planStatusTitleAvailable: {
+        color: colors.success,
+    },
+    planStatusTitleLocked: {
+        color: colors.warning,
+    },
+    planStatusSubtitle: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 14,
     },
     planDivider: {
         height: 1,
@@ -310,7 +390,7 @@ export const styles = StyleSheet.create({
     },
     benefitText: {
         flex: 1,
-        color: "#B9C8E8",
+        color: colors.textSecondary,
         fontSize: 11,
         lineHeight: 16,
     },
@@ -333,6 +413,16 @@ export const styles = StyleSheet.create({
     bannerList: {
         gap: 9,
     },
+    inlineListHeader: {
+        paddingTop: 8,
+        paddingBottom: 2,
+    },
+    inlineListTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 13,
+        fontWeight: "900",
+    },
     bannerCard: {
         minHeight: 76,
         borderRadius: 17,
@@ -340,9 +430,9 @@ export const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
         gap: 11,
-        backgroundColor: "#0D1527",
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: "rgba(103,129,179,0.25)",
+        borderColor: colors.accentBorder,
     },
     bannerPreview: {
         width: 58,
@@ -350,21 +440,30 @@ export const styles = StyleSheet.create({
         borderRadius: 13,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
         borderColor: colors.accentBorder,
+    },
+    profileShopImage: {
+        width: "84%",
+        height: "84%",
+    },
+    bannerPreviewImage: {
+        width: "100%",
+        height: "100%",
+        borderRadius: 13,
     },
     bannerCopy: {
         flex: 1,
     },
     bannerTitle: {
-        color: "#F5F7FF",
+        color: colors.text,
         fontSize: 13,
         fontWeight: "900",
     },
     bannerSubtitle: {
         marginTop: 4,
-        color: "#91A2C3",
+        color: colors.textSecondary,
         fontSize: 11,
     },
     coinButton: {
@@ -375,18 +474,18 @@ export const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         gap: 5,
-        backgroundColor: "rgba(255,212,90,0.08)",
+        backgroundColor: colors.warningSoft,
         borderWidth: 1,
-        borderColor: "rgba(255,212,90,0.34)",
+        borderColor: colors.warningBorder,
     },
     coinButtonText: {
-        color: "#FFD45A",
+        color: colors.warning,
         fontSize: 12,
         fontWeight: "900",
     },
     coinButtonOwned: {
-        backgroundColor: "rgba(48,209,88,0.08)",
-        borderColor: "rgba(48,209,88,0.34)",
+        backgroundColor: colors.successSoft,
+        borderColor: colors.successBorder,
     },
     coinButtonOwnedText: {
         color: colors.success,
@@ -412,15 +511,15 @@ export const styles = StyleSheet.create({
         borderRadius: 15,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "rgba(200,255,99,0.09)",
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: "rgba(200,255,99,0.18)",
+        borderColor: colors.accentStrong,
     },
     premiumBenefitText: {
-        color: "#B9C8E8",
+        color: colors.textSecondary,
         fontSize: 10,
         lineHeight: 13,
         textAlign: "center",
         fontWeight: "700",
     },
-});
+}));

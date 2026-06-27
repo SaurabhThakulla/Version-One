@@ -16,6 +16,7 @@ import Animated, {
     withSpring,
     withTiming,
 } from "react-native-reanimated";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,23 +26,25 @@ import CreateActionCard from "../../components/ui/CreateActionCard";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { Category } from "../../api/categories";
-import { Task } from "../../api/tasks";
+import { Task, type TasksResponse } from "../../api/tasks";
 import { useCategoriesQuery, useTasksQuery } from "../../hooks/queries/useTasksQuery";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useAddTaskMutation,
     useDeleteTaskMutation,
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
+import { useButtonLock } from "../../hooks/useButtonLock";
 import { colors } from "../../styling/theme";
+import { useThemeStore } from "../../store/themeStore";
 
 type NavigationProp = NativeStackNavigationProp<any>;
-
-const COLORS = [colors.accent];
 
 type TaskRowProps = {
     item: Task;
     isMutating: boolean;
+    isToggleLocked: boolean;
     onDelete: (taskId: string, taskTitle: string) => void;
     onToggle: (taskId: string, currentStatus: boolean) => void;
 };
@@ -49,9 +52,11 @@ type TaskRowProps = {
 const TaskRow = memo(function TaskRow({
     item,
     isMutating,
+    isToggleLocked,
     onDelete,
     onToggle,
 }: TaskRowProps) {
+    useThemeStore((state) => state.scheme);
     const scale = useSharedValue(1);
     const fillOpacity = useSharedValue(item.status ? 1 : 0);
     const animatedCheckStyle = useAnimatedStyle(() => ({
@@ -82,11 +87,11 @@ const TaskRow = memo(function TaskRow({
                     onLongPress={() => {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     }}
-                    disabled={isMutating || item.id.startsWith("temp-")}
+                    disabled={isMutating || isToggleLocked || item.id.startsWith("temp-")}
                 >
                     <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
                     <Animated.View style={animatedCheckStyle}>
-                        <Ionicons name="checkmark" size={15} color={colors.background} />
+                        <Ionicons name="checkmark" size={15} color={colors.onAccent} />
                     </Animated.View>
                 </TouchableOpacity>
                 <Text
@@ -110,7 +115,8 @@ export default function TaskScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<any>();
     const categoryIdFromRoute = route.params?.categoryId;
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
+    const queryClient = useQueryClient();
 
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
     const [showModal, setShowModal] = useState(false);
@@ -122,11 +128,12 @@ export default function TaskScreen() {
     const addTaskMutation = useAddTaskMutation();
     const updateTaskMutation = useUpdateTaskMutation();
     const deleteTaskMutation = useDeleteTaskMutation();
+    const { isPending: isTaskTogglePending, runAction: runTaskToggleAction } = useButtonLock();
     const categories = useMemo(function () {
         return (categoriesQuery.data?.categories ?? []).map(function (cat: Category, index: number) {
             return {
                 ...cat,
-                color: COLORS[index % COLORS.length],
+                color: colors.accent,
                 short: cat.title.substring(0, 2).toUpperCase(),
             };
         });
@@ -168,28 +175,51 @@ export default function TaskScreen() {
         }
     };
 
-    const handleToggleTask = async (taskId: string, currentStatus: boolean) => {
-        if (!token) return;
+    const handleToggleTask = (taskId: string, currentStatus: boolean) => {
+        if (!token || !selectedCategoryId) return;
 
         if (taskId.startsWith("temp-")) {
             setToastMsg("Please wait for task sync");
             return;
         }
 
-        setMutatingTaskId(taskId);
-        try {
-            const response = await updateTaskMutation.mutateAsync({
-                taskId,
-                status: !currentStatus,
-            });
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to update task");
+        void runTaskToggleAction(async () => {
+            const nextStatus = !currentStatus;
+            const tasksQueryKey = queryKeys.tasks.byCategory(selectedCategoryId);
+            const previousTasks = queryClient.getQueryData<TasksResponse>(tasksQueryKey);
+
+            setMutatingTaskId(taskId);
+            if (previousTasks) {
+                queryClient.setQueryData<TasksResponse>(tasksQueryKey, {
+                    ...previousTasks,
+                    tasks: previousTasks.tasks.map((task) =>
+                        task.id === taskId
+                            ? { ...task, status: nextStatus }
+                            : task
+                    ),
+                });
             }
-        } catch (error) {
-            setToastMsg("Failed to update task");
-        } finally {
-            setMutatingTaskId(null);
-        }
+
+            try {
+                const response = await updateTaskMutation.mutateAsync({
+                    taskId,
+                    status: nextStatus,
+                });
+                if (!response.success) {
+                    if (previousTasks) {
+                        queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
+                    }
+                    setToastMsg(response.message || "Failed to update task");
+                }
+            } catch (error) {
+                if (previousTasks) {
+                    queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
+                }
+                setToastMsg("Failed to update task");
+            } finally {
+                setMutatingTaskId(null);
+            }
+        });
     };
 
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
@@ -242,17 +272,17 @@ export default function TaskScreen() {
                     alignItems: "center",
                     paddingHorizontal: 16,
                     paddingVertical: 12,
-                    backgroundColor: "#0A0F1B",
+                    backgroundColor: colors.card,
                     borderBottomWidth: 1,
-                    borderBottomColor: "#0F1620",
+                    borderBottomColor: colors.border,
                 }}>
                     <TouchableOpacity
                         onPress={() => navigation.goBack()}
-                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#0F1620" }}
+                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
                     >
-                        <Ionicons name="arrow-back" size={20} color="#F5F7FF" />
+                        <Ionicons name="arrow-back" size={20} color={colors.text} />
                     </TouchableOpacity>
-                    <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
                         {selectedCategory?.title} Tasks
                     </Text>
                 </View>
@@ -260,7 +290,7 @@ export default function TaskScreen() {
 
             {/* Category Tabs */}
             <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-                <Text style={{ color: "#7383A6", fontSize: 12, fontWeight: "600", marginBottom: 8, textTransform: "uppercase" }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 8, textTransform: "uppercase" }}>
                     Categories
                 </Text>
             </View>
@@ -288,12 +318,12 @@ export default function TaskScreen() {
             </View>
 
             {/* Tasks List */}
-            <Text style={{ color: "#7383A6", fontSize: 12, fontWeight: "600", marginHorizontal: 16, marginBottom: 8, textTransform: "uppercase" }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginHorizontal: 16, marginBottom: 8, textTransform: "uppercase" }}>
                 {selectedCategory?.title} Tasks
             </Text>
 
             {tasksQuery.isError ? (
-                <Text style={{ color: "#FF8A8A", marginHorizontal: 16, marginTop: 20 }}>
+                <Text style={{ color: colors.danger, marginHorizontal: 16, marginTop: 20 }}>
                     Could not load tasks. Pull back here or reopen the screen to retry.
                 </Text>
             ) : loadingTasks ? (
@@ -310,7 +340,7 @@ export default function TaskScreen() {
                         index,
                     })}
                     ListEmptyComponent={
-                        <Text style={{ color: "#7383A6", textAlign: "center", paddingVertical: 28 }}>
+                        <Text style={{ color: colors.textSecondary, textAlign: "center", paddingVertical: 28 }}>
                             No tasks yet
                         </Text>
                     }
@@ -318,6 +348,7 @@ export default function TaskScreen() {
                         <TaskRow
                             item={item}
                             isMutating={mutatingTaskId === item.id}
+                            isToggleLocked={isTaskTogglePending}
                             onDelete={handleDeleteTask}
                             onToggle={handleToggleTask}
                         />
@@ -331,24 +362,24 @@ export default function TaskScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingDelete(null)}
             >
-                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Task</Text>
-                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Task</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                             Delete "{pendingDelete?.title}"?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                             <TouchableOpacity
                                 onPress={() => setPendingDelete(null)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDeleteTask}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -361,41 +392,41 @@ export default function TaskScreen() {
                 animationType="slide"
                 onRequestClose={() => setShowModal(false)}
             >
-                <SafeAreaView style={{ flex: 1, backgroundColor: "#050A14" }}>
+                <SafeAreaView style={{ flex: 1, backgroundColor: colors.card }}>
                     <View style={{
                         flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "space-between",
                         paddingHorizontal: 16,
                         paddingVertical: 12,
-                        backgroundColor: "#0A0F1B",
+                        backgroundColor: colors.card,
                         borderBottomWidth: 1,
-                        borderBottomColor: "#0F1620",
+                        borderBottomColor: colors.border,
                     }}>
                         <View>
-                            <Text style={{ color: "#7383A6", fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
+                            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
                                 Category Tasks
                             </Text>
-                            <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginTop: 4 }}>
+                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 4 }}>
                                 {selectedCategory?.title}
                             </Text>
                         </View>
                         <TouchableOpacity
                             onPress={() => setShowModal(false)}
-                            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#0F1620" }}
+                            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
                         >
-                            <Ionicons name="close" size={24} color="#F5F7FF" />
+                            <Ionicons name="close" size={24} color={colors.text} />
                         </TouchableOpacity>
                     </View>
 
                     <View style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 12 }}>
-                        <Text style={{ color: "#7383A6", fontSize: 12, fontWeight: "600", marginBottom: 12, textTransform: "uppercase" }}>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 12, textTransform: "uppercase" }}>
                             {tasks.length} tasks
                         </Text>
 
                         {tasks.length === 0 ? (
                             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                                <Text style={{ color: "#7383A6", fontSize: 16 }}>No tasks yet</Text>
+                                <Text style={{ color: colors.textSecondary, fontSize: 16 }}>No tasks yet</Text>
                             </View>
                         ) : (
                             <FlatList
@@ -405,7 +436,7 @@ export default function TaskScreen() {
                                     <View style={{
                                         flexDirection: "row",
                                         alignItems: "center",
-                                        backgroundColor: "#0F1620",
+                                        backgroundColor: colors.card,
                                         marginBottom: 10,
                                         padding: 12,
                                         borderRadius: 8,
@@ -414,23 +445,27 @@ export default function TaskScreen() {
                                     }}>
                                         <TouchableOpacity
                                             onPress={() => handleToggleTask(item.id, item.status)}
-                                            disabled={mutatingTaskId === item.id || item.id.startsWith("temp-")}
+                                            disabled={
+                                                mutatingTaskId === item.id ||
+                                                isTaskTogglePending ||
+                                                item.id.startsWith("temp-")
+                                            }
                                             style={{
                                                 width: 24,
                                                 height: 24,
                                                 borderRadius: 6,
                                                 borderWidth: 2,
-                                                borderColor: item.status ? selectedCategory?.color : "#7383A6",
+                                                borderColor: item.status ? selectedCategory?.color : colors.textSecondary,
                                                 backgroundColor: item.status ? selectedCategory?.color : "transparent",
                                                 alignItems: "center",
                                                 justifyContent: "center",
                                             }}
                                         >
-                                            {item.status && <Ionicons name="checkmark" size={14} color="#0D1117" />}
+                                            {item.status && <Ionicons name="checkmark" size={14} color={colors.onAccent} />}
                                         </TouchableOpacity>
 
                                         <Text style={{
-                                            color: item.status ? "#7383A6" : "#F5F7FF",
+                                            color: item.status ? colors.textSecondary : colors.text,
                                             fontSize: 14,
                                             fontWeight: "600",
                                             marginLeft: 12,
@@ -441,7 +476,7 @@ export default function TaskScreen() {
                                         </Text>
 
                                         <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)} disabled={mutatingTaskId === item.id}>
-                                            <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
+                                            <Ionicons name="trash-outline" size={16} color={colors.danger} />
                                         </TouchableOpacity>
                                     </View>
                                 )}

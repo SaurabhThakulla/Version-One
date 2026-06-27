@@ -15,7 +15,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { Category } from "../../api/categories";
 import { useAuthStore } from "../../store/authStore";
-import { useCategoriesQuery } from "../../hooks/queries/useTasksQuery";
+import {
+    type TaskCompletionSummary,
+    useCategoriesQuery,
+    useOverallTaskCompletionQuery,
+} from "../../hooks/queries/useTasksQuery";
+import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useAddCategoryMutation,
@@ -24,8 +29,6 @@ import {
 import { colors } from "../../styling/theme";
 
 type NavigationProp = NativeStackNavigationProp<any>;
-
-const COLORS = [colors.accent];
 
 type UICategory = Category & {
     short: string;
@@ -38,81 +41,139 @@ type UICategory = Category & {
     kind: "custom" | "workout" | "nutrition";
 };
 
-const toUICategory = (cat: Category, index: number): UICategory => ({
-    ...cat,
-    short: cat.title.substring(0, 2).toUpperCase(),
-    description: "Tap to manage tasks",
-    tasks: "0 tasks",
-    completed: 0,
-    left: 0,
-    color: COLORS[index % COLORS.length],
-    progress: "0%",
-    kind: "custom",
-});
+const WORKOUT_GOAL_TOTAL = 1;
+const BUILT_IN_CATEGORY_TITLES = new Set(["workout", "nutrition", "nutrients"]);
 
-const BUILT_IN_CATEGORIES: UICategory[] = [
-    {
-        id: "builtin-workout",
-        userid: "",
-        createdAt: "",
-        title: "Workout",
-        short: "WO",
-        description: "Open your workout splits and training logs",
-        tasks: "Workout plans",
-        completed: 0,
-        left: 0,
+const padDatePart = (value: number) => String(value).padStart(2, "0");
+
+const getLocalDateKey = (date = new Date()) =>
+    `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+
+const getProgressPercent = (completed: number, total: number) =>
+    total > 0 ? Math.round((completed / total) * 100) : 0;
+
+const getTaskLabel = (total: number) =>
+    `${total} task${total === 1 ? "" : "s"}`;
+
+const getStatValue = (value: number, loading: boolean) =>
+    loading ? "--" : String(value);
+
+const toUICategory = (cat: Category, summary?: TaskCompletionSummary): UICategory => {
+    const total = summary?.total ?? 0;
+    const completed = summary?.completed ?? 0;
+    const left = Math.max(total - completed, 0);
+
+    return {
+        ...cat,
+        short: cat.title.substring(0, 2).toUpperCase(),
+        description: "Tap to manage tasks",
+        tasks: getTaskLabel(total),
+        completed,
+        left,
         color: colors.accent,
-        progress: "0%",
-        kind: "workout",
-    },
-    {
-        id: "builtin-nutrition",
-        userid: "",
-        createdAt: "",
-        title: "Nutrition",
-        short: "NU",
-        description: "Open your nutrition diary and meal tracking",
-        tasks: "Nutrition diary",
-        completed: 0,
-        left: 0,
-        color: colors.accent,
-        progress: "0%",
-        kind: "nutrition",
-    },
-];
+        progress: `${getProgressPercent(completed, total)}%`,
+        kind: "custom",
+    };
+};
 
-function mergeBuiltInCategories(categories: UICategory[]) {
-    const hiddenDuplicateTitles = new Set(["workout", "nutrition", "nutrients"]);
-    const customCategories = categories.filter((category) => !hiddenDuplicateTitles.has(category.title.trim().toLowerCase()));
+const createBuiltInCategories = (workoutDone: boolean): UICategory[] => {
+    const workoutCompleted = workoutDone ? 1 : 0;
 
-    return [...BUILT_IN_CATEGORIES, ...customCategories];
+    return [
+        {
+            id: "builtin-workout",
+            userid: "",
+            createdAt: "",
+            title: "Workout",
+            short: "WO",
+            description: workoutDone
+                ? "Workout completed today"
+                : "Open your workout splits and training logs",
+            tasks: "Workout goal",
+            completed: workoutCompleted,
+            left: WORKOUT_GOAL_TOTAL - workoutCompleted,
+            get color() {
+                return colors.accent;
+            },
+            progress: `${getProgressPercent(workoutCompleted, WORKOUT_GOAL_TOTAL)}%`,
+            kind: "workout",
+        },
+        {
+            id: "builtin-nutrition",
+            userid: "",
+            createdAt: "",
+            title: "Nutrition",
+            short: "NU",
+            description: "Open your nutrition diary and meal tracking",
+            tasks: "Nutrition diary",
+            completed: 0,
+            left: 0,
+            get color() {
+                return colors.accent;
+            },
+            progress: "0%",
+            kind: "nutrition",
+        },
+    ];
+};
+
+function mergeBuiltInCategories(categories: UICategory[], builtInCategories: UICategory[]) {
+    const customCategories = categories.filter((category) => !BUILT_IN_CATEGORY_TITLES.has(category.title.trim().toLowerCase()));
+
+    return [...builtInCategories, ...customCategories];
 }
 
 export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const categoriesQuery = useCategoriesQuery();
+    const taskCompletionQuery = useOverallTaskCompletionQuery();
+    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const addCategoryMutation = useAddCategoryMutation();
     const deleteCategoryMutation = useDeleteCategoryMutation();
+    const todayDate = getLocalDateKey();
+    const workoutsToday = useMemo(function () {
+        return (workoutHistoryQuery.data?.sessions ?? []).filter(function (session) {
+            const reference = session.finishedAt ?? session.startedAt;
+            return reference ? getLocalDateKey(new Date(reference)) === todayDate : false;
+        });
+    }, [todayDate, workoutHistoryQuery.data?.sessions]);
+    const workoutDone = workoutsToday.length > 0;
+    const builtInCategories = useMemo(function () {
+        return createBuiltInCategories(workoutDone);
+    }, [workoutDone]);
+    const taskCompletion = taskCompletionQuery.data;
+    const categoryTaskSummaries = taskCompletion?.byCategory ?? {};
+    const taskTotal = taskCompletion?.total ?? 0;
+    const taskCompleted = taskCompletion?.completed ?? 0;
+    const planTotal = taskTotal + WORKOUT_GOAL_TOTAL;
+    const planCompleted = taskCompleted + (workoutDone ? 1 : 0);
+    const planActive = Math.max(planTotal - planCompleted, 0);
+    const statsLoading =
+        (taskCompletionQuery.isLoading && !taskCompletion) ||
+        (workoutHistoryQuery.isLoading && !workoutHistoryQuery.data);
     const categories = useMemo(function () {
         if (!token) {
-            return BUILT_IN_CATEGORIES;
+            return builtInCategories;
         }
 
         if (!categoriesQuery.data?.success) {
-            return BUILT_IN_CATEGORIES;
+            return builtInCategories;
         }
 
         return mergeBuiltInCategories(
-            categoriesQuery.data.categories.map(function (cat, index) {
-                return toUICategory(cat, index + BUILT_IN_CATEGORIES.length);
-            })
+            categoriesQuery.data.categories.map(function (cat) {
+                return toUICategory(cat, categoryTaskSummaries[cat.id]);
+            }),
+            builtInCategories
         );
-    }, [categoriesQuery.data, token]);
+    }, [builtInCategories, categoriesQuery.data, categoryTaskSummaries, token]);
 
     useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
+    useRefreshOnFocus(taskCompletionQuery.refetch, Boolean(token));
+    useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
 
     const handleCreateCategory = async (title: string, _description: string) => {
         const normalizedTitle = title.trim();
@@ -209,6 +270,7 @@ export default function CategoriesScreen() {
                 <Text style={styles.sectionRight}>{categories.length} total</Text>
             </View>
             <CreateActionCard
+                style={styles.actionCard}
                 title="Add Category"
                 description="Create and organize your diet and habit categories."
                 iconName="view-grid-plus-outline"
@@ -222,23 +284,23 @@ export default function CategoriesScreen() {
             <View style={styles.statsRow}>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>Total</Text>
-                    <Text style={styles.statValue}>{categories.length}</Text>
-                    <Text style={styles.statNote}>categories queued</Text>
+                    <Text style={styles.statValue}>{getStatValue(planTotal, statsLoading)}</Text>
+                    <Text style={styles.statNote}>planned</Text>
                 </View>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>Done</Text>
-                    <Text style={styles.statValue}>0</Text>
-                    <Text style={styles.statNote}>completed today</Text>
+                    <Text style={styles.statValue}>{getStatValue(planCompleted, statsLoading)}</Text>
+                    <Text style={styles.statNote}>complete</Text>
                 </View>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>Active</Text>
-                    <Text style={styles.statValue}>{categories.length}</Text>
-                    <Text style={styles.statNote}>categories live</Text>
+                    <Text style={styles.statValue}>{getStatValue(planActive, statsLoading)}</Text>
+                    <Text style={styles.statNote}>left</Text>
                 </View>
             </View>
 
             {categories.map((item) => (
-                <View key={item.id} style={{ position: "relative" }}>
+                <View key={item.id} style={styles.categoryCardWrap}>
                     <TouchableOpacity 
                         style={styles.categoryCard}
                         onPress={() => handleCategoryCardPress(item)}
@@ -299,24 +361,24 @@ export default function CategoriesScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingDelete(null)}
             >
-                <View style={{ flex: 1, backgroundColor: "rgba(5,10,20,0.72)", justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: "#0A0F1B", borderRadius: 18, borderWidth: 1, borderColor: "#24324A", padding: 18 }}>
-                        <Text style={{ color: "#F5F7FF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Category</Text>
-                        <Text style={{ color: "#A8B4CE", fontSize: 14, marginBottom: 18 }}>
+                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
+                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Category</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                             Delete "{pendingDelete?.title}"?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                             <TouchableOpacity
                                 onPress={() => setPendingDelete(null)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#152033" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: "#F5F7FF", fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDeleteCategory}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: "#FF6B6B" }}
+                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: "#0A0F1B", fontWeight: "700" }}>Delete</Text>
+                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>

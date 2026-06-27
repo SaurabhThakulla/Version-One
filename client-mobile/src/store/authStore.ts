@@ -1,9 +1,14 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
+import { clearPersistedQueryCache } from "../lib/queryClient";
 import type { UserRole } from "../types/user";
 
-const TOKEN_KEY = process.env.EXPO_PUBLIC_TOKEN_KEY?.trim() || "auth_token";
+const LEGACY_TOKEN_KEY = process.env.EXPO_PUBLIC_TOKEN_KEY?.trim() || "auth_token";
+const ACCESS_TOKEN_KEY =
+	process.env.EXPO_PUBLIC_ACCESS_TOKEN_KEY?.trim() || LEGACY_TOKEN_KEY;
+const REFRESH_TOKEN_KEY =
+	process.env.EXPO_PUBLIC_REFRESH_TOKEN_KEY?.trim() || "auth_refresh_token";
 const USER_KEY = process.env.EXPO_PUBLIC_USER_KEY?.trim() || "auth_user";
 
 export type User = {
@@ -14,63 +19,199 @@ export type User = {
 	role?: UserRole;
 };
 
+export type AuthTokens = {
+	accessToken: string;
+	refreshToken?: string | null;
+};
+
+export type AuthSession = AuthTokens & {
+	user?: User | null;
+};
+
 type AuthState = {
-	token: string | null;
+	accessToken: string | null;
+	refreshToken: string | null;
 	user: User | null;
 	isHydrated: boolean;
-	setToken: (token: string) => Promise<void>;
-	setUser: (user: User) => Promise<void>;
+
+	/**
+	 * Deprecated compatibility alias. Prefer accessToken in new code.
+	 */
+	token: string | null;
+
+	setAuthSession: (session: AuthSession) => Promise<void>;
+	setTokens: (tokens: AuthTokens) => Promise<void>;
+	setToken: (accessToken: string, refreshToken?: string | null) => Promise<void>;
+	setUser: (user: User | null) => Promise<void>;
+	hydrateAuth: () => Promise<void>;
 	hydrateToken: () => Promise<void>;
+	clearAuth: () => Promise<void>;
 	clearToken: () => Promise<void>;
 };
 
-export const useAuthStore = create<AuthState>((set) => ({
-	token: null,
-	user: null,
-	isHydrated: false,
-	setToken: async (token) => {
+const persistString = async (key: string, value: string | null) => {
+	if (value) {
+		await SecureStore.setItemAsync(key, value);
+		return;
+	}
+
+	await SecureStore.deleteItemAsync(key);
+};
+
+const persistUser = async (user: User | null) => {
+	if (user) {
+		await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+		return;
+	}
+
+	await SecureStore.deleteItemAsync(USER_KEY);
+};
+
+const readStoredUser = async () => {
+	const userJson = await SecureStore.getItemAsync(USER_KEY);
+	if (!userJson) return null;
+
+	try {
+		return JSON.parse(userJson) as User;
+	} catch {
+		await SecureStore.deleteItemAsync(USER_KEY);
+		return null;
+	}
+};
+
+const readAccessToken = async () => {
+	const accessToken = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+	if (accessToken || ACCESS_TOKEN_KEY === LEGACY_TOKEN_KEY) {
+		return accessToken;
+	}
+
+	return SecureStore.getItemAsync(LEGACY_TOKEN_KEY);
+};
+
+const deleteAccessTokenKeys = async () => {
+	await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
+	if (ACCESS_TOKEN_KEY !== LEGACY_TOKEN_KEY) {
+		await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
+	}
+};
+
+export const useAuthStore = create<AuthState>((set, get) => {
+	const setAuthSession: AuthState["setAuthSession"] = async ({
+		accessToken,
+		refreshToken = null,
+		user,
+	}) => {
 		try {
-			await SecureStore.setItemAsync(TOKEN_KEY, token);
+			await Promise.all([
+				persistString(ACCESS_TOKEN_KEY, accessToken),
+				persistString(REFRESH_TOKEN_KEY, refreshToken),
+				user === undefined ? Promise.resolve() : persistUser(user),
+			]);
 		} catch (err) {
-			// Fail gracefully — still update in-memory state so UI can proceed.
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore.setItemAsync failed:", err);
+			// Fail gracefully: in-memory auth still lets the current session proceed.
 		} finally {
-			set({ token, isHydrated: true });
+			set((state) => ({
+				accessToken,
+				refreshToken,
+				user: user === undefined ? state.user : user,
+				token: accessToken,
+				isHydrated: true,
+			}));
 		}
-	},
-	setUser: async (user) => {
+	};
+
+	const setTokens: AuthState["setTokens"] = async ({ accessToken, refreshToken }) => {
+		const nextRefreshToken =
+			refreshToken === undefined ? get().refreshToken : refreshToken;
+
 		try {
-			await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+			await Promise.all([
+				persistString(ACCESS_TOKEN_KEY, accessToken),
+				refreshToken === undefined
+					? Promise.resolve()
+					: persistString(REFRESH_TOKEN_KEY, refreshToken),
+			]);
 		} catch (err) {
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore.setItemAsync (user) failed:", err);
+		} finally {
+			set({
+				accessToken,
+				refreshToken: nextRefreshToken,
+				token: accessToken,
+				isHydrated: true,
+			});
+		}
+	};
+
+	const setUser: AuthState["setUser"] = async (user) => {
+		try {
+			await persistUser(user);
+		} catch (err) {
 		} finally {
 			set({ user });
 		}
-	},
-	hydrateToken: async () => {
+	};
+
+	const hydrateAuth = async () => {
 		try {
-			const token = await SecureStore.getItemAsync(TOKEN_KEY);
-			const userJson = await SecureStore.getItemAsync(USER_KEY);
-			const user = userJson ? JSON.parse(userJson) : null;
-			set({ token, user, isHydrated: true });
+			const [accessToken, refreshToken, user] = await Promise.all([
+				readAccessToken(),
+				SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+				readStoredUser(),
+			]);
+
+			set({
+				accessToken,
+				refreshToken,
+				user,
+				token: accessToken,
+				isHydrated: true,
+			});
 		} catch (err) {
 			// If SecureStore fails or hangs, ensure app still becomes ready.
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore.getItemAsync failed:", err);
-			set({ token: null, user: null, isHydrated: true });
+			set({
+				accessToken: null,
+				refreshToken: null,
+				user: null,
+				token: null,
+				isHydrated: true,
+			});
 		}
-	},
-	clearToken: async () => {
+	};
+
+	const clearAuth = async () => {
 		try {
-			await SecureStore.deleteItemAsync(TOKEN_KEY);
-			await SecureStore.deleteItemAsync(USER_KEY);
+			await Promise.all([
+				deleteAccessTokenKeys(),
+				SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+				SecureStore.deleteItemAsync(USER_KEY),
+				clearPersistedQueryCache(),
+			]);
 		} catch (err) {
-			// eslint-disable-next-line no-console
-			console.warn("SecureStore.deleteItemAsync failed:", err);
 		} finally {
-			set({ token: null, user: null, isHydrated: true });
+			set({
+				accessToken: null,
+				refreshToken: null,
+				user: null,
+				token: null,
+				isHydrated: true,
+			});
 		}
-	},
-}));
+	};
+
+	return {
+		accessToken: null,
+		refreshToken: null,
+		user: null,
+		isHydrated: false,
+		token: null,
+		setAuthSession,
+		setTokens,
+		setToken: (accessToken, refreshToken) =>
+			setTokens({ accessToken, refreshToken }),
+		setUser,
+		hydrateAuth,
+		hydrateToken: hydrateAuth,
+		clearAuth,
+		clearToken: clearAuth,
+	};
+});

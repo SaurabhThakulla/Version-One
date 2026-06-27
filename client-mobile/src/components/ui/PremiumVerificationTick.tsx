@@ -1,6 +1,8 @@
+import { createThemedStyles } from "../../styling/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, View } from "react-native";
 
+import { colors } from "../../styling/theme";
 import type { UserRole } from "../../types/user";
 
 type PremiumVerificationTickProps = {
@@ -22,14 +24,14 @@ export default function PremiumVerificationTick({
             accessibilityRole="image"
             style={styles.container}
         >
-            <Ionicons name="checkmark-circle" size={size} color="#008000" />
+            <Ionicons name="checkmark-circle" size={size} color={colors.success} />
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         alignItems: "center",
         justifyContent: "center",
     },
-});
+}));

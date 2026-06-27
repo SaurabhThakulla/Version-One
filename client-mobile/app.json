@@ -1,55 +1,74 @@
 {
   "expo": {
-    "name": "client-mobile",
+    "name": "AuraX",
     "slug": "aura-tracker",
+    "description": "AURAX is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "backgroundColor": "#050B17",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "scheme": "aurax",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0A0A0A"
+      "backgroundColor": "#050B17"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.saurabhthakullasorganization.auratracker",
+      "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "AURA uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "AURAX uses motion data to count your steps and show daily activity progress."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0A0A0A"
+        "backgroundColor": "#050B17"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "ACTIVITY_RECOGNITION"
+        "ACTIVITY_RECOGNITION",
+        "android.permission.health.READ_STEPS"
       ],
-      "package": "com.saurabhthakullasorganization.auratracker"
+      "package": "com.aurax.fit"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
+      "expo-web-browser",
       "expo-font",
       "expo-notifications",
       [
-        "expo-sensors",
+        "expo-image-picker",
         {
-          "motionPermission": "AURA uses motion data to count your steps and show daily activity progress."
+          "photosPermission": "Allow AURAX to access your photos."
         }
       ],
       [
-        "react-native-google-mobile-ads",
+        "expo-camera",
         {
-          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
-          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+          "cameraPermission": "AURAX uses the camera to scan food barcodes and add products to your nutrition diary."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "AURAX uses motion data to count your steps and show daily activity progress."
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
         }
       ]
     ],

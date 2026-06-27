@@ -1,6 +1,8 @@
+import { createThemedStyles } from "../../styling/theme";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -18,23 +20,42 @@ import { ArrowLeft, Save } from "lucide-react-native";
 
 import {
     FoodDiaryCategory,
+    FoodDiaryNutrients,
     FoodDiaryServingUnit,
 } from "../../api/foodDiary";
+import FoodDiaryOptionPicker, {
+    FoodDiaryPickerOption,
+} from "../../components/foodDiary/FoodDiaryOptionPicker";
 import {
     useAddSelectedFoodDiaryMealMutation,
     useCreateCustomFoodDiaryFoodMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import { RootStackParamList } from "../../types/types";
-import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateFoodScreen">;
 
-const UNITS: FoodDiaryServingUnit[] = [
-    "g", "kg", "oz", "lb", "ml", "l", "fl_oz", "cup",
-    "tbsp", "tsp", "piece", "slice", "serving", "scoop", "packet",
+type MicronutrientKey = keyof FoodDiaryNutrients["micro"];
+
+const UNIT_OPTIONS: Array<FoodDiaryPickerOption<FoodDiaryServingUnit>> = [
+    { value: "g", label: "Grams (g)" },
+    { value: "kg", label: "Kilograms (kg)" },
+    { value: "oz", label: "Ounces (oz)" },
+    { value: "lb", label: "Pounds (lb)" },
+    { value: "ml", label: "Milliliters (ml)" },
+    { value: "l", label: "Liters (l)" },
+    { value: "fl_oz", label: "Fluid ounces (fl oz)" },
+    { value: "cup", label: "Cups" },
+    { value: "tbsp", label: "Tablespoons" },
+    { value: "tsp", label: "Teaspoons" },
+    { value: "piece", label: "Pieces" },
+    { value: "slice", label: "Slices" },
+    { value: "serving", label: "Servings" },
+    { value: "scoop", label: "Scoops" },
+    { value: "packet", label: "Packets" },
 ];
 
-const CATEGORIES: Array<{ value: FoodDiaryCategory; label: string }> = [
+const CATEGORY_OPTIONS: Array<FoodDiaryPickerOption<FoodDiaryCategory>> = [
     { value: "other", label: "Other" },
     { value: "fruits", label: "Fruit" },
     { value: "vegetables", label: "Vegetable" },
@@ -46,6 +67,32 @@ const CATEGORIES: Array<{ value: FoodDiaryCategory; label: string }> = [
     { value: "sweets", label: "Sweet" },
     { value: "fast_food", label: "Fast food" },
 ];
+
+const MICRONUTRIENT_FIELDS: Array<{
+    key: MicronutrientKey;
+    label: string;
+    placeholder: string;
+}> = [
+    { key: "sodium", label: "Sodium (mg)", placeholder: "Optional" },
+    { key: "potassium", label: "Potassium", placeholder: "Optional" },
+    { key: "calcium", label: "Calcium", placeholder: "Optional" },
+    { key: "iron", label: "Iron", placeholder: "Optional" },
+    { key: "vitaminA", label: "Vitamin A", placeholder: "Optional" },
+    { key: "vitaminC", label: "Vitamin C", placeholder: "Optional" },
+    { key: "vitaminD", label: "Vitamin D", placeholder: "Optional" },
+    { key: "vitaminB12", label: "Vitamin B12", placeholder: "Optional" },
+];
+
+const EMPTY_MICRONUTRIENTS: Record<MicronutrientKey, string> = {
+    sodium: "",
+    potassium: "",
+    calcium: "",
+    iron: "",
+    vitaminA: "",
+    vitaminC: "",
+    vitaminD: "",
+    vitaminB12: "",
+};
 
 const MASS_FACTORS: Partial<Record<FoodDiaryServingUnit, number>> = {
     g: 1,
@@ -73,9 +120,10 @@ const getErrorMessage = (error: unknown) => {
 };
 
 export default function CreateFoodScreen({ navigation, route }: Props) {
-    const { mealType, diaryDate } = route.params;
+    const { mealType, diaryDate, barcode: scannedBarcode } = route.params;
     const [name, setName] = useState("");
     const [brandname, setBrandname] = useState("");
+    const [barcode, setBarcode] = useState(scannedBarcode ?? "");
     const [category, setCategory] = useState<FoodDiaryCategory>("other");
     const [servingSize, setServingSize] = useState("100");
     const [servingUnit, setServingUnit] = useState<FoodDiaryServingUnit>("g");
@@ -86,6 +134,9 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     const [carbs, setCarbs] = useState("0");
     const [fat, setFat] = useState("0");
     const [fiber, setFiber] = useState("");
+    const [sugar, setSugar] = useState("");
+    const [micronutrients, setMicronutrients] =
+        useState<Record<MicronutrientKey, string>>(EMPTY_MICRONUTRIENTS);
     const [visibility, setVisibility] = useState<"private" | "public">("private");
     const [feedback, setFeedback] = useState("");
     const [savedFood, setSavedFood] = useState<{
@@ -97,6 +148,19 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     const createFoodMutation = useCreateCustomFoodDiaryFoodMutation();
     const addFoodMutation = useAddSelectedFoodDiaryMealMutation(diaryDate);
     const isSaving = createFoodMutation.isPending || addFoodMutation.isPending;
+
+    const runAfterKeyboardDismiss = (navigate: () => void) => {
+        Keyboard.dismiss();
+        requestAnimationFrame(navigate);
+    };
+
+    const handleGoBack = () => {
+        runAfterKeyboardDismiss(() => navigation.goBack());
+    };
+
+    const returnToDiary = () => {
+        runAfterKeyboardDismiss(() => navigation.pop(2));
+    };
 
     const handleUnitChange = (unit: FoodDiaryServingUnit) => {
         const nextSize = MASS_FACTORS[unit] === undefined ? "1" : unit === "g" ? "100" : "1";
@@ -119,6 +183,24 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
         const parsedCarbs = parseNonNegative(carbs);
         const parsedFat = parseNonNegative(fat);
         const parsedFiber = fiber.trim() ? parseNonNegative(fiber) : undefined;
+        const parsedSugar = sugar.trim() ? parseNonNegative(sugar) : undefined;
+        const parsedMicronutrients: FoodDiaryNutrients["micro"] = {};
+        let hasInvalidMicronutrient = false;
+
+        MICRONUTRIENT_FIELDS.forEach((field) => {
+            const input = micronutrients[field.key].trim();
+            if (!input) {
+                return;
+            }
+
+            const parsedValue = parseNonNegative(input);
+            if (parsedValue === null) {
+                hasInvalidMicronutrient = true;
+                return;
+            }
+
+            parsedMicronutrients[field.key] = parsedValue;
+        });
         const massFactor = MASS_FACTORS[servingUnit];
         const parsedGramWeight = massFactor === undefined
             ? parsePositive(gramWeight)
@@ -138,6 +220,8 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
             || parsedCarbs === null
             || parsedFat === null
             || parsedFiber === null
+            || parsedSugar === null
+            || hasInvalidMicronutrient
         ) {
             setFeedback("Enter valid serving and nutrition values.");
             return;
@@ -150,6 +234,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                 const created = await createFoodMutation.mutateAsync({
                     name: normalizedName,
                     ...(brandname.trim() ? { brandname: brandname.trim() } : {}),
+                    ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
                     foodCategory: category,
                     visibility,
                     servingSize: parsedServingSize,
@@ -168,8 +253,9 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             carbs: parsedCarbs,
                             fat: parsedFat,
                             ...(parsedFiber === undefined ? {} : { fiber: parsedFiber }),
+                            ...(parsedSugar === undefined ? {} : { sugar: parsedSugar }),
                         },
-                        micro: {},
+                        micro: parsedMicronutrients,
                     },
                 });
                 const defaultOption = created.servingOptions.find((option) => option.isDefault)
@@ -204,7 +290,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                 mealType,
                 diaryDate,
             });
-            navigation.pop(2);
+            returnToDiary();
         } catch {
             setFeedback("Food was saved, but could not be added. Tap below to retry.");
         }
@@ -212,13 +298,13 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Go back"
                     style={styles.backButton}
-                    onPress={() => navigation.goBack()}
+                    onPress={handleGoBack}
                 >
                     <ArrowLeft color={colors.text} size={19} />
                 </TouchableOpacity>
@@ -256,59 +342,34 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             placeholderTextColor={colors.textMuted}
                             style={styles.input}
                         />
+                        <Text style={styles.label}>Barcode (optional)</Text>
+                        <TextInput
+                            value={barcode}
+                            onChangeText={setBarcode}
+                            placeholder="Scanned barcode"
+                            placeholderTextColor={colors.textMuted}
+                            keyboardType="number-pad"
+                            style={styles.input}
+                        />
 
-                        <Text style={styles.label}>Category</Text>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.chipRow}
-                        >
-                            {CATEGORIES.map((item) => (
-                                <TouchableOpacity
-                                    key={item.value}
-                                    style={[
-                                        styles.chip,
-                                        category === item.value && styles.chipSelected,
-                                    ]}
-                                    onPress={() => setCategory(item.value)}
-                                >
-                                    <Text style={[
-                                        styles.chipText,
-                                        category === item.value && styles.chipTextSelected,
-                                    ]}>
-                                        {item.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
+                        <FoodDiaryOptionPicker
+                            label="Category"
+                            title="Choose a food category"
+                            value={category}
+                            options={CATEGORY_OPTIONS}
+                            onChange={setCategory}
+                        />
                     </View>
 
                     <View style={styles.card}>
                         <Text style={styles.sectionTitle}>Serving</Text>
-                        <Text style={styles.label}>Unit</Text>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.chipRow}
-                        >
-                            {UNITS.map((unit) => (
-                                <TouchableOpacity
-                                    key={unit}
-                                    style={[
-                                        styles.chip,
-                                        servingUnit === unit && styles.chipSelected,
-                                    ]}
-                                    onPress={() => handleUnitChange(unit)}
-                                >
-                                    <Text style={[
-                                        styles.chipText,
-                                        servingUnit === unit && styles.chipTextSelected,
-                                    ]}>
-                                        {unit}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
+                        <FoodDiaryOptionPicker
+                            label="Unit"
+                            title="Choose a serving unit"
+                            value={servingUnit}
+                            options={UNIT_OPTIONS}
+                            onChange={handleUnitChange}
+                        />
 
                         <View style={styles.twoColumns}>
                             <View style={styles.column}>
@@ -405,6 +466,43 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                                 />
                             </View>
                         </View>
+                        <Text style={styles.label}>Sugar (g, optional)</Text>
+                        <TextInput
+                            value={sugar}
+                            onChangeText={setSugar}
+                            keyboardType="decimal-pad"
+                            placeholder="Optional"
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.input}
+                        />
+                    </View>
+
+                    <View style={styles.card}>
+                        <Text style={styles.sectionTitle}>Micronutrients</Text>
+                        <Text style={styles.helper}>
+                            All micronutrients are optional. Enter only the values available
+                            on the food label.
+                        </Text>
+                        <View style={styles.nutrientGrid}>
+                            {MICRONUTRIENT_FIELDS.map((field) => (
+                                <View key={field.key} style={styles.nutrientColumn}>
+                                    <Text style={styles.label}>{field.label}</Text>
+                                    <TextInput
+                                        value={micronutrients[field.key]}
+                                        onChangeText={(value) => {
+                                            setMicronutrients((current) => ({
+                                                ...current,
+                                                [field.key]: value,
+                                            }));
+                                        }}
+                                        keyboardType="decimal-pad"
+                                        placeholder={field.placeholder}
+                                        placeholderTextColor={colors.textMuted}
+                                        style={styles.input}
+                                    />
+                                </View>
+                            ))}
+                        </View>
                     </View>
 
                     <View style={styles.card}>
@@ -441,10 +539,10 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                         onPress={() => void handleSave()}
                     >
                         {isSaving ? (
-                            <ActivityIndicator color={colors.background} />
+                            <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <>
-                                <Save color={colors.background} size={18} />
+                                <Save color={colors.onAccent} size={18} />
                                 <Text style={styles.saveButtonText}>
                                     {savedFood ? "Retry Add to Diary" : "Save & Add"}
                                 </Text>
@@ -457,7 +555,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.lg },
     flex: { flex: 1 },
     header: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: spacing.md },
@@ -484,17 +582,17 @@ const styles = StyleSheet.create({
         borderColor: colors.border, paddingHorizontal: spacing.md,
         color: colors.text, backgroundColor: colors.surface, fontFamily: fonts.body,
     },
-    chipRow: { gap: spacing.sm, paddingRight: spacing.sm },
-    chip: {
-        borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border,
-        paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-        backgroundColor: colors.surface,
-    },
-    chipSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-    chipText: { color: colors.textTertiary, fontFamily: fonts.labelStrong, fontSize: 11 },
-    chipTextSelected: { color: colors.accent },
     twoColumns: { flexDirection: "row", gap: spacing.sm },
     column: { flex: 1 },
+    nutrientGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: spacing.sm,
+    },
+    nutrientColumn: {
+        width: "48%",
+        flexGrow: 1,
+    },
     helper: {
         marginTop: spacing.sm, color: colors.textMuted, fontFamily: fonts.body,
         fontSize: 10, lineHeight: 15,
@@ -515,7 +613,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.accent,
     },
     saveButtonText: {
-        color: colors.background, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
+        color: colors.onAccent, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
     },
     disabled: { opacity: 0.65 },
-});
+}));

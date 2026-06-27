@@ -1,0 +1,36 @@
+DO $$ BEGIN
+    CREATE TYPE "paddle_coin_order_status" AS ENUM ('pending', 'paid', 'failed', 'cancelled');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "paddle_coin_orders" (
+    "order_id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "user_id" uuid NOT NULL,
+    "coin_pack_id" text NOT NULL,
+    "coins" integer NOT NULL,
+    "amount_minor" integer NOT NULL,
+    "currency" text DEFAULT 'USD' NOT NULL,
+    "status" "paddle_coin_order_status" DEFAULT 'pending' NOT NULL,
+    "idempotency_key" text NOT NULL,
+    "provider_transaction_id" text,
+    "checkout_url" text,
+    "paid_at" timestamp,
+    "created_at" timestamp DEFAULT now() NOT NULL,
+    "updated_at" timestamp DEFAULT now() NOT NULL,
+    CONSTRAINT "paddle_coin_orders_coins_positive" CHECK ("paddle_coin_orders"."coins" > 0),
+    CONSTRAINT "paddle_coin_orders_amount_nonnegative" CHECK ("paddle_coin_orders"."amount_minor" >= 0),
+    CONSTRAINT "paddle_coin_orders_currency_valid" CHECK ("paddle_coin_orders"."currency" = 'USD')
+);
+--> statement-breakpoint
+DO $$ BEGIN
+ ALTER TABLE "paddle_coin_orders" ADD CONSTRAINT "paddle_coin_orders_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
+EXCEPTION
+ WHEN duplicate_object THEN null;
+END $$;
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "paddle_coin_orders_user_idempotency_idx" ON "paddle_coin_orders" USING btree ("user_id","idempotency_key");
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "paddle_coin_orders_provider_transaction_idx" ON "paddle_coin_orders" USING btree ("provider_transaction_id") WHERE "paddle_coin_orders"."provider_transaction_id" is not null;
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "paddle_coin_orders_user_created_idx" ON "paddle_coin_orders" USING btree ("user_id","created_at");

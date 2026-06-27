@@ -1,3 +1,5 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createThemedStyles } from "../styling/theme";
 import React, {
     useState,
     useCallback,
@@ -5,7 +7,7 @@ import React, {
     useLayoutEffect,
     useRef,
 } from "react";
-import { View, StyleSheet, useWindowDimensions } from "react-native";
+import { Linking, View, StyleSheet, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, {
     cancelAnimation,
@@ -23,6 +25,7 @@ import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
+import TopToast from "./TopToast";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
@@ -102,8 +105,11 @@ const REGULAR_SCREENS: TabScreenConfig[] = [
 
 const TAB_TRANSITION_DURATION = 260;
 const TAB_ORDER: MainTabKey[] = [...BOTTOM_NAV_TAB_ORDER, "Shop"];
+const WEBSITE_REMINDER_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const WEBSITE_REMINDER_LAST_SHOWN_KEY = "aura:website-reminder:last-shown";
+const WEBSITE_LOGIN_URL = "https://dashboard.aurax.fit/login";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -132,7 +138,7 @@ const styles = StyleSheet.create({
     screenContainerInactive: {
         display: "none",
     },
-});
+}));
 
 export default function MainShell() {
     const route = useRoute<MainRouteProp>();
@@ -144,6 +150,7 @@ export default function MainShell() {
     const [outgoingTab, setOutgoingTab] = useState<MainTabKey | null>(null);
     const [direction, setDirection] = useState(1);
     const [quickActionsVisible, setQuickActionsVisible] = useState(false);
+    const [websiteReminderVisible, setWebsiteReminderVisible] = useState(false);
     const transitionProgress = useSharedValue(1);
     const transitionId = useRef(0);
     const transitionInProgress = useRef(false);
@@ -206,6 +213,58 @@ export default function MainShell() {
             navigation.setParams({ initialTab: undefined });
         }
     }, [handleTabPress, navigation, route.params?.initialTab]);
+    useEffect(() => {
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let cancelled = false;
+
+        const showReminder = async () => {
+            if (cancelled) return;
+
+            const now = Date.now();
+            await AsyncStorage.setItem(
+                WEBSITE_REMINDER_LAST_SHOWN_KEY,
+                String(now)
+            );
+            setWebsiteReminderVisible(true);
+
+            timeoutId = setTimeout(
+                () => void showReminder(),
+                WEBSITE_REMINDER_INTERVAL_MS
+            );
+        };
+
+        const scheduleReminder = async () => {
+            const storedValue = await AsyncStorage.getItem(
+                WEBSITE_REMINDER_LAST_SHOWN_KEY
+            );
+            const lastShownAt = storedValue ? Number(storedValue) : 0;
+            const elapsedMs = Date.now() - lastShownAt;
+            const nextDelayMs = Math.max(
+                0,
+                WEBSITE_REMINDER_INTERVAL_MS - elapsedMs
+            );
+
+            timeoutId = setTimeout(
+                () => void showReminder(),
+                nextDelayMs
+            );
+        };
+
+        void scheduleReminder();
+
+        return () => {
+            cancelled = true;
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+            }
+        };
+    }, []);
+
+    const handleOpenWebsite = useCallback(() => {
+        void Linking.openURL(WEBSITE_LOGIN_URL).catch(() => {
+            // Ignore: no handler available for the URL on this device.
+        });
+    }, []);
 
     const handleOpenHome = useCallback(() => {
         handleTabPress("Home");
@@ -233,6 +292,18 @@ export default function MainShell() {
 
     const handleOpenHydration = useCallback(() => {
         navigation.navigate("HydrationScreen");
+    }, [navigation]);
+
+    const handleOpenBarcodeScan = useCallback(() => {
+        // No meal context from Home: the scanner asks which meal after a successful
+        // scan and defaults the diary date to today.
+        navigation.navigate("BarcodeScannerScreen", {});
+    }, [navigation]);
+
+    const handleOpenMealScan = useCallback(() => {
+        // Like the barcode scanner from Home: no meal context, so the screen asks
+        // which meal after a successful scan and defaults the diary date to today.
+        navigation.navigate("MealScanScreen", {});
     }, [navigation]);
 
     return (
@@ -284,6 +355,33 @@ export default function MainShell() {
                 onOpenHome={handleOpenHome}
                 onOpenSteps={handleOpenSteps}
                 onOpenHydration={handleOpenHydration}
+                onOpenBarcodeScan={handleOpenBarcodeScan}
+                onOpenMealScan={handleOpenMealScan}
+            />
+
+            <TopToast
+                title={websiteReminderVisible ? "Visit our website" : null}
+                message={
+                    websiteReminderVisible
+                        ? "Open dashboard.aurax.fit/login for a better view."
+                        : null
+                }
+                onHide={() => setWebsiteReminderVisible(false)}
+                actions={
+                    websiteReminderVisible
+                        ? [
+                              {
+                                  label: "Later",
+                                  onPress: () => setWebsiteReminderVisible(false),
+                                  variant: "secondary",
+                              },
+                              {
+                                  label: "Visit",
+                                  onPress: handleOpenWebsite,
+                              },
+                          ]
+                        : undefined
+                }
             />
         </View>
     );

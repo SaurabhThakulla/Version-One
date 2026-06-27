@@ -1,120 +1,503 @@
 import { db } from "../db/index.js";
 import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
+import { foodDiary } from "../db/food.schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
+import { parseUuidParam } from "../utils/params.zod.js";
+import { getTodayKey, resolveDateKey } from "../utils/date.js";
+import {
+    CloudinaryUploadError,
+    uploadImageToCloudinary,
+} from "../services/cloudinary.service.js";
+import {
+    equipProfileBanner,
+    equipProfileFrame,
+    getProfileCustomization,
+    ProfileCustomizationError,
+    setProfileAvatarUrl,
+    setProfileBannerUrl,
+} from "../services/profile-customization.service.js";
+import { requireAdmin } from "../middleware/role.middleware.js";
+import {
+    getCatalogExercisesWithTargets,
+    getWorkoutSplitDetails,
+    toNumber as toWorkoutNumber,
+} from "./workout/workout.service.js";
 
 export const ProfileRouter = express.Router();
 
+// Email is intentionally not editable — only the username can be changed.
+// Any `email` sent by older clients is ignored (non-strict object strips it).
 const updateProfileSchema = z.object({
     username: z.string().trim().min(3).max(50),
-    email: z.string().trim().email().max(254),
 });
 
-ProfileRouter.get("/me", async (req: Request, res: Response) => {
-    try {
-        const userId = req.userId!.id;
-        await syncUserMembershipRole(userId);
+const updatePrivacySchema = z.object({
+    isPrivate: z.boolean(),
+});
 
-        // User base info
-        const userResult = await db
-            .select({
-                id: users.id,
-                username: users.username,
-                email: users.email,
-                role: users.role,
-                xp: users.xp,
-                level: users.level,
-                createdAt: users.createdAt,
-            })
-            .from(users)
-            .where(eq(users.id, userId));
+const uploadProfileImageSchema = z.object({
+    image: z.string().trim().min(1, "Image is required"),
+    mimeType: z.string().trim().max(100).optional(),
+}).strict();
 
-        const user = userResult[0];
-        if (!user) return res.status(404).json({ success: false, message: "User not found" });
+const equipFrameSchema = z.object({
+    frameId: z.string().uuid().nullable().optional(),
+}).strict();
 
-        // Tasks done today
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
+const equipBannerSchema = z.object({
+    bannerId: z.string().trim().min(1).max(120).nullable().optional(),
+}).strict();
 
-        const tasksDoneToday = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(tasks)
-            .where(
-                and(
-                    eq(tasks.userId, userId),
-                    eq(tasks.status, true),
-                    gte(tasks.createdAt, todayStart)
-                )
-            );
+type PublicProfileParams = {
+    userId: string;
+};
 
-        // Weekly activity — tasks completed per day for last 7 days
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
+type ProfileMetric = {
+    label: string;
+    value: number;
+};
 
-        const weeklyActivity = await db
-            .select({
-                day: sql<string>`TO_CHAR(${tasks.createdAt}, 'Dy')`,
-                count: sql<number>`count(*)`,
-            })
-            .from(tasks)
-            .where(
-                and(
-                    eq(tasks.userId, userId),
-                    eq(tasks.status, true),
-                    gte(tasks.createdAt, sevenDaysAgo)
-                )
+type NutrientGroup = "macro" | "micro";
+
+type FoodDiaryNutrientSnapshot = {
+    macro?: {
+        calories?: number;
+        protein?: number;
+        carbs?: number;
+        fat?: number;
+        fiber?: number;
+        sugar?: number;
+    };
+    micro?: {
+        sodium?: number;
+        potassium?: number;
+        calcium?: number;
+        iron?: number;
+        vitaminA?: number;
+        vitaminC?: number;
+        vitaminD?: number;
+        vitaminB12?: number;
+    };
+};
+
+const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
+const CHILD_MUSCLE_LABELS = [
+    "Chest",
+    "Lats",
+    "Traps",
+    "Lower Back",
+    "Quads",
+    "Hamstrings",
+    "Glutes",
+    "Calves",
+    "Front Delts",
+    "Side Delts",
+    "Biceps",
+    "Triceps",
+    "Forearms",
+    "Abs",
+];
+const PARENT_MUSCLE_LABEL_BY_SLUG: Record<string, string> = {
+    chest: "Chest",
+    back: "Back",
+    legs: "Legs",
+    shoulders: "Shoulders",
+    arms: "Arms",
+    core: "Core",
+};
+const CHILD_PARENT_BY_LABEL: Record<string, string> = {
+    Chest: "Chest",
+    Pectorals: "Chest",
+    Lats: "Back",
+    Traps: "Back",
+    "Lower Back": "Back",
+    "Rear Delts": "Shoulders",
+    Quads: "Legs",
+    Hamstrings: "Legs",
+    Glutes: "Legs",
+    Calves: "Legs",
+    "Front Delts": "Shoulders",
+    "Side Delts": "Shoulders",
+    Biceps: "Arms",
+    Triceps: "Arms",
+    Forearms: "Arms",
+    Abs: "Core",
+    Obliques: "Core",
+};
+
+const NUTRIENT_TARGETS = {
+    fiber: 30,
+    sugar: 50,
+    sodium: 2300,
+    potassium: 3500,
+    calcium: 1000,
+    iron: 18,
+    vitaminA: 900,
+    vitaminC: 90,
+    vitaminD: 20,
+    vitaminB12: 2.4,
+};
+
+const EXPANDED_DIET_NUTRIENTS: Array<{
+    label: string;
+    group: NutrientGroup;
+    key: string;
+    target: number;
+}> = [
+    { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
+    { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
+    { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
+    { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
+    { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },
+    { label: "Iron", group: "micro", key: "iron", target: NUTRIENT_TARGETS.iron },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", target: NUTRIENT_TARGETS.vitaminA },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", target: NUTRIENT_TARGETS.vitaminC },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", target: NUTRIENT_TARGETS.vitaminD },
+    { label: "B12", group: "micro", key: "vitaminB12", target: NUTRIENT_TARGETS.vitaminB12 },
+];
+
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+const percentOfTarget = (value: number, target: number) =>
+    target ? Math.round(clampPercent((value / target) * 100)) : 0;
+
+const averagePercent = (values: number[]) => {
+    const availableValues = values.filter((value) => value > 0);
+    if (availableValues.length === 0) {
+        return 0;
+    }
+
+    return Math.round(
+        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
+    );
+};
+
+const addMetricValue = (
+    counts: Map<string, number>,
+    label: string | null | undefined,
+    value: number
+) => {
+    const normalized = label?.trim();
+    if (!normalized) {
+        return;
+    }
+
+    counts.set(normalized, (counts.get(normalized) ?? 0) + value);
+};
+
+const readNutrientNumber = (value: unknown) => {
+    const numberValue = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(numberValue) && numberValue > 0 ? numberValue : 0;
+};
+
+const getNutrientValue = (
+    snapshot: FoodDiaryNutrientSnapshot | null | undefined,
+    group: NutrientGroup,
+    key: string
+) => {
+    const groupValue = snapshot?.[group];
+
+    if (!groupValue || typeof groupValue !== "object") {
+        return 0;
+    }
+
+    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+};
+
+const buildPublicDietDetailMetrics = async (userId: string, dateKey: string = getTodayKey()) => {
+    const meals = await db
+        .select({
+            calories: foodDiary.calories,
+            protein: foodDiary.protein,
+            carbs: foodDiary.carbs,
+            fat: foodDiary.fat,
+            nutrientsSnapshot: foodDiary.nutrientsSnapshot,
+        })
+        .from(foodDiary)
+        .where(and(eq(foodDiary.userId, userId), eq(foodDiary.diaryDate, dateKey)));
+
+    const proteinGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.protein), 0);
+    const carbsGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.carbs), 0);
+    const fatGrams = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.fat), 0);
+    const caloriesConsumed = meals.reduce((sum, meal) => sum + toWorkoutNumber(meal.calories), 0);
+    const proteinCalories = proteinGrams * 4;
+    const carbsCalories = carbsGrams * 4;
+    const fatCalories = fatGrams * 9;
+    const macroCalories = proteinCalories + carbsCalories + fatCalories;
+    const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
+
+    const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
+        label: nutrient.label,
+        value: percentOfTarget(
+            meals.reduce(
+                (sum, meal) =>
+                    sum + getNutrientValue(
+                        meal.nutrientsSnapshot as FoodDiaryNutrientSnapshot | null | undefined,
+                        nutrient.group,
+                        nutrient.key
+                    ),
+                0
+            ),
+            nutrient.target
+        ),
+    }));
+    const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
+    const vitaminsScore = averagePercent([
+        valueByLabel.get("Vitamin A") ?? 0,
+        valueByLabel.get("Vitamin C") ?? 0,
+        valueByLabel.get("Vitamin D") ?? 0,
+        valueByLabel.get("B12") ?? 0,
+    ]);
+    const mineralsScore = averagePercent([
+        valueByLabel.get("Potassium") ?? 0,
+        valueByLabel.get("Calcium") ?? 0,
+        valueByLabel.get("Iron") ?? 0,
+        valueByLabel.get("Sodium") ?? 0,
+    ]);
+
+    return {
+        metrics: [
+            { label: "Protein", value: Math.round((proteinCalories / calorieBase) * 100) },
+            { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
+            { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
+            { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
+            { label: "Vitamins", value: vitaminsScore },
+            { label: "Minerals", value: mineralsScore },
+        ],
+        expandedMetrics,
+    };
+};
+
+const buildPublicExerciseDetailMetrics = async (userId: string) => {
+    const [splits, catalogExercises] = await Promise.all([
+        getWorkoutSplitDetails(userId),
+        getCatalogExercisesWithTargets(),
+    ]);
+    const parentCounts = new Map<string, number>();
+    const childCounts = new Map<string, number>();
+    const catalogById = new Map(catalogExercises.map((exercise) => [exercise.id, exercise]));
+    let totalWeight = 0;
+
+    splits.forEach((split) => {
+        split.exercises.forEach((exercise) => {
+            const catalogExercise = exercise.exerciseCatalogId
+                ? catalogById.get(exercise.exerciseCatalogId)
+                : null;
+
+            if (catalogExercise?.targets.length) {
+                catalogExercise.targets.forEach((target) => {
+                    const weight = target.percentage / 100;
+                    const muscle = target.muscleGroup;
+                    const parentLabel = muscle.parentSlug
+                        ? PARENT_MUSCLE_LABEL_BY_SLUG[muscle.parentSlug]
+                        : PARENT_MUSCLE_LABEL_BY_SLUG[muscle.slug];
+
+                    addMetricValue(parentCounts, parentLabel, weight);
+                    if (muscle.parentSlug) {
+                        addMetricValue(childCounts, muscle.name, weight);
+                    }
+                    totalWeight += weight;
+                });
+                return;
+            }
+
+            const targetLabel = exercise.targetMuscle?.trim();
+            if (!targetLabel) {
+                return;
+            }
+
+            if (PARENT_MUSCLE_LABELS.includes(targetLabel)) {
+                addMetricValue(parentCounts, targetLabel, 1);
+            } else {
+                addMetricValue(childCounts, targetLabel, 1);
+                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], 1);
+            }
+            totalWeight += 1;
+        });
+    });
+
+    const safeTotal = Math.max(totalWeight, 1);
+    const toMetric = (label: string): ProfileMetric => ({
+        label,
+        value: Math.round(((parentCounts.get(label) ?? childCounts.get(label) ?? 0) / safeTotal) * 100),
+    });
+    const knownLabels = new Set([...PARENT_MUSCLE_LABELS, ...CHILD_MUSCLE_LABELS]);
+    const dynamicLabels = Array.from(childCounts.keys())
+        .filter((label) => !knownLabels.has(label))
+        .sort((left, right) => (childCounts.get(right) ?? 0) - (childCounts.get(left) ?? 0));
+
+    return {
+        metrics: PARENT_MUSCLE_LABELS.map(toMetric),
+        expandedMetrics: [...CHILD_MUSCLE_LABELS, ...dynamicLabels].map(toMetric),
+    };
+};
+
+const getPublicProfileDetails = async (userId: string, dateKey: string) => {
+    const [exerciseDetail, dietDetail] = await Promise.all([
+        buildPublicExerciseDetailMetrics(userId),
+        buildPublicDietDetailMetrics(userId, dateKey),
+    ]);
+
+    return { exerciseDetail, dietDetail };
+};
+
+const handleProfileCustomizationError = (
+    error: unknown,
+    res: Response,
+    fallbackMessage: string
+) => {
+    if (error instanceof ZodError) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid profile customization request",
+        });
+    }
+
+    if (error instanceof CloudinaryUploadError || error instanceof ProfileCustomizationError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+        });
+    }
+
+    console.error(fallbackMessage, error);
+    return res.status(500).json({
+        success: false,
+        message: fallbackMessage,
+    });
+};
+
+// Tasks completed today for a user
+async function getTasksDoneToday(userId: string) {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const result = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(tasks)
+        .where(
+            and(
+                eq(tasks.userId, userId),
+                eq(tasks.status, true),
+                gte(tasks.createdAt, todayStart)
             )
-            .groupBy(sql`TO_CHAR(${tasks.createdAt}, 'Dy'), DATE(${tasks.createdAt})`)
-            .orderBy(sql`DATE(${tasks.createdAt})`);
+        );
 
-        // Current streak
-        const streakResult = await db
-            .select({
-                currentStreak: sql<number>`MAX(${streaks.currentStreak})`,
-                longestStreak: sql<number>`MAX(${streaks.longestStreak})`,
-            })
-            .from(streaks)
-            .where(eq(streaks.userId, userId));
+    return Number(result[0]?.count || 0);
+}
 
-        // User's posts
-        const userPosts = await db
+// Tasks completed per day for the last 7 days
+async function getWeeklyActivity(userId: string) {
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
+    return db
+        .select({
+            day: sql<string>`TO_CHAR(${tasks.createdAt}, 'Dy')`,
+            count: sql<number>`count(*)`,
+        })
+        .from(tasks)
+        .where(
+            and(
+                eq(tasks.userId, userId),
+                eq(tasks.status, true),
+                gte(tasks.createdAt, sevenDaysAgo)
+            )
+        )
+        .groupBy(sql`TO_CHAR(${tasks.createdAt}, 'Dy'), DATE(${tasks.createdAt})`)
+        .orderBy(sql`DATE(${tasks.createdAt})`);
+}
+
+// Current + longest streak for a user
+async function getStreaks(userId: string) {
+    const result = await db
+        .select({
+            currentStreak: sql<number>`MAX(${streaks.currentStreak})`,
+            longestStreak: sql<number>`MAX(${streaks.longestStreak})`,
+        })
+        .from(streaks)
+        .where(eq(streaks.userId, userId));
+
+    return {
+        currentStreak: Number(result[0]?.currentStreak || 0),
+        longestStreak: Number(result[0]?.longestStreak || 0),
+    };
+}
+
+export const getOwnProfilePayload = async (userId: string) => {
+    await syncUserMembershipRole(userId);
+
+    const [user] = await db
+        .select({
+            id: users.id,
+            username: users.username,
+            email: users.email,
+            role: users.role,
+            xp: users.xp,
+            level: users.level,
+            isPrivate: users.isPrivate,
+            createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, userId));
+
+    if (!user) {
+        return null;
+    }
+
+    const [tasksDoneToday, weeklyActivity, streakResult, userPosts, customization] = await Promise.all([
+        getTasksDoneToday(user.id),
+        getWeeklyActivity(user.id),
+        getStreaks(user.id),
+        db
             .select({
                 id: posts.id,
                 title: posts.title,
                 description: posts.description,
+                imageUrl: posts.imageUrl,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
             })
             .from(posts)
-            .where(eq(posts.userId, userId))
-            .orderBy(sql`${posts.createdAt} DESC`)
-            .limit(10);
+            .where(eq(posts.userId, user.id))
+            .orderBy(desc(posts.createdAt))
+            .limit(10),
+        getProfileCustomization(user.id),
+    ]);
 
-        // XP to next level (100 XP per level)
-        const xpForNextLevel = user.level * 100;
+    const xpForNextLevel = user.level * 100;
 
-        return res.status(200).json({
-            success: true,
-            profile: {
-                id: user.id,
-                username: user.username,
-                email: user.email,
-                role: user.role,
-                xp: user.xp,
-                level: user.level,
-                xpForNextLevel,
-                tasksDoneToday: Number(tasksDoneToday[0]?.count || 0),
-                currentStreak: Number(streakResult[0]?.currentStreak || 0),
-                longestStreak: Number(streakResult[0]?.longestStreak || 0),
-                weeklyActivity,
-                posts: userPosts,
-            },
-        });
+    return {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        avatarUrl: customization.avatarUrl,
+        bannerUrl: customization.bannerUrl,
+        activeFrame: customization.activeFrame,
+        xp: user.xp,
+        level: user.level,
+        isPrivate: user.isPrivate,
+        xpForNextLevel,
+        tasksDoneToday,
+        currentStreak: streakResult.currentStreak,
+        longestStreak: streakResult.longestStreak,
+        weeklyActivity,
+        posts: userPosts,
+    };
+};
+
+ProfileRouter.get("/me", async (req: Request, res: Response) => {
+    try {
+        const profile = await getOwnProfilePayload(req.userId!.id);
+        if (!profile) return res.status(404).json({ success: false, message: "User not found" });
+
+        return res.status(200).json({ success: true, profile });
 
     } catch (error) {
         console.error("Failed to fetch profile:", error);
@@ -122,30 +505,108 @@ ProfileRouter.get("/me", async (req: Request, res: Response) => {
     }
 });
 
+ProfileRouter.post("/avatar", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { image, mimeType } = uploadProfileImageSchema.parse(req.body);
+        const upload = await uploadImageToCloudinary({
+            image,
+            mimeType,
+            folder: "aura/profile-avatars",
+        });
+        const customization = await setProfileAvatarUrl(userId, upload.secureUrl);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile avatar updated",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to update profile avatar"
+        );
+    }
+});
+
+// Custom banner uploads are restricted to admins (requireAdmin → 403 for
+// regular users). Regular users get banners through the shop: purchase, then
+// equip via /banner/equip below.
+ProfileRouter.post("/banner", requireAdmin, async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { image, mimeType } = uploadProfileImageSchema.parse(req.body);
+        const upload = await uploadImageToCloudinary({
+            image,
+            mimeType,
+            folder: "aura/profile-banners",
+        });
+        const customization = await setProfileBannerUrl(userId, upload.secureUrl);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile banner updated",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to update profile banner"
+        );
+    }
+});
+
+ProfileRouter.post("/banner/equip", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { bannerId } = equipBannerSchema.parse(req.body);
+        const customization = await equipProfileBanner(userId, bannerId ?? null);
+
+        return res.status(200).json({
+            success: true,
+            message: bannerId ? "Profile banner equipped" : "Profile banner removed",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to equip profile banner"
+        );
+    }
+});
+
+ProfileRouter.post("/frame/equip", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { frameId } = equipFrameSchema.parse(req.body);
+        const customization = await equipProfileFrame(userId, frameId ?? null);
+
+        return res.status(200).json({
+            success: true,
+            message: frameId ? "Profile frame equipped" : "Profile frame removed",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to equip profile frame"
+        );
+    }
+});
+
 ProfileRouter.patch("/me", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const parsed = updateProfileSchema.parse(req.body);
-        const email = parsed.email.toLowerCase();
-
-        const [emailOwner] = await db
-            .select({ id: users.id })
-            .from(users)
-            .where(and(eq(users.email, email), ne(users.id, userId)))
-            .limit(1);
-
-        if (emailOwner) {
-            return res.status(409).json({
-                success: false,
-                message: "Email is already in use",
-            });
-        }
 
         const [user] = await db
             .update(users)
             .set({
                 username: parsed.username,
-                email,
             })
             .where(eq(users.id, userId))
             .returning({
@@ -159,16 +620,19 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
+        const customization = await getProfileCustomization(user.id);
+
         return res.status(200).json({
             success: true,
             message: "Profile updated",
             user,
+            profile: customization,
         });
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({
                 success: false,
-                message: "Enter a valid username and email",
+                message: "Enter a valid username",
             });
         }
 
@@ -176,6 +640,183 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
         return res.status(500).json({
             success: false,
             message: "Failed to update profile",
+        });
+    }
+});
+
+// Toggle account privacy (private = only name, streak and level are public)
+ProfileRouter.patch("/me/privacy", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { isPrivate } = updatePrivacySchema.parse(req.body);
+
+        const [user] = await db
+            .update(users)
+            .set({ isPrivate })
+            .where(eq(users.id, userId))
+            .returning({ id: users.id, isPrivate: users.isPrivate });
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: isPrivate ? "Account is now private" : "Account is now public",
+            isPrivate: user.isPrivate,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "isPrivate must be a boolean",
+            });
+        }
+
+        console.error("Failed to update privacy:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update privacy",
+        });
+    }
+});
+
+ProfileRouter.delete("/me", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+
+        const [deletedUser] = await db
+            .delete(users)
+            .where(eq(users.id, userId))
+            .returning({ id: users.id });
+
+        if (!deletedUser) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Account deleted",
+        });
+    } catch (error) {
+        console.error("Failed to delete account:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to delete account",
+        });
+    }
+});
+
+// Public profile of another user. Respects the target's privacy setting:
+// private accounts expose only name, level and streak (Instagram-style).
+ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Response) => {
+    try {
+        const viewerId = req.userId!.id;
+        const targetId = parseUuidParam(req.params.userId);
+
+        if (!targetId) {
+            return res.status(400).json({ success: false, message: "Invalid user id" });
+        }
+
+        const [user, viewerRole] = await Promise.all([
+            db
+                .select({
+                    id: users.id,
+                    username: users.username,
+                    role: users.role,
+                    level: users.level,
+                    xp: users.xp,
+                    isPrivate: users.isPrivate,
+                    createdAt: users.createdAt,
+                })
+                .from(users)
+                .where(eq(users.id, targetId))
+                .limit(1)
+                .then((rows) => rows[0]),
+            syncUserMembershipRole(viewerId),
+        ]);
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        const isOwnProfile = viewerId === user.id;
+        // Premium UI inside the detail cards (expand + extended timeframes) is gated
+        // on the *viewer's* plan, never the target's. Own-profile unlocks viewing
+        // the cards, but a freemium viewer must still see them locked.
+        const viewerIsPremium = viewerRole === "premium" || viewerRole === "admin";
+        const canViewDetails = isOwnProfile || viewerIsPremium;
+        const { currentStreak, longestStreak } = await getStreaks(user.id);
+        const customization = await getProfileCustomization(user.id);
+
+        // Always-visible baseline (shown even for private accounts)
+        const baseProfile = {
+            id: user.id,
+            username: user.username,
+            role: user.role,
+            avatarUrl: customization.avatarUrl,
+            bannerUrl: customization.bannerUrl,
+            activeFrame: customization.activeFrame,
+            level: user.level,
+            currentStreak,
+            isPrivate: user.isPrivate,
+            isOwnProfile,
+            joinedAt: user.createdAt,
+        };
+
+        // Private and not the owner → return the limited view only
+        if (user.isPrivate && !isOwnProfile && viewerRole !== "admin") {
+            return res.status(200).json({
+                success: true,
+                profile: { ...baseProfile, isAccessible: false },
+            });
+        }
+
+        // Public (or own) → return the full profile
+        const xpForNextLevel = user.level * 100;
+        // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
+        const dietDateKey = resolveDateKey(req.query.date);
+        const [tasksDoneToday, weeklyActivity, userPosts, details] = await Promise.all([
+            getTasksDoneToday(user.id),
+            getWeeklyActivity(user.id),
+            db
+                .select({
+                    id: posts.id,
+                    title: posts.title,
+                    description: posts.description,
+                    imageUrl: posts.imageUrl,
+                    votes: posts.votes,
+                    createdAt: posts.createdAt,
+                    updatedAt: posts.updatedAt,
+                })
+                .from(posts)
+                .where(eq(posts.userId, user.id))
+                .orderBy(desc(posts.createdAt))
+                .limit(10),
+            canViewDetails ? getPublicProfileDetails(user.id, dietDateKey) : Promise.resolve(null),
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            profile: {
+                ...baseProfile,
+                isAccessible: true,
+                xp: user.xp,
+                xpForNextLevel,
+                longestStreak,
+                tasksDoneToday,
+                weeklyActivity,
+                posts: userPosts,
+                detailsUnlocked: canViewDetails,
+                viewerIsPremium,
+                ...(details ? details : {}),
+            },
+        });
+    } catch (error) {
+        console.error("Failed to fetch public profile:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch profile",
         });
     }
 });

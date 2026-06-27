@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Text,
@@ -20,6 +20,8 @@ import {
     useSetHydrationGoalMutation,
     useUpdateHydrationMutation,
 } from "../../hooks/mutations/useHydrationMutation";
+import { useDebouncedCallback } from "../../hooks/useDebouncedCallback";
+import type { HydrationAction } from "../../api/hydration";
 import { styles } from "../../styling/Page/hydrationStyles.css";
 import { colors } from "../../styling/theme";
 
@@ -28,6 +30,10 @@ type NavigationProp = NativeStackNavigationProp<any>;
 const RING_SIZE = 102;
 const RING_STROKE = 3;
 const MAX_BOTTLE_FILL = 100;
+// Each tap is one server-defined step (200 ml); used only for optimistic display.
+const STEP_ML = 200;
+// Save once the user stops tapping for this long.
+const FLUSH_DELAY_MS = 1000;
 
 const formatLiters = (ml: number) => (ml / 1000).toFixed(1);
 
@@ -52,7 +58,7 @@ function StatCard({ icon, color, value, label }: StatCardProps) {
 
 export default function HydrationScreen() {
     const navigation = useNavigation<NavigationProp>();
-    const token = useAuthStore((state) => state.token);
+    const token = useAuthStore((state) => state.accessToken);
     const hydrationQuery = useHydrationQuery();
     const updateHydrationMutation = useUpdateHydrationMutation();
     const setHydrationGoalMutation = useSetHydrationGoalMutation();
@@ -60,11 +66,29 @@ export default function HydrationScreen() {
     const [goalInput, setGoalInput] = useState("");
     const [feedback, setFeedback] = useState("");
     const loading = hydrationQuery.isLoading;
-    const saving = updateHydrationMutation.isPending || setHydrationGoalMutation.isPending;
+    const saving = setHydrationGoalMutation.isPending;
 
-    const progressPercent = hydration?.progressPercent ?? 0;
-    const intakeMl = hydration?.intakeMl ?? 0;
+    // Net water taps queued locally but not yet saved to the backend. The ref is
+    // the source of truth read by the debounced flush (no stale-closure bugs);
+    // the state mirror drives the optimistic UI re-render.
+    const [pendingSteps, setPendingSteps] = useState(0);
+    const pendingStepsRef = useRef(0);
+    const isFlushingRef = useRef(false);
+
+    const setPending = useCallback((next: number) => {
+        pendingStepsRef.current = next;
+        setPendingSteps(next);
+    }, []);
+
     const goalMl = hydration?.goalMl ?? 0;
+    // Optimistic intake = server value + locally queued taps, so the UI reacts
+    // instantly while the actual save is debounced.
+    const intakeMl = Math.max((hydration?.intakeMl ?? 0) + pendingSteps * STEP_ML, 0);
+    const serverProgress = hydration?.progressPercent ?? 0;
+    const progressPercent =
+        pendingSteps === 0 || goalMl <= 0
+            ? serverProgress
+            : Math.min(Math.round((intakeMl / goalMl) * 100), 999);
     const remainingMl = Math.max(goalMl - intakeMl, 0);
     const bottleFill = Math.min(progressPercent, MAX_BOTTLE_FILL);
     const cupsDone = Math.min(Math.floor(intakeMl / 200), 8);
@@ -87,18 +111,61 @@ export default function HydrationScreen() {
 
     useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
 
-    const handleAdjustWater = async (action: "increment" | "decrement") => {
-        if (!token || saving) return;
+    const flushHydration = useCallback(async () => {
+        if (isFlushingRef.current || !token) return;
 
-        setFeedback("");
-
+        isFlushingRef.current = true;
         try {
-            await updateHydrationMutation.mutateAsync(action);
+            // The backend only accepts one increment/decrement per request (no
+            // bulk or absolute-set endpoint), so a net change of N is replayed as
+            // N sequential step requests. Taps made mid-flush are added to the
+            // ref and picked up by the loop, so none are lost.
+            while (pendingStepsRef.current !== 0) {
+                const isUp = pendingStepsRef.current > 0;
+                const action: HydrationAction = isUp ? "increment" : "decrement";
+                await updateHydrationMutation.mutateAsync(action);
+                setPending(pendingStepsRef.current - (isUp ? 1 : -1));
+            }
         } catch (error) {
             console.error("Failed to update hydration:", error);
+            // Roll back the queued optimistic taps and resync with the server.
+            setPending(0);
             setFeedback("Water intake could not be updated.");
+            void hydrationQuery.refetch();
+        } finally {
+            isFlushingRef.current = false;
         }
+    }, [token, updateHydrationMutation, hydrationQuery, setPending]);
+
+    const debouncedFlush = useDebouncedCallback(flushHydration, FLUSH_DELAY_MS);
+
+    const handleAdjustWater = (action: "increment" | "decrement") => {
+        if (!token) return;
+        // Don't queue a decrement that would take the optimistic total below zero.
+        // Read the ref (synchronous) so rapid taps don't queue extra decrements.
+        const optimistic = Math.max(
+            (hydration?.intakeMl ?? 0) + pendingStepsRef.current * STEP_ML,
+            0
+        );
+        if (action === "decrement" && optimistic <= 0) return;
+
+        setFeedback("");
+        setPending(pendingStepsRef.current + (action === "increment" ? 1 : -1));
+        debouncedFlush();
     };
+
+    // Flush any queued taps when leaving the screen so they aren't lost.
+    const flushRef = useRef(flushHydration);
+    useEffect(() => {
+        flushRef.current = flushHydration;
+    }, [flushHydration]);
+    useEffect(() => {
+        return () => {
+            if (pendingStepsRef.current !== 0) {
+                void flushRef.current();
+            }
+        };
+    }, []);
 
     const handleSaveGoal = async () => {
         if (!token || saving) return;
@@ -132,7 +199,7 @@ export default function HydrationScreen() {
                         style={styles.backButton}
                         onPress={() => navigation.goBack()}
                     >
-                        <Ionicons name="arrow-back" size={20} color="#F5F7FF" />
+                        <Ionicons name="arrow-back" size={20} color={colors.text} />
                     </TouchableOpacity>
 
                     <View style={styles.headerCopy}>
@@ -186,17 +253,15 @@ export default function HydrationScreen() {
                     <View style={styles.actionRow}>
                         <TouchableOpacity
                             activeOpacity={0.86}
-                            disabled={saving}
                             style={[styles.adjustButton, styles.minusButton]}
                             onPress={() => handleAdjustWater("decrement")}
                         >
-                            <Ionicons name="remove" size={20} color="#FFAD91" />
+                            <Ionicons name="remove" size={20} color={colors.danger} />
                             <Text style={styles.adjustText}>200 ml</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
                             activeOpacity={0.86}
-                            disabled={saving}
                             style={[styles.adjustButton, styles.plusButton]}
                             onPress={() => handleAdjustWater("increment")}
                         >
@@ -228,7 +293,7 @@ export default function HydrationScreen() {
                                 onChangeText={handleGoalChange}
                                 keyboardType="number-pad"
                                 placeholder="2500"
-                                placeholderTextColor="#52637E"
+                                placeholderTextColor={colors.textSecondary}
                                 style={styles.goalInput}
                             />
                             <Text style={styles.goalUnit}>ml</Text>
@@ -244,7 +309,7 @@ export default function HydrationScreen() {
                             onPress={handleSaveGoal}
                         >
                             {saving ? (
-                                <ActivityIndicator size="small" color="#07111F" />
+                                <ActivityIndicator size="small" color={colors.onAccent} />
                             ) : (
                                 <Text style={styles.saveGoalText}>Save</Text>
                             )}

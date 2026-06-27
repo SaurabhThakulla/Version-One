@@ -28,7 +28,6 @@ export function getGoogleMobileAdsModule(): GoogleMobileAdsModule | null {
     try {
         cachedModule = require("react-native-google-mobile-ads") as GoogleMobileAdsModule;
     } catch (error) {
-        console.warn("Google Mobile Ads native module is unavailable:", error);
         cachedModule = null;
     }
 
@@ -50,7 +49,6 @@ export function initializeGoogleMobileAds() {
                 return true;
             })
             .catch(function handleInitializationError(error) {
-                console.warn("Google Mobile Ads initialization failed:", error);
                 initializationPromise = undefined;
                 return false;
             });

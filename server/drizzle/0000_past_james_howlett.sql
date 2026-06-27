@@ -1,0 +1,1 @@
+-- Baseline placeholder for an already-applied initial migration.

@@ -1,7 +1,13 @@
 import express from "express";
 import "dotenv/config";
+import * as Sentry from "@sentry/node";
 import cors from "cors";
-import { login, signup } from "./controllers/auth.controller.js";
+import swaggerUi from "swagger-ui-express";
+import swaggerSpec from "./swagger.js";
+import { login, refreshAuth, signup } from "./controllers/auth.controller.js";
+import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
+import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
+import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -9,6 +15,8 @@ import {
     updateUserRole,
 } from "./controllers/web/admin.controller.js";
 import { getDashboardStats } from "./controllers/dashboard.controller.js";
+import { getStartupSync } from "./controllers/app.controller.js";
+import { getHomeSummary } from "./controllers/home.controller.js";
 import {
     broadcastPushNotification,
     registerPushNotificationToken,
@@ -16,18 +24,22 @@ import {
 } from "./controllers/notification.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
-import { requireAdmin } from "./middleware/role.middleware.js";
+import { requireAdmin, requirePremiumOrAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
-import { workoutRouter } from "./controllers/workout.controller.js";
+import { workoutRouter } from "./controllers/workout/workout.controller.js";
 import { hydrationRouter } from "./controllers/hydration/hydration.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
-import { handleAdmobSsvCallback, shopRouter } from "./controllers/shop/shop.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
+import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
+import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
+import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
+import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
@@ -49,13 +61,31 @@ app.use(cors({
     origin: "*",
     credentials: false,
 }));
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
+app.post("/payments/paddle/webhook", express.raw({ type: "application/json" }), handlePaddleWebhook);
 app.use(globalRateLimiter);
+// Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
+// JSON limit; parse its body with a larger cap before the global parser runs.
+app.use("/food/meal-scan", express.json({ limit: "10mb" }));
+app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
+app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
+app.use("/posts/add-post", express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
+app.post("/auth/signup/send-otp", authRateLimiter, sendOtpRateLimiter, sendSignupOtp);
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
-app.post("/login", login);
+app.post("/login", authRateLimiter, login);
+app.post("/auth/refresh", authRateLimiter, refreshAuth);
+app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPassword);
+app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
+app.post("/auth/reset-password", authRateLimiter, resetPassword);
+app.post("/auth/google", authRateLimiter, googleLogin);
+// Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)
+app.get("/auth/google/start", authRateLimiter, googleAuthStart);
+app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
+app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
 app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);
 app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
@@ -71,11 +101,18 @@ app.get("/food/diary/search", foodSearchRateLimiter);
 app.post("/food/diary/add-selected", foodDiaryRateLimiter);
 app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
 app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
+// AI meal scan: premium & admin members only, capped per day (see meal-scan.service).
+// Shared read/write limiters already ran via the "/food" mount above.
+app.use("/food/meal-scan", requirePremiumOrAdmin, mealScanRateLimiter);
+app.use("/food", mealScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
 app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
 app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
+
+app.get("/app/startup-sync", authmiddleware, apiRateLimiter, readRateLimiter, getStartupSync);
+app.get("/home/summary", authmiddleware, apiRateLimiter, readRateLimiter, getHomeSummary);
 
 // Push notification devices
 app.post("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, registerPushNotificationToken);
@@ -88,6 +125,8 @@ app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRate
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
 app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
+app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
+app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
 
 app.get("/health", (_req, res) => {
     res.status(200).json({
@@ -102,6 +141,9 @@ app.get("/", (req, res) => {
     res.send("Server is Running");
 });
 
+// Sentry Express error handler — must be registered AFTER all routes.
+// Captures unhandled errors thrown in route handlers (5xx by default).
+Sentry.setupExpressErrorHandler(app);
+
 app.listen(process.env.PORT || 5000, () => {
-    console.log("Server is Running on Port " + (process.env.PORT || 5000));
 });

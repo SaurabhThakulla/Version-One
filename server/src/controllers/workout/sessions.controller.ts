@@ -1,0 +1,537 @@
+import express from "express";
+import type { Request, Response } from "express";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { ZodError } from "zod";
+
+import { db } from "../../db/index.js";
+import {
+    exerciseMuscleTargets,
+    muscleGroups,
+    workoutDailySummaries,
+    workoutMuscleImpacts,
+    workoutSessionExercises,
+    workoutSessions,
+    workoutSessionSets,
+} from "../../db/workout.schema.js";
+import {
+    workoutSessionFinishSchema,
+    workoutSessionStartSchema,
+    workoutSessionUpdateSchema,
+} from "../../utils/workout.zod.js";
+import { parseUuidParam } from "../../utils/params.zod.js";
+import {
+    buildFinishExercises,
+    buildWorkoutSnapshot,
+    calculateWorkoutTotals,
+    estimateCaloriesBurned,
+    getOwnedSession,
+    getOwnedSplit,
+    getSessionDetails,
+    getUserId,
+    serializeSession,
+    toDateKey,
+    toDecimalString,
+    toNumber,
+} from "./workout.service.js";
+import type { SnapshotExercise } from "./workout.service.js";
+
+export const workoutSessionsRouter = express.Router();
+
+type SessionParams = {
+    sessionId: string;
+};
+
+workoutSessionsRouter.get("/sessions", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessions = await db
+            .select()
+            .from(workoutSessions)
+            .where(eq(workoutSessions.userId, userId))
+            .orderBy(desc(workoutSessions.startedAt));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout sessions",
+            sessions: sessions.map(serializeSession),
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout sessions:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout sessions" });
+    }
+});
+
+workoutSessionsRouter.get("/sessions/history", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessions = await db
+            .select()
+            .from(workoutSessions)
+            .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.status, "completed")))
+            .orderBy(desc(workoutSessions.finishedAt), desc(workoutSessions.startedAt));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched completed workout history",
+            sessions: await getSessionDetails(userId, sessions),
+        });
+    } catch (error) {
+        console.error("Failed to fetch completed workout history:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch completed workout history" });
+    }
+});
+
+workoutSessionsRouter.get("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const session = await getOwnedSession(userId, sessionId);
+        if (!session) {
+            return res.status(404).json({ success: false, message: "Workout session not found" });
+        }
+
+        const [sessionDetail] = await getSessionDetails(userId, [session]);
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout session",
+            session: sessionDetail ?? serializeSession(session),
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout session" });
+    }
+});
+
+workoutSessionsRouter.post("/sessions/start", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const payload = workoutSessionStartSchema.parse(req.body);
+        const split = await getOwnedSplit(userId, payload.splitId);
+        if (!split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
+        }
+
+        const [session] = await db
+            .insert(workoutSessions)
+            .values({
+                splitId: payload.splitId,
+                userId,
+                notes: payload.notes,
+                status: "active",
+            })
+            .returning();
+
+        return res.status(201).json({
+            success: true,
+            message: "Workout session started",
+            session: serializeSession(session!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to start workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to start workout session" });
+    }
+});
+
+workoutSessionsRouter.put("/sessions/:sessionId/cancel", async (
+    req: Request<SessionParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const session = await getOwnedSession(userId, sessionId);
+        if (!session) {
+            return res.status(404).json({ success: false, message: "Workout session not found" });
+        }
+
+        if (session.status !== "active") {
+            return res.status(409).json({ success: false, message: "Only active sessions can be cancelled" });
+        }
+
+        const [updatedSession] = await db
+            .update(workoutSessions)
+            .set({
+                status: "cancelled",
+                finishedAt: new Date(),
+            })
+            .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId)))
+            .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout session cancelled",
+            session: serializeSession(updatedSession!),
+        });
+    } catch (error) {
+        console.error("Failed to cancel workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to cancel workout session" });
+    }
+});
+
+workoutSessionsRouter.put("/sessions/:sessionId", async (req: Request<SessionParams>, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutSessionUpdateSchema.parse(req.body);
+        const session = await getOwnedSession(userId, sessionId);
+        if (!session) {
+            return res.status(404).json({ success: false, message: "Workout session not found" });
+        }
+
+        const [updatedSession] = await db
+            .update(workoutSessions)
+            .set({
+                status: payload.status ?? session.status,
+                notes: payload.notes ?? session.notes,
+                durationMinutes: payload.durationMinutes ?? session.durationMinutes,
+                finishedAt: payload.status === "completed" || payload.status === "cancelled"
+                    ? new Date()
+                    : session.finishedAt,
+            })
+            .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId)))
+            .returning();
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout session updated",
+            session: serializeSession(updatedSession!),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to update workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to update workout session" });
+    }
+});
+
+workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
+    req: Request<SessionParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const payload = workoutSessionFinishSchema.parse(req.body);
+        const existingSession = await getOwnedSession(userId, sessionId);
+        if (!existingSession) {
+            return res.status(404).json({ success: false, message: "Workout session not found" });
+        }
+
+        if (existingSession.status !== "active") {
+            return res.status(409).json({ success: false, message: "Workout session is not active" });
+        }
+
+        const normalizedResult = await buildFinishExercises(userId, existingSession, payload);
+        if (normalizedResult.error) {
+            const status = normalizedResult.error === "Workout exercise not found"
+                || normalizedResult.error === "Catalog exercise not found"
+                ? 404
+                : 409;
+            return res.status(status).json({ success: false, message: normalizedResult.error });
+        }
+
+        const normalizedExercises = normalizedResult.exercises;
+        const totals = calculateWorkoutTotals(normalizedExercises);
+        const finishedAt = new Date();
+        const finishedDate = toDateKey(finishedAt);
+        const split = existingSession.splitId
+            ? await getOwnedSplit(userId, existingSession.splitId)
+            : null;
+        const caloriesBurned = payload.caloriesBurned ??
+            estimateCaloriesBurned(payload.durationMinutes, totals);
+
+        const updatedSession = await db.transaction(async (tx) => {
+            await tx
+                .delete(workoutSessionSets)
+                .where(and(eq(workoutSessionSets.sessionId, sessionId), eq(workoutSessionSets.userId, userId)));
+            await tx
+                .delete(workoutSessionExercises)
+                .where(and(eq(workoutSessionExercises.sessionId, sessionId), eq(workoutSessionExercises.userId, userId)));
+            await tx
+                .delete(workoutMuscleImpacts)
+                .where(and(eq(workoutMuscleImpacts.sessionId, sessionId), eq(workoutMuscleImpacts.userId, userId)));
+
+            const catalogIds = Array.from(new Set(
+                normalizedExercises
+                    .map((exercise) => exercise.exerciseCatalogId)
+                    .filter((id): id is string => Boolean(id))
+            ));
+            const targetRows = catalogIds.length > 0
+                ? await tx
+                    .select({
+                        exerciseId: exerciseMuscleTargets.exerciseId,
+                        muscleGroupId: exerciseMuscleTargets.muscleGroupId,
+                        percentage: exerciseMuscleTargets.percentage,
+                        muscleName: muscleGroups.name,
+                    })
+                    .from(exerciseMuscleTargets)
+                    .innerJoin(muscleGroups, eq(exerciseMuscleTargets.muscleGroupId, muscleGroups.id))
+                    .where(inArray(exerciseMuscleTargets.exerciseId, catalogIds))
+                : [];
+            const targetsByExerciseId = new Map<string, typeof targetRows>();
+            targetRows.forEach((target) => {
+                const current = targetsByExerciseId.get(target.exerciseId) ?? [];
+                current.push(target);
+                targetsByExerciseId.set(target.exerciseId, current);
+            });
+            const impacts = new Map<string, {
+                muscleGroupId: string;
+                muscleNameSnapshot: string;
+                sets: number;
+                reps: number;
+                volume: number;
+            }>();
+            const snapshotExercises: SnapshotExercise[] = [];
+
+            for (const exercise of normalizedExercises) {
+                const [createdExercise] = await tx
+                    .insert(workoutSessionExercises)
+                    .values({
+                        sessionId,
+                        userId,
+                        exerciseCatalogId: exercise.exerciseCatalogId,
+                        workoutExerciseId: exercise.workoutExerciseId,
+                        nameSnapshot: exercise.nameSnapshot,
+                        orderIndex: exercise.orderIndex,
+                    })
+                    .returning();
+
+                const snapshotSets: SnapshotExercise["sets"] = [];
+                for (const set of exercise.sets) {
+                    const [createdSet] = await tx
+                        .insert(workoutSessionSets)
+                        .values({
+                            sessionExerciseId: createdExercise!.id,
+                            sessionId,
+                            userId,
+                            setNumber: set.setNumber,
+                            reps: set.reps,
+                            weight: set.weight.toString(),
+                            isCompleted: set.isCompleted,
+                        })
+                        .returning();
+
+                    snapshotSets.push({
+                        id: set.sourceSetId ?? createdSet!.id,
+                        setNumber: set.setNumber,
+                        reps: set.reps,
+                        weight: set.weight,
+                        completed: set.isCompleted,
+                    });
+
+                    if (!set.isCompleted || !exercise.exerciseCatalogId) {
+                        continue;
+                    }
+
+                    const targets = targetsByExerciseId.get(exercise.exerciseCatalogId) ?? [];
+                    targets.forEach((target) => {
+                        const percentage = target.percentage / 100;
+                        const current = impacts.get(target.muscleGroupId) ?? {
+                            muscleGroupId: target.muscleGroupId,
+                            muscleNameSnapshot: target.muscleName,
+                            sets: 0,
+                            reps: 0,
+                            volume: 0,
+                        };
+
+                        current.sets += percentage;
+                        current.reps += set.reps * percentage;
+                        current.volume += set.reps * set.weight * percentage;
+                        impacts.set(target.muscleGroupId, current);
+                    });
+                }
+
+                snapshotExercises.push({
+                    id: exercise.workoutExerciseId ?? createdExercise!.id,
+                    exerciseCatalogId: exercise.exerciseCatalogId,
+                    title: exercise.nameSnapshot,
+                    targetMuscle: exercise.targetMuscle,
+                    orderIndex: exercise.orderIndex,
+                    sets: snapshotSets,
+                });
+            }
+
+            if (impacts.size > 0) {
+                await tx.insert(workoutMuscleImpacts).values(
+                    Array.from(impacts.values()).map((impact) => ({
+                        sessionId,
+                        userId,
+                        muscleGroupId: impact.muscleGroupId,
+                        muscleNameSnapshot: impact.muscleNameSnapshot,
+                        sets: toDecimalString(impact.sets),
+                        reps: toDecimalString(impact.reps),
+                        volume: toDecimalString(impact.volume),
+                    }))
+                );
+            }
+
+            const snapshot = buildWorkoutSnapshot(
+                existingSession,
+                split,
+                snapshotExercises,
+                totals
+            );
+
+            await tx
+                .insert(workoutDailySummaries)
+                .values({
+                    userId,
+                    summaryDate: finishedDate,
+                    totalSessions: 1,
+                    totalDurationMinutes: payload.durationMinutes,
+                    totalCaloriesBurned: caloriesBurned.toString(),
+                    totalSets: totals.totalSets,
+                    totalReps: totals.totalReps,
+                    totalVolume: toDecimalString(totals.totalVolume),
+                })
+                .onConflictDoUpdate({
+                    target: [workoutDailySummaries.userId, workoutDailySummaries.summaryDate],
+                    set: {
+                        totalSessions: sql`${workoutDailySummaries.totalSessions} + 1`,
+                        totalDurationMinutes: sql`${workoutDailySummaries.totalDurationMinutes} + ${payload.durationMinutes}`,
+                        totalCaloriesBurned: sql`${workoutDailySummaries.totalCaloriesBurned} + ${caloriesBurned.toString()}`,
+                        totalSets: sql`${workoutDailySummaries.totalSets} + ${totals.totalSets}`,
+                        totalReps: sql`${workoutDailySummaries.totalReps} + ${totals.totalReps}`,
+                        totalVolume: sql`${workoutDailySummaries.totalVolume} + ${toDecimalString(totals.totalVolume)}`,
+                        updatedAt: new Date(),
+                    },
+                });
+
+            const [session] = await tx
+                .update(workoutSessions)
+                .set({
+                    status: "completed",
+                    durationMinutes: payload.durationMinutes,
+                    notes: payload.notes,
+                    caloriesBurned: caloriesBurned.toString(),
+                    snapshot,
+                    finishedAt,
+                })
+                .where(and(
+                    eq(workoutSessions.id, sessionId),
+                    eq(workoutSessions.userId, userId),
+                    eq(workoutSessions.status, "active")
+                ))
+                .returning();
+
+            if (!session) {
+                throw new Error("Workout session is not active");
+            }
+
+            return session;
+        });
+
+        const [sessionDetail] = await getSessionDetails(userId, [updatedSession]);
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout session finished",
+            session: sessionDetail ?? serializeSession(updatedSession),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        console.error("Failed to finish workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to finish workout session" });
+    }
+});
+
+workoutSessionsRouter.delete("/sessions/:sessionId", async (
+    req: Request<SessionParams>,
+    res: Response
+) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const sessionId = parseUuidParam(req.params.sessionId);
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const session = await getOwnedSession(userId, sessionId);
+        if (!session) {
+            return res.status(404).json({ success: false, message: "Workout session not found" });
+        }
+
+        const sessionSets = await db
+            .select()
+            .from(workoutSessionSets)
+            .where(and(eq(workoutSessionSets.sessionId, sessionId), eq(workoutSessionSets.userId, userId)));
+        const completedSets = sessionSets.filter((set) => set.isCompleted);
+        const deletedTotals = {
+            totalSets: completedSets.length,
+            totalReps: completedSets.reduce((sum, set) => sum + set.reps, 0),
+            totalVolume: completedSets.reduce((sum, set) => sum + set.reps * toNumber(set.weight), 0),
+        };
+        const summaryDate = session.finishedAt ? toDateKey(session.finishedAt) : null;
+
+        await db.transaction(async (tx) => {
+            if (session.status === "completed" && summaryDate) {
+                await tx
+                    .update(workoutDailySummaries)
+                    .set({
+                        totalSessions: sql`GREATEST(${workoutDailySummaries.totalSessions} - 1, 0)`,
+                        totalDurationMinutes: sql`GREATEST(${workoutDailySummaries.totalDurationMinutes} - ${session.durationMinutes}, 0)`,
+                        totalCaloriesBurned: sql`GREATEST(${workoutDailySummaries.totalCaloriesBurned} - ${toDecimalString(toNumber(session.caloriesBurned))}, 0)`,
+                        totalSets: sql`GREATEST(${workoutDailySummaries.totalSets} - ${deletedTotals.totalSets}, 0)`,
+                        totalReps: sql`GREATEST(${workoutDailySummaries.totalReps} - ${deletedTotals.totalReps}, 0)`,
+                        totalVolume: sql`GREATEST(${workoutDailySummaries.totalVolume} - ${toDecimalString(deletedTotals.totalVolume)}, 0)`,
+                        updatedAt: new Date(),
+                    })
+                    .where(and(
+                        eq(workoutDailySummaries.userId, userId),
+                        eq(workoutDailySummaries.summaryDate, summaryDate)
+                    ));
+            }
+
+            await tx
+                .delete(workoutSessions)
+                .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId)));
+        });
+
+        return res.status(200).json({ success: true, message: "Workout session deleted" });
+    } catch (error) {
+        console.error("Failed to delete workout session:", error);
+        return res.status(500).json({ success: false, message: "Failed to delete workout session" });
+    }
+});

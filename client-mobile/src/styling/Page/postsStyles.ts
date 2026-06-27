@@ -1,7 +1,8 @@
+import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
 import { colors, fonts, radii, type } from "../theme";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -43,7 +44,7 @@ export const styles = StyleSheet.create({
         paddingVertical: 14,
         marginBottom: 4,
         borderBottomWidth: 1,
-        borderBottomColor: "rgba(255,255,255,0.05)",
+        borderBottomColor: colors.borderSoft,
     },
 
     headerLeft: {
@@ -57,7 +58,7 @@ export const styles = StyleSheet.create({
         height: 42,
         borderRadius: 15,
 
-        backgroundColor: "#C8F53B",
+        backgroundColor: colors.accent,
 
         alignItems: "center",
         justifyContent: "center",
@@ -70,14 +71,14 @@ export const styles = StyleSheet.create({
     },
 
     communityText: {
-        color: "#8C8CA1",
+        color: colors.textSecondary,
         textTransform: "uppercase",
         letterSpacing: 1.3,
         fontSize: 7,
     },
 
     appTitle: {
-        color: "white",
+        color: colors.textTertiary,
         fontSize: 24,
         fontWeight: "700",
     },
@@ -89,7 +90,6 @@ export const styles = StyleSheet.create({
     searchBox: {
         height: 48,
         borderRadius: radii.input,
-        zIndex: -1,
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
@@ -101,7 +101,7 @@ export const styles = StyleSheet.create({
 
     searchInput: {
         flex: 1,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 15,
     },
@@ -127,11 +127,8 @@ export const styles = StyleSheet.create({
     trendingBadge: {
         paddingHorizontal: 10,
         paddingVertical: 6,
-
         borderRadius: 999,
-
         backgroundColor: colors.accentSoft,
-
         borderWidth: 1,
         borderColor: colors.accentBorder,
     },
@@ -145,6 +142,42 @@ export const styles = StyleSheet.create({
 
     postsWrapper: {
         gap: 16,
+        // Bleed post cards edge-to-edge (full width) by cancelling the
+        // scrollContainer's horizontal padding for this section only.
+        marginHorizontal: -18,
+    },
+
+    feedItem: {
+        marginHorizontal: -18,
+        marginBottom: 16,
+    },
+
+    nativeAdWrap: {
+        marginTop: 16,
+    },
+
+    emptyState: {
+        alignItems: "center",
+        paddingVertical: 40,
+        paddingHorizontal: 18,
+    },
+
+    emptyStateText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        textAlign: "center",
+    },
+
+    footerLoader: {
+        alignItems: "center",
+        paddingVertical: 20,
+    },
+
+    endOfFeedText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 12,
     },
 
     postCard: {
@@ -181,9 +214,9 @@ export const styles = StyleSheet.create({
     voteRow: {
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
+        borderColor: colors.border,
         borderRadius: 10,
         overflow: "hidden",
     },
@@ -195,8 +228,15 @@ export const styles = StyleSheet.create({
         justifyContent: "center",
     },
 
+    voteInfinityMark: {
+        fontFamily: fonts.body,
+        fontSize: 23,
+        lineHeight: 26,
+        fontWeight: "400",
+    },
+
     voteCount: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
         paddingHorizontal: 10,
@@ -204,7 +244,7 @@ export const styles = StyleSheet.create({
         textAlignVertical: "center",
         borderLeftWidth: 1,
         borderRightWidth: 1,
-        borderColor: "rgba(255,255,255,0.07)",
+        borderColor: colors.border,
     },
 
     postBottom: {
@@ -228,12 +268,12 @@ export const styles = StyleSheet.create({
         paddingVertical: 5,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
-        backgroundColor: "rgba(255,255,255,0.03)",
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
     },
 
     bottomActionText: {
-        color: "#555870",
+        color: colors.textSecondary,
         fontSize: 11,
     },
 
@@ -253,13 +293,13 @@ export const styles = StyleSheet.create({
     },
 
     avatarText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.bodyStrong,
         fontSize: 13,
     },
 
     authorName: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.bodyStrong,
         fontSize: 13,
     },
@@ -278,7 +318,7 @@ export const styles = StyleSheet.create({
     },
 
     postTitle: {
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.heading,
         fontSize: 15,
         lineHeight: 21,
@@ -291,4 +331,4 @@ export const styles = StyleSheet.create({
         fontSize: 12,
         lineHeight: 18,
     },
-});
+}));

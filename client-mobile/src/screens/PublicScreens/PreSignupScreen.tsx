@@ -1,3 +1,4 @@
+import { createThemedStyles } from "../../styling/theme";
 import { useMemo, useRef, useState } from "react";
 import {
     View,
@@ -55,14 +56,6 @@ type Step =
         label: string;
         plans: PricingPlan[];
     };
-
-const ACCENT = colors.accent;
-const BG = colors.background;
-const CARD_BG = colors.card;
-const INK = colors.text;
-const MUTED = colors.textTertiary;
-const BORDER = colors.border;
-const SELECTED_TEXT = colors.background;
 
 const steps: Step[] = [
     {
@@ -295,7 +288,7 @@ export default function PreSignupScreen() {
                     disabled={stepIndex === 0}
                     style={[styles.backBtn, stepIndex === 0 && styles.backBtnHidden]}
                 >
-                    <Ionicons name="arrow-back" size={18} color={INK} />
+                    <Ionicons name="arrow-back" size={18} color={colors.text} />
                 </TouchableOpacity>
 
                 <View style={styles.progressWrap}>
@@ -391,7 +384,7 @@ export default function PreSignupScreen() {
                                                     <Ionicons
                                                         name="checkmark"
                                                         size={12}
-                                                        color={SELECTED_TEXT}
+                                                        color={colors.onAccent}
                                                     />
                                                 )}
                                             </View>
@@ -458,7 +451,7 @@ export default function PreSignupScreen() {
                                                     <Ionicons
                                                         name="checkmark-circle-outline"
                                                         size={15}
-                                                        color={selected ? SELECTED_TEXT : MUTED}
+                                                        color={selected ? colors.background : colors.textTertiary}
                                                     />
                                                     <Text
                                                         style={[
@@ -506,7 +499,7 @@ export default function PreSignupScreen() {
                         <Ionicons
                             name="arrow-forward"
                             size={17}
-                            color={colors.background}
+                            color={colors.onAccent}
                         />
                     )}
                 </TouchableOpacity>
@@ -519,10 +512,10 @@ export default function PreSignupScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
-        backgroundColor: BG,
+        backgroundColor: colors.background,
     },
 
     topBar: {
@@ -537,9 +530,9 @@ const styles = StyleSheet.create({
         width: 38,
         height: 38,
         borderRadius: radii.button,
-        backgroundColor: CARD_BG,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -553,20 +546,20 @@ const styles = StyleSheet.create({
         width: "100%",
         height: 6,
         borderRadius: 100,
-        backgroundColor: BORDER,
+        backgroundColor: colors.border,
         overflow: "hidden",
     },
     progressFill: {
         height: "100%",
         borderRadius: 100,
-        backgroundColor: ACCENT,
+        backgroundColor: colors.accent,
     },
     stepCounter: {
         width: 48,
         textAlign: "right",
         fontFamily: fonts.label,
         fontSize: 11,
-        color: MUTED,
+        color: colors.textTertiary,
         letterSpacing: 0.5,
     },
 
@@ -586,14 +579,14 @@ const styles = StyleSheet.create({
         fontFamily: fonts.label,
         fontSize: 10,
         letterSpacing: 2.4,
-        color: MUTED,
+        color: colors.textTertiary,
         marginBottom: 12,
     },
     title: {
         ...type.display,
         fontSize: 33,
         fontFamily: fonts.display,
-        color: INK,
+        color: colors.textTertiary,
         lineHeight: 40,
         letterSpacing: -1,
         marginBottom: 10,
@@ -601,7 +594,7 @@ const styles = StyleSheet.create({
     subtitle: {
         fontFamily: fonts.body,
         fontSize: 15,
-        color: MUTED,
+        color: colors.textTertiary,
         lineHeight: 22,
         letterSpacing: 0.1,
     },
@@ -610,15 +603,15 @@ const styles = StyleSheet.create({
         gap: 11,
     },
     choiceCard: {
-        backgroundColor: CARD_BG,
+        backgroundColor: colors.card,
         borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         overflow: "hidden",
     },
     choiceCardSelected: {
-        backgroundColor: ACCENT,
-        borderColor: ACCENT,
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
     },
     choiceInner: {
         flexDirection: "row",
@@ -631,24 +624,24 @@ const styles = StyleSheet.create({
         width: 34,
         height: 34,
         borderRadius: 17,
-        backgroundColor: BG,
+        backgroundColor: colors.background,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
     },
     choiceNumberBoxSelected: {
-        backgroundColor: "rgba(255,255,255,0.16)",
-        borderColor: "rgba(255,255,255,0.24)",
+        backgroundColor: colors.onAccentSoft,
+        borderColor: colors.onAccentSoft,
     },
     choiceNumber: {
         fontFamily: fonts.label,
         fontSize: 11,
-        color: MUTED,
+        color: colors.textTertiary,
         letterSpacing: 0.4,
     },
     choiceNumberSelected: {
-        color: SELECTED_TEXT,
+        color: colors.onAccent,
     },
     choiceTextWrap: {
         flex: 1,
@@ -657,49 +650,49 @@ const styles = StyleSheet.create({
     choiceText: {
         fontSize: 15.5,
         fontFamily: fonts.heading,
-        color: INK,
+        color: colors.textTertiary,
         letterSpacing: -0.2,
     },
     choiceTextSelected: {
-        color: SELECTED_TEXT,
+        color: colors.onAccent,
     },
     choiceDescription: {
         fontSize: 12.5,
         fontFamily: fonts.body,
-        color: MUTED,
+        color: colors.textTertiary,
         lineHeight: 18,
     },
     choiceDescriptionSelected: {
-        color: "rgba(255,255,255,0.78)",
+        color: colors.onAccentMuted,
     },
     circleCheck: {
         width: 22,
         height: 22,
         borderRadius: 11,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
     },
     circleCheckSelected: {
-        borderColor: "rgba(255,255,255,0.4)",
-        backgroundColor: "rgba(0,0,0,0.14)",
+        borderColor: colors.onAccentSoft,
+        backgroundColor: colors.onAccentSoft,
     },
 
     pricingGrid: {
         gap: 12,
     },
     planCard: {
-        backgroundColor: CARD_BG,
+        backgroundColor: colors.card,
         borderRadius: radii.card,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         padding: 16,
         gap: 14,
     },
     planCardSelected: {
-        backgroundColor: ACCENT,
-        borderColor: ACCENT,
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
     },
     planTop: {
         flexDirection: "row",
@@ -710,41 +703,41 @@ const styles = StyleSheet.create({
     planName: {
         fontFamily: fonts.heading,
         fontSize: 16,
-        color: INK,
+        color: colors.textTertiary,
         letterSpacing: -0.2,
     },
     planNameSelected: {
-        color: SELECTED_TEXT,
+        color: colors.onAccent,
     },
     planPrice: {
         marginTop: 4,
         fontFamily: fonts.display,
         fontSize: 22,
-        color: INK,
+        color: colors.textTertiary,
         letterSpacing: -0.6,
     },
     planPriceSelected: {
-        color: SELECTED_TEXT,
+        color: colors.onAccent,
     },
     planTag: {
         paddingHorizontal: 10,
         paddingVertical: 6,
         borderRadius: 100,
-        backgroundColor: BG,
+        backgroundColor: colors.background,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
     },
     planTagSelected: {
-        backgroundColor: "rgba(255,255,255,0.16)",
-        borderColor: "rgba(255,255,255,0.24)",
+        backgroundColor: colors.onAccentSoft,
+        borderColor: colors.onAccentSoft,
     },
     planTagText: {
         fontFamily: fonts.label,
         fontSize: 11,
-        color: MUTED,
+        color: colors.textTertiary,
     },
     planTagTextSelected: {
-        color: SELECTED_TEXT,
+        color: colors.onAccent,
     },
     benefitsList: {
         gap: 8,
@@ -758,23 +751,23 @@ const styles = StyleSheet.create({
         flex: 1,
         fontFamily: fonts.body,
         fontSize: 13,
-        color: MUTED,
+        color: colors.textTertiary,
         lineHeight: 18,
     },
     benefitTextSelected: {
-        color: "rgba(255,255,255,0.82)",
+        color: colors.onAccentMuted,
     },
 
     hint: {
         marginTop: 16,
         fontFamily: fonts.body,
         fontSize: 12,
-        color: MUTED,
+        color: colors.textTertiary,
         textAlign: "center",
         letterSpacing: 0.1,
     },
     hintWarning: {
-        color: "#9B6B3D",
+        color: colors.warning,
     },
 
     bottomBar: {
@@ -782,8 +775,8 @@ const styles = StyleSheet.create({
         paddingTop: 15,
         paddingBottom: 26,
         borderTopWidth: 1,
-        borderTopColor: BORDER,
-        backgroundColor: BG,
+        borderTopColor: colors.border,
+        backgroundColor: colors.background,
         gap: 10,
         alignItems: "center",
     },
@@ -791,31 +784,31 @@ const styles = StyleSheet.create({
         width: "100%",
         height: 54,
         borderRadius: radii.button,
-        backgroundColor: ACCENT,
+        backgroundColor: colors.accent,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         gap: 9,
     },
     ctaButtonDisabled: {
-        backgroundColor: CARD_BG,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
     },
     ctaText: {
-        color: colors.background,
+        color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
         letterSpacing: -0.3,
     },
     ctaTextDisabled: {
-        color: MUTED,
+        color: colors.textTertiary,
     },
     skipText: {
         fontFamily: fonts.body,
         fontSize: 12,
-        color: MUTED,
+        color: colors.textTertiary,
         textAlign: "center",
         letterSpacing: 0.1,
     },
-});
+}));
