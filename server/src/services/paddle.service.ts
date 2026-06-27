@@ -53,9 +53,38 @@ const PADDLE_API_BASE =
         : "https://sandbox-api.paddle.com";
 
 const normalizePaddleApiKey = (value: string | undefined) => {
-    const trimmed = value?.trim();
-    if (!trimmed) return "";
-    return trimmed.replace(/^Bearer\s+/i, "").trim();
+    let normalized = value?.trim() ?? "";
+    if (!normalized) return "";
+
+    normalized = normalized
+        .replace(/^PADDLE_API_KEY\s*=\s*/i, "")
+        .replace(/^Bearer\s+/i, "")
+        .trim()
+        .replace(/^["'`]+|["'`]+$/g, "")
+        .trim();
+
+    if (/^pdl_ntfset_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_API_KEY is set to the Paddle webhook secret. Use the Paddle API key instead.",
+            503
+        );
+    }
+
+    if (/^pri_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_API_KEY is set to a Paddle price id. Use the Paddle API key instead.",
+            503
+        );
+    }
+
+    if (/\s/.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_API_KEY contains spaces or line breaks. Paste only the raw Paddle API key value.",
+            503
+        );
+    }
+
+    return normalized;
 };
 
 const getFrontendUrl = () =>
