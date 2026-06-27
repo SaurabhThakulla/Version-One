@@ -276,14 +276,14 @@ export const foodSearchRateLimiter = createRateLimiter({
 export const foodSubmissionRateLimiter = createRateLimiter({
     identifier: "food-submissions",
     windowMs: 1 * HOUR_MS,
-    limit: 10,
+    limit: 100,
     context: "food submissions",
 });
 
 export const mealScanRateLimiter = createRateLimiter({
     identifier: "meal-scan",
     windowMs: 1 * MINUTE_MS,
-    limit: 12,
+    limit: 100,
     context: "meal scan requests",
 });
 

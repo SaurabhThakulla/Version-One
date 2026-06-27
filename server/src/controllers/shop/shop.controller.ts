@@ -28,6 +28,7 @@ import {
     createPaddleCoinPackCheckout,
     parsePaddleCoinPackPayment,
     PaddleServiceError,
+    syncPaddleCoinPackTransaction,
 } from "../../services/paddle.service.js";
 import {
     getProfileFramesShop,
@@ -38,6 +39,10 @@ import {
 export const shopRouter = express.Router();
 
 const profileShopItemIdSchema = z.string().uuid();
+const paddleTransactionIdSchema = z
+    .string()
+    .trim()
+    .regex(/^txn_[A-Za-z0-9]+$/);
 
 const handleShopError = (error: unknown, res: Response, fallbackMessage: string) => {
     if (error instanceof ZodError) {
@@ -193,6 +198,26 @@ shopRouter.post("/banners/:bannerId/purchase", async (req: Request, res: Respons
         });
     } catch (error) {
         return handleShopError(error, res, "Failed to purchase banner");
+    }
+});
+
+shopRouter.post("/coin-packs/paddle/:transactionId/sync", async (req: Request, res: Response) => {
+    try {
+        const transactionId = paddleTransactionIdSchema.parse(req.params.transactionId);
+        const result = await syncPaddleCoinPackTransaction(req.userId!.id, transactionId);
+        const shop = result.payment
+            ? await creditPaddleCoinPackPurchase(result.payment)
+            : await getShop(req.userId!.id);
+
+        return res.status(200).json({
+            success: true,
+            credited: Boolean(result.payment),
+            alreadyCredited: result.alreadyCredited,
+            status: result.status,
+            shop,
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to sync coin checkout");
     }
 });
 
