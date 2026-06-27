@@ -77,6 +77,24 @@ const normalizePaddleApiKey = (value: string | undefined) => {
         );
     }
 
+    if (/^apikey_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_API_KEY is missing the Paddle prefix. Use the full key, like pdl_sdbx_apikey_... or pdl_live_apikey_...",
+            503
+        );
+    }
+
+    const expectedPrefix =
+        PADDLE_ENV === "live" ? /^pdl_live_apikey_/i : /^pdl_sdbx_apikey_/i;
+    if (!expectedPrefix.test(normalized)) {
+        throw new PaddleServiceError(
+            `PADDLE_API_KEY must be a ${PADDLE_ENV} API key. Use ${
+                PADDLE_ENV === "live" ? "pdl_live_apikey_..." : "pdl_sdbx_apikey_..."
+            }`,
+            503
+        );
+    }
+
     if (/\s/.test(normalized)) {
         throw new PaddleServiceError(
             "PADDLE_API_KEY contains spaces or line breaks. Paste only the raw Paddle API key value.",
