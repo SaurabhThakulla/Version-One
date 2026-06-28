@@ -44,44 +44,6 @@ import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
-import * as Sentry from "@sentry/react-native";
-import { isRunningInExpoGo } from "expo";
-
-// Tracks screen navigation as Sentry transactions; registered on container ready.
-const navigationIntegration = Sentry.reactNavigationIntegration({
-  enableTimeToInitialDisplay: !isRunningInExpoGo(),
-});
-
-Sentry.init({
-  // Set EXPO_PUBLIC_SENTRY_DSN in client-mobile/.env (and EAS secrets for builds).
-  // When unset, the SDK initializes disabled (no-op) — safe to ship.
-  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
-  sendDefaultPii: true,
-
-  // Tracing: 100% in dev, 20% in production.
-  tracesSampleRate: __DEV__ ? 1.0 : 0.2,
-  // Propagate trace headers to the API so mobile ↔ backend traces link up.
-  tracePropagationTargets: [/^https:\/\/version-one-nr4o\.onrender\.com/],
-  profilesSampleRate: 1.0,
-
-  // Session Replay: always on error, 10% of normal sessions in production.
-  replaysOnErrorSampleRate: 1.0,
-  replaysSessionSampleRate: __DEV__ ? 1.0 : 0.1,
-
-  // Structured logs via Sentry.logger.*
-  enableLogs: true,
-
-  integrations: [
-    Sentry.mobileReplayIntegration(),
-    navigationIntegration,
-  ],
-
-  // Slow/frozen frame tracking — not available in Expo Go.
-  enableNativeFramesTracking: !isRunningInExpoGo(),
-
-  environment: __DEV__ ? "development" : "production",
-});
-
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 function App() {
@@ -389,7 +351,6 @@ function App() {
             ref={navigationRef}
             theme={navigationTheme}
             onReady={() => {
-              navigationIntegration.registerNavigationContainer(navigationRef);
               setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
               if (pendingReminderAction.current) {
                 void handleAuraReminderAction(pendingReminderAction.current);
@@ -412,5 +373,4 @@ function App() {
   );
 }
 
-// Wrap the root component so React render errors and app start are captured.
-export default Sentry.wrap(App);
+export default App;

@@ -1,5 +1,3 @@
-const appJson = require("./app.json");
-
 const TEST_APP_IDS = {
     android: "ca-app-pub-3940256099942544~3347511713",
     ios: "ca-app-pub-3940256099942544~1458002511",
@@ -80,19 +78,19 @@ if (isProductionBuild && !useTestAds) {
     }
 }
 
-const baseConfig = appJson.expo;
-// app.json intentionally does not declare react-native-google-mobile-ads: its
-// app ids depend on the build profile (test ids for dev/preview, real ids from
-// EAS env for production), so the plugin is added here with resolved values.
-// The filter stays as a guard in case the plugin is ever re-added to app.json.
-const plugins = baseConfig.plugins.filter((plugin) => {
-    const name = Array.isArray(plugin) ? plugin[0] : plugin;
-    return name !== "react-native-google-mobile-ads";
-});
+module.exports = ({ config }) => {
+    // app.json intentionally does not declare react-native-google-mobile-ads: its
+    // app ids depend on the build profile (test ids for dev/preview, real ids from
+    // EAS env for production), so the plugin is added here with resolved values.
+    // The filter stays as a guard in case the plugin is ever re-added to app.json.
+    const plugins = (config.plugins ?? []).filter((plugin) => {
+        const name = Array.isArray(plugin) ? plugin[0] : plugin;
+        return name !== "react-native-google-mobile-ads";
+    });
 
-module.exports = {
-    ...baseConfig,
-    plugins: [
+    return {
+        ...config,
+        plugins: [
         ...plugins,
         [
             "react-native-google-mobile-ads",
@@ -102,9 +100,6 @@ module.exports = {
             },
         ],
         googleSignInPlugin,
-        // Sentry: wires native builds for crash reporting + source map upload.
-        // Upload runs at `eas build` only when SENTRY_AUTH_TOKEN (+ org/project,
-        // via sentry.properties or env) are set; otherwise it's a safe no-op.
-        "@sentry/react-native",
-    ],
+        ],
+    };
 };
