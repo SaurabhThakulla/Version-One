@@ -1,35 +1,72 @@
-import * as WebBrowser from "expo-web-browser";
-import { makeRedirectUri } from "expo-auth-session";
+import Constants from "expo-constants";
 import { useCallback, useRef, useState } from "react";
+import { Platform } from "react-native";
 
-import api from "../api/axios";
-import type { User } from "../api/auth";
+import { googleLogin, getAuthAccessToken } from "../api/auth";
 import { useAuthStore } from "../store/authStore";
 
-WebBrowser.maybeCompleteAuthSession();
+type GoogleSignInModule = typeof import("@react-native-google-signin/google-signin");
 
-// Read a single query param out of the deep-link URL the backend redirects to.
-// We parse manually to avoid pulling in an extra URL-parsing dependency.
-function getParam(url: string, key: string): string | null {
-    const queryStart = url.indexOf("?");
-    if (queryStart === -1) return null;
-    const query = url.slice(queryStart + 1).split("#")[0];
-    for (const pair of query.split("&")) {
-        const [rawKey, rawValue = ""] = pair.split("=");
-        if (decodeURIComponent(rawKey) === key) {
-            return decodeURIComponent(rawValue.replace(/\+/g, " "));
-        }
+const GOOGLE_WEB_CLIENT_ID =
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? "";
+const GOOGLE_IOS_CLIENT_ID =
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() ?? "";
+
+const canUseNativeGoogle =
+    Constants.appOwnership !== "expo" &&
+    Boolean(GOOGLE_WEB_CLIENT_ID) &&
+    (Platform.OS !== "ios" || Boolean(GOOGLE_IOS_CLIENT_ID));
+
+let googleSignInModule: GoogleSignInModule | null | undefined;
+let googleSignInConfigured = false;
+
+function getGoogleSignInModule(): GoogleSignInModule | null {
+    if (!canUseNativeGoogle) return null;
+    if (googleSignInModule !== undefined) return googleSignInModule;
+
+    try {
+        // Native Google Sign-In is only present in a rebuilt dev/standalone app.
+        googleSignInModule = require("@react-native-google-signin/google-signin") as GoogleSignInModule;
+    } catch {
+        googleSignInModule = null;
     }
-    return null;
+
+    return googleSignInModule;
+}
+
+function configureGoogleSignIn(module: GoogleSignInModule) {
+    if (googleSignInConfigured) return;
+
+    module.GoogleSignin.configure({
+        webClientId: GOOGLE_WEB_CLIENT_ID,
+        iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,
+        offlineAccess: false,
+        scopes: ["openid", "email", "profile"],
+    });
+    googleSignInConfigured = true;
+}
+
+async function persistAuthResponse(
+    response: Awaited<ReturnType<typeof googleLogin>>,
+    setAuthSession: ReturnType<typeof useAuthStore.getState>["setAuthSession"]
+) {
+    const accessToken = getAuthAccessToken(response);
+    if (!accessToken) {
+        throw new Error("Token missing from Google login response");
+    }
+
+    await setAuthSession({
+        accessToken,
+        refreshToken: response.refreshToken ?? null,
+        user: response.user ?? null,
+    });
 }
 
 /**
- * Google sign-in via the system browser (server-side OAuth code flow).
+ * Native Google sign-in only.
  *
- * The app opens `${API}/auth/google/start`; the backend bounces through Google
- * and redirects back to this app's deep link with our JWT. This works in Expo
- * Go because Google only ever sees the backend's https callback — never the
- * `exp://`/`aurax://` deep link.
+ * This opens the phone's Google account chooser. It intentionally does not fall
+ * back to browser OAuth, so Expo Go or old builds show a setup message instead.
  */
 export function useGoogleAuth() {
     const [loading, setLoading] = useState(false);
@@ -42,45 +79,54 @@ export function useGoogleAuth() {
 
         setError(null);
 
-        const baseUrl = api.defaults.baseURL?.replace(/\/$/, "");
-        if (!baseUrl) {
-            setError("Google sign-in is not configured. Set EXPO_PUBLIC_API_URL in your .env file.");
+        if (Constants.appOwnership === "expo") {
+            setError("Native Google sign-in needs a development or production build, not Expo Go.");
             return;
         }
+
+        if (!GOOGLE_WEB_CLIENT_ID) {
+            setError("Google sign-in is not configured. Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.");
+            return;
+        }
+
+        if (Platform.OS === "ios" && !GOOGLE_IOS_CLIENT_ID) {
+            setError("Google sign-in is not configured. Set EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID.");
+            return;
+        }
+
+        const nativeModule = getGoogleSignInModule();
+        if (!nativeModule) {
+            setError("Native Google sign-in is not included in this app build. Rebuild and reinstall the app.");
+            return;
+        }
+
+        const { GoogleSignin } = nativeModule;
+        configureGoogleSignIn(nativeModule);
 
         try {
             loadingRef.current = true;
             setLoading(true);
 
-            // exp://… in Expo Go, aurax://… in a dev/standalone build.
-            const returnUrl = makeRedirectUri();
-            const startUrl = `${baseUrl}/auth/google/start?return_url=${encodeURIComponent(returnUrl)}`;
+            await GoogleSignin.hasPlayServices({
+                showPlayServicesUpdateDialog: true,
+            });
+            await GoogleSignin.signOut().catch(() => {});
 
-            const result = await WebBrowser.openAuthSessionAsync(startUrl, returnUrl);
-
-            // User dismissed the browser, or it closed without a redirect.
-            if (result.type !== "success") return;
-            const callbackUrl = result.url;
-
-            if (getParam(callbackUrl, "error")) {
-                setError("Google sign-in failed. Please try again.");
+            const signInResult = await GoogleSignin.signIn();
+            if (signInResult.type === "cancelled") {
                 return;
             }
 
-            const token = getParam(callbackUrl, "accessToken") ?? getParam(callbackUrl, "token");
-            const refreshToken = getParam(callbackUrl, "refreshToken");
-            const userJson = getParam(callbackUrl, "user");
-            if (!token || !userJson) {
+            const tokens = await GoogleSignin.getTokens();
+            const idToken = signInResult.data.idToken ?? tokens.idToken;
+
+            if (!idToken) {
                 setError("Google sign-in failed. No token received.");
                 return;
             }
 
-            const user = JSON.parse(userJson) as User;
-            await setAuthSession({
-                accessToken: token,
-                refreshToken: refreshToken ?? null,
-                user,
-            });
+            const response = await googleLogin({ idToken });
+            await persistAuthResponse(response, setAuthSession);
         } catch {
             setError("Google sign-in failed. Please try again.");
         } finally {
@@ -93,6 +139,6 @@ export function useGoogleAuth() {
         signIn,
         loading,
         error,
-        ready: !!api.defaults.baseURL,
+        ready: canUseNativeGoogle,
     };
 }
