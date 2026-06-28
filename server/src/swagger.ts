@@ -1,4 +1,4 @@
-const swaggerSpec = {
+﻿const swaggerSpec = {
     openapi: "3.0.3",
     info: {
         title: "Aurax API",
@@ -8,8 +8,7 @@ const swaggerSpec = {
         contact: { name: "Aura" },
     },
     servers: [
-        { url: "http://localhost:5000", description: "Local" },
-        { url: "https://version-one-1.onrender.com", description: "Production" },
+        { url: "https://api.aurax.fit", description: "Production" },
     ],
     tags: [
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
@@ -18,11 +17,11 @@ const swaggerSpec = {
         { name: "Tasks", description: "Daily tasks and XP" },
         { name: "Posts", description: "Community feed" },
         { name: "Hydration", description: "Water intake tracking" },
-        { name: "Workouts – Muscles", description: "Muscle group reference data" },
-        { name: "Workouts – Catalog", description: "Exercise catalog (admin-managed)" },
-        { name: "Workouts – Splits", description: "User workout splits, exercises and planned sets" },
-        { name: "Workouts – Sessions", description: "Active and completed workout sessions" },
-        { name: "Workouts – Summaries", description: "Aggregate workout stats" },
+        { name: "Workouts - Muscles", description: "Muscle group reference data" },
+        { name: "Workouts - Catalog", description: "Exercise catalog (admin-managed)" },
+        { name: "Workouts - Splits", description: "User workout splits, exercises and planned sets" },
+        { name: "Workouts - Sessions", description: "Active and completed workout sessions" },
+        { name: "Workouts - Summaries", description: "Aggregate workout stats" },
         { name: "Food", description: "Food database management" },
         { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
         { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
@@ -516,8 +515,8 @@ const swaggerSpec = {
                             schema: {
                                 type: "object",
                                 properties: {
-                                    idToken: { type: "string", description: "Google ID token — use with native Google Sign-In" },
-                                    accessToken: { type: "string", description: "Google OAuth access token — use with expo-auth-session" },
+                                    idToken: { type: "string", description: "Google ID token - use with native Google Sign-In" },
+                                    accessToken: { type: "string", description: "Google OAuth access token - use with expo-auth-session" },
                                 },
                                 oneOf: [
                                     { required: ["idToken"] },
@@ -655,14 +654,14 @@ const swaggerSpec = {
                 },
                 responses: {
                     200: {
-                        description: "OTP verified — proceed to reset password",
+                        description: "OTP verified - proceed to reset password",
                         content: {
                             "application/json": {
                                 schema: {
                                     type: "object",
                                     properties: {
                                         success: { type: "boolean", example: true },
-                                        resetToken: { type: "string", description: "Short-lived JWT (15 min) — pass this to /auth/reset-password" },
+                                        resetToken: { type: "string", description: "Short-lived JWT (15 min) - pass this to /auth/reset-password" },
                                         message: { type: "string" },
                                     },
                                 },
@@ -703,7 +702,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Profile ──────────────────────────────────────────────────────────
+        // -- Profile ----------
         "/profile/me": {
             get: {
                 tags: ["Profile"],
@@ -752,7 +751,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Categories ───────────────────────────────────────────────────────
+        // -- Categories ----------
         "/profile/me/privacy": {
             patch: {
                 tags: ["Profile"],
@@ -974,7 +973,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Tasks ────────────────────────────────────────────────────────────
+        // -- Tasks ----------
         "/tasks/get-tasks/{categoryId}": {
             get: {
                 tags: ["Tasks"],
@@ -1087,7 +1086,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Posts ────────────────────────────────────────────────────────────
+        // -- Posts ----------
         "/posts/get-posts": {
             get: {
                 tags: ["Posts"],
@@ -1213,7 +1212,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Hydration ────────────────────────────────────────────────────────
+        // -- Hydration ----------
         "/hydration": {
             get: {
                 tags: ["Hydration"],
@@ -1281,10 +1280,10 @@ const swaggerSpec = {
             },
         },
 
-        // ── Workouts – Muscles ───────────────────────────────────────────────
+        // -- Workouts - Muscles ----------
         "/workouts/muscles": {
             get: {
-                tags: ["Workouts – Muscles"],
+                tags: ["Workouts - Muscles"],
                 summary: "Get all muscle groups (nested tree)",
                 responses: {
                     200: {
@@ -1305,7 +1304,7 @@ const swaggerSpec = {
                 },
             },
             post: {
-                tags: ["Workouts – Muscles"],
+                tags: ["Workouts - Muscles"],
                 summary: "Create a muscle group (admin only)",
                 requestBody: {
                     required: true,
@@ -1331,10 +1330,10 @@ const swaggerSpec = {
             },
         },
 
-        // ── Workouts – Catalog ───────────────────────────────────────────────
+        // -- Workouts - Catalog ----------
         "/workouts/exercises/catalog": {
             get: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "List all catalog exercises with muscle targets",
                 responses: {
                     200: {
@@ -1344,7 +1343,7 @@ const swaggerSpec = {
                 },
             },
             post: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "Add exercise to catalog (admin only)",
                 requestBody: {
                     required: true,
@@ -1369,13 +1368,13 @@ const swaggerSpec = {
         },
         "/workouts/exercises/catalog/{exerciseId}": {
             get: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "Get a catalog exercise by ID",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Exercise", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercise: { $ref: "#/components/schemas/CatalogExercise" } } } } } }, 404: { description: "Not found" } },
             },
             put: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "Update a catalog exercise (admin only)",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1398,7 +1397,7 @@ const swaggerSpec = {
                 responses: { 200: { description: "Exercise updated" }, 404: { description: "Not found" } },
             },
             delete: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "Delete a catalog exercise (admin only)",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Deleted" }, 404: { description: "Not found" } },
@@ -1406,7 +1405,7 @@ const swaggerSpec = {
         },
         "/workouts/exercises/catalog/{exerciseId}/muscle-targets": {
             post: {
-                tags: ["Workouts – Catalog"],
+                tags: ["Workouts - Catalog"],
                 summary: "Set muscle targets for a catalog exercise (admin only, replaces existing)",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1437,10 +1436,10 @@ const swaggerSpec = {
             },
         },
 
-        // ── Workouts – Splits ────────────────────────────────────────────────
+        // -- Workouts - Splits ----------
         "/workouts/splits": {
             get: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "List user's workout splits (with exercises and sets)",
                 responses: {
                     200: {
@@ -1450,7 +1449,7 @@ const swaggerSpec = {
                 },
             },
             post: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Create a workout split",
                 requestBody: {
                     required: true,
@@ -1472,13 +1471,13 @@ const swaggerSpec = {
         },
         "/workouts/splits/{splitId}": {
             get: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Get a single workout split",
                 parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Split detail" }, 404: { description: "Not found" } },
             },
             put: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Update a workout split",
                 parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1488,7 +1487,7 @@ const swaggerSpec = {
                 responses: { 200: { description: "Split updated" } },
             },
             delete: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Delete a workout split",
                 parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Deleted" } },
@@ -1496,7 +1495,7 @@ const swaggerSpec = {
         },
         "/workouts/splits/{splitId}/exercises": {
             post: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Add an exercise to a split",
                 parameters: [{ name: "splitId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1521,13 +1520,13 @@ const swaggerSpec = {
         },
         "/workouts/exercises/{exerciseId}": {
             get: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Get a workout exercise with planned sets",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Exercise with sets" }, 404: { description: "Not found" } },
             },
             put: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Update a workout exercise",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1549,7 +1548,7 @@ const swaggerSpec = {
                 responses: { 200: { description: "Exercise updated" } },
             },
             delete: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Delete a workout exercise",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Deleted" } },
@@ -1557,7 +1556,7 @@ const swaggerSpec = {
         },
         "/workouts/exercises/{exerciseId}/sets": {
             post: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Add a planned set to an exercise",
                 parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1581,13 +1580,13 @@ const swaggerSpec = {
         },
         "/workouts/sets/{setId}": {
             get: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Get a planned set",
                 parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Set" }, 404: { description: "Not found" } },
             },
             put: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Update a planned set",
                 parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1597,17 +1596,17 @@ const swaggerSpec = {
                 responses: { 200: { description: "Set updated" } },
             },
             delete: {
-                tags: ["Workouts – Splits"],
+                tags: ["Workouts - Splits"],
                 summary: "Delete a planned set",
                 parameters: [{ name: "setId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Deleted" } },
             },
         },
 
-        // ── Workouts – Sessions ──────────────────────────────────────────────
+        // -- Workouts - Sessions ----------
         "/workouts/sessions": {
             get: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "List all sessions (all statuses)",
                 responses: {
                     200: {
@@ -1619,14 +1618,14 @@ const swaggerSpec = {
         },
         "/workouts/sessions/history": {
             get: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "List completed sessions with full exercise detail",
                 responses: { 200: { description: "Completed session history" } },
             },
         },
         "/workouts/sessions/start": {
             post: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "Start a new workout session",
                 requestBody: {
                     required: true,
@@ -1648,13 +1647,13 @@ const swaggerSpec = {
         },
         "/workouts/sessions/{sessionId}": {
             get: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "Get a single workout session",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Session" }, 404: { description: "Not found" } },
             },
             put: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "Update session notes / status / duration",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
@@ -1675,7 +1674,7 @@ const swaggerSpec = {
                 responses: { 200: { description: "Session updated" } },
             },
             delete: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "Delete a session (reverses daily summary stats)",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Deleted" } },
@@ -1683,7 +1682,7 @@ const swaggerSpec = {
         },
         "/workouts/sessions/{sessionId}/cancel": {
             put: {
-                tags: ["Workouts – Sessions"],
+                tags: ["Workouts - Sessions"],
                 summary: "Cancel an active session",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Session cancelled" }, 409: { description: "Session is not active" } },
@@ -1691,8 +1690,8 @@ const swaggerSpec = {
         },
         "/workouts/sessions/{sessionId}/finish": {
             post: {
-                tags: ["Workouts – Sessions"],
-                summary: "Finish a session — saves sets, computes muscle impacts and daily summaries",
+                tags: ["Workouts - Sessions"],
+                summary: "Finish a session - saves sets, computes muscle impacts and daily summaries",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1738,10 +1737,10 @@ const swaggerSpec = {
             },
         },
 
-        // ── Workouts – Summaries ─────────────────────────────────────────────
+        // -- Workouts - Summaries ----------
         "/workouts/muscle-summary": {
             get: {
-                tags: ["Workouts – Summaries"],
+                tags: ["Workouts - Summaries"],
                 summary: "Aggregated muscle volume by range",
                 parameters: [{ $ref: "#/components/parameters/RangeQuery" }],
                 responses: {
@@ -1766,7 +1765,7 @@ const swaggerSpec = {
         },
         "/workouts/daily-summary": {
             get: {
-                tags: ["Workouts – Summaries"],
+                tags: ["Workouts - Summaries"],
                 summary: "Daily workout summaries by range",
                 parameters: [{ $ref: "#/components/parameters/RangeQuery" }],
                 responses: { 200: { description: "Daily summaries", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, summaries: { type: "array", items: { $ref: "#/components/schemas/WorkoutDailySummary" } } } } } } } },
@@ -1774,7 +1773,7 @@ const swaggerSpec = {
         },
         "/workouts/profile-summary": {
             get: {
-                tags: ["Workouts – Summaries"],
+                tags: ["Workouts - Summaries"],
                 summary: "Lifetime, monthly, weekly and today workout totals plus last session",
                 responses: {
                     200: {
@@ -1804,7 +1803,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Food ─────────────────────────────────────────────────────────────
+        // -- Food ----------
         "/foods": {
             get: {
                 tags: ["Food"],
@@ -1886,7 +1885,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Food Diary ────────────────────────────────────────────────────────
+        // -- Food Diary ----------
         "/foods/admin": {
             get: {
                 tags: ["Food Admin"],
@@ -2128,7 +2127,7 @@ const swaggerSpec = {
                 parameters: [{ name: "barcode", in: "path", required: true, schema: { type: "string" } }],
                 responses: {
                     200: { description: "Food found" },
-                    404: { description: "Not found — client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                    404: { description: "Not found - client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
                 },
             },
         },
@@ -2392,7 +2391,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Shop ─────────────────────────────────────────────────────────────
+        // -- Shop ----------
         "/shop": {
             get: {
                 tags: ["Shop"],
@@ -2500,7 +2499,7 @@ const swaggerSpec = {
         "/shop/memberships/{planId}/orders": {
             post: {
                 tags: ["Shop"],
-                summary: "Create a membership order (Stripe checkout — not yet configured)",
+                summary: "Create a membership order (Stripe checkout - not yet configured)",
                 parameters: [{ name: "planId", in: "path", required: true, schema: { type: "string" } }],
                 requestBody: {
                     required: true,
@@ -2522,7 +2521,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Notifications ─────────────────────────────────────────────────────
+        // -- Notifications ----------
         "/notifications/register": {
             post: {
                 tags: ["Notifications"],
@@ -2555,7 +2554,7 @@ const swaggerSpec = {
             },
         },
 
-        // ── Admin ─────────────────────────────────────────────────────────────
+        // -- Admin ----------
         "/dashboard/stats": {
             get: {
                 tags: ["Admin"],

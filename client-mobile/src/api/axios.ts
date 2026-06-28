@@ -1,4 +1,4 @@
-import axios, {
+﻿import axios, {
 	AxiosHeaders,
 	type InternalAxiosRequestConfig,
 } from "axios";
@@ -6,9 +6,7 @@ import { Platform } from "react-native";
 
 import { useAuthStore } from "../store/authStore";
 
-const fallbackBaseUrl = Platform.OS === "android"
-	? "http://10.0.2.2:5000"
-	: "http://localhost:5000";
+const fallbackBaseUrl = "https://api.aurax.fit";
 
 const baseURL = process.env.EXPO_PUBLIC_API_URL?.trim() || fallbackBaseUrl;
 
@@ -85,9 +83,8 @@ const refreshAccessToken = () => {
 	return refreshPromise;
 };
 
-// Render's free tier sleeps the backend after idle, so the first request can take
-// 30-60s to wake. Retry idempotent (GET/HEAD) requests on timeout/network/5xx so a
-// cold start recovers instead of failing; writes are never auto-retried.
+// Retry idempotent (GET/HEAD) requests on timeout/network/5xx so temporary API
+// availability issues recover instead of failing; writes are never auto-retried.
 const MAX_COLD_START_RETRIES = 2;
 
 api.interceptors.response.use(undefined, async (error) => {
