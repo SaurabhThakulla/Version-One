@@ -225,15 +225,16 @@ const withTransactionParams = (
 };
 
 const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
-    if (plan.id === "weekly" || plan.durationDays >= 7) {
-        return process.env.PADDLE_WEEKLY_PRICE_ID?.trim() || "";
+    if (plan.id === "yearly" || plan.durationDays >= 360) {
+        return process.env.PADDLE_YEARLY_PRICE_ID?.trim() || "";
     }
+
     if (plan.id === "monthly" || (plan.durationDays >= 28 && plan.durationDays <= 31)) {
         return process.env.PADDLE_MONTHLY_PRICE_ID?.trim() || "";
     }
 
-    if (plan.id === "yearly" || plan.durationDays >= 360) {
-        return process.env.PADDLE_YEARLY_PRICE_ID?.trim() || "";
+    if (plan.id === "weekly" || plan.id === "weekly-membership" || plan.durationDays === 7) {
+        return process.env.PADDLE_WEEKLY_PRICE_ID?.trim() || "";
     }
 
     return "";
