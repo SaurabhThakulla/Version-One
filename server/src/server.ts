@@ -4,6 +4,8 @@ import * as Sentry from "@sentry/node";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
+import { sql } from "drizzle-orm";
+import { db } from "./db/index.js";
 import { login, refreshAuth, signup } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
@@ -57,8 +59,26 @@ if (trustProxy) {
     app.set("trust proxy", trustProxySetting);
 }
 
+const allowedCorsOrigins = new Set(
+    (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "")
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+);
+
+const corsOrigin: cors.CorsOptions["origin"] = allowedCorsOrigins.size > 0
+    ? (origin, callback) => {
+        if (!origin || allowedCorsOrigins.has(origin)) {
+            callback(null, true);
+            return;
+        }
+
+        callback(new Error("Not allowed by CORS"));
+    }
+    : "*";
+
 app.use(cors({
-    origin: "*",
+    origin: corsOrigin,
     credentials: false,
 }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
@@ -76,7 +96,7 @@ app.use(express.json());
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
 app.post("/auth/signup/send-otp", authRateLimiter, sendOtpRateLimiter, sendSignupOtp);
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
-app.post("/login", authRateLimiter, login);
+app.post("/login", authRateLimiter, loginRateLimiter, login);
 app.post("/auth/refresh", authRateLimiter, refreshAuth);
 app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPassword);
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
@@ -128,13 +148,26 @@ app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adm
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
 
-app.get("/health", (_req, res) => {
-    res.status(200).json({
-        success: true,
-        status: "ok",
-        uptimeSeconds: Math.round(process.uptime()),
-        timestamp: new Date().toISOString(),
-    });
+app.get("/health", async (_req, res) => {
+    try {
+        await db.execute(sql`select 1`);
+
+        res.status(200).json({
+            success: true,
+            status: "ok",
+            database: "ok",
+            uptimeSeconds: Math.round(process.uptime()),
+            timestamp: new Date().toISOString(),
+        });
+    } catch (error) {
+        res.status(503).json({
+            success: false,
+            status: "degraded",
+            database: "unavailable",
+            uptimeSeconds: Math.round(process.uptime()),
+            timestamp: new Date().toISOString(),
+        });
+    }
 });
 
 app.get("/", (req, res) => {

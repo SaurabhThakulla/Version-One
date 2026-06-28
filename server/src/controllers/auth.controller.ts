@@ -1,39 +1,67 @@
-import { db } from "../db/index.js"
+import { db } from "../db/index.js";
 import type { Request, Response } from "express";
-import { users } from "../db/schema.js"
+import { users } from "../db/schema.js";
 import { eq } from "drizzle-orm";
+import { ZodError } from "zod";
 import { loginSchema, refreshTokenSchema, signupSchema } from "../utils/zod.js";
 import { consumeSignupOtp } from "./auth-signup-otp.controller.js";
 import bcrypt from "bcryptjs";
-import "dotenv/config"
+import "dotenv/config";
 import { issueAuthTokens, verifyRefreshToken } from "../services/auth-token.service.js";
+
+const getFieldErrors = (error: ZodError) => {
+    const fieldErrors: Record<string, string> = {};
+
+    for (const issue of error.issues) {
+        const field = String(issue.path[0] ?? "form");
+        fieldErrors[field] ??= issue.message;
+    }
+
+    return fieldErrors;
+};
+
+const validationResponse = (res: Response, error: ZodError) =>
+    res.status(400).json({
+        success: false,
+        message: "Invalid input",
+        fieldErrors: getFieldErrors(error),
+    });
 
 export const signup = async (req: Request, res: Response) => {
     try {
-        signupSchema.parse(req.body)
-        const { username, email, password, otp } = req.body
+        const parsed = signupSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return validationResponse(res, parsed.error);
+        }
+
+        const { username, email, password } = parsed.data;
+        const otp = req.body?.otp;
         if (!otp || typeof otp !== "string") {
             return res.status(400).json({
                 success: false,
-                message: 'Verification code is required'
-            })
+                message: "Verification code is required",
+                fieldErrors: { otp: "Verification code is required" },
+            });
         }
+
         const normalizedEmail = email.trim().toLowerCase();
-        const search = await db.select().from(users).where(eq(users.email, normalizedEmail));
+        const search = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
         const foundUser = search[0];
         if (foundUser) {
             return res.status(409).json({
                 success: false,
-                message: 'Email already in use'
-            })
+                message: "Email already in use",
+                fieldErrors: { email: "Email already in use" },
+            });
         }
 
         const otpValid = await consumeSignupOtp(normalizedEmail, otp);
         if (!otpValid) {
             return res.status(400).json({
                 success: false,
-                message: 'Invalid or expired verification code'
-            })
+                message: "Invalid or expired verification code",
+                fieldErrors: { otp: "Invalid or expired verification code" },
+            });
         }
 
         const hashpassword = await bcrypt.hash(password, 10);
@@ -54,56 +82,56 @@ export const signup = async (req: Request, res: Response) => {
             return createdUser;
         });
 
-        if (!user) {
-            return res.status(500).json({ success: false, message: 'failed to create the user' })
-        }
-        
         const authTokens = issueAuthTokens(user);
-           return  res.status(201).json({
-               success: true,
-               ...authTokens,
-               user: {
-                   id: user.id,
-                   username: user.username,
-                   email: user.email,
-                   role: user.role
-               },
-               message: `${username} has been created`
-           })
-       } catch (error) {
-           console.error("Failed to create user:", error)
-           return res.status(500).json({
-               success: false,
-               message: 'failed to create the user'
-        })
-       }
-}
+        return res.status(201).json({
+            success: true,
+            ...authTokens,
+            user: {
+                id: user.id,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+            },
+            message: `${username} has been created`,
+        });
+    } catch (error) {
+        console.error("Failed to create user:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to create the user",
+        });
+    }
+};
 
 export const login = async (req: Request, res: Response) => {
     try {
-        loginSchema.parse(req.body)
-        const { email, password } = req.body;
+        const parsed = loginSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return validationResponse(res, parsed.error);
+        }
+
+        const { email, password } = parsed.data;
         const normalizedEmail = email.trim().toLowerCase();
-        const user = await db.select().from(users).where(eq(users.email, normalizedEmail));
+        const user = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
         const founduser = user[0];
         if (!founduser) {
             return res.status(401).json({
                 success: false,
-                message: "Email or password is wrong"
-            })
+                message: "Email or password is wrong",
+            });
         }
         if (!founduser.password) {
             return res.status(401).json({
                 success: false,
-                message: "This account uses social login. Please sign in with Google or Facebook."
-            })
+                message: "This account uses social login. Please sign in with Google or Facebook.",
+            });
         }
         const isPasswordValid = await bcrypt.compare(password, founduser.password);
         if (!isPasswordValid) {
             return res.status(401).json({
                 success: false,
-                message: "Email or password is wrong"
-            })
+                message: "Email or password is wrong",
+            });
         }
 
         await db
@@ -119,17 +147,18 @@ export const login = async (req: Request, res: Response) => {
                 id: founduser.id,
                 username: founduser.username,
                 email: founduser.email,
-                role: founduser.role
+                role: founduser.role,
             },
-            message: "Login successful"
-        })
+            message: "Login successful",
+        });
     } catch (error) {
+        console.error("Failed to login:", error);
         return res.status(500).json({
             success: false,
-            message:"Failed to login"
-        })
+            message: "Failed to login",
+        });
     }
-}
+};
 
 export const refreshAuth = async (req: Request, res: Response) => {
     try {
@@ -151,7 +180,7 @@ export const refreshAuth = async (req: Request, res: Response) => {
             });
         }
 
-        const user = (await db.select().from(users).where(eq(users.id, refreshPayload.id)))[0];
+        const user = (await db.select().from(users).where(eq(users.id, refreshPayload.id)).limit(1))[0];
         if (!user) {
             return res.status(401).json({
                 success: false,

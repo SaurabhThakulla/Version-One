@@ -295,6 +295,13 @@
       "when": 1782595201000,
       "tag": "0041_paddle_coin_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1782641572298,
+      "tag": "0042_server_performance_indexes",
+      "breakpoints": true
     }
   ]
 }

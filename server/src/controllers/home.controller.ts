@@ -15,7 +15,7 @@ export const getHomeSummary = async (req: Request, res: Response) => {
 
         const [tasks, hydrationEntry, nutrition] = await Promise.all([
             getTaskSummary(userId),
-            getTodayHydration(userId),
+            getTodayHydration(userId, date),
             getNutritionSummaryPayload(userId, date),
         ]);
         const hydration = toHydrationPayload(hydrationEntry);

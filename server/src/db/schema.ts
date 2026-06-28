@@ -4,20 +4,26 @@ import { sql } from "drizzle-orm";
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
 
 export const users = pgTable("users", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    username: text("username").notNull(),
-    email: text("email").notNull().unique(),
-    password: text("password"),
-    googleId: text("google_id").unique(),
-    facebookId: text("facebook_id").unique(),
-    role: userRole("role").notNull().default("freemium"),
-    xp: integer("xp").notNull().default(0),
-    level: integer("level").notNull().default(1),
-    isPrivate: boolean("is_private").notNull().default(false),
-    lastTaskResetDate: date("last_task_reset_date"),
-    lastLoginAt: timestamp("last_login_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+        id: uuid("id").primaryKey().defaultRandom(),
+        username: text("username").notNull(),
+        email: text("email").notNull().unique(),
+        password: text("password"),
+        googleId: text("google_id").unique(),
+        facebookId: text("facebook_id").unique(),
+        role: userRole("role").notNull().default("freemium"),
+        xp: integer("xp").notNull().default(0),
+        level: integer("level").notNull().default(1),
+        isPrivate: boolean("is_private").notNull().default(false),
+        lastTaskResetDate: date("last_task_reset_date"),
+        lastLoginAt: timestamp("last_login_at"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("users_created_at_idx").on(table.createdAt),
+        index("users_role_idx").on(table.role),
+        index("users_last_login_at_idx").on(table.lastLoginAt),
+    ]
+);
 
 export const passwordResetOtps = pgTable("password_reset_otps", {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -55,17 +61,23 @@ export const pushNotificationTokens = pgTable(
 );
 
 export const posts = pgTable("posts", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-        .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    title: text("title").notNull(),
-    description: text("description").notNull(),
-    imageUrl: text("image_url"),
-    votes: integer("votes").notNull().default(0),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        title: text("title").notNull(),
+        description: text("description").notNull(),
+        imageUrl: text("image_url"),
+        votes: integer("votes").notNull().default(0),
+        createdAt: timestamp("created_at").defaultNow().notNull(),
+        updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    },
+    (table) => [
+        index("posts_user_idx").on(table.userId),
+        index("posts_created_at_idx").on(table.createdAt),
+        index("posts_user_created_at_idx").on(table.userId, table.createdAt),
+    ]
+);
 
 export const postVotes = pgTable("post_votes", {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -129,28 +141,39 @@ export const userOwnedFrames = pgTable(
 );
 
 export const category = pgTable("category", {
-    id: uuid("category_id").primaryKey().defaultRandom(),
-    userid: uuid("user_id")
-        .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    title: text("title").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-} )
+        id: uuid("category_id").primaryKey().defaultRandom(),
+        userid: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        title: text("title").notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("category_user_idx").on(table.userid),
+        index("category_user_created_at_idx").on(table.userid, table.createdAt),
+    ]
+);
 
 
 export const tasks = pgTable("tasks", {
-    id: uuid("task_id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-        .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    categoryId: uuid("category_id")
-        .references(() => category.id, { onDelete: "cascade" })
-        .notNull(),
-    title: text("title").notNull(),
-    description: text("description").notNull(),
-    status: boolean("done").default(false).notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+        id: uuid("task_id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        categoryId: uuid("category_id")
+            .references(() => category.id, { onDelete: "cascade" })
+            .notNull(),
+        title: text("title").notNull(),
+        description: text("description").notNull(),
+        status: boolean("done").default(false).notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("tasks_user_idx").on(table.userId),
+        index("tasks_category_idx").on(table.categoryId),
+        index("tasks_user_status_idx").on(table.userId, table.status),
+    ]
+);
 
 export const tasklogs = pgTable("tasklogs", {
     id: uuid("tasklog_id").primaryKey().defaultRandom(),
@@ -168,16 +191,21 @@ export const tasklogs = pgTable("tasklogs", {
 });
 
 export const streaks = pgTable("streaks", {
-    id: uuid("streak_id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-        .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    taskId: uuid("task_id")
-        .references(() => tasks.id, { onDelete: "cascade" }) 
-        .notNull(),
-    currentStreak: integer("current_streak").notNull().default(0),
-    longestStreak: integer("longest_streak").notNull().default(0),
-});
+        id: uuid("streak_id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        taskId: uuid("task_id")
+            .references(() => tasks.id, { onDelete: "cascade" })
+            .notNull(),
+        currentStreak: integer("current_streak").notNull().default(0),
+        longestStreak: integer("longest_streak").notNull().default(0),
+    },
+    (table) => [
+        index("streaks_user_idx").on(table.userId),
+        index("streaks_task_idx").on(table.taskId),
+    ]
+);
 
 export * from "./workout.schema.js";
 export * from "./hydration.schema.js";
