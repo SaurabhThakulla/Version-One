@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "true"
+        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
       }
     },
     "preview": {
@@ -17,7 +17,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "true"
+        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
       }
     },
     "production": {
