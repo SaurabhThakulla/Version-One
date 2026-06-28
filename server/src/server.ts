@@ -83,6 +83,12 @@ app.use(cors({
 }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
+app.get("/payments/paddle/webhook", (_req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "Paddle webhook endpoint is live. Paddle must call this URL with POST.",
+    });
+});
 app.post("/payments/paddle/webhook", express.raw({ type: "application/json" }), handlePaddleWebhook);
 app.use(globalRateLimiter);
 // Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
