@@ -4,10 +4,12 @@ import * as Sentry from "@sentry/node";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
+import { sql } from "drizzle-orm";
+import { db } from "./db/index.js";
 import { login, refreshAuth, signup } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
-import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback } from "./controllers/auth-social.controller.js";
+import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -57,12 +59,39 @@ if (trustProxy) {
     app.set("trust proxy", trustProxySetting);
 }
 
+const configuredCorsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(",")
+    : [process.env.FRONTEND_URL, process.env.DASHBOARD_URL];
+
+const allowedCorsOrigins = new Set(
+    configuredCorsOrigins
+        .map((origin) => origin?.trim() ?? "")
+        .filter(Boolean)
+);
+
+const corsOrigin: cors.CorsOptions["origin"] = allowedCorsOrigins.size > 0
+    ? (origin, callback) => {
+        if (!origin || allowedCorsOrigins.has(origin)) {
+            callback(null, true);
+            return;
+        }
+
+        callback(new Error("Not allowed by CORS"));
+    }
+    : "*";
+
 app.use(cors({
-    origin: "*",
+    origin: corsOrigin,
     credentials: false,
 }));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.get("/shop/rewards/ads/ssv", admobSsvRateLimiter, handleAdmobSsvCallback);
+app.get("/payments/paddle/webhook", (_req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "Paddle webhook endpoint is live. Paddle must call this URL with POST.",
+    });
+});
 app.post("/payments/paddle/webhook", express.raw({ type: "application/json" }), handlePaddleWebhook);
 app.use(globalRateLimiter);
 // Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
@@ -76,12 +105,14 @@ app.use(express.json());
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
 app.post("/auth/signup/send-otp", authRateLimiter, sendOtpRateLimiter, sendSignupOtp);
 app.post("/signup", authRateLimiter, signupRateLimiter, signup);
-app.post("/login", authRateLimiter, login);
+app.post("/login", authRateLimiter, loginRateLimiter, login);
 app.post("/auth/refresh", authRateLimiter, refreshAuth);
 app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPassword);
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
 app.post("/auth/reset-password", authRateLimiter, resetPassword);
 app.post("/auth/google", authRateLimiter, googleLogin);
+// Browser-based Google sign-in (server-side OAuth code flow, used by the web dashboard)
+app.get("/auth/google", authRateLimiter, googleWebAuthStart);
 // Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)
 app.get("/auth/google/start", authRateLimiter, googleAuthStart);
 app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
@@ -128,20 +159,33 @@ app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adm
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
 
-app.get("/health", (_req, res) => {
-    res.status(200).json({
-        success: true,
-        status: "ok",
-        uptimeSeconds: Math.round(process.uptime()),
-        timestamp: new Date().toISOString(),
-    });
+app.get("/health", async (_req, res) => {
+    try {
+        await db.execute(sql`select 1`);
+
+        res.status(200).json({
+            success: true,
+            status: "ok",
+            database: "ok",
+            uptimeSeconds: Math.round(process.uptime()),
+            timestamp: new Date().toISOString(),
+        });
+    } catch (error) {
+        res.status(503).json({
+            success: false,
+            status: "degraded",
+            database: "unavailable",
+            uptimeSeconds: Math.round(process.uptime()),
+            timestamp: new Date().toISOString(),
+        });
+    }
 });
 
 app.get("/", (req, res) => {
     res.send("Server is Running");
 });
 
-// Sentry Express error handler — must be registered AFTER all routes.
+// Sentry Express error handler Ã¢â‚¬â€ must be registered AFTER all routes.
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
 

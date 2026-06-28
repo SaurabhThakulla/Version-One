@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -14,9 +14,32 @@ const updateRoleSchema = z.object({
     role: z.enum(["freemium", "premium", "admin"]),
 });
 
-export async function getAdminDashboard(_req: Request, res: Response) {
+const adminDashboardQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+const toCount = (value: unknown) => Number(value ?? 0);
+
+export async function getAdminDashboard(req: Request, res: Response) {
     try {
-        const [userRows, postRows, streakRows] = await Promise.all([
+        const { page, limit } = adminDashboardQuerySchema.parse(req.query);
+        const offset = (page - 1) * limit;
+
+        const [
+            userCountRows,
+            postCountRows,
+            streakCountRows,
+            voteCountRows,
+            userRows,
+            postRows,
+            streakRows,
+        ] = await Promise.all([
+            db.select({ count: sql<number>`count(*)::int` }).from(users),
+            db.select({ count: sql<number>`count(*)::int` }).from(posts),
+            db.select({ count: sql<number>`count(*)::int` }).from(streaks),
+            db.select({ count: sql<number>`COALESCE(SUM(${posts.votes}), 0)::int` }).from(posts),
+
             db.select({
                 id: users.id,
                 username: users.username,
@@ -25,7 +48,7 @@ export async function getAdminDashboard(_req: Request, res: Response) {
                 xp: users.xp,
                 level: users.level,
                 createdAt: users.createdAt,
-            }).from(users).orderBy(desc(users.createdAt)),
+            }).from(users).orderBy(desc(users.createdAt)).limit(limit).offset(offset),
 
             db.select({
                 id: posts.id,
@@ -35,7 +58,7 @@ export async function getAdminDashboard(_req: Request, res: Response) {
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
-            }).from(posts).orderBy(desc(posts.createdAt)),
+            }).from(posts).orderBy(desc(posts.createdAt)).limit(limit).offset(offset),
 
             db.select({
                 id: streaks.id,
@@ -43,20 +66,27 @@ export async function getAdminDashboard(_req: Request, res: Response) {
                 taskId: streaks.taskId,
                 currentStreak: streaks.currentStreak,
                 longestStreak: streaks.longestStreak,
-            }).from(streaks),
+            }).from(streaks).limit(limit).offset(offset),
         ]);
 
         const summary = {
-            users: userRows.length,
-            posts: postRows.length,
-            votes: postRows.reduce((total, post) => total + post.votes, 0),
-            streaks: streakRows.length,
+            users: toCount(userCountRows[0]?.count),
+            posts: toCount(postCountRows[0]?.count),
+            votes: toCount(voteCountRows[0]?.count),
+            streaks: toCount(streakCountRows[0]?.count),
         };
 
         return res.status(200).json({
             success: true,
             dashboard: {
                 summary,
+                pagination: {
+                    page,
+                    limit,
+                    usersTotal: summary.users,
+                    postsTotal: summary.posts,
+                    streaksTotal: summary.streaks,
+                },
                 data: {
                     users: userRows,
                     posts: postRows,
@@ -65,6 +95,10 @@ export async function getAdminDashboard(_req: Request, res: Response) {
             },
         });
     } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid pagination" });
+        }
+
         console.error("Failed to fetch admin dashboard:", error);
         return res.status(500).json({
             success: false,
@@ -72,7 +106,6 @@ export async function getAdminDashboard(_req: Request, res: Response) {
         });
     }
 }
-
 export async function updateUserRole(
     req: Request<ResourceParams>,
     res: Response
