@@ -54,6 +54,14 @@ const iosAppId = useTestAds
     ? TEST_APP_IDS.ios
     : resolveProductionAppId("EXPO_PUBLIC_ADMOB_IOS_APP_ID", TEST_APP_IDS.ios);
 
+const googleIosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
+const googleSignInPlugin = googleIosUrlScheme
+    ? [
+          "@react-native-google-signin/google-signin",
+          { iosUrlScheme: googleIosUrlScheme },
+      ]
+    : "@react-native-google-signin/google-signin";
+
 // Surface (but don't block on) production ad unit ids that are missing or
 // malformed: those placements just won't render until configured in EAS env.
 if (isProductionBuild && !useTestAds) {
@@ -93,6 +101,7 @@ module.exports = {
                 iosAppId,
             },
         ],
+        googleSignInPlugin,
         // Sentry: wires native builds for crash reporting + source map upload.
         // Upload runs at `eas build` only when SENTRY_AUTH_TOKEN (+ org/project,
         // via sentry.properties or env) are set; otherwise it's a safe no-op.

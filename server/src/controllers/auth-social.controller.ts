@@ -106,17 +106,42 @@ export const googleLogin = async (req: Request, res: Response) => {
 // ever redirects to GOOGLE_OAUTH_REDIRECT_URI (an https URL it can validate),
 // so this works in Expo Go and standalone builds alike. After exchanging the
 // code we issue our own JWT and hand it back to the app via its deep link
-// (exp://… in Expo Go, aurax://… in a dev/standalone build).
+// (exp://Ã¢â‚¬Â¦ in Expo Go, aurax://Ã¢â‚¬Â¦ in a dev/standalone build).
 // =====================================================
 
 const GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim() || "";
 const GOOGLE_OAUTH_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET?.trim() || "";
-const GOOGLE_OAUTH_REDIRECT_URI = process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() || "";
+const GOOGLE_OAUTH_REDIRECT_URI =
+    process.env.GOOGLE_CALLBACK_URL?.trim() ||
+    process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() ||
+    "";
+const WEB_OAUTH_RETURN_URL = new URL(
+    "/auth/google/callback",
+    process.env.DASHBOARD_URL?.trim() || process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit"
+).toString();
 
-// Only allow handing the token back to the app's own deep-link schemes, never
-// an arbitrary url. This prevents the callback from becoming an open redirect.
+function allowedWebReturnOrigins(): Set<string> {
+    return new Set(
+        [process.env.DASHBOARD_URL, process.env.FRONTEND_URL]
+            .map((value) => value?.trim())
+            .filter((value): value is string => Boolean(value))
+            .map((value) => new URL(value).origin)
+    );
+}
+
+// Only allow handing the token back to the app's own deep-link schemes or known
+// web origins, never an arbitrary URL. This prevents an open redirect.
 function isAllowedReturnUrl(url: string): boolean {
-    return /^(aurax:|exp:|exp\+[\w.-]+:)/.test(url);
+    if (/^(aurax:|exp:|exp\+[\w.-]+:)/.test(url)) {
+        return true;
+    }
+
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" && allowedWebReturnOrigins().has(parsed.origin);
+    } catch {
+        return false;
+    }
 }
 
 function appendParams(returnUrl: string, params: Record<string, string>): string {
@@ -137,11 +162,35 @@ function redirectToApp(res: Response, url: string) {
         `<meta name="viewport" content="width=device-width, initial-scale=1">` +
         `<script>window.location.replace(${safeUrl});</script></head>` +
         `<body style="font-family:sans-serif;text-align:center;padding-top:48px">` +
-        `Completing sign-in… <a href=${safeUrl}>Tap here if you are not redirected.</a>` +
+        `Completing sign-inÃ¢â‚¬Â¦ <a href=${safeUrl}>Tap here if you are not redirected.</a>` +
         `</body></html>`
     );
 }
 
+export const googleWebAuthStart = (_req: Request, res: Response) => {
+    if (!GOOGLE_OAUTH_CLIENT_ID || !GOOGLE_OAUTH_CLIENT_SECRET || !GOOGLE_OAUTH_REDIRECT_URI) {
+        return res.status(500).send("Google OAuth is not configured on the server.");
+    }
+
+    const state = jwt.sign(
+        { returnUrl: WEB_OAUTH_RETURN_URL, source: "dashboard" },
+        process.env.JWT_SECRET as string,
+        { expiresIn: "10m" }
+    );
+
+    const client = new OAuth2Client({
+        clientId: GOOGLE_OAUTH_CLIENT_ID,
+        clientSecret: GOOGLE_OAUTH_CLIENT_SECRET,
+        redirectUri: GOOGLE_OAUTH_REDIRECT_URI,
+    });
+    const authUrl = client.generateAuthUrl({
+        scope: ["openid", "email", "profile"],
+        prompt: "select_account",
+        state,
+    });
+
+    return res.redirect(authUrl);
+};
 export const googleAuthStart = (req: Request, res: Response) => {
     const returnUrl = String(req.query.return_url ?? "");
     if (!returnUrl || !isAllowedReturnUrl(returnUrl)) {

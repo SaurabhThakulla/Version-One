@@ -9,7 +9,7 @@ import { db } from "./db/index.js";
 import { login, refreshAuth, signup } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
-import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback } from "./controllers/auth-social.controller.js";
+import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -59,10 +59,13 @@ if (trustProxy) {
     app.set("trust proxy", trustProxySetting);
 }
 
+const configuredCorsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(",")
+    : [process.env.FRONTEND_URL, process.env.DASHBOARD_URL];
+
 const allowedCorsOrigins = new Set(
-    (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "")
-        .split(",")
-        .map((origin) => origin.trim())
+    configuredCorsOrigins
+        .map((origin) => origin?.trim() ?? "")
         .filter(Boolean)
 );
 
@@ -108,6 +111,8 @@ app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPas
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
 app.post("/auth/reset-password", authRateLimiter, resetPassword);
 app.post("/auth/google", authRateLimiter, googleLogin);
+// Browser-based Google sign-in (server-side OAuth code flow, used by the web dashboard)
+app.get("/auth/google", authRateLimiter, googleWebAuthStart);
 // Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)
 app.get("/auth/google/start", authRateLimiter, googleAuthStart);
 app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
@@ -180,7 +185,7 @@ app.get("/", (req, res) => {
     res.send("Server is Running");
 });
 
-// Sentry Express error handler — must be registered AFTER all routes.
+// Sentry Express error handler Ã¢â‚¬â€ must be registered AFTER all routes.
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
 

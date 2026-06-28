@@ -5,7 +5,7 @@ import {
     Image,
     StatusBar,
 } from "react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useNavigation } from "@react-navigation/native";
@@ -18,6 +18,7 @@ import TopToast from "../../components/TopToast";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 const logo = require("../../../assets/logo.png");
 
@@ -29,6 +30,11 @@ export default function SignupScreen() {
     const [email, setEmail] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const navigation = useNavigation<NavigationProp>();
+    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
+
+    useEffect(() => {
+        if (googleError) setToastMsg(googleError);
+    }, [googleError]);
 
     const handleContinue = () => {
         const trimmed = email.trim();
@@ -48,7 +54,7 @@ export default function SignupScreen() {
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
             <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
             <SafeAreaView style={{ flex: 1 }}>
-                {/* ── Header ── */}
+                {/* Header */}
                 <View style={styles.header}>
                     <TouchableOpacity
                         style={styles.topRightBtn}
@@ -63,7 +69,7 @@ export default function SignupScreen() {
                     </View>
                 </View>
 
-                {/* ── Card ── */}
+                {/* Card */}
                 <View style={styles.card}>
                     <SmoothScrollView
                         contentContainerStyle={styles.scrollContent}
@@ -95,9 +101,15 @@ export default function SignupScreen() {
                         </View>
 
                         <View style={styles.socialRow}>
-                            <TouchableOpacity style={styles.socialCircle}>
+                            <TouchableOpacity
+                                style={styles.socialCircle}
+                                onPress={googleSignIn}
+                                disabled={googleLoading}
+                            >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel}>Google</Text>
+                                <Text style={styles.socialLabel}>
+                                    {googleLoading ? "..." : "Google"}
+                                </Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.socialCircle}>
                                 <FontAwesome name="facebook" size={22} color="#1877F2" />
