@@ -20,6 +20,18 @@ const STEPS_READ_PERMISSION: Permission = {
 
 let initializePromise: Promise<boolean> | null = null;
 
+function getHealthConnectErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+        return error.message;
+    }
+
+    if (typeof error === "object" && error && "message" in error) {
+        return String((error as { message?: unknown }).message);
+    }
+
+    return "Health Connect request failed.";
+}
+
 function isAndroid(): boolean {
     return Platform.OS === "android";
 }
@@ -33,7 +45,7 @@ async function ensureInitialized(): Promise<boolean> {
         initializePromise = initialize().catch((error) => {
             // Clear the cached promise so a later call can retry initialization.
             initializePromise = null;
-            return false;
+            throw new Error(getHealthConnectErrorMessage(error));
         });
     }
 
@@ -89,7 +101,7 @@ export async function requestStepReadPermission(): Promise<boolean> {
         const granted = await requestPermission([STEPS_READ_PERMISSION]);
         return includesStepsRead(granted);
     } catch (error) {
-        return false;
+        throw new Error(getHealthConnectErrorMessage(error));
     }
 }
 

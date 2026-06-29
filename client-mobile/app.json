@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AuraX",
+    "name": "AuraX Fit",
     "slug": "aura-tracker",
     "description": "AURAX is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.0",
@@ -67,6 +67,8 @@
         "expo-build-properties",
         {
           "android": {
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 35,
             "minSdkVersion": 26
           }
         }

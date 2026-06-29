@@ -19,9 +19,12 @@ type Nutrients = {
         fat: number;
         fiber?: number | undefined;
         sugar?: number | undefined;
+        saturatedFat?: number | undefined;
+        transFat?: number | undefined;
     };
 
     micro: {
+        cholesterol?: number | undefined;
         sodium?: number | undefined;
         potassium?: number | undefined;
         calcium?: number | undefined;
@@ -157,6 +160,9 @@ export const userNutritionGoals = pgTable("user_nutrition_goals", {
     fat: numeric("fat").notNull(),
     fiber: numeric("fiber"),
     sugar: numeric("sugar"),
+    saturatedFat: numeric("saturated_fat"),
+    transFat: numeric("trans_fat"),
+    cholesterol: numeric("cholesterol"),
     effectiveDate: date("effective_date").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

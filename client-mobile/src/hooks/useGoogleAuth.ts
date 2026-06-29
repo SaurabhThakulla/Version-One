@@ -1,3 +1,4 @@
+import axios from "axios";
 import Constants from "expo-constants";
 import { useCallback, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -62,6 +63,25 @@ async function persistAuthResponse(
     });
 }
 
+function getGoogleSignInErrorMessage(error: unknown) {
+    if (axios.isAxiosError<{ message?: string }>(error)) {
+        return error.response?.data?.message ??
+            (error.message.includes("Network Error")
+                ? "Could not reach AURA server for Google sign-in."
+                : "Google sign-in failed on the server.");
+    }
+
+    if (error && typeof error === "object" && "code" in error) {
+        const code = String((error as { code?: unknown }).code ?? "");
+        if (code.includes("SIGN_IN_CANCELLED")) return null;
+        if (code.includes("PLAY_SERVICES")) return "Google Play Services needs to be updated.";
+        if (code.includes("DEVELOPER_ERROR")) return "Google sign-in app credentials are not configured for this build.";
+    }
+
+    return error instanceof Error && error.message
+        ? error.message
+        : "Google sign-in failed. Please try again.";
+}
 /**
  * Native Google sign-in only.
  *
@@ -127,8 +147,11 @@ export function useGoogleAuth() {
 
             const response = await googleLogin({ idToken });
             await persistAuthResponse(response, setAuthSession);
-        } catch {
-            setError("Google sign-in failed. Please try again.");
+        } catch (error) {
+            const message = getGoogleSignInErrorMessage(error);
+            if (message) {
+                setError(message);
+            }
         } finally {
             loadingRef.current = false;
             setLoading(false);

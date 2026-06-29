@@ -1,11 +1,11 @@
-import { and, count, desc, eq, gte, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
 import { logWarning } from "../utils/logger.js";
 
-// Meal scanning is a paid feature; usage is capped per calendar day (UTC).
+// Meal scanning is a paid feature; usage is capped per user-local calendar day.
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
@@ -15,7 +15,7 @@ const HISTORY_LIMIT = 20;
 type MealScanProvider = "gemini" | "groq";
 
 export class DailyScanLimitError extends Error {
-    constructor(public readonly limit: number) {
+    constructor(public readonly limit: number, public readonly resetAt: string) {
         super(`Daily meal scan limit of ${limit} reached`);
     }
 }
@@ -26,6 +26,8 @@ export type MealScanInput = {
     image: string;
     mimeType?: string | undefined;
     imageUrl?: string | undefined;
+    usageDate?: string | undefined;
+    timezoneOffsetMinutes?: number | undefined;
 };
 
 const macroSchema = z.object({
@@ -33,6 +35,9 @@ const macroSchema = z.object({
     protein: z.coerce.number().nonnegative(),
     carbs: z.coerce.number().nonnegative(),
     fat: z.coerce.number().nonnegative(),
+    saturatedFat: z.coerce.number().nonnegative().optional(),
+    transFat: z.coerce.number().nonnegative().optional(),
+    cholesterol: z.coerce.number().nonnegative().optional(),
 });
 
 const mealItemSchema = macroSchema.extend({
@@ -51,10 +56,10 @@ export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
-    "estimate calories (kcal), protein (g), carbs (g) and fat (g) for each item.",
+    "estimate calories (kcal), protein (g), carbs (g), fat (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number},"notes":string}',
+    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number}],',
+    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number},"notes":string}',
     "totals must be the sum of the items. If the image contains no food, return an empty notes",
     "explaining that and a single item with zeroed macros named \"unknown\".",
 ].join(" ");
@@ -73,10 +78,41 @@ const getAiTimeout = () => {
         : DEFAULT_AI_TIMEOUT_MS;
 };
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_MINUTE = 60 * 1000;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 const getStartOfTodayUtc = () => {
     const start = new Date();
     start.setUTCHours(0, 0, 0, 0);
     return start;
+};
+
+const isValidDateKey = (value: string | undefined) => {
+    if (!value || !ISO_DATE_PATTERN.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
+
+const getScanUsageWindow = (usageDate?: string, timezoneOffsetMinutes?: number) => {
+    const offset = timezoneOffsetMinutes;
+    if (
+        isValidDateKey(usageDate) &&
+        typeof offset === "number" &&
+        Number.isInteger(offset) &&
+        offset >= -840 &&
+        offset <= 840
+    ) {
+        const [year = 0, month = 1, day = 1] = usageDate!.split("-").map(Number);
+        const startMs = Date.UTC(year, month - 1, day) + offset * MS_PER_MINUTE;
+        return {
+            start: new Date(startMs),
+            end: new Date(startMs + MS_PER_DAY),
+        };
+    }
+
+    const start = getStartOfTodayUtc();
+    return { start, end: new Date(start.getTime() + MS_PER_DAY) };
 };
 
 // Strips an optional `data:<mime>;base64,` prefix and returns the raw payload.
@@ -235,19 +271,30 @@ const getProviderOrder = (): MealScanProvider[] => {
     return order;
 };
 
-export const getDailyScanUsage = async (userId: string) => {
+export const getDailyScanUsage = async (
+    userId: string,
+    usageDate?: string,
+    timezoneOffsetMinutes?: number
+) => {
     const limit = getDailyScanLimit();
+    const usageWindow = getScanUsageWindow(usageDate, timezoneOffsetMinutes);
     const [row] = await db
         .select({ value: count() })
         .from(mealScans)
         .where(and(
             eq(mealScans.userId, userId),
             ne(mealScans.status, "failed"),
-            gte(mealScans.createdAt, getStartOfTodayUtc())
+            gte(mealScans.createdAt, usageWindow.start),
+            lt(mealScans.createdAt, usageWindow.end)
         ));
 
     const used = Number(row?.value ?? 0);
-    return { used, limit, remaining: Math.max(0, limit - used) };
+    return {
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        resetAt: usageWindow.end.toISOString(),
+    };
 };
 
 export const scanMeal = async (userId: string, input: MealScanInput) => {
@@ -258,9 +305,9 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
     }
 
     // Enforce the per-day cap before consuming a scan.
-    const usage = await getDailyScanUsage(userId);
+    const usage = await getDailyScanUsage(userId, input.usageDate, input.timezoneOffsetMinutes);
     if (usage.used >= usage.limit) {
-        throw new DailyScanLimitError(usage.limit);
+        throw new DailyScanLimitError(usage.limit, usage.resetAt);
     }
 
     const { mimeType, base64 } = parseImageInput(input.image, input.mimeType);
@@ -308,6 +355,7 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
                     limit: usage.limit,
                     used: usage.used + 1,
                     remaining: Math.max(0, usage.limit - (usage.used + 1)),
+                    resetAt: usage.resetAt,
                 },
             };
         } catch (error) {

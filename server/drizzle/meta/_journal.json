@@ -302,6 +302,13 @@
       "when": 1782641572298,
       "tag": "0042_server_performance_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1782742486482,
+      "tag": "0043_safe_ricochet",
+      "breakpoints": true
     }
   ]
 }

@@ -1,18 +1,28 @@
+import Constants from "expo-constants";
 import { Platform, TurboModuleRegistry } from "react-native";
 
 type GoogleMobileAdsModule = typeof import("react-native-google-mobile-ads");
 
+export const EXPO_GO_REAL_ADS_MESSAGE =
+    "Expo Go cannot run real ads. Use a production build to show AdMob ads.";
+
 let cachedModule: GoogleMobileAdsModule | null | undefined;
 let initializationPromise: Promise<boolean> | undefined;
 
+export function isExpoGo() {
+    return Constants.appOwnership === "expo";
+}
+
+export function getGoogleMobileAdsUnavailableMessage() {
+    return isExpoGo() ? EXPO_GO_REAL_ADS_MESSAGE : "Ads are unavailable on this build.";
+}
+
 export function isGoogleMobileAdsAvailable() {
-    if (Platform.OS === "web") {
+    if (Platform.OS === "web" || isExpoGo()) {
         return false;
     }
 
-    return Boolean(
-        TurboModuleRegistry.get("RNGoogleMobileAdsModule")
-    );
+    return Boolean(TurboModuleRegistry.get("RNGoogleMobileAdsModule"));
 }
 
 export function getGoogleMobileAdsModule(): GoogleMobileAdsModule | null {

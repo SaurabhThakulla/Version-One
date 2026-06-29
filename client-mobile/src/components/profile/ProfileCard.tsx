@@ -112,6 +112,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "flex-end",
         gap: 13,
         marginTop: -30,
+        marginLeft: 15,
     },
     avatarLift: {
         padding: 3,

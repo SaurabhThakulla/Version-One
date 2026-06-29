@@ -37,8 +37,11 @@ export type FoodDiaryNutrients = {
         fat: number;
         fiber?: number;
         sugar?: number;
+        saturatedFat?: number;
+        transFat?: number;
     };
     micro: {
+        cholesterol?: number;
         sodium?: number;
         potassium?: number;
         calcium?: number;
@@ -95,6 +98,9 @@ export type NutritionSummaryResponse = {
     proteinGoal: number;
     carbsGoal: number;
     fatGoal: number;
+    saturatedFatGoal?: number;
+    transFatGoal?: number;
+    cholesterolGoal?: number;
 };
 
 export type SetCalorieGoalPayload = {
@@ -102,6 +108,9 @@ export type SetCalorieGoalPayload = {
     protein?: number;
     carbs?: number;
     fat?: number;
+    saturatedFat?: number;
+    transFat?: number;
+    cholesterol?: number;
     effectiveDate: string;
 };
 
@@ -112,6 +121,9 @@ export type SetCalorieGoalResponse = {
     proteinGoal: number;
     carbsGoal: number;
     fatGoal: number;
+    saturatedFatGoal?: number;
+    transFatGoal?: number;
+    cholesterolGoal?: number;
 };
 
 export type FoodDiaryPayload = {
@@ -120,6 +132,9 @@ export type FoodDiaryPayload = {
     proteinGrams?: number;
     carbsGrams?: number;
     fatGrams?: number;
+    saturatedFatGrams?: number;
+    transFatGrams?: number;
+    cholesterolMg?: number;
     date?: string;
     mealType?: FoodDiaryMeal["mealType"];
 };

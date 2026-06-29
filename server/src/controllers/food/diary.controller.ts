@@ -56,8 +56,13 @@ type NutrientSnapshot = {
         protein?: number;
         carbs?: number;
         fat?: number;
+        saturatedFat?: number;
+        transFat?: number;
     };
-    micro?: Record<string, number>;
+    micro?: {
+        cholesterol?: number;
+        [key: string]: number | undefined;
+    };
 };
 
 const dateQuerySchema = z.object({
@@ -97,6 +102,9 @@ const legacyDiarySchema = z.object({
     proteinGrams: z.number().min(0).default(0),
     carbsGrams: z.number().min(0).default(0),
     fatGrams: z.number().min(0).default(0),
+    saturatedFatGrams: z.number().min(0).optional(),
+    transFatGrams: z.number().min(0).optional(),
+    cholesterolMg: z.number().min(0).optional(),
     date: z.string().date().optional(),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]).default("snack"),
 });
@@ -220,6 +228,9 @@ export const getNutritionSummaryPayload = async (userId: string, date = getToday
         proteinGoal: toNumber(goal?.protein),
         carbsGoal: toNumber(goal?.carbs),
         fatGoal: toNumber(goal?.fat),
+        saturatedFatGoal: toNumber(goal?.saturatedFat),
+        transFatGoal: toNumber(goal?.transFat),
+        cholesterolGoal: toNumber(goal?.cholesterol),
     };
 };
 
@@ -249,8 +260,12 @@ const parseDiaryPayload = (body: unknown) => {
                 protein: legacy.proteinGrams,
                 carbs: legacy.carbsGrams,
                 fat: legacy.fatGrams,
+                ...(legacy.saturatedFatGrams === undefined ? {} : { saturatedFat: legacy.saturatedFatGrams }),
+                ...(legacy.transFatGrams === undefined ? {} : { transFat: legacy.transFatGrams }),
             },
-            micro: {},
+            micro: {
+                ...(legacy.cholesterolMg === undefined ? {} : { cholesterol: legacy.cholesterolMg }),
+            },
         },
     };
 };
@@ -539,6 +554,9 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
             fiber: parsed.fiber?.toString() ?? null,
             sugar: parsed.sugar?.toString() ?? null,
+            saturatedFat: parsed.saturatedFat?.toString() ?? null,
+            transFat: parsed.transFat?.toString() ?? null,
+            cholesterol: parsed.cholesterol?.toString() ?? null,
             effectiveDate: parsed.effectiveDate,
             updatedAt: new Date(),
         };
@@ -562,6 +580,9 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
+            saturatedFatGoal: toNumber(goal?.saturatedFat),
+            transFatGoal: toNumber(goal?.transFat),
+            cholesterolGoal: toNumber(goal?.cholesterol),
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -615,6 +636,9 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
                     fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
                     fiber: inheritedGoal?.fiber ?? null,
                     sugar: inheritedGoal?.sugar ?? null,
+                    saturatedFat: inheritedGoal?.saturatedFat ?? null,
+                    transFat: inheritedGoal?.transFat ?? null,
+                    cholesterol: inheritedGoal?.cholesterol ?? null,
                     effectiveDate: parsed.effectiveDate,
                 })
                 .returning();
@@ -626,6 +650,9 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
+            saturatedFatGoal: toNumber(goal?.saturatedFat),
+            transFatGoal: toNumber(goal?.transFat),
+            cholesterolGoal: toNumber(goal?.cholesterol),
         });
     } catch (error) {
         if (error instanceof ZodError) {
