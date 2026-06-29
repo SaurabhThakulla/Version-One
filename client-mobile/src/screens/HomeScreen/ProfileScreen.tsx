@@ -154,8 +154,11 @@ type FoodDiaryNutrientSnapshot = {
         fat?: number;
         fiber?: number;
         sugar?: number;
+        saturatedFat?: number;
+        transFat?: number;
     };
     micro?: {
+        cholesterol?: number;
         sodium?: number;
         potassium?: number;
         calcium?: number;
@@ -177,6 +180,9 @@ const getLocalDateKey = (date = new Date()) =>
 const NUTRIENT_TARGETS = {
     fiber: 30,
     sugar: 50,
+    saturatedFat: 20,
+    transFat: 2,
+    cholesterol: 300,
     sodium: 2300,
     potassium: 3500,
     calcium: 1000,
@@ -195,6 +201,9 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
 }> = [
     { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
     { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
+    { label: "Sat Fat", group: "macro", key: "saturatedFat", target: NUTRIENT_TARGETS.saturatedFat },
+    { label: "Trans Fat", group: "macro", key: "transFat", target: NUTRIENT_TARGETS.transFat },
+    { label: "Cholesterol", group: "micro", key: "cholesterol", target: NUTRIENT_TARGETS.cholesterol },
     { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
     { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
     { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },

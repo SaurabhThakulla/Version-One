@@ -10,6 +10,9 @@ export type MealScanItem = {
     protein: number;
     carbs: number;
     fat: number;
+    saturatedFat?: number;
+    transFat?: number;
+    cholesterol?: number;
 };
 
 export type MealScanMacros = {
@@ -17,6 +20,9 @@ export type MealScanMacros = {
     protein: number;
     carbs: number;
     fat: number;
+    saturatedFat?: number;
+    transFat?: number;
+    cholesterol?: number;
 };
 
 export type MealScanResult = {

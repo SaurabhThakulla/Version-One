@@ -53,6 +53,7 @@ const getTodayKey = getLocalDateKey;
 const round = (value: number) => Math.round(value);
 const formatKcal = (value: number) => `${round(value).toLocaleString()} kcal`;
 const formatGram = (value: number) => `${round(value)}g`;
+const formatMg = (value: number) => `${round(value)}mg`;
 
 const getNextLocalMidnight = () => {
     const resetDate = new Date();
@@ -306,6 +307,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     proteinGrams: round(item.protein),
                     carbsGrams: round(item.carbs),
                     fatGrams: round(item.fat),
+                    saturatedFatGrams: item.saturatedFat === undefined ? undefined : round(item.saturatedFat),
+                    transFatGrams: item.transFat === undefined ? undefined : round(item.transFat),
+                    cholesterolMg: item.cholesterol === undefined ? undefined : round(item.cholesterol),
                     date: resolvedDate,
                     mealType: selectedMeal,
                 });
@@ -519,6 +523,24 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                                         <Text style={styles.itemMacroLabel}>F</Text>
                                                         <Text style={styles.itemMacroValue}>{formatGram(item.fat)}</Text>
                                                     </View>
+                                                    {item.saturatedFat !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Sat</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatGram(item.saturatedFat)}</Text>
+                                                        </View>
+                                                    ) : null}
+                                                    {item.transFat !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Trans</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatGram(item.transFat)}</Text>
+                                                        </View>
+                                                    ) : null}
+                                                    {item.cholesterol !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Chol</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatMg(item.cholesterol)}</Text>
+                                                        </View>
+                                                    ) : null}
                                                 </View>
                                             </View>
                                             <Text style={styles.itemCalories}>
@@ -550,6 +572,24 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                             <Text style={styles.macroLabel}>Fat</Text>
                                             <Text style={styles.macroValue}>{formatGram(result.totals.fat)}</Text>
                                         </View>
+                                        {result.totals.saturatedFat !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Sat fat</Text>
+                                                <Text style={styles.macroValue}>{formatGram(result.totals.saturatedFat)}</Text>
+                                            </View>
+                                        ) : null}
+                                        {result.totals.transFat !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Trans</Text>
+                                                <Text style={styles.macroValue}>{formatGram(result.totals.transFat)}</Text>
+                                            </View>
+                                        ) : null}
+                                        {result.totals.cholesterol !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Chol.</Text>
+                                                <Text style={styles.macroValue}>{formatMg(result.totals.cholesterol)}</Text>
+                                            </View>
+                                        ) : null}
                                     </View>
                                 </View>
 
@@ -917,10 +957,12 @@ const styles = createThemedStyles((colors) => ({
     },
     totalMacroGrid: {
         flexDirection: "row",
+        flexWrap: "wrap",
         gap: spacing.sm,
     },
     totalMacroPill: {
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: "30%",
         minHeight: 58,
         justifyContent: "center",
         padding: spacing.sm,

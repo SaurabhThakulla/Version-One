@@ -40,9 +40,12 @@ const macroSchema = z.object({
     fat: z.number().min(0),
     fiber: z.number().min(0).optional(),
     sugar: z.number().min(0).optional(),
+    saturatedFat: z.number().min(0).optional(),
+    transFat: z.number().min(0).optional(),
 });
 
 const microSchema = z.object({
+    cholesterol: z.number().min(0).optional(),
     sodium: z.number().min(0).optional(),
     potassium: z.number().min(0).optional(),
     calcium: z.number().min(0).optional(),
@@ -148,6 +151,9 @@ export const insertNutritionGoalSchema = z.object({
     fat: z.number().min(0).optional(),
     fiber: z.number().min(0).optional(),
     sugar: z.number().min(0).optional(),
+    saturatedFat: z.number().min(0).optional(),
+    transFat: z.number().min(0).optional(),
+    cholesterol: z.number().min(0).optional(),
     effectiveDate: z.string().date(),
 });
 

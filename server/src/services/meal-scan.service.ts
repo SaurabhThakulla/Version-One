@@ -35,6 +35,9 @@ const macroSchema = z.object({
     protein: z.coerce.number().nonnegative(),
     carbs: z.coerce.number().nonnegative(),
     fat: z.coerce.number().nonnegative(),
+    saturatedFat: z.coerce.number().nonnegative().optional(),
+    transFat: z.coerce.number().nonnegative().optional(),
+    cholesterol: z.coerce.number().nonnegative().optional(),
 });
 
 const mealItemSchema = macroSchema.extend({
@@ -53,10 +56,10 @@ export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
-    "estimate calories (kcal), protein (g), carbs (g) and fat (g) for each item.",
+    "estimate calories (kcal), protein (g), carbs (g), fat (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number},"notes":string}',
+    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number}],',
+    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number},"notes":string}',
     "totals must be the sum of the items. If the image contains no food, return an empty notes",
     "explaining that and a single item with zeroed macros named \"unknown\".",
 ].join(" ");
