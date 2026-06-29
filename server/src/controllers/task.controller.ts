@@ -9,6 +9,10 @@ import { parseUuidParam } from "../utils/params.zod.js";
 
 export const TaskRouter = express.Router();
 
+const TASK_XP_AMOUNT = 5;
+const TASK_XP_DAILY_LIMIT = 20;
+const TASK_XP_COMPLETED_TASK_LIMIT = TASK_XP_DAILY_LIMIT / TASK_XP_AMOUNT;
+
 type TaskParams = {
     id: string
 }
@@ -130,23 +134,33 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
             return res.status(200).json({ success: true, message: "No change" });
         }
 
+        const [completedTaskCount] = await db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(tasks)
+            .where(and(eq(tasks.userId, userId), eq(tasks.status, true)));
+        const completedBeforeChange = Number(completedTaskCount?.count ?? 0);
+        const canAwardTaskXp = completedBeforeChange < TASK_XP_COMPLETED_TASK_LIMIT;
+        const shouldDeductTaskXp = completedBeforeChange <= TASK_XP_COMPLETED_TASK_LIMIT;
+
         await db.update(tasks).set({ status }).where(
             and(eq(tasks.userId, userId), eq(tasks.id, id))
         );
 
         if (status === true) {
             // Tick: award XP + level up if threshold met
-            await db
-                .update(users)
-                .set({
-                    xp: sql`CASE WHEN ${users.xp} + 5 >= ${users.level} * 100
-                                 THEN (${users.xp} + 5) - (${users.level} * 100)
-                                 ELSE ${users.xp} + 5 END`,
-                    level: sql`CASE WHEN ${users.xp} + 5 >= ${users.level} * 100
-                                    THEN ${users.level} + 1
-                                    ELSE ${users.level} END`,
-                })
-                .where(eq(users.id, userId));
+            if (canAwardTaskXp) {
+                await db
+                    .update(users)
+                    .set({
+                        xp: sql`CASE WHEN ${users.xp} + ${TASK_XP_AMOUNT} >= ${users.level} * 100
+                                     THEN (${users.xp} + ${TASK_XP_AMOUNT}) - (${users.level} * 100)
+                                     ELSE ${users.xp} + ${TASK_XP_AMOUNT} END`,
+                        level: sql`CASE WHEN ${users.xp} + ${TASK_XP_AMOUNT} >= ${users.level} * 100
+                                        THEN ${users.level} + 1
+                                        ELSE ${users.level} END`,
+                    })
+                    .where(eq(users.id, userId));
+            }
 
             const existingStreak = await db
                 .select()
@@ -171,12 +185,14 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
 
         } else {
             // Untick: deduct XP, floor at 0
-            await db
-                .update(users)
-                .set({
-                    xp: sql`GREATEST(${users.xp} - 5, 0)`,
-                })
-                .where(eq(users.id, userId));
+            if (shouldDeductTaskXp) {
+                await db
+                    .update(users)
+                    .set({
+                        xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
+                    })
+                    .where(eq(users.id, userId));
+            }
 
             //  Reset current streak (not longest — that's a personal best)
             const existingStreak = await db
@@ -207,12 +223,38 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
 
         const userId = req.userId!.id;
 
+        const [existingTask] = await db
+            .select({ status: tasks.status })
+            .from(tasks)
+            .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+            .limit(1);
+
+        if (!existingTask) {
+            return res.status(404).json({ success: false, message: "Task not found" });
+        }
+
+        const [completedTaskCount] = await db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(tasks)
+            .where(and(eq(tasks.userId, userId), eq(tasks.status, true)));
+        const shouldDeductTaskXp = existingTask.status
+            && Number(completedTaskCount?.count ?? 0) <= TASK_XP_COMPLETED_TASK_LIMIT;
+
         await db.delete(tasks).where(
             and(
                 eq(tasks.userId, userId),
                 eq(tasks.id, id)
             )
         )
+
+        if (shouldDeductTaskXp) {
+            await db
+                .update(users)
+                .set({
+                    xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
+                })
+                .where(eq(users.id, userId));
+        }
 
         return res.status(200).json({
             success: true,

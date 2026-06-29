@@ -71,8 +71,11 @@ type FoodDiaryNutrientSnapshot = {
         fat?: number;
         fiber?: number;
         sugar?: number;
+        saturatedFat?: number;
+        transFat?: number;
     };
     micro?: {
+        cholesterol?: number;
         sodium?: number;
         potassium?: number;
         calcium?: number;
@@ -132,6 +135,9 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
 const NUTRIENT_TARGETS = {
     fiber: 30,
     sugar: 50,
+    saturatedFat: 20,
+    transFat: 2,
+    cholesterol: 300,
     sodium: 2300,
     potassium: 3500,
     calcium: 1000,
@@ -150,6 +156,9 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
 }> = [
     { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
     { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
+    { label: "Sat Fat", group: "macro", key: "saturatedFat", target: NUTRIENT_TARGETS.saturatedFat },
+    { label: "Trans Fat", group: "macro", key: "transFat", target: NUTRIENT_TARGETS.transFat },
+    { label: "Cholesterol", group: "micro", key: "cholesterol", target: NUTRIENT_TARGETS.cholesterol },
     { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
     { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
     { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },
@@ -163,17 +172,6 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 const percentOfTarget = (value: number, target: number) =>
     target ? Math.round(clampPercent((value / target) * 100)) : 0;
-
-const averagePercent = (values: number[]) => {
-    const availableValues = values.filter((value) => value > 0);
-    if (availableValues.length === 0) {
-        return 0;
-    }
-
-    return Math.round(
-        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
-    );
-};
 
 const addMetricValue = (
     counts: Map<string, number>,
@@ -200,11 +198,18 @@ const getNutrientValue = (
 ) => {
     const groupValue = snapshot?.[group];
 
-    if (!groupValue || typeof groupValue !== "object") {
-        return 0;
+    if (groupValue && typeof groupValue === "object") {
+        const value = readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+        if (value > 0) {
+            return value;
+        }
     }
 
-    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+    if (key === "cholesterol") {
+        return readNutrientNumber((snapshot?.macro as Record<string, unknown> | undefined)?.cholesterol);
+    }
+
+    return 0;
 };
 
 const buildPublicDietDetailMetrics = async (userId: string, dateKey: string = getTodayKey()) => {
@@ -245,18 +250,6 @@ const buildPublicDietDetailMetrics = async (userId: string, dateKey: string = ge
         ),
     }));
     const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
-    const vitaminsScore = averagePercent([
-        valueByLabel.get("Vitamin A") ?? 0,
-        valueByLabel.get("Vitamin C") ?? 0,
-        valueByLabel.get("Vitamin D") ?? 0,
-        valueByLabel.get("B12") ?? 0,
-    ]);
-    const mineralsScore = averagePercent([
-        valueByLabel.get("Potassium") ?? 0,
-        valueByLabel.get("Calcium") ?? 0,
-        valueByLabel.get("Iron") ?? 0,
-        valueByLabel.get("Sodium") ?? 0,
-    ]);
 
     return {
         metrics: [
@@ -264,8 +257,8 @@ const buildPublicDietDetailMetrics = async (userId: string, dateKey: string = ge
             { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
             { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
             { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
-            { label: "Vitamins", value: vitaminsScore },
-            { label: "Minerals", value: mineralsScore },
+            { label: "Sugar", value: valueByLabel.get("Sugar") ?? 0 },
+            { label: "Cholesterol", value: valueByLabel.get("Cholesterol") ?? 0 },
         ],
         expandedMetrics,
     };
@@ -745,7 +738,13 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         // on the *viewer's* plan, never the target's. Own-profile unlocks viewing
         // the cards, but a freemium viewer must still see them locked.
         const viewerIsPremium = viewerRole === "premium" || viewerRole === "admin";
-        const canViewDetails = isOwnProfile || viewerIsPremium;
+        const targetHasPremium = user.role === "premium" || user.role === "admin";
+        const canViewDetails = targetHasPremium && (isOwnProfile || viewerIsPremium);
+        const detailsLockReason = !targetHasPremium
+            ? "target_not_premium"
+            : !viewerIsPremium && !isOwnProfile
+                ? "viewer_not_premium"
+                : null;
         const { currentStreak, longestStreak } = await getStreaks(user.id);
         const customization = await getProfileCustomization(user.id);
 
@@ -808,6 +807,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 weeklyActivity,
                 posts: userPosts,
                 detailsUnlocked: canViewDetails,
+                detailsLockReason,
                 viewerIsPremium,
                 ...(details ? details : {}),
             },
