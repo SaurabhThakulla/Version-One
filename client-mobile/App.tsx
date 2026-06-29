@@ -37,6 +37,7 @@ import { getNavigationTheme } from "./src/styling/navigationTheme";
 import { useThemeStore } from "./src/store/themeStore";
 import {
   addAuraReminderActionListener,
+  refreshAuraEngagementNotifications,
   type AuraReminderAction,
 } from "./src/services/notifications/auraReminderNotification";
 import { updateHydration } from "./src/api/hydration";
@@ -175,9 +176,12 @@ function App() {
       return;
     }
 
+    void refreshAuraEngagementNotifications();
+
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         void ensurePushRegistration();
+        void refreshAuraEngagementNotifications();
       }
     });
 

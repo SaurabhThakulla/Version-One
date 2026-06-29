@@ -194,6 +194,7 @@ export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
+    const watcherSessionRef = useRef(0);
     const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
@@ -224,6 +225,12 @@ export default function StepCounterScreen() {
         setStepGoal(nextGoal);
         setGoalDraft(String(nextGoal));
         return nextGoal;
+    }, []);
+
+    const stopLiveStepWatcher = useCallback(() => {
+        watcherSessionRef.current += 1;
+        subscriptionRef.current?.remove();
+        subscriptionRef.current = null;
     }, []);
 
     const loadRangeData = useCallback(async (
@@ -334,19 +341,20 @@ export default function StepCounterScreen() {
     }, [loadRangeData, selectedRangeKey]);
 
     const startLiveStepWatcher = useCallback(async (shouldStart: () => boolean = () => true) => {
-        subscriptionRef.current?.remove();
-        subscriptionRef.current = null;
+        stopLiveStepWatcher();
         if (!shouldStart()) return;
+
+        const sessionId = watcherSessionRef.current;
 
         try {
             const available = await Pedometer.isAvailableAsync();
-            if (!shouldStart() || !available) return;
+            if (!shouldStart() || sessionId !== watcherSessionRef.current || !available) return;
 
             const permission = await Pedometer.getPermissionsAsync();
-            if (!shouldStart() || !permission.granted) return;
+            if (!shouldStart() || sessionId !== watcherSessionRef.current || !permission.granted) return;
 
             const subscription = Pedometer.watchStepCount((result) => {
-                if (!shouldStart()) return;
+                if (!shouldStart() || sessionId !== watcherSessionRef.current) return;
 
                 const liveSteps = Math.max(0, Math.round(result.steps ?? 0));
                 const nextSteps = baseStepsRef.current + liveSteps;
@@ -373,7 +381,7 @@ export default function StepCounterScreen() {
                 void AsyncStorage.setItem(getStepStorageKey(new Date()), String(nextSteps));
             });
 
-            if (!shouldStart()) {
+            if (!shouldStart() || sessionId !== watcherSessionRef.current) {
                 subscription.remove();
                 return;
             }
@@ -381,7 +389,7 @@ export default function StepCounterScreen() {
             subscriptionRef.current = subscription;
         } catch (error) {
         }
-    }, []);
+    }, [stopLiveStepWatcher]);
 
     useFocusEffect(
         useCallback(() => {
@@ -400,8 +408,7 @@ export default function StepCounterScreen() {
 
             return () => {
                 isMounted = false;
-                subscriptionRef.current?.remove();
-                subscriptionRef.current = null;
+                stopLiveStepWatcher();
             };
         }, [loadStepGoal, refreshStepData, startLiveStepWatcher])
     );
@@ -415,6 +422,7 @@ export default function StepCounterScreen() {
 
             if (granted) {
                 setStatusMessage("Health Connect steps access enabled.");
+                stopLiveStepWatcher();
                 await refreshStepData(false, stepGoalRef.current, false);
                 await startLiveStepWatcher();
                 return;
@@ -427,16 +435,17 @@ export default function StepCounterScreen() {
                 : "Health Connect permission could not be opened.";
             setStatusMessage(`Health Connect error: ${message}`);
         }
-    }, [refreshStepData, startLiveStepWatcher]);
+    }, [refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
     const handleRefresh = useCallback(async () => {
         setIsRefreshing(true);
         try {
+            stopLiveStepWatcher();
             await refreshStepData(false, stepGoalRef.current, false);
             await startLiveStepWatcher();
         } finally {
             setIsRefreshing(false);
         }
-    }, [refreshStepData, startLiveStepWatcher]);
+    }, [refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const saveGoal = useCallback(async () => {
         const parsedGoal = Number(goalDraft.replace(/[^0-9]/g, ""));
@@ -451,8 +460,10 @@ export default function StepCounterScreen() {
         setStepGoal(normalizedGoal);
         setGoalDraft(String(normalizedGoal));
         setStatusMessage("Daily step goal updated.");
+        stopLiveStepWatcher();
         await refreshStepData(false, normalizedGoal);
-    }, [goalDraft, refreshStepData]);
+        await startLiveStepWatcher();
+    }, [goalDraft, refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
         if (range.premium && !canUsePremiumRanges) {
