@@ -76,6 +76,7 @@ export type PublicProfile = {
     weeklyActivity?: WeeklyDay[];
     posts?: ProfilePost[];
     detailsUnlocked?: boolean;
+    detailsLockReason?: "target_not_premium" | "viewer_not_premium" | null;
     // Whether the *viewer* (not the target) has premium — gates the in-card
     // premium features so a freemium user can't unlock them via the own-profile path.
     viewerIsPremium?: boolean;

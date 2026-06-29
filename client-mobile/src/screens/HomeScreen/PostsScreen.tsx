@@ -29,7 +29,18 @@ import TopToast from "../../components/TopToast";
 import PostCardWithAuthorBanner, {
     PostCardSkeleton,
 } from "../../components/profile/PostCardWithAuthorBanner";
-import { addPost, getPosts, POST_TAGS, votePost, type Post, type PostsResponse } from "../../api/posts";
+import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
+import {
+    addPost,
+    getPosts,
+    getStreakStories,
+    POST_TAGS,
+    votePost,
+    type Post,
+    type PostsResponse,
+    type StreakStoriesResponse,
+    type StreakStory,
+} from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
@@ -44,6 +55,11 @@ const ACTIVE_VOTE_COLOR = "#38BDF8";
 const INACTIVE_VOTE_COLOR = "#FFFFFF";
 
 type PostsInfiniteData = InfiniteData<PostsResponse, string | null>;
+type StreakStoriesInfiniteData = InfiniteData<StreakStoriesResponse, string | null>;
+
+const STORY_CARD_WIDTH = 82;
+
+const getInitials = (username: string) => username.substring(0, 1).toUpperCase();
 
 const createOptimisticPostsPage = (post: Post): PostsResponse => ({
     success: true,
@@ -173,11 +189,44 @@ function VoteControl({
     );
 }
 
+const StreakStoryCard = React.memo(function StreakStoryCard({
+    story,
+    onPress,
+}: {
+    story: StreakStory;
+    onPress: (story: StreakStory) => void;
+}) {
+    return (
+        <TouchableOpacity
+            activeOpacity={0.84}
+            style={styles.storyCard}
+            onPress={() => onPress(story)}
+        >
+            <View style={styles.storyAvatarRing}>
+                <AvatarWithFrame
+                    avatarUrl={story.avatarUrl}
+                    frame={story.activeFrame}
+                    initials={getInitials(story.username)}
+                    size={54}
+                />
+            </View>
+            <Text style={styles.storyName} numberOfLines={1}>
+                {story.username}
+            </Text>
+            <View style={styles.storyStreakPill}>
+                <Ionicons name="flame" size={11} color={colors.warning} />
+                <Text style={styles.storyStreakText}>{story.currentStreak}</Text>
+            </View>
+        </TouchableOpacity>
+    );
+});
+
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
     const queryClient = useQueryClient();
     const [votingPostId, setVotingPostId] = useState<string | null>(null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const { isFreeUser } = useAdEligibility();
@@ -211,9 +260,39 @@ export default function FeedScreen() {
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     });
 
+    const {
+        data: streakStoriesData,
+        fetchNextPage: fetchNextStreakStoriesPage,
+        hasNextPage: hasNextStreakStoriesPage,
+        isFetchingNextPage: isFetchingNextStreakStoriesPage,
+        isLoading: isStreakStoriesLoading,
+    } = useInfiniteQuery<
+        StreakStoriesResponse,
+        Error,
+        StreakStoriesInfiniteData,
+        readonly ["posts", "streak-stories", string],
+        string | null
+    >({
+        queryKey: ["posts", "streak-stories", storySeed] as const,
+        enabled: Boolean(token),
+        initialPageParam: null,
+        queryFn: ({ pageParam }) => {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getStreakStories(token, pageParam, storySeed);
+        },
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    });
+
     const fetchedPosts = useMemo(
         () => postsData?.pages.flatMap((page) => page.posts) ?? [],
         [postsData]
+    );
+    const streakStories = useMemo(
+        () => streakStoriesData?.pages.flatMap((page) => page.stories) ?? [],
+        [streakStoriesData]
     );
 
     // Keep the input instant, but defer the list filtering to a debounced
@@ -235,6 +314,7 @@ export default function FeedScreen() {
     const handleRefresh = useCallback(async () => {
         if (!token) return;
 
+        setStorySeed(`${Date.now()}-${Math.random()}`);
         await refetch();
     }, [refetch, token]);
 
@@ -314,10 +394,6 @@ export default function FeedScreen() {
         }
     };
 
-    const getInitials = (username: string) => {
-        return username.substring(0, 1).toUpperCase();
-    };
-
     const openProfile = (post: Post) => {
         if (!post.userId || post.id.startsWith("temp-")) return;
         navigation.navigate("UserProfile", {
@@ -325,6 +401,53 @@ export default function FeedScreen() {
             username: post.username,
         });
     };
+
+    const openStoryProfile = useCallback((story: StreakStory) => {
+        navigation.navigate("UserProfile", {
+            userId: story.userId,
+            username: story.username,
+        });
+    }, [navigation]);
+
+    const handleStreakStoriesEndReached = useCallback(() => {
+        if (!hasNextStreakStoriesPage || isFetchingNextStreakStoriesPage || isStreakStoriesLoading) {
+            return;
+        }
+
+        void fetchNextStreakStoriesPage();
+    }, [
+        fetchNextStreakStoriesPage,
+        hasNextStreakStoriesPage,
+        isFetchingNextStreakStoriesPage,
+        isStreakStoriesLoading,
+    ]);
+
+    const renderStreakStory = useCallback(
+        ({ item }: ListRenderItemInfo<StreakStory>) => (
+            <StreakStoryCard story={item} onPress={openStoryProfile} />
+        ),
+        [openStoryProfile]
+    );
+
+    const renderStreakStoriesFooter = useCallback(
+        () => (
+            isFetchingNextStreakStoriesPage ? (
+                <View style={styles.storyLoadingCard}>
+                    <ActivityIndicator size="small" color={colors.accent} />
+                </View>
+            ) : null
+        ),
+        [isFetchingNextStreakStoriesPage]
+    );
+
+    const getStreakStoryLayout = useCallback(
+        (_: ArrayLike<StreakStory> | null | undefined, index: number) => ({
+            length: STORY_CARD_WIDTH,
+            offset: STORY_CARD_WIDTH * index,
+            index,
+        }),
+        []
+    );
 
     const handleVote = (postId: string) => {
         if (!token) {
@@ -425,24 +548,66 @@ export default function FeedScreen() {
                 </View>
             </View>
 
-            <View style={styles.createActionWrap}>
-                <CreateActionCard
-                    title="Add Post"
-                    description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
-                    iconName="message-plus-outline"
-                    variant="post"
-                    avatarLabel={getInitials(user?.username ?? "You")}
-                    composerPlaceholder="Share something with the community..."
-                    buttonText="Create Post"
-                    eyebrow="Community Post"
-                    helperText="Photos, progress, questions"
-                    titleLabel="Tag"
-                    titleOptions={POST_TAGS}
-                    descriptionLabel="What's on your mind?"
-                    accentColor={colors.accent}
-                    onCreate={handleCreatePost}
-                    enableImageAttachment={true}
-                />
+            <View style={styles.storiesSection}>
+                <View style={styles.storiesHeader}>
+                    <View>
+                        <Text style={styles.sectionTitle}>Streaks</Text>
+                        <Text style={styles.storiesHint}>Random 5</Text>
+                    </View>
+                    <CreateActionCard
+                        title="Add Post"
+                        description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
+                        iconName="message-plus-outline"
+                        variant="post"
+                        avatarLabel={getInitials(user?.username ?? "You")}
+                        composerPlaceholder="Share something with the community..."
+                        buttonText="Create Post"
+                        eyebrow="Community Post"
+                        helperText="Photos, progress, questions"
+                        titleLabel="Tag"
+                        titleOptions={POST_TAGS}
+                        descriptionLabel="What's on your mind?"
+                        accentColor={colors.accent}
+                        onCreate={handleCreatePost}
+                        enableImageAttachment={true}
+                        renderTrigger={(openModal) => (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Create post"
+                                activeOpacity={0.84}
+                                style={styles.smallPostButton}
+                                onPress={openModal}
+                            >
+                                <Ionicons name="add" size={18} color={colors.text} />
+                                <Text style={styles.smallPostButtonText}>Post</Text>
+                            </TouchableOpacity>
+                        )}
+                    />
+                </View>
+                {isStreakStoriesLoading && streakStories.length === 0 ? (
+                    <View style={styles.storiesSkeletonRow}>
+                        {[0, 1, 2, 3, 4].map((item) => (
+                            <View key={`story-skeleton-${item}`} style={styles.storySkeleton} />
+                        ))}
+                    </View>
+                ) : streakStories.length > 0 ? (
+                    <FlatList
+                        horizontal
+                        data={streakStories}
+                        keyExtractor={(story) => story.userId}
+                        renderItem={renderStreakStory}
+                        ListFooterComponent={renderStreakStoriesFooter}
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.storiesRail}
+                        onEndReached={handleStreakStoriesEndReached}
+                        onEndReachedThreshold={0.65}
+                        getItemLayout={getStreakStoryLayout}
+                        initialNumToRender={5}
+                        maxToRenderPerBatch={5}
+                        windowSize={3}
+                        removeClippedSubviews
+                    />
+                ) : null}
             </View>
 
             <View style={styles.sectionHeader}>

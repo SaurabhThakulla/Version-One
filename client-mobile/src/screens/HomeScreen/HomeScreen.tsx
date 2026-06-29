@@ -172,6 +172,7 @@ type InfoChipProps = {
     label: string;
     value: string;
     color: string;
+    onPress?: () => void;
 };
 
 
@@ -190,19 +191,42 @@ function InfoChip({
     label,
     value,
     color,
+    onPress,
 }: InfoChipProps) {
-    return (
-        <View style={styles.infoChip}>
+    const content = (
+        <>
             <Ionicons name={icon} size={16} color={color} />
             <View>
                 <Text style={styles.infoChipValue}>{value}</Text>
                 <Text style={styles.infoChipLabel}>{label}</Text>
             </View>
+        </>
+    );
+
+    if (onPress) {
+        return (
+            <TouchableOpacity
+                activeOpacity={0.84}
+                style={styles.infoChip}
+                onPress={onPress}
+            >
+                {content}
+            </TouchableOpacity>
+        );
+    }
+
+    return (
+        <View style={styles.infoChip}>
+            {content}
         </View>
     );
 }
 
-export default function HomeScreen() {
+type HomeScreenProps = {
+    onTabPress?: (tab: "Category") => void;
+};
+
+export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const navigation = useNavigation<NavigationProp>();
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
@@ -223,8 +247,7 @@ export default function HomeScreen() {
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
-    const isCompactLayout = width < 380;
-    const responsiveCardStyle = isCompactLayout ? styles.featureCardFull : undefined;
+    const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
@@ -295,6 +318,9 @@ export default function HomeScreen() {
     };
     const handleNutritionPress = () => {
         navigation.navigate("DiaryScreen");
+    };
+    const handleTaskChipPress = () => {
+        onTabPress?.("Category");
     };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
@@ -468,18 +494,21 @@ export default function HomeScreen() {
                             label="tasks"
                             value={taskLoading ? "-- / --" : `${taskCompleted} / ${taskTotal}`}
                             color={colors.accent}
+                            onPress={handleTaskChipPress}
                         />
                         <InfoChip
                             icon="flame"
                             label="remaining"
                             value={nutritionRemainingValue}
                             color={colors.warning}
+                            onPress={handleNutritionPress}
                         />
                         <InfoChip
                             icon="water"
                             label="water"
                             value={hydrationIntakeText}
                             color={colors.accent}
+                            onPress={handleHydrationPress}
                         />
                     </View>
 
@@ -489,15 +518,24 @@ export default function HomeScreen() {
                 </View>
 
                 <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionHeading}>Plan</Text>
-                    <Text style={styles.sectionHint}>Today</Text>
+                    <Text style={styles.sectionHeading}>Plan & Activity</Text>
+                    <Text style={styles.sectionHint}>Swipe</Text>
                 </View>
 
-                <View style={styles.featureGrid}>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.planActivityRailContent}
+                    style={styles.planActivityRail}
+                >
                     <TouchableOpacity
                         onPress={handleWorkoutPress}
-                        style={[styles.featureCard, styles.workoutFeatureCard, responsiveCardStyle]}
-                        
+                        style={[
+                            styles.featureCard,
+                            styles.workoutFeatureCard,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
+                        ]}
                     >
                         <View style={styles.featureBadgeDark}>
                             <Ionicons name="barbell-outline" size={14} color={colors.inverseText} />
@@ -519,7 +557,13 @@ export default function HomeScreen() {
 
                     <TouchableOpacity
                         onPress={handleNutritionPress}
-                        style={[styles.featureCard, styles.nutritionFeatureCard, responsiveCardStyle]}>
+                        style={[
+                            styles.featureCard,
+                            styles.nutritionFeatureCard,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
+                        ]}
+                    >
                         <View style={styles.featureBadge}>
                             <Ionicons name="leaf-outline" size={14} color={colors.accent} />
                             <Text style={styles.featureBadgeText}>Nutrition</Text>
@@ -545,19 +589,13 @@ export default function HomeScreen() {
                             style={styles.featureButton}
                         />
                     </TouchableOpacity>
-                </View>
 
-                <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionHeading}>Activity</Text>
-                    <Text style={styles.sectionHint}>Live</Text>
-                </View>
-
-                <View style={styles.activityGrid}>
                     <TouchableOpacity
                         activeOpacity={0.86}
                         style={[
                             styles.activityCard,
-                            isCompactLayout && styles.activityCardFull,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
                         ]}
                         onPress={handleStepsPress}
                     >
@@ -592,7 +630,8 @@ export default function HomeScreen() {
                         onPress={handleHydrationPress}
                         style={[
                             styles.activityCard,
-                            isCompactLayout && styles.activityCardFull,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
                         ]}
                     >
                         <View style={styles.activityHeader}>
@@ -625,7 +664,7 @@ export default function HomeScreen() {
                             <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
                         </View>
                     </TouchableOpacity>
-                </View>
+                </ScrollView>
 
                 {isFreeUser ? (
                     <BannerAdCard enabled={isFreeUser} />

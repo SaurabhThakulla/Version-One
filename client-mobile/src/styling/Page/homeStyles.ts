@@ -235,6 +235,19 @@ export const styles = createThemedStyles((colors) => ({
         gap: 12,
     },
 
+    planActivityRail: {
+        marginHorizontal: -spacing.lg,
+    },
+
+    planActivityRailContent: {
+        paddingHorizontal: spacing.lg,
+        gap: 12,
+    },
+
+    planActivityRailCard: {
+        flexShrink: 0,
+    },
+
     featureCard: {
         width: "48%",
         minHeight: 218,
@@ -962,7 +975,7 @@ export const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 12,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: colors.accentBorder,
+        borderColor: colors.borderStrong,
         backgroundColor: colors.accentSoft,
     },
 
@@ -1015,7 +1028,7 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 999,
         backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: colors.accentBorder,
+        borderColor: colors.borderStrong,
     },
 
     overviewBadgeText: {

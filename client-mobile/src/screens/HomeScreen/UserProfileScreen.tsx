@@ -41,10 +41,12 @@ function LockedDetailCard({
     title,
     subtitle,
     onUpgradePress,
+    showAction = true,
 }: {
     title: string;
     subtitle: string;
-    onUpgradePress: () => void;
+    onUpgradePress?: () => void;
+    showAction?: boolean;
 }) {
     return (
         <View style={styles.lockedDetailCard}>
@@ -55,15 +57,17 @@ function LockedDetailCard({
                 <Text style={styles.lockedDetailTitle}>{title}</Text>
                 <Text style={styles.lockedDetailSubtitle}>{subtitle}</Text>
             </View>
-            <TouchableOpacity
-                activeOpacity={0.84}
-                accessibilityRole="button"
-                accessibilityLabel={`Unlock ${title}`}
-                style={styles.lockedDetailButton}
-                onPress={onUpgradePress}
-            >
-                <Text style={styles.lockedDetailButtonText}>Premium</Text>
-            </TouchableOpacity>
+            {showAction ? (
+                <TouchableOpacity
+                    activeOpacity={0.84}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unlock ${title}`}
+                    style={styles.lockedDetailButton}
+                    onPress={onUpgradePress}
+                >
+                    <Text style={styles.lockedDetailButtonText}>Premium</Text>
+                </TouchableOpacity>
+            ) : null}
         </View>
     );
 }
@@ -167,6 +171,10 @@ export default function UserProfileScreen() {
     const exerciseDetail = profile.exerciseDetail;
     const dietDetail = profile.dietDetail;
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
+    const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
+    const lockedDetailSubtitle = isTargetNotPremium
+        ? "This user doesn't have premium."
+        : "Premium members can view another profile's detailed balance.";
     const handleUpgradePress = () => {
         navigation.navigate("Main", { initialTab: "Shop" });
     };
@@ -257,13 +265,15 @@ export default function UserProfileScreen() {
                             <>
                                 <LockedDetailCard
                                     title="Exercise Detail"
-                                    subtitle="Premium members can view another profile's muscle focus balance."
+                                    subtitle={lockedDetailSubtitle}
                                     onUpgradePress={handleUpgradePress}
+                                    showAction={!isTargetNotPremium}
                                 />
                                 <LockedDetailCard
                                     title="Diet Detail"
-                                    subtitle="Premium members can view another profile's nutrition balance."
+                                    subtitle={lockedDetailSubtitle}
                                     onUpgradePress={handleUpgradePress}
+                                    showAction={!isTargetNotPremium}
                                 />
                             </>
                         )}

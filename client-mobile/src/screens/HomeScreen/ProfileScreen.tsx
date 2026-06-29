@@ -81,6 +81,7 @@ type DetailChartCardProps = {
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     normalizeGraphShape?: boolean;
+    hideDetailsButton?: boolean;
 };
 
 type ProfileScreenProps = {
@@ -270,11 +271,18 @@ function getNutrientValue(
     const snapshot = meal.nutrientsSnapshot as FoodDiaryNutrientSnapshot | null | undefined;
     const groupValue = snapshot?.[group];
 
-    if (!groupValue || typeof groupValue !== "object") {
-        return 0;
+    if (groupValue && typeof groupValue === "object") {
+        const value = readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+        if (value > 0) {
+            return value;
+        }
     }
 
-    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+    if (key === "cholesterol") {
+        return readNutrientNumber((snapshot?.macro as Record<string, unknown> | undefined)?.cholesterol);
+    }
+
+    return 0;
 }
 
 function sumNutrientValue(
@@ -291,17 +299,6 @@ function percentOfTarget(value: number, target: number) {
     }
 
     return Math.round(clampPercent((value / target) * 100));
-}
-
-function averagePercent(values: number[]) {
-    const availableValues = values.filter((value) => value > 0);
-    if (availableValues.length === 0) {
-        return 0;
-    }
-
-    return Math.round(
-        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
-    );
 }
 
 function buildDietDetailMetrics(
@@ -331,18 +328,6 @@ function buildDietDetailMetrics(
         ),
     }));
     const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
-    const vitaminsScore = averagePercent([
-        valueByLabel.get("Vitamin A") ?? 0,
-        valueByLabel.get("Vitamin C") ?? 0,
-        valueByLabel.get("Vitamin D") ?? 0,
-        valueByLabel.get("B12") ?? 0,
-    ]);
-    const mineralsScore = averagePercent([
-        valueByLabel.get("Potassium") ?? 0,
-        valueByLabel.get("Calcium") ?? 0,
-        valueByLabel.get("Iron") ?? 0,
-        valueByLabel.get("Sodium") ?? 0,
-    ]);
 
     return {
         metrics: [
@@ -350,8 +335,8 @@ function buildDietDetailMetrics(
             { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
             { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
             { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
-            { label: "Vitamins", value: vitaminsScore },
-            { label: "Minerals", value: mineralsScore },
+            { label: "Sugar", value: valueByLabel.get("Sugar") ?? 0 },
+            { label: "Cholesterol", value: valueByLabel.get("Cholesterol") ?? 0 },
         ],
         expandedMetrics,
     };
@@ -490,6 +475,7 @@ export function DetailChartCard({
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
     normalizeGraphShape = false,
+    hideDetailsButton = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
@@ -622,44 +608,46 @@ export function DetailChartCard({
                 ))}
             </View>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
-                accessibilityHint={isFreemium ? "Opens the Shop screen to view premium pass options." : undefined}
-                activeOpacity={0.82}
-                style={styles.moreDetailsButton}
-                onPress={() => {
-                    if (isFreemium) {
-                        onUpgradePress?.();
-                        return;
-                    }
+            {!hideDetailsButton ? (
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: !isFreemium && isExpanded }}
+                    accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
+                    accessibilityHint={isFreemium ? "Opens the Shop screen to view premium pass options." : undefined}
+                    activeOpacity={0.82}
+                    style={styles.moreDetailsButton}
+                    onPress={() => {
+                        if (isFreemium) {
+                            onUpgradePress?.();
+                            return;
+                        }
 
-                    onToggleExpanded();
-                }}
-            >
-                <Text style={styles.moreDetailsButtonText}>
-                    {!isFreemium && isExpanded ? "Show less" : "More details"}
-                </Text>
-                {isFreemium ? (
-                    <View style={styles.moreDetailsPremiumPill}>
+                        onToggleExpanded();
+                    }}
+                >
+                    <Text style={styles.moreDetailsButtonText}>
+                        {!isFreemium && isExpanded ? "Show less" : "More details"}
+                    </Text>
+                    {isFreemium ? (
+                        <View style={styles.moreDetailsPremiumPill}>
+                            <Ionicons
+                                name="lock-closed-outline"
+                                size={10}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.moreDetailsPremiumPillText}>
+                                Premium
+                            </Text>
+                        </View>
+                    ) : (
                         <Ionicons
-                            name="lock-closed-outline"
-                            size={10}
-                            color={colors.accent}
+                            name={isExpanded ? "chevron-up" : "chevron-down"}
+                            size={16}
+                            color={tint}
                         />
-                        <Text style={styles.moreDetailsPremiumPillText}>
-                            Premium
-                        </Text>
-                    </View>
-                ) : (
-                    <Ionicons
-                        name={isExpanded ? "chevron-up" : "chevron-down"}
-                        size={16}
-                        color={tint}
-                    />
-                )}
-            </TouchableOpacity>
+                    )}
+                </TouchableOpacity>
+            ) : null}
 
             <Modal
                 visible={isTimeframePickerOpen}
