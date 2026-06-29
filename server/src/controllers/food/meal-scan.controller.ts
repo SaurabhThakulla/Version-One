@@ -18,6 +18,13 @@ const mealScanSchema = z.object({
     image: z.string().trim().min(1, "Image is required"),
     mimeType: z.string().trim().max(100).optional(),
     imageUrl: z.string().trim().url().max(2048).optional(),
+    usageDate: z.string().date().optional(),
+    timezoneOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+});
+
+const mealScanUsageQuerySchema = z.object({
+    date: z.string().date().optional(),
+    timezoneOffsetMinutes: z.coerce.number().int().min(-840).max(840).optional(),
 });
 
 mealScanRouter.post("/meal-scan", async (req: Request, res: Response) => {
@@ -51,6 +58,7 @@ mealScanRouter.post("/meal-scan", async (req: Request, res: Response) => {
                 success: false,
                 message: `Daily meal scan limit reached. You can scan up to ${error.limit} meals per day.`,
                 limit: error.limit,
+                resetAt: error.resetAt,
             });
         }
 
@@ -76,10 +84,12 @@ mealScanRouter.get("/meal-scan/usage", async (req: Request, res: Response) => {
             return res.status(401).json({ success: false, message: "Invalid user" });
         }
 
+        const parsed = mealScanUsageQuerySchema.parse(req.query);
+
         return res.status(200).json({
             success: true,
             message: "Fetched meal scan usage",
-            data: await getDailyScanUsage(userId),
+            data: await getDailyScanUsage(userId, parsed.date, parsed.timezoneOffsetMinutes),
         });
     } catch (error) {
         console.error("Failed to fetch meal scan usage:", error);

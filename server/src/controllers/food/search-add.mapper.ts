@@ -133,6 +133,9 @@ export const mapOpenFoodFactsProduct = (
     const calories = getHundredGramNutrient(product, "energy-kcal_100g") ?? 0;
     const fiber = getHundredGramNutrient(product, "fiber_100g");
     const sugar = getHundredGramNutrient(product, "sugars_100g");
+    const saturatedFat = getHundredGramNutrient(product, "saturated-fat_100g");
+    const transFat = getHundredGramNutrient(product, "trans-fat_100g");
+    const cholesterol = getHundredGramNutrient(product, "cholesterol_100g");
     const sodiumGrams = getHundredGramNutrient(product, "sodium_100g");
     const potassium = getHundredGramNutrient(product, "potassium_100g");
     const calcium = getHundredGramNutrient(product, "calcium_100g");
@@ -149,8 +152,11 @@ export const mapOpenFoodFactsProduct = (
             fat: getHundredGramNutrient(product, "fat_100g") ?? 0,
             ...(fiber === undefined ? {} : { fiber }),
             ...(sugar === undefined ? {} : { sugar }),
+            ...(saturatedFat === undefined ? {} : { saturatedFat }),
+            ...(transFat === undefined ? {} : { transFat }),
         },
         micro: {
+            ...(cholesterol === undefined ? {} : { cholesterol: cholesterol * 1000 }),
             ...(sodiumGrams === undefined ? {} : { sodium: sodiumGrams * 1000 }),
             ...(potassium === undefined ? {} : { potassium }),
             ...(calcium === undefined ? {} : { calcium }),

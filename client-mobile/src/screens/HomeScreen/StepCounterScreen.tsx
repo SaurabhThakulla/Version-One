@@ -196,10 +196,6 @@ export default function StepCounterScreen() {
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
-    // Health Connect opens a full-screen permission sheet, so only auto-request
-    // it once per session; the status card lets the user retry deliberately.
-    const hasRequestedHealthConnectRef = useRef(false);
-
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
     const [todaySteps, setTodaySteps] = useState(0);
@@ -290,11 +286,7 @@ export default function StepCounterScreen() {
                 if (!(await isHealthConnectAvailable())) {
                     nextHealthConnectStatus = "unavailable";
                 } else {
-                    let granted = await hasStepReadPermission();
-                    if (!granted && allowPermissionRequest && !hasRequestedHealthConnectRef.current) {
-                        hasRequestedHealthConnectRef.current = true;
-                        granted = await requestStepReadPermission();
-                    }
+                    const granted = await hasStepReadPermission();
                     nextHealthConnectStatus = granted ? "granted" : "denied";
                     if (granted) source = "android-health-connect";
                 }
@@ -328,7 +320,7 @@ export default function StepCounterScreen() {
             } else if (nextHealthConnectStatus === "unavailable") {
                 setStatusMessage("Set up Health Connect to sync steps counted while AURA is closed. Live steps still show while this screen is open.");
             } else if (nextHealthConnectStatus === "denied") {
-                setStatusMessage("Allow Health Connect access to include steps counted while AURA is closed.");
+                setStatusMessage("Open Health Connect and allow step access to include steps counted while AURA is closed.");
             } else if (!canTrackLive) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
             } else {
@@ -414,6 +406,28 @@ export default function StepCounterScreen() {
         }, [loadStepGoal, refreshStepData, startLiveStepWatcher])
     );
 
+    const handleHealthConnectPermissionRequest = useCallback(async () => {
+        setStatusMessage("Opening Health Connect permission...");
+
+        try {
+            const granted = await requestStepReadPermission();
+            setHealthConnectStatus(granted ? "granted" : "denied");
+
+            if (granted) {
+                setStatusMessage("Health Connect steps access enabled.");
+                await refreshStepData(false, stepGoalRef.current, false);
+                await startLiveStepWatcher();
+                return;
+            }
+
+            setStatusMessage("Health Connect step access was not granted.");
+        } catch (error) {
+            const message = error instanceof Error && error.message
+                ? error.message
+                : "Health Connect permission could not be opened.";
+            setStatusMessage(`Health Connect error: ${message}`);
+        }
+    }, [refreshStepData, startLiveStepWatcher]);
     const handleRefresh = useCallback(async () => {
         setIsRefreshing(true);
         try {
@@ -492,12 +506,18 @@ export default function StepCounterScreen() {
                                 {statusMessage}
                             </Text>
                             {Platform.OS === "android" &&
-                                (healthConnectStatus === "denied" || healthConnectStatus === "unavailable") ? (
-                                <TouchableOpacity onPress={openHealthConnectApp} hitSlop={8}>
-                                    <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12, marginTop: spacing.xs }}>
-                                        Open Health Connect
-                                    </Text>
-                                </TouchableOpacity>
+                                (healthConnectStatus === "denied" || healthConnectStatus === "unavailable") ? (                                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.xs }}>
+                                    <TouchableOpacity onPress={handleHealthConnectPermissionRequest} hitSlop={8}>
+                                        <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 }}>
+                                            Allow Health Connect Steps
+                                        </Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity onPress={openHealthConnectApp} hitSlop={8}>
+                                        <Text style={{ color: colors.textSecondary, fontFamily: fonts.labelStrong, fontSize: 12 }}>
+                                            Open Settings
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
                             ) : null}
                         </View>
                     </View>

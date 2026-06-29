@@ -86,8 +86,11 @@ const scaleNutrients = (nutrients: Nutrients, ratio: number): Nutrients => ({
         fat: nutrients.macro.fat * ratio,
         ...(nutrients.macro.fiber === undefined ? {} : { fiber: nutrients.macro.fiber * ratio }),
         ...(nutrients.macro.sugar === undefined ? {} : { sugar: nutrients.macro.sugar * ratio }),
+        ...(nutrients.macro.saturatedFat === undefined ? {} : { saturatedFat: nutrients.macro.saturatedFat * ratio }),
+        ...(nutrients.macro.transFat === undefined ? {} : { transFat: nutrients.macro.transFat * ratio }),
     },
     micro: {
+        ...(nutrients.micro.cholesterol === undefined ? {} : { cholesterol: nutrients.micro.cholesterol * ratio }),
         ...(nutrients.micro.sodium === undefined ? {} : { sodium: nutrients.micro.sodium * ratio }),
         ...(nutrients.micro.potassium === undefined ? {} : { potassium: nutrients.micro.potassium * ratio }),
         ...(nutrients.micro.calcium === undefined ? {} : { calcium: nutrients.micro.calcium * ratio }),

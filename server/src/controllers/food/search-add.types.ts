@@ -38,8 +38,11 @@ export type Nutrients = {
         fat: number;
         fiber?: number;
         sugar?: number;
+        saturatedFat?: number;
+        transFat?: number;
     };
     micro: {
+        cholesterol?: number;
         sodium?: number;
         potassium?: number;
         calcium?: number;

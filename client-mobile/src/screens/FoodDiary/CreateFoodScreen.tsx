@@ -81,6 +81,7 @@ const MICRONUTRIENT_FIELDS: Array<{
     { key: "vitaminC", label: "Vitamin C", placeholder: "Optional" },
     { key: "vitaminD", label: "Vitamin D", placeholder: "Optional" },
     { key: "vitaminB12", label: "Vitamin B12", placeholder: "Optional" },
+    { key: "cholesterol", label: "Cholesterol (mg)", placeholder: "Optional" },
 ];
 
 const EMPTY_MICRONUTRIENTS: Record<MicronutrientKey, string> = {
@@ -92,6 +93,7 @@ const EMPTY_MICRONUTRIENTS: Record<MicronutrientKey, string> = {
     vitaminC: "",
     vitaminD: "",
     vitaminB12: "",
+    cholesterol: "",
 };
 
 const MASS_FACTORS: Partial<Record<FoodDiaryServingUnit, number>> = {
@@ -135,6 +137,8 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     const [fat, setFat] = useState("0");
     const [fiber, setFiber] = useState("");
     const [sugar, setSugar] = useState("");
+    const [saturatedFat, setSaturatedFat] = useState("");
+    const [transFat, setTransFat] = useState("");
     const [micronutrients, setMicronutrients] =
         useState<Record<MicronutrientKey, string>>(EMPTY_MICRONUTRIENTS);
     const [visibility, setVisibility] = useState<"private" | "public">("private");
@@ -184,6 +188,8 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
         const parsedFat = parseNonNegative(fat);
         const parsedFiber = fiber.trim() ? parseNonNegative(fiber) : undefined;
         const parsedSugar = sugar.trim() ? parseNonNegative(sugar) : undefined;
+        const parsedSaturatedFat = saturatedFat.trim() ? parseNonNegative(saturatedFat) : undefined;
+        const parsedTransFat = transFat.trim() ? parseNonNegative(transFat) : undefined;
         const parsedMicronutrients: FoodDiaryNutrients["micro"] = {};
         let hasInvalidMicronutrient = false;
 
@@ -221,6 +227,8 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
             || parsedFat === null
             || parsedFiber === null
             || parsedSugar === null
+            || parsedSaturatedFat === null
+            || parsedTransFat === null
             || hasInvalidMicronutrient
         ) {
             setFeedback("Enter valid serving and nutrition values.");
@@ -254,6 +262,8 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             fat: parsedFat,
                             ...(parsedFiber === undefined ? {} : { fiber: parsedFiber }),
                             ...(parsedSugar === undefined ? {} : { sugar: parsedSugar }),
+                            ...(parsedSaturatedFat === undefined ? {} : { saturatedFat: parsedSaturatedFat }),
+                            ...(parsedTransFat === undefined ? {} : { transFat: parsedTransFat }),
                         },
                         micro: parsedMicronutrients,
                     },
@@ -475,6 +485,30 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             placeholderTextColor={colors.textMuted}
                             style={styles.input}
                         />
+                        <View style={styles.twoColumns}>
+                            <View style={styles.column}>
+                                <Text style={styles.label}>Saturated fat (g, optional)</Text>
+                                <TextInput
+                                    value={saturatedFat}
+                                    onChangeText={setSaturatedFat}
+                                    keyboardType="decimal-pad"
+                                    placeholder="Optional"
+                                    placeholderTextColor={colors.textMuted}
+                                    style={styles.input}
+                                />
+                            </View>
+                            <View style={styles.column}>
+                                <Text style={styles.label}>Trans fat (g, optional)</Text>
+                                <TextInput
+                                    value={transFat}
+                                    onChangeText={setTransFat}
+                                    keyboardType="decimal-pad"
+                                    placeholder="Optional"
+                                    placeholderTextColor={colors.textMuted}
+                                    style={styles.input}
+                                />
+                            </View>
+                        </View>
                     </View>
 
                     <View style={styles.card}>

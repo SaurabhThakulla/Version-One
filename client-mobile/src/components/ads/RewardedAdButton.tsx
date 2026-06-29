@@ -17,6 +17,7 @@ import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
 import { colors, fonts, radii } from "../../styling/theme";
 import {
     getGoogleMobileAdsModule,
+    getGoogleMobileAdsUnavailableMessage,
     initializeGoogleMobileAds,
     isGoogleMobileAdsAvailable,
 } from "../../lib/googleMobileAds";
@@ -40,6 +41,14 @@ type RewardedAdStatus =
     | "unavailable"
     | "unconfigured";
 
+function getAdLoadErrorMessage(error: unknown) {
+    const adError = error as { code?: string; message?: string };
+    const details = adError.code ?? adError.message;
+
+    return details
+        ? `Ad is unavailable right now (${details}). Tap again to retry.`
+        : "Ad is unavailable right now. Tap again to retry.";
+}
 export default function RewardedAdButton({
     disabled = false,
     rewardCoins,
@@ -183,9 +192,7 @@ export default function RewardedAdButton({
                 function handleError(error) {
                     if (active) {
                         setStatus("error");
-                        onMessageRef.current?.(
-                            "Ad is unavailable right now. Tap again to retry."
-                        );
+                        onMessageRef.current?.(getAdLoadErrorMessage(error));
                     }
                 }
             );
@@ -212,7 +219,7 @@ export default function RewardedAdButton({
 
         if (status === "unavailable") {
             onMessageRef.current?.(
-                "Rewarded ads require the AURA development build. Ads do not run in Expo Go."
+                getGoogleMobileAdsUnavailableMessage()
             );
             return;
         }

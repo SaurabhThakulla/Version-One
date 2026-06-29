@@ -48,8 +48,16 @@ const adminMacroSchema = z.object({
     fat: z.coerce.number().min(0).optional(),
     fiber: z.coerce.number().min(0).optional(),
     sugar: z.coerce.number().min(0).optional(),
+    saturatedFat: z.coerce.number().min(0).optional(),
+    transFat: z.coerce.number().min(0).optional(),
 }).refine((macro) => Object.keys(macro).length > 0, {
     message: "At least one macro value is required",
+});
+
+const adminMicroSchema = z.object({
+    cholesterol: z.coerce.number().min(0).optional(),
+}).refine((micro) => Object.keys(micro).length > 0, {
+    message: "At least one micro value is required",
 });
 
 const adminFoodUpdateSchema = z.object({
@@ -61,7 +69,10 @@ const adminFoodUpdateSchema = z.object({
         typeof value === "string" ? value.trim().toLowerCase() : value
     ), servingUnitSchema).optional(),
     nutrients: z.object({
-        macro: adminMacroSchema,
+        macro: adminMacroSchema.optional(),
+        micro: adminMicroSchema.optional(),
+    }).refine((nutrients) => nutrients.macro !== undefined || nutrients.micro !== undefined, {
+        message: "At least one nutrient group is required",
     }).optional(),
 }).refine((data) => Object.keys(data).length > 0, {
     message: "At least one field is required",
@@ -359,18 +370,25 @@ adminFoodRouter.patch("/:foodId", async (req: Request<FoodParams>, res: Response
             if (parsed.nutrients !== undefined) {
                 const existingNutrients = existingFood.nutrients ?? { macro: {}, micro: {} };
                 const existingMacro = existingNutrients.macro;
+                const existingMicro = existingNutrients.micro ?? {};
                 const nextMacro = parsed.nutrients.macro;
+                const nextMicro = parsed.nutrients.micro;
                 updates.nutrients = {
                     ...existingNutrients,
                     macro: {
-                        calories: nextMacro.calories ?? existingMacro.calories,
-                        protein: nextMacro.protein ?? existingMacro.protein,
-                        carbs: nextMacro.carbs ?? existingMacro.carbs,
-                        fat: nextMacro.fat ?? existingMacro.fat,
-                        fiber: nextMacro.fiber ?? existingMacro.fiber,
-                        sugar: nextMacro.sugar ?? existingMacro.sugar,
+                        calories: nextMacro?.calories ?? existingMacro.calories,
+                        protein: nextMacro?.protein ?? existingMacro.protein,
+                        carbs: nextMacro?.carbs ?? existingMacro.carbs,
+                        fat: nextMacro?.fat ?? existingMacro.fat,
+                        fiber: nextMacro?.fiber ?? existingMacro.fiber,
+                        sugar: nextMacro?.sugar ?? existingMacro.sugar,
+                        saturatedFat: nextMacro?.saturatedFat ?? existingMacro.saturatedFat,
+                        transFat: nextMacro?.transFat ?? existingMacro.transFat,
                     },
-                    micro: existingNutrients.micro ?? {},
+                    micro: {
+                        ...existingMicro,
+                        cholesterol: nextMicro?.cholesterol ?? existingMicro.cholesterol,
+                    },
                 };
             }
 

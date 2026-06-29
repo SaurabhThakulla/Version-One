@@ -28,6 +28,7 @@ import {
 import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
+import { getLocalDateKey } from "../../utils/date";
 import {
     colors,
     createThemedStyles,
@@ -47,9 +48,63 @@ const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
     { key: "snack", label: "Snack" },
 ];
 
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
+const getTodayKey = getLocalDateKey;
 
 const round = (value: number) => Math.round(value);
+const formatKcal = (value: number) => `${round(value).toLocaleString()} kcal`;
+const formatGram = (value: number) => `${round(value)}g`;
+const formatMg = (value: number) => `${round(value)}mg`;
+
+const getNextLocalMidnight = () => {
+    const resetDate = new Date();
+    resetDate.setHours(24, 0, 0, 0);
+    return resetDate;
+};
+
+const getResetDate = (resetAt?: string) => {
+    if (resetAt) {
+        const resetDate = new Date(resetAt);
+        if (Number.isFinite(resetDate.getTime()) && resetDate.getTime() > Date.now()) {
+            return resetDate;
+        }
+    }
+
+    return getNextLocalMidnight();
+};
+
+const formatResetCountdown = (resetDate: Date) => {
+    const diffMs = Math.max(0, resetDate.getTime() - Date.now());
+    const totalMinutes = Math.max(1, Math.ceil(diffMs / 60000));
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    if (hours >= 24) {
+        const days = Math.floor(hours / 24);
+        const remainingHours = hours % 24;
+        return remainingHours > 0 ? `${days}d ${remainingHours}h left` : `${days}d left`;
+    }
+
+    if (hours > 0) {
+        return minutes > 0 ? `${hours}h ${minutes}m left` : `${hours}h left`;
+    }
+
+    return `${totalMinutes}m left`;
+};
+
+const formatResetTime = (resetDate: Date) =>
+    resetDate.toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+    });
+
+const getUsageLabel = (usage: MealScanUsage | null) => {
+    if (!usage) return "";
+
+    const resetDate = getResetDate(usage.resetAt);
+    const resetLabel = `Resets at ${formatResetTime(resetDate)} - ${formatResetCountdown(resetDate)}`;
+
+    return ` - ${usage.remaining} scans left today - ${resetLabel}`;
+};
 
 // A scan only counts as usable food when at least one item carries macros; the
 // backend returns a single zeroed "unknown" item when no food is recognised.
@@ -252,6 +307,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     proteinGrams: round(item.protein),
                     carbsGrams: round(item.carbs),
                     fatGrams: round(item.fat),
+                    saturatedFatGrams: item.saturatedFat === undefined ? undefined : round(item.saturatedFat),
+                    transFatGrams: item.transFat === undefined ? undefined : round(item.transFat),
+                    cholesterolMg: item.cholesterol === undefined ? undefined : round(item.cholesterol),
                     date: resolvedDate,
                     mealType: selectedMeal,
                 });
@@ -422,7 +480,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     <View style={styles.sheet}>
                         <View style={styles.sheetHandle} />
                         <Text style={styles.sheetEyebrow}>
-                            AI estimate{usage ? ` · ${usage.remaining} scans left today` : ""}
+                            AI estimate{getUsageLabel(usage)}
                         </Text>
                         <Text style={styles.sheetTitle}>
                             {result && hasFood(result) ? "Detected in your meal" : "No food detected"}
@@ -452,12 +510,41 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                                 {item.quantity ? (
                                                     <Text style={styles.itemQuantity}>{item.quantity}</Text>
                                                 ) : null}
-                                                <Text style={styles.itemMacros}>
-                                                    {`P ${round(item.protein)}g · C ${round(item.carbs)}g · F ${round(item.fat)}g`}
-                                                </Text>
+                                                <View style={styles.itemMacroGrid}>
+                                                    <View style={styles.itemMacroPill}>
+                                                        <Text style={styles.itemMacroLabel}>P</Text>
+                                                        <Text style={styles.itemMacroValue}>{formatGram(item.protein)}</Text>
+                                                    </View>
+                                                    <View style={styles.itemMacroPill}>
+                                                        <Text style={styles.itemMacroLabel}>C</Text>
+                                                        <Text style={styles.itemMacroValue}>{formatGram(item.carbs)}</Text>
+                                                    </View>
+                                                    <View style={styles.itemMacroPill}>
+                                                        <Text style={styles.itemMacroLabel}>F</Text>
+                                                        <Text style={styles.itemMacroValue}>{formatGram(item.fat)}</Text>
+                                                    </View>
+                                                    {item.saturatedFat !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Sat</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatGram(item.saturatedFat)}</Text>
+                                                        </View>
+                                                    ) : null}
+                                                    {item.transFat !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Trans</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatGram(item.transFat)}</Text>
+                                                        </View>
+                                                    ) : null}
+                                                    {item.cholesterol !== undefined ? (
+                                                        <View style={styles.itemMacroPill}>
+                                                            <Text style={styles.itemMacroLabel}>Chol</Text>
+                                                            <Text style={styles.itemMacroValue}>{formatMg(item.cholesterol)}</Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
                                             </View>
                                             <Text style={styles.itemCalories}>
-                                                {round(item.calories)} kcal
+                                                {formatKcal(item.calories)}
                                             </Text>
                                         </View>
                                     ))}
@@ -467,11 +554,43 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                     <Text style={styles.notesText}>{result.notes}</Text>
                                 ) : null}
 
-                                <View style={styles.totalsRow}>
-                                    <Text style={styles.totalsLabel}>Total</Text>
-                                    <Text style={styles.totalsValue}>
-                                        {`${round(result.totals.calories)} kcal · P ${round(result.totals.protein)} · C ${round(result.totals.carbs)} · F ${round(result.totals.fat)}`}
-                                    </Text>
+                                <View style={styles.totalCard}>
+                                    <View>
+                                        <Text style={styles.totalsLabel}>Estimated total</Text>
+                                        <Text style={styles.totalCalories}>{formatKcal(result.totals.calories)}</Text>
+                                    </View>
+                                    <View style={styles.totalMacroGrid}>
+                                        <View style={styles.totalMacroPill}>
+                                            <Text style={styles.macroLabel}>Protein</Text>
+                                            <Text style={styles.macroValue}>{formatGram(result.totals.protein)}</Text>
+                                        </View>
+                                        <View style={styles.totalMacroPill}>
+                                            <Text style={styles.macroLabel}>Carbs</Text>
+                                            <Text style={styles.macroValue}>{formatGram(result.totals.carbs)}</Text>
+                                        </View>
+                                        <View style={styles.totalMacroPill}>
+                                            <Text style={styles.macroLabel}>Fat</Text>
+                                            <Text style={styles.macroValue}>{formatGram(result.totals.fat)}</Text>
+                                        </View>
+                                        {result.totals.saturatedFat !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Sat fat</Text>
+                                                <Text style={styles.macroValue}>{formatGram(result.totals.saturatedFat)}</Text>
+                                            </View>
+                                        ) : null}
+                                        {result.totals.transFat !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Trans</Text>
+                                                <Text style={styles.macroValue}>{formatGram(result.totals.transFat)}</Text>
+                                            </View>
+                                        ) : null}
+                                        {result.totals.cholesterol !== undefined ? (
+                                            <View style={styles.totalMacroPill}>
+                                                <Text style={styles.macroLabel}>Chol.</Text>
+                                                <Text style={styles.macroValue}>{formatMg(result.totals.cholesterol)}</Text>
+                                            </View>
+                                        ) : null}
+                                    </View>
                                 </View>
 
                                 {!mealType ? (
@@ -789,13 +908,76 @@ const styles = createThemedStyles((colors) => ({
         ...type.caption,
         color: colors.textTertiary,
     },
-    itemMacros: {
-        ...type.caption,
-        color: colors.textMuted,
-    },
     itemCalories: {
         ...type.body,
         color: colors.accent,
+        fontFamily: fonts.bodyStrong,
+        minWidth: 76,
+        textAlign: "right",
+    },
+    itemMacroGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: spacing.xs,
+        marginTop: spacing.xs,
+    },
+    itemMacroPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 4,
+        borderRadius: radii.pill,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    itemMacroLabel: {
+        ...type.caption,
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+    },
+    itemMacroValue: {
+        ...type.caption,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+    },
+    totalCard: {
+        gap: spacing.md,
+        padding: spacing.md,
+        borderRadius: radii.card,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        marginTop: spacing.xs,
+    },
+    totalCalories: {
+        ...type.heading,
+        color: colors.text,
+    },
+    totalMacroGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: spacing.sm,
+    },
+    totalMacroPill: {
+        flexGrow: 1,
+        flexBasis: "30%",
+        minHeight: 58,
+        justifyContent: "center",
+        padding: spacing.sm,
+        borderRadius: radii.card,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    macroLabel: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    macroValue: {
+        ...type.body,
+        color: colors.text,
         fontFamily: fonts.bodyStrong,
     },
     notesText: {
