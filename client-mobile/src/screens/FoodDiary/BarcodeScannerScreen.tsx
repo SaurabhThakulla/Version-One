@@ -21,9 +21,10 @@ import {
 import axios from "axios";
 import { ArrowLeft, Camera, RefreshCw, ScanLine } from "lucide-react-native";
 
-import { FoodDiaryMeal, getFoodDiaryFoodByBarcode } from "../../api/foodDiary";
+import { BarcodeFood, FoodDiaryMeal, getFoodDiaryFoodByBarcode } from "../../api/foodDiary";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
+import { getLocalDateKey } from "../../utils/date";
 import {
     colors,
     createThemedStyles,
@@ -53,11 +54,18 @@ const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
     { key: "snack", label: "Snack" },
 ];
 
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
+const getTodayKey = getLocalDateKey;
+
+const formatMacro = (value: number | undefined) => `${Math.round(value ?? 0)}g`;
+const formatCalories = (value: number | undefined) => `${Math.round(value ?? 0).toLocaleString()} kcal`;
+const formatServing = (food: BarcodeFood) => `${food.servingSize} ${food.servingUnit}`.trim();
+
+const getCategoryLabel = (value: string | null) =>
+    value ? value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Food";
 
 // The outcome of a lookup, held while we ask which meal to add it to.
 type PendingResult =
-    | { kind: "found"; foodName: string; foodId: string }
+    | { kind: "found"; food: BarcodeFood }
     | { kind: "notFound"; barcode: string };
 
 const getErrorMessage = (error: unknown) => {
@@ -104,8 +112,8 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     mealType: meal,
                     diaryDate: resolvedDate,
                     initialTab: "all",
-                    initialQuery: result.foodName,
-                    autoSelectFoodId: result.foodId,
+                    initialQuery: result.food.name,
+                    autoSelectFoodId: result.food.id,
                 });
                 return;
             }
@@ -142,7 +150,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             try {
                 const response = await getFoodDiaryFoodByBarcode(token, barcode);
                 const food = response.data.food;
-                result = { kind: "found", foodName: food.name, foodId: food.id };
+                result = { kind: "found", food };
             } catch (error) {
                 // 404 = product not found locally or on Open Food Facts → add manually.
                 if (axios.isAxiosError(error) && error.response?.status === 404) {
@@ -302,6 +310,58 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                                 : "Add to"}
                         </Text>
                         <Text style={styles.sheetTitle}>Which meal?</Text>
+
+                        {pendingResult?.kind === "found" ? (
+                            <View style={styles.productCard}>
+                                <View style={styles.productTopRow}>
+                                    <View style={styles.productIconWrap}>
+                                        <Text style={styles.productIconText}>N</Text>
+                                    </View>
+                                    <View style={styles.productCopy}>
+                                        <Text style={styles.productName} numberOfLines={2}>
+                                            {pendingResult.food.name}
+                                        </Text>
+                                        <Text style={styles.productMeta} numberOfLines={1}>
+                                            {[pendingResult.food.brandname, getCategoryLabel(pendingResult.food.foodCategory)]
+                                                .filter(Boolean)
+                                                .join(" - ")}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                <View style={styles.caloriePanel}>
+                                    <Text style={styles.calorieValue}>
+                                        {formatCalories(pendingResult.food.nutrients.macro.calories)}
+                                    </Text>
+                                    <Text style={styles.calorieLabel}>
+                                        per {formatServing(pendingResult.food)}
+                                    </Text>
+                                </View>
+
+                                <View style={styles.macroGrid}>
+                                    <View style={styles.macroPill}>
+                                        <Text style={styles.macroLabel}>Protein</Text>
+                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.protein)}</Text>
+                                    </View>
+                                    <View style={styles.macroPill}>
+                                        <Text style={styles.macroLabel}>Carbs</Text>
+                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.carbs)}</Text>
+                                    </View>
+                                    <View style={styles.macroPill}>
+                                        <Text style={styles.macroLabel}>Fat</Text>
+                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.fat)}</Text>
+                                    </View>
+                                </View>
+                            </View>
+                        ) : pendingResult?.kind === "notFound" ? (
+                            <View style={styles.productCard}>
+                                <Text style={styles.productName}>Barcode not in the food library</Text>
+                                <Text style={styles.productMeta}>{pendingResult.barcode}</Text>
+                                <Text style={styles.notFoundCopy}>
+                                    Add the product once with its serving and nutrients, then it will be ready next time.
+                                </Text>
+                            </View>
+                        ) : null}
 
                         <View style={styles.mealGrid}>
                             {MEAL_OPTIONS.map((meal) => (
@@ -510,6 +570,92 @@ const styles = createThemedStyles((colors) => ({
         ...type.body,
         color: colors.text,
         fontFamily: fonts.button,
+    },
+    productCard: {
+        gap: spacing.md,
+        padding: spacing.md,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+        marginBottom: spacing.md,
+    },
+    productTopRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+    },
+    productIconWrap: {
+        width: 44,
+        height: 44,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    productIconText: {
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 18,
+    },
+    productCopy: {
+        flex: 1,
+        gap: 2,
+    },
+    productName: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+    },
+    productMeta: {
+        ...type.caption,
+        color: colors.textMuted,
+        textTransform: "capitalize",
+    },
+    caloriePanel: {
+        padding: spacing.md,
+        borderRadius: radii.card,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    calorieValue: {
+        ...type.heading,
+        color: colors.text,
+    },
+    calorieLabel: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    macroGrid: {
+        flexDirection: "row",
+        gap: spacing.sm,
+    },
+    macroPill: {
+        flex: 1,
+        minHeight: 58,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: spacing.sm,
+        justifyContent: "center",
+    },
+    macroLabel: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    macroValue: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+    },
+    notFoundCopy: {
+        ...type.caption,
+        color: colors.textMuted,
+        lineHeight: 17,
     },
     sheetCancel: {
         flexDirection: "row",

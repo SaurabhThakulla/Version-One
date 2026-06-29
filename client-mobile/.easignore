@@ -1,0 +1,32 @@
+# Dependencies and local tooling
+node_modules/
+.expo/
+dist/
+web-build/
+
+# Local environment files
+.env
+.env.*
+.env*.local
+!.env.example
+
+# Android local build/cache output
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/*.hprof
+android/hs_err_pid*.log
+android/replay_pid*.log
+
+# iOS local build/cache output
+ios/Pods/
+ios/build/
+
+# Logs and transient files
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+*.orig.*

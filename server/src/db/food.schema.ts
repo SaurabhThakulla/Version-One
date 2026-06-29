@@ -19,6 +19,7 @@ type Nutrients = {
         fat: number;
         fiber?: number | undefined;
         sugar?: number | undefined;
+        
     };
 
     micro: {

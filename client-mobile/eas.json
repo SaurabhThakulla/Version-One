@@ -7,27 +7,30 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
-      }
+      "env": {}
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
-      "env": {
-        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
-      }
+      "env": {}
+    },
+    "production-apk": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {},
+      "environment": "production"
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       },
-      "env": {
-        "EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS": "false"
-      }
+      "env": {},
+      "environment": "production"
     }
   },
   "submit": {

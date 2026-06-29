@@ -144,9 +144,9 @@ export default function MainShell() {
     const route = useRoute<MainRouteProp>();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { width: screenWidth } = useWindowDimensions();
-    const [activeTab, setActiveTab] = useState<MainTabKey>(
-        route.params?.initialTab ?? "Home"
-    );
+    const initialTab = route.params?.initialTab ?? "Home";
+    const [activeTab, setActiveTab] = useState<MainTabKey>(initialTab);
+    const [mountedTabs, setMountedTabs] = useState<MainTabKey[]>([initialTab]);
     const [outgoingTab, setOutgoingTab] = useState<MainTabKey | null>(null);
     const [direction, setDirection] = useState(1);
     const [quickActionsVisible, setQuickActionsVisible] = useState(false);
@@ -175,6 +175,9 @@ export default function MainShell() {
         const nextDirection = nextIndex >= currentIndex ? 1 : -1;
         const nextTransitionId = transitionId.current + 1;
 
+        setMountedTabs((currentTabs) =>
+            currentTabs.includes(tab) ? currentTabs : [...currentTabs, tab]
+        );
         transitionId.current = nextTransitionId;
         transitionInProgress.current = true;
         activeTabRef.current = tab;
@@ -321,7 +324,7 @@ export default function MainShell() {
                    - Form inputs/state retained
                    - Smooth re-entry on tab switch
                 */}
-                {REGULAR_SCREENS.map((screen) => {
+                {REGULAR_SCREENS.filter((screen) => mountedTabs.includes(screen.key)).map((screen) => {
                     const ScreenComponent = screen.component;
 
                     return (

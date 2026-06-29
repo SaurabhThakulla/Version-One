@@ -1,4 +1,5 @@
 import api from "./axios";
+import { getLocalDateKey } from "../utils/date";
 
 // One food item detected in a meal photo. Macros are AI estimates for the
 // serving shown. `quantity` is a human label like "1 cup" when provided.
@@ -28,6 +29,7 @@ export type MealScanUsage = {
     used: number;
     limit: number;
     remaining: number;
+    resetAt?: string;
 };
 
 export type MealScanResponse = {
@@ -54,13 +56,19 @@ export type MealScanPayload = {
     image: string;
     mimeType?: string;
     imageUrl?: string;
+    usageDate?: string;
+    timezoneOffsetMinutes?: number;
 };
 
 export async function scanMeal(
     token: string,
     payload: MealScanPayload
 ): Promise<MealScanResponse> {
-    const response = await api.post("/food/meal-scan", payload, {
+    const response = await api.post("/food/meal-scan", {
+        ...payload,
+        usageDate: payload.usageDate ?? getLocalDateKey(),
+        timezoneOffsetMinutes: payload.timezoneOffsetMinutes ?? new Date().getTimezoneOffset(),
+    }, {
         headers: { Authorization: `Bearer ${token}` },
         // AI analysis can take longer than the client's default 10s timeout.
         timeout: 30000,
@@ -73,6 +81,10 @@ export async function getMealScanUsage(
     token: string
 ): Promise<MealScanUsageResponse> {
     const response = await api.get("/food/meal-scan/usage", {
+        params: {
+            date: getLocalDateKey(),
+            timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        },
         headers: { Authorization: `Bearer ${token}` },
     });
 

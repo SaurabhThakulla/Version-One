@@ -8,6 +8,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "build:dev:android": "eas build --profile development --platform android",
+    "build:prod:apk": "eas build --profile production-apk --platform android",
+    "build:prod:android": "eas build --profile production --platform android",
     "web": "expo start --web"
   },
   "dependencies": {

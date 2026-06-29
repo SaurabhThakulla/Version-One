@@ -1,56 +1,247 @@
-const TEST_APP_IDS = {
+const { withAndroidManifest, withGradleProperties, withMainActivity } = require("@expo/config-plugins");
+
+const isProductionBuild = process.env.EAS_BUILD_PROFILE?.startsWith("production");
+const buildPlatform = process.env.EAS_BUILD_PLATFORM;
+
+const APP_ID_PATTERN = /^ca-app-pub-\d+~\d+$/;
+const AD_UNIT_PATTERN = /^ca-app-pub-\d+\/\d+$/;
+const TEST_ADMOB_APP_IDS = {
     android: "ca-app-pub-3940256099942544~3347511713",
     ios: "ca-app-pub-3940256099942544~1458002511",
 };
 
-const isProductionBuild = process.env.EAS_BUILD_PROFILE === "production";
-const explicitTestIds =
-    process.env.EXPO_PUBLIC_GOOGLE_MOBILE_ADS_USE_TEST_IDS === "true";
+const GRADLE_MEMORY_PROPERTIES = {
+    "org.gradle.jvmargs": "-Xmx1536m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=256m",
+    "org.gradle.parallel": "false",
+    "org.gradle.workers.max": "2",
+};
 
-// A production build that is explicitly told to use test ids is almost always a
-// misconfiguration, so fail fast on that one case only.
-if (isProductionBuild && explicitTestIds) {
-    throw new Error("Production builds cannot use Google test ad IDs.");
-}
+const upsertGradleProperty = (properties, key, value) => {
+    const existing = properties.find(
+        (property) => property.type === "property" && property.key === key
+    );
 
-// Test ids everywhere except production. Production uses the real ids from EAS
-// env when present; when they are missing we fall back to the test app id and
-// leave the ad unit ids empty (see src/config/ads.ts) so the build still
-// succeeds and simply renders no ads until the real ids are configured.
-const useTestAds = explicitTestIds || !isProductionBuild;
+    if (existing) {
+        existing.value = value;
+        return;
+    }
 
-const APP_ID_PATTERN = /^ca-app-pub-\d+~\d+$/;
-const AD_UNIT_PATTERN = /^ca-app-pub-\d+\/\d+$/;
+    properties.push({ type: "property", key, value });
+};
 
-const resolveProductionAppId = (name, fallback) => {
+const withAndroidGradleMemory = (config) =>
+    withGradleProperties(config, (config) => {
+        for (const [key, value] of Object.entries(GRADLE_MEMORY_PROPERTIES)) {
+            upsertGradleProperty(config.modResults, key, value);
+        }
+
+        return config;
+    });
+const ensureUsesPermission = (manifest, permissionName) => {
+    manifest["uses-permission"] ??= [];
+
+    const exists = manifest["uses-permission"].some(
+        (permission) => permission.$?.["android:name"] === permissionName
+    );
+
+    if (!exists) {
+        manifest["uses-permission"].push({
+            $: { "android:name": permissionName },
+        });
+    }
+};
+
+const ensureHealthConnectPackageQuery = (manifest) => {
+    manifest.queries ??= [];
+    const queries = manifest.queries[0] ?? {};
+    queries.package ??= [];
+
+    const exists = queries.package.some(
+        (entry) => entry.$?.["android:name"] === "com.google.android.apps.healthdata"
+    );
+
+    if (!exists) {
+        queries.package.push({
+            $: { "android:name": "com.google.android.apps.healthdata" },
+        });
+    }
+
+    manifest.queries[0] = queries;
+};
+
+const isHealthConnectRationaleFilter = (intentFilter) =>
+    intentFilter.action?.some(
+        (action) =>
+            action.$?.["android:name"] ===
+            "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"
+    );
+
+const ensureHealthConnectRationaleActivity = (manifest) => {
+    const application = manifest.application?.[0];
+    const mainActivity = application?.activity?.find(
+        (activity) => activity.$?.["android:name"] === ".MainActivity"
+    );
+
+    if (!mainActivity) {
+        return;
+    }
+
+    mainActivity["intent-filter"] = (
+        mainActivity["intent-filter"] ?? []
+    ).filter((intentFilter) => !isHealthConnectRationaleFilter(intentFilter));
+
+    mainActivity["intent-filter"].push({
+        action: [
+            {
+                $: {
+                    "android:name":
+                        "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE",
+                },
+            },
+        ],
+        category: [
+            {
+                $: {
+                    "android:name": "android.intent.category.DEFAULT",
+                },
+            },
+        ],
+    });
+};
+
+const isHealthConnectPermissionUsageAlias = (alias) =>
+    alias.$?.["android:name"] === "ViewPermissionUsageActivity";
+
+const ensureHealthConnectPermissionUsageAlias = (manifest) => {
+    const application = manifest.application?.[0];
+
+    if (!application) {
+        return;
+    }
+
+    application["activity-alias"] = (application["activity-alias"] ?? []).filter(
+        (alias) => !isHealthConnectPermissionUsageAlias(alias)
+    );
+
+    application["activity-alias"].push({
+        $: {
+            "android:name": "ViewPermissionUsageActivity",
+            "android:exported": "true",
+            "android:targetActivity": ".MainActivity",
+            "android:permission": "android.permission.START_VIEW_PERMISSION_USAGE",
+        },
+        "intent-filter": [
+            {
+                action: [
+                    {
+                        $: {
+                            "android:name":
+                                "android.intent.action.VIEW_PERMISSION_USAGE",
+                        },
+                    },
+                ],
+                category: [
+                    {
+                        $: {
+                            "android:name":
+                                "android.intent.category.HEALTH_PERMISSIONS",
+                        },
+                    },
+                ],
+            },
+        ],
+    });
+};
+
+const withHealthConnectManifest = (config) =>
+    withAndroidManifest(config, (config) => {
+        const manifest = config.modResults.manifest;
+
+        ensureUsesPermission(manifest, "android.permission.ACTIVITY_RECOGNITION");
+        ensureUsesPermission(manifest, "android.permission.health.READ_STEPS");
+        ensureUsesPermission(manifest, "android.health.permission.READ_STEPS");
+        ensureUsesPermission(manifest, "android.permission.health.READ_DISTANCE");
+        ensureUsesPermission(manifest, "android.health.permission.READ_DISTANCE");
+        ensureUsesPermission(manifest, "android.permission.health.READ_ACTIVE_CALORIES_BURNED");
+        ensureUsesPermission(manifest, "android.health.permission.READ_ACTIVE_CALORIES_BURNED");
+        ensureUsesPermission(manifest, "android.permission.health.READ_TOTAL_CALORIES_BURNED");
+        ensureUsesPermission(manifest, "android.health.permission.READ_TOTAL_CALORIES_BURNED");
+        ensureHealthConnectPackageQuery(manifest);
+        ensureHealthConnectRationaleActivity(manifest);
+        ensureHealthConnectPermissionUsageAlias(manifest);
+
+        return config;
+    });
+
+
+const withHealthConnectPermissionDelegate = (config) =>
+    withMainActivity(config, (config) => {
+        if (config.modResults.language !== "kt") {
+            return config;
+        }
+
+        let contents = config.modResults.contents;
+        if (!contents.includes("dev.matinzd.healthconnect.permissions.HealthConnectPermissionDelegate")) {
+            contents = contents.replace(
+                "import expo.modules.ReactActivityDelegateWrapper\n",
+                "import expo.modules.ReactActivityDelegateWrapper\nimport dev.matinzd.healthconnect.permissions.HealthConnectPermissionDelegate\n"
+            );
+        }
+
+        if (!contents.includes("HealthConnectPermissionDelegate.setPermissionDelegate(this)")) {
+            contents = contents.replace(
+                "super.onCreate(null)",
+                "super.onCreate(null)\n    HealthConnectPermissionDelegate.setPermissionDelegate(this)"
+            );
+        }
+
+        config.modResults.contents = contents;
+        return config;
+    });
+const readAdMobAppId = (name, required) => {
     const value = process.env[name]?.trim() ?? "";
 
     if (!value) {
+        if (required) {
+            throw new Error(
+                `${name} must be set to a real AdMob app id for production builds.`
+            );
+        }
+
         console.warn(
-            `[app.config] ${name} is not set; using a test AdMob app id for this ` +
-                `production build. Set the real id in EAS env before serving live ads.`
+            `[app.config] ${name} is not set; using Google Mobile Ads test app id for this non-production build.`
         );
-        return fallback;
+        return null;
     }
 
     if (!APP_ID_PATTERN.test(value)) {
-        // A value that is present but malformed is a real mistake, so stop.
-        throw new Error(`${name} must be a valid AdMob app id when set.`);
+        throw new Error(`${name} must be a valid AdMob app id.`);
     }
 
     return value;
 };
 
-const androidAppId = useTestAds
-    ? TEST_APP_IDS.android
-    : resolveProductionAppId(
-          "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID",
-          TEST_APP_IDS.android
-      );
+const resolveAdMobAppId = (name, platform, required) => {
+    const appId = readAdMobAppId(name, required);
 
-const iosAppId = useTestAds
-    ? TEST_APP_IDS.ios
-    : resolveProductionAppId("EXPO_PUBLIC_ADMOB_IOS_APP_ID", TEST_APP_IDS.ios);
+    if (appId) {
+        return appId;
+    }
+
+    return TEST_ADMOB_APP_IDS[platform];
+};
+
+const androidAppId = resolveAdMobAppId(
+    "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID",
+    "android",
+    isProductionBuild && (!buildPlatform || buildPlatform === "android")
+);
+
+const iosAppId = resolveAdMobAppId(
+    "EXPO_PUBLIC_ADMOB_IOS_APP_ID",
+    "ios",
+    isProductionBuild && (!buildPlatform || buildPlatform === "ios")
+);
 
 const googleIosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
 const googleSignInPlugin = googleIosUrlScheme
@@ -60,9 +251,7 @@ const googleSignInPlugin = googleIosUrlScheme
       ]
     : "@react-native-google-signin/google-signin";
 
-// Surface (but don't block on) production ad unit ids that are missing or
-// malformed: those placements just won't render until configured in EAS env.
-if (isProductionBuild && !useTestAds) {
+if (isProductionBuild) {
     const missingAdUnits = [
         "EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID",
         "EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID",
@@ -71,35 +260,34 @@ if (isProductionBuild && !useTestAds) {
     ].filter((name) => !AD_UNIT_PATTERN.test(process.env[name]?.trim() ?? ""));
 
     if (missingAdUnits.length > 0) {
-        console.warn(
-            `[app.config] Production AdMob ad unit ids not set (${missingAdUnits.join(", ")}); ` +
-                "those placements will not render until they are configured in EAS env."
+        throw new Error(
+            `Production AdMob ad unit ids are missing or invalid: ${missingAdUnits.join(", ")}`
         );
     }
 }
 
 module.exports = ({ config }) => {
-    // app.json intentionally does not declare react-native-google-mobile-ads: its
-    // app ids depend on the build profile (test ids for dev/preview, real ids from
-    // EAS env for production), so the plugin is added here with resolved values.
-    // The filter stays as a guard in case the plugin is ever re-added to app.json.
     const plugins = (config.plugins ?? []).filter((plugin) => {
         const name = Array.isArray(plugin) ? plugin[0] : plugin;
-        return name !== "react-native-google-mobile-ads";
+        return name !== "react-native-google-mobile-ads" && name !== "react-native-health-connect";
     });
 
-    return {
-        ...config,
-        plugins: [
-        ...plugins,
-        [
+    const resolvedPlugins = [...plugins];
+
+    if (androidAppId || iosAppId) {
+        resolvedPlugins.push([
             "react-native-google-mobile-ads",
             {
-                androidAppId,
-                iosAppId,
+                ...(androidAppId ? { androidAppId } : {}),
+                ...(iosAppId ? { iosAppId } : {}),
             },
-        ],
-        googleSignInPlugin,
-        ],
-    };
+        ]);
+    }
+
+    resolvedPlugins.push(googleSignInPlugin);
+
+    return withHealthConnectManifest(withHealthConnectPermissionDelegate(withAndroidGradleMemory({
+        ...config,
+        plugins: resolvedPlugins,
+    })));
 };

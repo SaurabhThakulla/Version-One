@@ -9,6 +9,7 @@ import {
     isAdUnitConfigured,
 } from "../../config/ads";
 import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
+import { getLocalDateKey } from "../../utils/date";
 
 export type InterstitialPlacement = "workout" | "food";
 
@@ -18,7 +19,7 @@ type ImpressionRecord = {
     lastShownAt: number;
 };
 
-const getDayKey = () => new Date().toISOString().slice(0, 10);
+const getDayKey = getLocalDateKey;
 
 const impressionStorageKey = (userId: string) =>
     `aura_ads_interstitial_impressions_${userId}`;

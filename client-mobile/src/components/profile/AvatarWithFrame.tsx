@@ -16,22 +16,26 @@ export default function AvatarWithFrame({
     initials,
     size = 72,
 }: Props) {
+    const hasFrame = Boolean(frame?.imageUrl);
+    const avatarSize = hasFrame ? size * 0.76 : size;
+    const frameSize = size * 2.34;
+
     return (
         <View style={[styles.root, { width: size, height: size }]}>
             <View
                 style={[
                     styles.avatarBase,
                     {
-                        width: size,
-                        height: size,
-                        borderRadius: size / 2,
+                        width: avatarSize,
+                        height: avatarSize,
+                        borderRadius: avatarSize / 2,
                     },
                 ]}
             >
                 {avatarUrl ? (
                     <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
                 ) : (
-                    <Text style={[styles.initials, { fontSize: Math.max(16, size * 0.32) }]}>
+                    <Text style={[styles.initials, { fontSize: Math.max(16, avatarSize * 0.32) }]}>
                         {initials}
                     </Text>
                 )}
@@ -43,10 +47,11 @@ export default function AvatarWithFrame({
                     style={[
                         styles.frameImage,
                         {
-                            width: size * 1.2,
-                            height: size * 1.2,
-                            left: size * -0.1,
-                            top: size * -0.1,
+                            width: frameSize,
+                            height: frameSize,
+                            zIndex:0,
+                            left: (size - frameSize) / 2,
+                            top: (size - frameSize) / 2,
                         },
                     ]}
                 />
@@ -59,6 +64,7 @@ const styles = createThemedStyles((colors) => ({
     root: {
         alignItems: "center",
         justifyContent: "center",
+        overflow: "visible",
     },
     avatarBase: {
         alignItems: "center",
@@ -79,5 +85,6 @@ const styles = createThemedStyles((colors) => ({
     },
     frameImage: {
         position: "absolute",
+        zIndex: 2,
     },
 }));
