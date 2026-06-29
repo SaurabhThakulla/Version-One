@@ -552,7 +552,6 @@ export default function FeedScreen() {
                 <View style={styles.storiesHeader}>
                     <View>
                         <Text style={styles.sectionTitle}>Streaks</Text>
-                        <Text style={styles.storiesHint}>Random 5</Text>
                     </View>
                     <CreateActionCard
                         title="Add Post"

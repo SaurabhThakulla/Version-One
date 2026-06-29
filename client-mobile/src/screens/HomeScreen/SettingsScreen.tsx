@@ -1047,7 +1047,7 @@ export default function SettingsScreen() {
                 onRequestClose={closeDeletePost}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
+                    <View style={styles.confirmModalCard}>
                         <Text style={styles.editModalTitle}>Delete Post?</Text>
                         <Text style={styles.deleteConfirmText}>
                             Are you sure you want to delete this post? This action cannot be undone.
@@ -1082,7 +1082,7 @@ export default function SettingsScreen() {
                 onRequestClose={() => setIsDeleteAccountVisible(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
+                    <View style={styles.confirmModalCard}>
                         <Text style={styles.editModalTitle}>Delete Account?</Text>
                         <Text style={styles.deleteConfirmText}>
                             This will permanently delete your account and sign you out.

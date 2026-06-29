@@ -5,6 +5,7 @@ import {
     ActivityIndicator,
     Image,
     Linking,
+    Modal,
     Text,
     TouchableOpacity,
     useWindowDimensions,
@@ -35,6 +36,11 @@ import { styles } from "../../styling/Page/shopStyles";
 import { colors } from "../../styling/theme";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
+type PurchaseConfirmation =
+    | { type: "membership"; plan: MembershipPlan }
+    | { type: "coin-pass"; pass: CoinPass }
+    | { type: "banner"; banner: ShopBanner }
+    | { type: "frame"; frame: ProfileShopItem };
 
 const premiumBenefits: { icon: IoniconName; label: string }[] = [
     { icon: "ban-outline", label: "Ad-free" },
@@ -82,6 +88,42 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 
     return error instanceof Error ? error.message : fallback;
 };
+
+function getPurchaseConfirmationCopy(confirmation: PurchaseConfirmation) {
+    if (confirmation.type === "membership") {
+        return {
+            title: "Confirm membership",
+            itemName: confirmation.plan.title,
+            costLabel: formatMembershipPrice(confirmation.plan),
+            detail: `Premium access for ${formatDuration(confirmation.plan.durationDays)}.`,
+        };
+    }
+
+    if (confirmation.type === "coin-pass") {
+        return {
+            title: "Confirm coin purchase",
+            itemName: confirmation.pass.title,
+            costLabel: `${formatCoins(confirmation.pass.priceCoins)} coins`,
+            detail: `Premium access for ${formatDuration(confirmation.pass.durationDays)}.`,
+        };
+    }
+
+    if (confirmation.type === "banner") {
+        return {
+            title: "Confirm banner purchase",
+            itemName: confirmation.banner.title,
+            costLabel: `${formatCoins(confirmation.banner.priceCoins)} coins`,
+            detail: confirmation.banner.subtitle,
+        };
+    }
+
+    return {
+        title: "Confirm frame purchase",
+        itemName: confirmation.frame.name,
+        costLabel: `${formatCoins(confirmation.frame.priceCoins)} coins`,
+        detail: "Profile frame",
+    };
+}
 
 function CoinIcon({ size = 24 }: { size?: number }) {
     return (
@@ -366,6 +408,8 @@ export default function ShopScreen() {
     );
     const [pendingBannerId, setPendingBannerId] = useState<string | null>(null);
     const [pendingFrameId, setPendingFrameId] = useState<string | null>(null);
+    const [purchaseConfirmation, setPurchaseConfirmation] =
+        useState<PurchaseConfirmation | null>(null);
     const [rewardProcessing, setRewardProcessing] = useState(false);
     const shopQuery = useShopQuery();
     const profileFramesQuery = useProfileFramesQuery();
@@ -433,7 +477,7 @@ export default function ShopScreen() {
         }
     }
 
-    const handleChoosePlan = async (plan: MembershipPlan) => {
+    const executeChoosePlan = async (plan: MembershipPlan) => {
         if (createOrderMutation.isPending) return;
         setPendingPlanId(plan.id);
 
@@ -452,7 +496,7 @@ export default function ShopScreen() {
         }
     };
 
-    const handleBuyCoinPass = async (pass: CoinPass) => {
+    const executeBuyCoinPass = async (pass: CoinPass) => {
         if (purchaseMembershipMutation.isPending) return;
         setPendingCoinPassId(pass.id);
 
@@ -469,7 +513,7 @@ export default function ShopScreen() {
         }
     };
 
-    const handleBuyBanner = async (banner: ShopBanner) => {
+    const executeBuyBanner = async (banner: ShopBanner) => {
         if (purchaseBannerMutation.isPending) return;
         if (banner.owned) {
             setToastMsg("You already own this banner.");
@@ -491,7 +535,7 @@ export default function ShopScreen() {
         }
     };
 
-    const handleBuyFrame = async (frame: ProfileShopItem) => {
+    const executeBuyFrame = async (frame: ProfileShopItem) => {
         if (buyProfileFrameMutation.isPending) return;
         if (frame.owned) {
             setToastMsg("You already own this frame.");
@@ -510,11 +554,56 @@ export default function ShopScreen() {
         }
     };
 
+    const openPurchaseConfirmation = (confirmation: PurchaseConfirmation) => {
+        setPurchaseConfirmation(confirmation);
+    };
+
+    const closePurchaseConfirmation = () => {
+        if (
+            createOrderMutation.isPending ||
+            purchaseMembershipMutation.isPending ||
+            purchaseBannerMutation.isPending ||
+            buyProfileFrameMutation.isPending
+        ) {
+            return;
+        }
+
+        setPurchaseConfirmation(null);
+    };
+
+    const confirmPurchase = async () => {
+        if (!purchaseConfirmation) return;
+
+        const confirmation = purchaseConfirmation;
+        setPurchaseConfirmation(null);
+
+        if (confirmation.type === "membership") {
+            await executeChoosePlan(confirmation.plan);
+            return;
+        }
+
+        if (confirmation.type === "coin-pass") {
+            await executeBuyCoinPass(confirmation.pass);
+            return;
+        }
+
+        if (confirmation.type === "banner") {
+            await executeBuyBanner(confirmation.banner);
+            return;
+        }
+
+        await executeBuyFrame(confirmation.frame);
+    };
+
     const handleVisitWebsite = () => {
         void Linking.openURL("https://dashboard.aurax.fit/login").catch(() => {
             setToastMsg("Could not open the website.");
         });
     };
+
+    const purchaseConfirmationCopy = purchaseConfirmation
+        ? getPurchaseConfirmationCopy(purchaseConfirmation)
+        : null;
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -662,7 +751,10 @@ export default function ShopScreen() {
                                                 shop.cashCheckoutEnabled
                                             )}
                                             onChoose={() =>
-                                                void handleChoosePlan(plan)
+                                                openPurchaseConfirmation({
+                                                    type: "membership",
+                                                    plan,
+                                                })
                                             }
                                         />
                                     ))}
@@ -686,7 +778,12 @@ export default function ShopScreen() {
                                         purchaseMembershipMutation.isPending &&
                                         pendingCoinPassId !== pass.id
                                     }
-                                    onBuy={() => void handleBuyCoinPass(pass)}
+                                    onBuy={() =>
+                                        openPurchaseConfirmation({
+                                            type: "coin-pass",
+                                            pass,
+                                        })
+                                    }
                                 />
                             ))}
 
@@ -726,7 +823,12 @@ export default function ShopScreen() {
                                                 pendingBannerId !== banner.id &&
                                                 styles.buttonDisabled,
                                         ]}
-                                        onPress={() => void handleBuyBanner(banner)}
+                                        onPress={() =>
+                                            openPurchaseConfirmation({
+                                                type: "banner",
+                                                banner,
+                                            })
+                                        }
                                         disabled={
                                             banner.owned ||
                                             pendingBannerId === banner.id ||
@@ -776,13 +878,76 @@ export default function ShopScreen() {
                                         buyProfileFrameMutation.isPending &&
                                         pendingFrameId !== frame.id
                                     }
-                                    onBuy={() => void handleBuyFrame(frame)}
+                                    onBuy={() =>
+                                        openPurchaseConfirmation({
+                                            type: "frame",
+                                            frame,
+                                        })
+                                    }
                                 />
                             ))}
                         </View>
                     </>
                 ) : null}
             </SmoothScrollView>
+
+            <Modal
+                visible={!!purchaseConfirmationCopy}
+                transparent
+                animationType="none"
+                statusBarTranslucent
+                onRequestClose={closePurchaseConfirmation}
+            >
+                <View style={styles.confirmModalRoot}>
+                    <TouchableOpacity
+                        activeOpacity={1}
+                        style={styles.confirmModalBackdrop}
+                        onPress={closePurchaseConfirmation}
+                    />
+                    <View style={styles.confirmModalCard}>
+                        <View style={styles.confirmIconWrap}>
+                            <Ionicons
+                                name="bag-check-outline"
+                                size={24}
+                                color={colors.warning}
+                            />
+                        </View>
+                        <Text style={styles.confirmTitle}>
+                            {purchaseConfirmationCopy?.title}
+                        </Text>
+                        <Text style={styles.confirmBody}>
+                            Buy{" "}
+                            <Text style={styles.confirmStrong}>
+                                {purchaseConfirmationCopy?.itemName}
+                            </Text>{" "}
+                            for{" "}
+                            <Text style={styles.confirmStrong}>
+                                {purchaseConfirmationCopy?.costLabel}
+                            </Text>
+                            ?
+                        </Text>
+                        <Text style={styles.confirmDetail}>
+                            {purchaseConfirmationCopy?.detail}
+                        </Text>
+                        <View style={styles.confirmActions}>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.confirmCancelButton}
+                                onPress={closePurchaseConfirmation}
+                            >
+                                <Text style={styles.confirmCancelText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.confirmBuyButton}
+                                onPress={() => void confirmPurchase()}
+                            >
+                                <Text style={styles.confirmBuyText}>Confirm</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

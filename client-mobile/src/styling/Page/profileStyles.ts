@@ -724,6 +724,20 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editModalCard: {
+        width: "100%",
+        maxWidth: 520,
+        alignSelf: "center",
+        backgroundColor: colors.card,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+    },
+
+    confirmModalCard: {
+        width: "100%",
+        maxWidth: 420,
+        alignSelf: "center",
         backgroundColor: colors.card,
         borderRadius: 20,
         borderWidth: 1,
@@ -1004,9 +1018,10 @@ export const styles = createThemedStyles((colors) => ({
 
     editModalTitle: {
         color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 18,
         fontWeight: "800",
-        marginBottom: 14,
+        marginBottom: 10,
     },
 
     editFieldLabel: {
@@ -1439,6 +1454,7 @@ export const styles = createThemedStyles((colors) => ({
 
     deleteConfirmText: {
         color: colors.textSecondary,
+        fontFamily: fonts.body,
         fontSize: 13,
         lineHeight: 20,
         marginBottom: 12,
@@ -1446,24 +1462,31 @@ export const styles = createThemedStyles((colors) => ({
 
     deleteConfirmTitle: {
         color: colors.text,
+        fontFamily: fonts.labelStrong,
         fontSize: 14,
         fontWeight: "800",
         backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
         borderRadius: 12,
         paddingHorizontal: 12,
         paddingVertical: 10,
-        marginBottom: 14,
     },
 
     confirmDeleteButton: {
-        borderRadius: 12,
+        flex: 1,
+        minHeight: 50,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 14,
         backgroundColor: colors.danger,
         paddingHorizontal: 16,
-        paddingVertical: 10,
     },
 
     confirmDeleteText: {
         color: colors.onDanger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
         fontWeight: "800",
     },
 
