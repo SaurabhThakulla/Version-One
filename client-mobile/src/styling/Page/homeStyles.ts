@@ -496,201 +496,139 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: -8,
     },
 
-    workoutKcalChip: {
-        position: "absolute",
-        top: 6,
-        right: 2,
-        minHeight: 25,
-        paddingHorizontal: 9,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 4,
-        shadowColor: colors.accent,
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 2,
-    },
-
-    workoutKcalChipText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    workoutHead: {
-        position: "absolute",
-        top: 32,
-        left: 38,
-        width: 19,
-        height: 21,
-        borderRadius: 10,
-        backgroundColor: colors.warning,
-        zIndex: 3,
-    },
-
-    workoutTorso: {
-        position: "absolute",
-        top: 51,
-        left: 31,
-        width: 30,
-        height: 38,
-        borderRadius: 14,
-        backgroundColor: colors.elevated,
-        borderWidth: 2,
-        borderColor: colors.textMuted,
-        transform: [{ rotate: "15deg" }],
-        zIndex: 2,
-    },
-
-    workoutArmLeft: {
-        position: "absolute",
-        top: 60,
-        left: 18,
-        width: 27,
-        height: 7,
-        borderRadius: 8,
-        backgroundColor: colors.warning,
-        transform: [{ rotate: "-34deg" }],
-        zIndex: 3,
-    },
-
-    workoutArmRight: {
-        position: "absolute",
-        top: 73,
-        left: 52,
-        width: 29,
-        height: 7,
-        borderRadius: 8,
-        backgroundColor: colors.warning,
-        transform: [{ rotate: "35deg" }],
-        zIndex: 3,
-    },
-
-    workoutBall: {
-        position: "absolute",
-        top: 78,
-        left: 40,
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: colors.borderStrong,
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 4,
-    },
-
-    workoutLegLeft: {
-        position: "absolute",
-        top: 89,
-        left: 28,
-        width: 36,
-        height: 10,
-        borderRadius: 8,
-        backgroundColor: colors.textSecondary,
-        transform: [{ rotate: "22deg" }],
-        zIndex: 1,
-    },
-
-    workoutLegRight: {
-        position: "absolute",
-        top: 99,
-        left: 48,
-        width: 34,
-        height: 10,
-        borderRadius: 8,
-        backgroundColor: colors.textSecondary,
-        transform: [{ rotate: "62deg" }],
-        zIndex: 1,
-    },
-
-    workoutShoeLeft: {
-        position: "absolute",
-        bottom: 9,
-        left: 18,
-        width: 23,
-        height: 8,
-        borderRadius: 8,
-        backgroundColor: colors.text,
-        transform: [{ rotate: "-8deg" }],
-    },
-
-    workoutShoeRight: {
-        position: "absolute",
-        bottom: 8,
-        right: -2,
-        width: 23,
-        height: 8,
-        borderRadius: 8,
-        backgroundColor: colors.text,
-        transform: [{ rotate: "5deg" }],
+    workoutAthleteImage: {
+        width: "100%",
+        height: "100%",
     },
 
     featureButton: {
         alignSelf: "stretch",
     },
 
-    nutritionFeatureTop: {
-        flex: 1,
+    nutritionRemainingCard: {
+        minHeight: 218,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.homeCardBorder,
+        backgroundColor: colors.card,
+        padding: 16,
+        overflow: "hidden",
+        shadowColor: colors.accent,
+        shadowOpacity: 0.18,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 4,
+    },
+
+    nutritionGlow: {
+        position: "absolute",
+        top: -70,
+        right: -70,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
+        backgroundColor: colors.accentSoft,
+    },
+
+    nutritionBowlImage: {
+        position: "absolute",
+        right: -38,
+        top: 76,
+        width: 132,
+        height: 132,
+        borderRadius: 66,
+        opacity: 0.9,
+    },
+
+    nutritionCardHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        zIndex: 2,
+    },
+
+    nutritionIconBox: {
+        width: 30,
+        height: 30,
+        borderRadius: 12,
         alignItems: "center",
         justifyContent: "center",
-        gap: 8,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
     },
 
-    nutritionFeatureCopy: {
-        alignItems: "flex-start",
+    nutritionCardTitle: {
+        flex: 1,
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        lineHeight: 16,
     },
 
-    nutritionFeatureValue: {
+    nutritionDivider: {
+        height: 1,
+        marginTop: 9,
+        marginBottom: 12,
+        backgroundColor: colors.border,
+        opacity: 0.7,
+        zIndex: 2,
+    },
+
+    nutritionRemainingCopy: {
+        zIndex: 2,
+        maxWidth: 132,
+    },
+
+    nutritionRemainingValue: {
         color: colors.text,
         fontFamily: fonts.display,
-        fontSize: 15,
-        lineHeight: 32,
-        fontWeight: "500",
+        fontSize: 24,
+        lineHeight: 28,
     },
 
-    nutritionFeatureLabel: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 12,
-        fontWeight: "700",
+    nutritionRemainingUnit: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        lineHeight: 15,
+        marginTop: 3,
     },
 
-    macroStrip: {
+    nutritionDiaryButton: {
+        marginTop: "auto",
+        width: 132,
+        minHeight: 40,
+        borderRadius: 20,
+        backgroundColor: colors.accent,
         flexDirection: "row",
-        height: 3,
-        borderRadius: 999,
-        overflow: "hidden",
-        backgroundColor: colors.border,
-        marginBottom: 14,
-        marginTop: 14,
+        alignItems: "center",
+        justifyContent: "flex-start",
+        paddingHorizontal: 8,
+        gap: 8,
+        zIndex: 2,
+        shadowColor: colors.accent,
+        shadowOpacity: 0.32,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 4,
     },
 
-    macroStripPart: {
-        height: "100%",
+    nutritionDiaryButtonIcon: {
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: colors.accentBorder,
+        alignItems: "center",
+        justifyContent: "center",
     },
 
-    macroProtein: {
-        width: "34%",
-        backgroundColor: colors.accent,
+    nutritionDiaryButtonText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 11,
+        fontWeight: "800",
     },
-
-    macroCarbs: {
-        width: "36%",
-        backgroundColor: colors.accent,
-        opacity: 0.72,
-    },
-
-    macroFats: {
-        width: "30%",
-        backgroundColor: colors.accent,
-        opacity: 0.44,
-    },
-
     activityGrid: {
         flexDirection: "row",
         flexWrap: "wrap",

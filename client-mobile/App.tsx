@@ -63,6 +63,7 @@ function App() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
+  const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const activeWorkoutDraft = useActiveWorkoutDraftStore((state) => state.draft);
   const hydrateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.hydrateWorkoutDraft);
@@ -364,7 +365,7 @@ function App() {
               setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
             }}
           >
-            <AppNavigator token={token} />
+            <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />
             <ActiveWorkoutBubble
               visible={shouldShowActiveWorkoutBubble}
               onPress={handleContinueWorkout}
@@ -378,3 +379,4 @@ function App() {
 }
 
 export default App;
+

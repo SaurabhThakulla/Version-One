@@ -68,8 +68,8 @@ export default function OtpScreen() {
                 accessToken: nextAccessToken,
                 refreshToken: response.refreshToken ?? null,
                 user: response.user ?? null,
+                showSignupOnboarding: true,
             });
-            navigation.reset({ index: 0, routes: [{ name: "PreSignup" }] });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)
                 ? error.response?.data?.message ?? "Signup failed. Please try again."
@@ -377,3 +377,4 @@ const styles = createThemedStyles((colors) => ({
         textDecorationLine: "underline",
     },
 }));
+

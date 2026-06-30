@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ScrollView,
+    Image,
     StyleProp,
     StyleSheet,
     Text,
@@ -21,11 +22,15 @@ import BannerAdCard from "../../components/ads/BannerAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
+import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useHomeSummaryQuery } from "../../hooks/queries/useHomeSummaryQuery";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
+
+const workoutAthleteImage = require("../../../assets/workout-athlete.png");
+const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
 
 const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
@@ -115,19 +120,6 @@ function CircularProgress({
             <View style={StyleSheet.absoluteFillObject}>
                 <View style={styles.progressRingCenter}>
                     {children}
-                </View>
-            </View>
-        </View>
-    );
-}
-
-function AvocadoIcon() {
-    return (
-        <View style={styles.avocadoWrap}>
-            <View style={styles.avocadoLeaf} />
-            <View style={styles.avocadoOuter}>
-                <View style={styles.avocadoInner}>
-                    <View style={styles.avocadoPit} />
                 </View>
             </View>
         </View>
@@ -294,6 +286,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
+    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const taskSummary = homeSummaryQuery.data?.tasks;
     const hydration = homeSummaryQuery.data?.hydration ?? null;
     const nutrition = homeSummaryQuery.data?.nutrition;
@@ -317,12 +310,10 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : calorieGoal > 0
             ? `${formattedCaloriesRemaining} kcal`
             : "Set goal";
-    const nutritionFeatureValue = nutritionLoading
+    const nutritionCardRemainingValue = nutritionLoading || calorieGoal <= 0
         ? "--"
-        : calorieGoal > 0
-            ? formattedCaloriesRemaining
-            : "No goal";
-    const nutritionFeatureLabel = calorieGoal > 0 ? "kcal remaining" : "set calorie goal";
+        : formattedCaloriesRemaining;
+    const nutritionCardRemainingLabel = calorieGoal > 0 ? "remaining calories" : "set calorie goal";
     const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
     const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
     const hydrationGoalText = hydrationLoading
@@ -639,59 +630,50 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             </View>
 
                             <View style={styles.workoutIllustration}>
-                                <View style={styles.workoutHead} />
-                                <View style={styles.workoutTorso} />
-                                <View style={styles.workoutArmLeft} />
-                                <View style={styles.workoutArmRight} />
-                                <View style={styles.workoutBall}>
-                                    <Ionicons name="basketball-outline" size={34} color={colors.textSecondary} />
-                                </View>
-                                <View style={styles.workoutLegLeft} />
-                                <View style={styles.workoutLegRight} />
-                                <View style={styles.workoutShoeLeft} />
-                                <View style={styles.workoutShoeRight} />
+                                <Image
+                                    source={workoutAthleteImage}
+                                    style={styles.workoutAthleteImage}
+                                    resizeMode="contain"
+                                />
                             </View>
                         </View>
                     </TouchableOpacity>
 
-                    <View
+                    <TouchableOpacity
+                        activeOpacity={0.88}
                         style={[
-                            styles.featureCard,
-                            styles.planActivitySurface,
-                            styles.nutritionFeatureCard,
+                            styles.nutritionRemainingCard,
                             styles.planActivityRailCard,
                             { width: planActivityCardWidth },
                         ]}
+                        onPress={handleNutritionPress}
                     >
-                        <View style={styles.planActivityBlobOne} />
-                        <View style={styles.planActivityBlobTwo} />
-
-                        <View style={styles.featureBadge}>
-                            <Ionicons name="leaf-outline" size={14} color={colors.accent} />
-                            <Text style={styles.featureBadgeText}>Nutrition</Text>
-                        </View>
-
-                        <View style={styles.nutritionFeatureTop}>
-                            <AvocadoIcon />
-                        </View>
-                        <View style={styles.nutritionFeatureCopy}>
-                            <Text style={styles.nutritionFeatureValue}>{nutritionFeatureValue}</Text>
-                            <Text style={styles.nutritionFeatureLabel}>{nutritionFeatureLabel}</Text>
-                        </View>
-                        <View style={styles.macroStrip}>
-                            <View style={[styles.macroStripPart, styles.macroProtein]} />
-                            <View style={[styles.macroStripPart, styles.macroCarbs]} />
-                            <View style={[styles.macroStripPart, styles.macroFats]} />
-                        </View>
-
-                        <ActionButton
-                            title="Open Diary"
-                            variant="outline"
-                            onPress={handleNutritionPress}
-                            style={styles.featureButton}
+                        <View style={styles.nutritionGlow} />
+                        <Image
+                            source={nutritionBowlImage}
+                            style={styles.nutritionBowlImage}
+                            resizeMode="cover"
                         />
-                    </View>
-
+                        <View style={styles.nutritionCardHeader}>
+                            <View style={styles.nutritionIconBox}>
+                                <Ionicons name="nutrition-outline" size={25} color={colors.accent} />
+                            </View>
+                            <Text style={styles.nutritionCardTitle}>Nutrition</Text>
+                        </View>
+                        <View style={styles.nutritionDivider} />
+                        <View style={styles.nutritionRemainingCopy}>
+                            <Text style={styles.nutritionRemainingValue}>
+                                {nutritionCardRemainingValue}
+                            </Text>
+                            <Text style={styles.nutritionRemainingUnit}>{nutritionCardRemainingLabel}</Text>
+                        </View>
+                        <View style={styles.nutritionDiaryButton}>
+                            <View style={styles.nutritionDiaryButtonIcon}>
+                                <Ionicons name="add" size={15} color={colors.inverseText} />
+                            </View>
+                            <Text style={styles.nutritionDiaryButtonText}>Log meal</Text>
+                        </View>
+                    </TouchableOpacity>
                     <TouchableOpacity
                         activeOpacity={0.86}
                         style={[

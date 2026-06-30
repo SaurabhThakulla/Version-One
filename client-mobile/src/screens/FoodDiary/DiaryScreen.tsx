@@ -41,6 +41,7 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
 import { FoodDiaryMeal } from "../../api/foodDiary";
+import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import {
     useDeleteFoodDiaryMealMutation,
     useSetCalorieGoalMutation,
@@ -194,6 +195,7 @@ const DiaryScreen: React.FC = () => {
     const [editingFood, setEditingFood] = useState<FoodDiaryMeal | null>(null);
     const [editQuantityInput, setEditQuantityInput] = useState("");
     const [editFoodFeedback, setEditFoodFeedback] = useState("");
+    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
@@ -1128,4 +1130,5 @@ const DiaryScreen: React.FC = () => {
 };
 
 export default DiaryScreen;
+
 

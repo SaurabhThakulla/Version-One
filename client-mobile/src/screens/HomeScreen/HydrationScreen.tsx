@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
+import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
@@ -65,6 +66,7 @@ export default function HydrationScreen() {
     const hydration = hydrationQuery.data?.hydration ?? null;
     const [goalInput, setGoalInput] = useState("");
     const [feedback, setFeedback] = useState("");
+    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const loading = hydrationQuery.isLoading;
     const saving = setHydrationGoalMutation.isPending;
 
@@ -80,7 +82,9 @@ export default function HydrationScreen() {
         setPendingSteps(next);
     }, []);
 
-    const goalMl = hydration?.goalMl ?? 0;
+    const goalMl = hydration?.goalMl && hydration.goalMl > 0
+        ? hydration.goalMl
+        : localPlan?.hydrationGoalMl ?? 0;
     // Optimistic intake = server value + locally queued taps, so the UI reacts
     // instantly while the actual save is debounced.
     const intakeMl = Math.max((hydration?.intakeMl ?? 0) + pendingSteps * STEP_ML, 0);
@@ -349,3 +353,4 @@ export default function HydrationScreen() {
         </SafeAreaView>
     );
 }
+

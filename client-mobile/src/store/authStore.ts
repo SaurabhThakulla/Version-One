@@ -26,6 +26,7 @@ export type AuthTokens = {
 
 export type AuthSession = AuthTokens & {
 	user?: User | null;
+	showSignupOnboarding?: boolean;
 };
 
 type AuthState = {
@@ -33,6 +34,7 @@ type AuthState = {
 	refreshToken: string | null;
 	user: User | null;
 	isHydrated: boolean;
+	pendingSignupOnboarding: boolean;
 
 	/**
 	 * Deprecated compatibility alias. Prefer accessToken in new code.
@@ -43,6 +45,7 @@ type AuthState = {
 	setTokens: (tokens: AuthTokens) => Promise<void>;
 	setToken: (accessToken: string, refreshToken?: string | null) => Promise<void>;
 	setUser: (user: User | null) => Promise<void>;
+	completeSignupOnboarding: () => Promise<void>;
 	hydrateAuth: () => Promise<void>;
 	hydrateToken: () => Promise<void>;
 	clearAuth: () => Promise<void>;
@@ -100,6 +103,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		accessToken,
 		refreshToken = null,
 		user,
+		showSignupOnboarding = false,
 	}) => {
 		try {
 			await Promise.all([
@@ -116,6 +120,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user: user === undefined ? state.user : user,
 				token: accessToken,
 				isHydrated: true,
+				pendingSignupOnboarding: showSignupOnboarding,
 			}));
 		}
 	};
@@ -151,6 +156,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		}
 	};
 
+	const completeSignupOnboarding: AuthState["completeSignupOnboarding"] = async () => {
+		set({ pendingSignupOnboarding: false });
+	};
+
 	const hydrateAuth = async () => {
 		try {
 			const [accessToken, refreshToken, user] = await Promise.all([
@@ -165,6 +174,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user,
 				token: accessToken,
 				isHydrated: true,
+				pendingSignupOnboarding: false,
 			});
 		} catch (err) {
 			// If SecureStore fails or hangs, ensure app still becomes ready.
@@ -174,6 +184,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user: null,
 				token: null,
 				isHydrated: true,
+				pendingSignupOnboarding: false,
 			});
 		}
 	};
@@ -194,6 +205,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user: null,
 				token: null,
 				isHydrated: true,
+				pendingSignupOnboarding: false,
 			});
 		}
 	};
@@ -203,15 +215,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		refreshToken: null,
 		user: null,
 		isHydrated: false,
+		pendingSignupOnboarding: false,
 		token: null,
 		setAuthSession,
 		setTokens,
 		setToken: (accessToken, refreshToken) =>
 			setTokens({ accessToken, refreshToken }),
 		setUser,
+		completeSignupOnboarding,
 		hydrateAuth,
 		hydrateToken: hydrateAuth,
 		clearAuth,
 		clearToken: clearAuth,
 	};
 });
+

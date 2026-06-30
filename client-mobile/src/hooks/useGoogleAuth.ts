@@ -49,7 +49,8 @@ function configureGoogleSignIn(module: GoogleSignInModule) {
 
 async function persistAuthResponse(
     response: Awaited<ReturnType<typeof googleLogin>>,
-    setAuthSession: ReturnType<typeof useAuthStore.getState>["setAuthSession"]
+    setAuthSession: ReturnType<typeof useAuthStore.getState>["setAuthSession"],
+    showSignupOnboarding = false
 ) {
     const accessToken = getAuthAccessToken(response);
     if (!accessToken) {
@@ -60,6 +61,7 @@ async function persistAuthResponse(
         accessToken,
         refreshToken: response.refreshToken ?? null,
         user: response.user ?? null,
+        showSignupOnboarding,
     });
 }
 
@@ -88,7 +90,7 @@ function getGoogleSignInErrorMessage(error: unknown) {
  * This opens the phone's Google account chooser. It intentionally does not fall
  * back to browser OAuth, so Expo Go or old builds show a setup message instead.
  */
-export function useGoogleAuth() {
+export function useGoogleAuth(options: { showSignupOnboarding?: boolean } = {}) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const loadingRef = useRef(false);
@@ -146,7 +148,7 @@ export function useGoogleAuth() {
             }
 
             const response = await googleLogin({ idToken });
-            await persistAuthResponse(response, setAuthSession);
+            await persistAuthResponse(response, setAuthSession, options.showSignupOnboarding ?? false);
         } catch (error) {
             const message = getGoogleSignInErrorMessage(error);
             if (message) {
@@ -156,7 +158,7 @@ export function useGoogleAuth() {
             loadingRef.current = false;
             setLoading(false);
         }
-    }, [setAuthSession]);
+    }, [options.showSignupOnboarding, setAuthSession]);
 
     return {
         signIn,

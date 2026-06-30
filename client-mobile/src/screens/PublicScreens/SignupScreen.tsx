@@ -30,7 +30,7 @@ export default function SignupScreen() {
     const [email, setEmail] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const navigation = useNavigation<NavigationProp>();
-    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
+    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth({ showSignupOnboarding: true });
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
@@ -306,3 +306,4 @@ const styles = createThemedStyles((colors) => ({
         lineHeight: 18,
     },
 }));
+
