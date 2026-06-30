@@ -17,6 +17,8 @@ import {
     SearchAddFoodDiaryPayload,
     setCalorieGoal,
     SetCalorieGoalPayload,
+    updateFoodDiaryMeal,
+    UpdateFoodDiaryMealPayload,
 } from "../../api/foodDiary";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
@@ -181,6 +183,22 @@ export function useSetCalorieGoalMutation() {
     });
 }
 
+export function useUpdateFoodDiaryMealMutation(date?: string) {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (variables: { mealId: string; payload: UpdateFoodDiaryMealPayload }) {
+            return updateFoodDiaryMeal(requireToken(token), variables.mealId, variables.payload);
+        },
+        onSuccess: function () {
+            invalidateFoodDiaryData(queryClient, date);
+        },
+    });
+}
+
 export function useDeleteFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
@@ -196,3 +214,4 @@ export function useDeleteFoodDiaryMealMutation(date?: string) {
         },
     });
 }
+

@@ -353,11 +353,17 @@ export default function StepCounterScreen() {
             const permission = await Pedometer.getPermissionsAsync();
             if (!shouldStart() || sessionId !== watcherSessionRef.current || !permission.granted) return;
 
+            let liveStepOffset: number | null = null;
             const subscription = Pedometer.watchStepCount((result) => {
                 if (!shouldStart() || sessionId !== watcherSessionRef.current) return;
 
                 const liveSteps = Math.max(0, Math.round(result.steps ?? 0));
-                const nextSteps = baseStepsRef.current + liveSteps;
+                if (liveStepOffset === null) {
+                    liveStepOffset = liveSteps;
+                }
+
+                const sessionSteps = Math.max(0, liveSteps - liveStepOffset);
+                const nextSteps = baseStepsRef.current + sessionSteps;
                 const todayKey = getDateKey(new Date());
 
                 setTodaySteps(nextSteps);
@@ -676,17 +682,19 @@ function WalkingRecordGraph({
     const totalCalories = records.reduce((sum, record) => sum + estimateCalories(record.steps), 0);
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
-    const maxSteps = Math.max(stepGoal, ...records.map((record) => record.steps), 1);
+    const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
+    const chartMaxSteps = Math.max(1, Math.ceil(maxRecordSteps * 1.15));
     const usableWidth = CHART_WIDTH - CHART_PADDING * 2;
     const usableHeight = CHART_HEIGHT - CHART_PADDING * 2;
-    const points = records.map((record, index) => {
+    const chartPoints = records.map((record, index) => {
         const x = records.length === 1
             ? CHART_WIDTH / 2
             : CHART_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
-        const y = CHART_PADDING + (1 - record.steps / maxSteps) * usableHeight;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
-    const goalY = CHART_PADDING + (1 - Math.min(stepGoal / maxSteps, 1)) * usableHeight;
+        const y = CHART_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
+        return { x, y };
+    });
+    const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+    const goalY = CHART_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
     const calorieTarget = estimateCalories(stepGoal * rangeDays);
     const distanceTarget = stepGoal * 0.0007 * rangeDays;
@@ -710,6 +718,8 @@ function WalkingRecordGraph({
             <View style={styles.recordGraphCanvas}>
                 {isLoading ? (
                     <ActivityIndicator color={colors.accent} />
+                ) : records.length === 0 ? (
+                    <Text style={styles.recordGraphEmptyText}>No walking data yet</Text>
                 ) : (
                     <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
                         {[0.25, 0.5, 0.75].map((line) => (
@@ -743,6 +753,17 @@ function WalkingRecordGraph({
                                 strokeLinejoin="round"
                             />
                         ) : null}
+                        {chartPoints.map((point, index) => (
+                            <Circle
+                                key={`${records[index]?.dateKey ?? "point"}-${index}`}
+                                cx={point.x}
+                                cy={point.y}
+                                r="4"
+                                fill={colors.card}
+                                stroke={records[index]?.type === "today" ? colors.warning : colors.accent}
+                                strokeWidth="2.5"
+                            />
+                        ))}
                     </Svg>
                 )}
             </View>

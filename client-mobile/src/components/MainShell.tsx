@@ -54,6 +54,8 @@ const ScreenContainer = React.memo(({
     const slideStyle = useAnimatedStyle(() => {
         if (isActive) {
             return {
+                opacity: transitionProgress.value,
+                zIndex: 2,
                 transform: [{
                     translateX: direction * screenWidth * (1 - transitionProgress.value),
                 }],
@@ -62,6 +64,8 @@ const ScreenContainer = React.memo(({
 
         if (isOutgoing) {
             return {
+                opacity: 1 - transitionProgress.value,
+                zIndex: 1,
                 transform: [{
                     translateX: -direction * screenWidth * transitionProgress.value,
                 }],
@@ -69,6 +73,8 @@ const ScreenContainer = React.memo(({
         }
 
         return {
+            opacity: 0,
+            zIndex: 0,
             transform: [{ translateX: 0 }],
         };
     }, [direction, isActive, isOutgoing, screenWidth, transitionProgress]);

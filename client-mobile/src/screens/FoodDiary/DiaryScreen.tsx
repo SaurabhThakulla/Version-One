@@ -27,6 +27,7 @@ import {
     Flag,
     Footprints,
     Moon,
+    Pencil,
     Plus,
     SlidersHorizontal,
     Sun,
@@ -43,6 +44,7 @@ import { FoodDiaryMeal } from "../../api/foodDiary";
 import {
     useDeleteFoodDiaryMealMutation,
     useSetCalorieGoalMutation,
+    useUpdateFoodDiaryMealMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import {
     useFoodDiaryQuery,
@@ -189,9 +191,13 @@ const DiaryScreen: React.FC = () => {
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
+    const [editingFood, setEditingFood] = useState<FoodDiaryMeal | null>(null);
+    const [editQuantityInput, setEditQuantityInput] = useState("");
+    const [editFoodFeedback, setEditFoodFeedback] = useState("");
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
+    const updateFoodMutation = useUpdateFoodDiaryMealMutation(selectedDate);
     const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const stepCaloriesQuery = useStepCaloriesQuery(selectedDate);
@@ -253,6 +259,13 @@ const DiaryScreen: React.FC = () => {
         () => getCalendarDays(visibleCalendarMonth, selectedDate),
         [selectedDate, visibleCalendarMonth]
     );
+    const editQuantity = Number(editQuantityInput);
+    const editScale = editingFood && Number.isFinite(editQuantity) && editQuantity > 0 && editingFood.quantity > 0
+        ? editQuantity / editingFood.quantity
+        : 1;
+    const editPreviewCalories = editingFood
+        ? Math.round(editingFood.calories * editScale)
+        : 0;
 
     useEffect(function () {
         if (workoutHistoryQuery.isError || stepCaloriesQuery.isError) {
@@ -356,8 +369,65 @@ const DiaryScreen: React.FC = () => {
         }
     };
 
+    const handleOpenEditFood = (food: FoodDiaryMeal) => {
+        if (deleteFoodMutation.isPending || updateFoodMutation.isPending) {
+            return;
+        }
+
+        setEditingFood(food);
+        setEditQuantityInput(formatQuantity(food.quantity));
+        setEditFoodFeedback("");
+    };
+
+    const handleCloseEditFood = () => {
+        if (!updateFoodMutation.isPending) {
+            setEditingFood(null);
+            setEditQuantityInput("");
+            setEditFoodFeedback("");
+        }
+    };
+
+    const handleSaveFoodEdit = async () => {
+        if (!editingFood || !token || updateFoodMutation.isPending) {
+            return;
+        }
+
+        const quantity = Number(editQuantityInput);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            setEditFoodFeedback("Enter a valid amount.");
+            return;
+        }
+
+        const scale = editingFood.quantity > 0 ? quantity / editingFood.quantity : 1;
+        setEditFoodFeedback("");
+
+        try {
+            const response = await updateFoodMutation.mutateAsync({
+                mealId: editingFood.id,
+                payload: {
+                    quantity,
+                    unit: editingFood.unit,
+                    ...(editingFood.servingOptionId ? { servingOptionId: editingFood.servingOptionId } : {}),
+                    ...(editingFood.calculatedGrams
+                        ? { calculatedGrams: editingFood.calculatedGrams * scale }
+                        : {}),
+                    calories: Math.max(0, editingFood.calories * scale),
+                    protein: Math.max(0, editingFood.proteinGrams * scale),
+                    carbs: Math.max(0, editingFood.carbsGrams * scale),
+                    fat: Math.max(0, editingFood.fatGrams * scale),
+                },
+            });
+
+            setEditingFood(null);
+            setEditQuantityInput("");
+            setToastMsg(response.message || "Food updated");
+        } catch (error) {
+            setEditFoodFeedback("Could not update food.");
+        }
+    };
+
     const handleDeleteFood = (food: FoodDiaryMeal) => {
-        if (deleteFoodMutation.isPending) {
+        if (deleteFoodMutation.isPending || updateFoodMutation.isPending) {
             return;
         }
 
@@ -614,7 +684,13 @@ const DiaryScreen: React.FC = () => {
                                             <View style={styles.foodList}>
                                                 {sectionMeals.map((food) => (
                                                     <View key={food.id} style={styles.foodRow}>
-                                                        <View style={styles.foodCopy}>
+                                                        <TouchableOpacity
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel={`Edit ${food.name}`}
+                                                            activeOpacity={0.82}
+                                                            style={styles.foodCopy}
+                                                            onPress={() => handleOpenEditFood(food)}
+                                                        >
                                                             <View style={styles.foodNameRow}>
                                                                 <Text style={styles.foodName} numberOfLines={1}>
                                                                     {food.name}
@@ -631,7 +707,7 @@ const DiaryScreen: React.FC = () => {
                                                             <Text style={styles.foodSubtitle} numberOfLines={1}>
                                                                 {`${formatServingAmount(food.quantity, food.unit)} - P:${formatRoundedNumber(food.proteinGrams)} C:${formatRoundedNumber(food.carbsGrams)} F:${formatRoundedNumber(food.fatGrams)}`}
                                                             </Text>
-                                                        </View>
+                                                        </TouchableOpacity>
 
                                                         <View style={styles.foodActions}>
                                                             <Text style={styles.foodKcal}>
@@ -639,10 +715,24 @@ const DiaryScreen: React.FC = () => {
                                                             </Text>
                                                             <TouchableOpacity
                                                                 accessibilityRole="button"
+                                                                accessibilityLabel={`Edit ${food.name}`}
+                                                                hitSlop={7}
+                                                                style={styles.editFoodButton}
+                                                                disabled={deleteFoodMutation.isPending || updateFoodMutation.isPending}
+                                                                onPress={() => handleOpenEditFood(food)}
+                                                            >
+                                                                <Pencil
+                                                                    color={colors.accent}
+                                                                    size={13}
+                                                                    strokeWidth={2}
+                                                                />
+                                                            </TouchableOpacity>
+                                                            <TouchableOpacity
+                                                                accessibilityRole="button"
                                                                 accessibilityLabel={`Remove ${food.name}`}
                                                                 hitSlop={7}
                                                                 style={styles.deleteFoodButton}
-                                                                disabled={deleteFoodMutation.isPending}
+                                                                disabled={deleteFoodMutation.isPending || updateFoodMutation.isPending}
                                                                 onPress={() => handleDeleteFood(food)}
                                                             >
                                                                 {deletingMealId === food.id ? (
@@ -805,6 +895,98 @@ const DiaryScreen: React.FC = () => {
                 </View>
             </Modal>
 
+
+            <Modal
+                visible={editingFood !== null}
+                transparent
+                animationType="slide"
+                onRequestClose={handleCloseEditFood}
+            >
+                <KeyboardAvoidingView
+                    style={styles.modalBackdrop}
+                    behavior={Platform.OS === "ios" ? "padding" : undefined}
+                >
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <View>
+                                <Text style={styles.modalEyebrow}>{editingFood?.mealType ?? "Food"}</Text>
+                                <Text style={styles.modalTitle}>Edit Food</Text>
+                            </View>
+
+                            <TouchableOpacity
+                                style={styles.modalCloseBtn}
+                                disabled={updateFoodMutation.isPending}
+                                onPress={handleCloseEditFood}
+                            >
+                                <X color={colors.textSecondary} size={19} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.modalDescription} numberOfLines={2}>
+                            {editingFood?.name ?? "Update the logged food amount."}
+                        </Text>
+
+                        <Text style={styles.inputLabel}>Amount</Text>
+                        <View style={styles.servingRow}>
+                            <TextInput
+                                autoFocus
+                                value={editQuantityInput}
+                                onChangeText={(value) => {
+                                    const sanitized = value.replace(/[^0-9.]/g, "");
+                                    const [whole, ...decimalParts] = sanitized.split(".");
+                                    const nextValue = decimalParts.length > 0
+                                        ? `${whole}.${decimalParts.join("")}`
+                                        : whole;
+                                    setEditQuantityInput(nextValue);
+                                    setEditFoodFeedback("");
+                                }}
+                                keyboardType="decimal-pad"
+                                placeholder="1"
+                                placeholderTextColor={colors.textMuted}
+                                style={[styles.modalInput, styles.servingInput]}
+                            />
+                            <View style={styles.unitPill}>
+                                <Text style={styles.unitText}>{editingFood?.unit ?? "unit"}</Text>
+                            </View>
+                        </View>
+
+                        {editingFood ? (
+                            <Text style={styles.editFoodPreviewText}>
+                                About {formatRoundedNumber(editPreviewCalories)} kcal
+                            </Text>
+                        ) : null}
+
+                        {editFoodFeedback ? (
+                            <Text style={styles.modalErrorText}>{editFoodFeedback}</Text>
+                        ) : null}
+
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                style={styles.cancelBtn}
+                                disabled={updateFoodMutation.isPending}
+                                onPress={handleCloseEditFood}
+                            >
+                                <Text style={styles.cancelBtnText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.saveFoodBtn,
+                                    updateFoodMutation.isPending && styles.saveFoodBtnDisabled,
+                                ]}
+                                disabled={updateFoodMutation.isPending}
+                                onPress={handleSaveFoodEdit}
+                            >
+                                {updateFoodMutation.isPending ? (
+                                    <ActivityIndicator size="small" />
+                                ) : (
+                                    <Text style={styles.saveFoodBtnText}>Save Food</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
             <Modal
                 visible={isCalorieGoalModalVisible}
                 transparent
@@ -946,3 +1128,4 @@ const DiaryScreen: React.FC = () => {
 };
 
 export default DiaryScreen;
+

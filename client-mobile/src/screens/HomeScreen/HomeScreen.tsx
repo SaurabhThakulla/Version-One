@@ -14,6 +14,7 @@ import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Svg, { ClipPath, Defs, G, Path, Rect } from "react-native-svg";
 
 import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
@@ -133,6 +134,62 @@ function AvocadoIcon() {
     );
 }
 
+function HydrationBottle({ progress }: { progress: number }) {
+    const waterLevel = clampPercent(progress);
+    const waterTop = 106 - (waterLevel / 100) * 70;
+
+    return (
+        <Svg width={62} height={108} viewBox="0 0 72 120">
+            <Defs>
+                <ClipPath id="hydration-bottle-clip">
+                    <Path d="M24 22V32C24 35 21 37 18 40C13 45 11 52 11 60V105C11 112 16 116 23 116H49C56 116 61 112 61 105V60C61 52 59 45 54 40C51 37 48 35 48 32V22H24Z" />
+                </ClipPath>
+            </Defs>
+
+            <Rect
+                x={22}
+                y={6}
+                width={28}
+                height={18}
+                rx={5}
+                fill={colors.card}
+                stroke={colors.accent}
+                strokeWidth={4}
+            />
+
+            <G clipPath="url(#hydration-bottle-clip)">
+                <Path
+                    d={`M8 ${waterTop} C18 ${waterTop - 8} 28 ${waterTop + 7} 39 ${waterTop} C49 ${waterTop - 6} 58 ${waterTop + 4} 66 ${waterTop - 2} V120H8Z`}
+                    fill={colors.accentStrong}
+                />
+                <Path
+                    d={`M8 ${waterTop} C18 ${waterTop - 8} 28 ${waterTop + 7} 39 ${waterTop} C49 ${waterTop - 6} 58 ${waterTop + 4} 66 ${waterTop - 2}`}
+                    fill="none"
+                    stroke={colors.accent}
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                />
+                <Path
+                    d="M50 38C55 44 57 51 57 62"
+                    fill="none"
+                    stroke={colors.borderSoft}
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                />
+            </G>
+
+            <Path
+                d="M24 22V32C24 35 21 37 18 40C13 45 11 52 11 60V105C11 112 16 116 23 116H49C56 116 61 112 61 105V60C61 52 59 45 54 40C51 37 48 35 48 32V22"
+                fill="none"
+                stroke={colors.accent}
+                strokeWidth={4}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+            />
+        </Svg>
+    );
+}
+
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
 type QuickActionProps = {
@@ -248,6 +305,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
+    const workoutActivityCardWidth = Math.min(Math.max(width * 0.78, 270), 320);
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
@@ -529,41 +587,85 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     style={styles.planActivityRail}
                 >
                     <TouchableOpacity
+                        activeOpacity={0.9}
                         onPress={handleWorkoutPress}
                         style={[
                             styles.featureCard,
+                            styles.planActivitySurface,
                             styles.workoutFeatureCard,
                             styles.planActivityRailCard,
-                            { width: planActivityCardWidth },
+                            { width: workoutActivityCardWidth },
                         ]}
                     >
-                        <View style={styles.featureBadgeDark}>
-                            <Ionicons name="barbell-outline" size={14} color={colors.inverseText} />
-                            <Text style={styles.featureBadgeDarkText}>Workout</Text>
+                        <View style={styles.workoutCardBlobOne} />
+                        <View style={styles.workoutCardBlobTwo} />
+
+                        <View style={styles.workoutFeatureHeader}>
+                            <View style={styles.workoutTopChip}>
+                                <Ionicons name="barbell-outline" size={14} color={colors.text} />
+                                <Text style={styles.workoutTopChipText}>Workout</Text>
+                            </View>
+
                         </View>
 
-                        <View style={styles.workoutFeatureBody}>
-                            <Text style={styles.workoutFeatureSubtitle}>Choose your training focus</Text>
-                            <Ionicons name="barbell-outline" size={54} color={colors.onAccent} />
-                        </View>
+                        <View style={styles.workoutFeatureContent}>
+                            <View style={styles.workoutFeatureCopyBlock}>
+                                <Text style={styles.workoutFeatureTitle}>TODAY'S WORKOUT</Text>
+                                <Text style={styles.workoutFeatureSubtitle}>
+                                    Start your personalized training session and stay on track.
+                                </Text>
 
-                        <ActionButton
-                            title="Start Workout"
-                            variant="dark"
-                            onPress={handleWorkoutPress}
-                            style={styles.featureButton}
-                        />
+                                <View style={styles.workoutPillRow}>
+                                    <View style={styles.workoutPill}>
+                                        <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
+                                        <Text style={styles.workoutPillText}>Strength</Text>
+                                    </View>
+                                    <View style={styles.workoutPill}>
+                                        <Ionicons name="timer-outline" size={12} color={colors.textSecondary} />
+                                        <Text style={styles.workoutPillText}>Recovery</Text>
+                                    </View>
+                                </View>
+
+                                <TouchableOpacity
+                                    activeOpacity={0.86}
+                                    style={styles.workoutStartButton}
+                                    onPress={handleWorkoutPress}
+                                >
+                                    <View style={styles.workoutStartIcon}>
+                                        <Ionicons name="arrow-up-outline" size={16} color={colors.inverseText} />
+                                    </View>
+                                    <Text style={styles.workoutStartButtonText}>Start Workout</Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.workoutIllustration}>
+                                <View style={styles.workoutHead} />
+                                <View style={styles.workoutTorso} />
+                                <View style={styles.workoutArmLeft} />
+                                <View style={styles.workoutArmRight} />
+                                <View style={styles.workoutBall}>
+                                    <Ionicons name="basketball-outline" size={34} color={colors.textSecondary} />
+                                </View>
+                                <View style={styles.workoutLegLeft} />
+                                <View style={styles.workoutLegRight} />
+                                <View style={styles.workoutShoeLeft} />
+                                <View style={styles.workoutShoeRight} />
+                            </View>
+                        </View>
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                        onPress={handleNutritionPress}
+                    <View
                         style={[
                             styles.featureCard,
+                            styles.planActivitySurface,
                             styles.nutritionFeatureCard,
                             styles.planActivityRailCard,
                             { width: planActivityCardWidth },
                         ]}
                     >
+                        <View style={styles.planActivityBlobOne} />
+                        <View style={styles.planActivityBlobTwo} />
+
                         <View style={styles.featureBadge}>
                             <Ionicons name="leaf-outline" size={14} color={colors.accent} />
                             <Text style={styles.featureBadgeText}>Nutrition</Text>
@@ -588,17 +690,21 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             onPress={handleNutritionPress}
                             style={styles.featureButton}
                         />
-                    </TouchableOpacity>
+                    </View>
 
                     <TouchableOpacity
                         activeOpacity={0.86}
                         style={[
                             styles.activityCard,
+                            styles.planActivitySurface,
                             styles.planActivityRailCard,
                             { width: planActivityCardWidth },
                         ]}
                         onPress={handleStepsPress}
                     >
+                        <View style={styles.planActivityBlobOne} />
+                        <View style={styles.planActivityBlobTwo} />
+
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
@@ -630,10 +736,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         onPress={handleHydrationPress}
                         style={[
                             styles.activityCard,
+                            styles.planActivitySurface,
                             styles.planActivityRailCard,
                             { width: planActivityCardWidth },
                         ]}
                     >
+                        <View style={styles.planActivityBlobOne} />
+                        <View style={styles.planActivityBlobTwo} />
+
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="water-outline" size={20} color={colors.accent} />
@@ -643,11 +753,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                         <View style={styles.waterVisualRow}>
                             <View style={styles.activityBottleWrap}>
-                                <View style={styles.activityBottleNeck} />
-                                <View style={styles.activityBottleShell}>
-                                    <View style={[styles.activityBottleFill, { height: `${hydrationProgress}%` }]} />
-                                    <View style={styles.activityBottleShine} />
-                                </View>
+                                <HydrationBottle progress={hydrationProgress} />
                             </View>
 
                             <View style={styles.waterCopy}>

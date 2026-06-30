@@ -237,6 +237,17 @@ export type AddSelectedFoodDiaryPayload = {
     diaryDate: string;
 };
 
+export type UpdateFoodDiaryMealPayload = {
+    quantity: number;
+    unit: FoodDiaryServingUnit;
+    servingOptionId?: string;
+    calculatedGrams?: number;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+};
+
 export type SearchAddFoodDiaryResponse = {
     success: boolean;
     message: string;
@@ -482,6 +493,18 @@ export async function logFoodDiaryCustomMeal(
     return response.data;
 }
 
+export async function updateFoodDiaryMeal(
+    token: string,
+    mealId: string,
+    payload: UpdateFoodDiaryMealPayload
+): Promise<FoodDiaryResponse> {
+    const response = await api.put(`/foods/diary/${mealId}`, payload, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
 export async function deleteFoodDiaryMeal(
     token: string,
     mealId: string
@@ -492,3 +515,4 @@ export async function deleteFoodDiaryMeal(
 
     return response.data;
 }
+

@@ -178,6 +178,82 @@ const padDatePart = (value: number) => String(value).padStart(2, "0");
 const getLocalDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
 
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAY_INDEX_BY_LABEL = WEEKDAY_LABELS.reduce<Record<string, number>>(
+    (labels, label, index) => {
+        labels[label.toLowerCase()] = index;
+        return labels;
+    },
+    {
+        sunday: 0,
+        monday: 1,
+        tuesday: 2,
+        wednesday: 3,
+        thursday: 4,
+        friday: 5,
+        saturday: 6,
+    }
+);
+
+type WeeklyActivityPoint = Profile["weeklyActivity"][number] & {
+    date?: string | null;
+};
+
+function buildWeeklyActivitySeries(
+    weeklyActivity: WeeklyActivityPoint[] | undefined,
+    today = new Date()
+) {
+    const days = Array.from({ length: 7 }, (_, offset) => {
+        const date = new Date(today);
+        date.setDate(today.getDate() - (6 - offset));
+
+        return {
+            label: WEEKDAY_LABELS[date.getDay()],
+            dateKey: getLocalDateKey(date),
+            weekday: date.getDay(),
+        };
+    });
+
+    const values = days.map(() => 0);
+
+    weeklyActivity?.forEach((entry) => {
+        const count = Number(entry.count);
+
+        if (!Number.isFinite(count) || count <= 0) {
+            return;
+        }
+
+        const dateKey = entry.date?.slice(0, 10);
+        const dateIndex = dateKey
+            ? days.findIndex((day) => day.dateKey === dateKey)
+            : -1;
+
+        if (dateIndex >= 0) {
+            values[dateIndex] += count;
+            return;
+        }
+
+        const dayLabel = entry.day.trim().toLowerCase();
+        const weekday = WEEKDAY_INDEX_BY_LABEL[dayLabel.slice(0, 3)]
+            ?? WEEKDAY_INDEX_BY_LABEL[dayLabel];
+
+        if (weekday === undefined) {
+            return;
+        }
+
+        const weekdayIndex = days.findIndex((day) => day.weekday === weekday);
+
+        if (weekdayIndex >= 0) {
+            values[weekdayIndex] += count;
+        }
+    });
+
+    return {
+        days: days.map((day) => day.label),
+        values,
+    };
+}
+
 const NUTRIENT_TARGETS = {
     fiber: 30,
     sugar: 50,
@@ -1223,13 +1299,8 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const userLevel = Math.max(1, Math.floor(Number(profile?.level) || 1));
     const profileName = profile?.username || "User";
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
-
-    // Build weekly chart — fill missing days with 0
-    const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const activityMap: Record<string, number> = {};
-    profile?.weeklyActivity.forEach(d => { activityMap[d.day] = Number(d.count); });
-    const values = DAYS.map(d => activityMap[d] ?? 0);
-    const max = Math.max(...values, 1);
+    const weeklyActivitySeries = buildWeeklyActivitySeries(profile?.weeklyActivity);
+    const values = weeklyActivitySeries.values;
     const weeklyTotal = values.reduce((sum, value) => sum + value, 0);
     const currentStreakDays = profile?.currentStreak ?? 0;
     const weeklyStreak = Math.floor(currentStreakDays / 7);
@@ -1411,7 +1482,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.chartTitle}>Weekly Activity</Text>
                         <Text style={styles.chartSub}>Last 7 days</Text>
                     </View>
-                    <WeeklyActivityBars values={values} days={DAYS} highlightLastDay />
+                    <WeeklyActivityBars values={values} days={weeklyActivitySeries.days} highlightLastDay />
                 </View>
 
             </SmoothScrollView>

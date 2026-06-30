@@ -25,7 +25,7 @@ const dark = {
     accentSoft: "rgba(96, 165, 250, 0.12)",
     accentStrong: "rgba(96, 165, 250, 0.18)",
     accentBorder: "#294D73",
-    homeCardBorder: "#60A5FA",
+    homeCardBorder: "#00008B",
     success: "#80D65F",
     successSoft: "rgba(128, 214, 95, 0.10)",
     successBorder: "rgba(128, 214, 95, 0.32)",

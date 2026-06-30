@@ -108,11 +108,15 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const proceedWithMeal = useCallback(
         (result: PendingResult, meal: MealType) => {
             if (result.kind === "found") {
+                const searchQuery = result.food.source === "open_food_facts"
+                    ? result.food.barcode ?? result.food.name
+                    : result.food.name;
+
                 navigation.replace("SelectMealScreen", {
                     mealType: meal,
                     diaryDate: resolvedDate,
                     initialTab: "all",
-                    initialQuery: result.food.name,
+                    initialQuery: searchQuery,
                     autoSelectFoodId: result.food.id,
                 });
                 return;

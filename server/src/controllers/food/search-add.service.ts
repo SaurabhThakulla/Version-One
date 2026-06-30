@@ -30,7 +30,6 @@ const DEFAULT_OPEN_FOOD_FACTS_BASE_URL = "https://world.openfoodfacts.org";
 const DEFAULT_OPEN_FOOD_FACTS_TIMEOUT_MS = 5000;
 const OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT = 12;
 const STORED_SEARCH_RESULT_LIMIT = 8;
-const LOCAL_RESULT_THRESHOLD = 5;
 const DEFAULT_USER_AGENT = "AURA/1.0 (contact: aura-app)";
 
 export class FoodNotFoundError extends Error {}
@@ -45,6 +44,7 @@ type StoredServingOption = typeof foodServingOptions.$inferSelect;
 type StoredFoodCreator = Pick<typeof users.$inferSelect, "id" | "username">;
 
 const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+const isBarcodeQuery = (value: string) => /^\d{8}$|^\d{12}$|^\d{13}$|^\d{14}$/.test(value);
 const getOpenFoodFactsBaseUrl = () => {
     const configured = process.env.OPEN_FOOD_FACTS_BASE_URL?.trim();
     if (!configured) {
@@ -332,7 +332,10 @@ const searchAccessibleFoods = async (userId: string, query: string) => db
     .select()
     .from(FoodStorage)
     .where(and(
-        ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
+        or(
+            ilike(FoodStorage.name, `%${escapeLikePattern(query)}%`),
+            eq(FoodStorage.barcode, query)
+        ),
         accessibleFoodCondition(userId)
     ))
     .orderBy(
@@ -473,6 +476,38 @@ const mapStoredFoodSearchResult = (
     };
 };
 
+const mapOpenFoodFactsSearchResult = (
+    food: MappedOpenFoodFactsFood
+): FoodSearchResult => {
+    const defaultOption = food.servingOptions.find((option) => option.isDefault)
+        ?? food.servingOptions[0];
+    const servingSize = defaultOption?.quantity ?? food.servingSize;
+    const servingUnit = defaultOption?.unit ?? food.servingUnit;
+    const servingLabel = defaultOption?.label ?? `${servingSize} ${servingUnit}`;
+    const defaultGramWeight = defaultOption?.gramWeight ?? 100;
+    const defaultRatio = defaultGramWeight / 100;
+    const defaultNutrients = scaleNutrients(food.nutrients, defaultRatio);
+
+    return {
+        id: food.barcode,
+        source: "open_food_facts",
+        name: food.name,
+        brandname: food.brandname,
+        foodCategory: food.foodCategory,
+        servingSize,
+        servingUnit,
+        servingLabel,
+        servingOptions: food.servingOptions,
+        calories: defaultNutrients.macro.calories,
+        proteinGrams: defaultNutrients.macro.protein,
+        carbsGrams: defaultNutrients.macro.carbs,
+        fatGrams: defaultNutrients.macro.fat,
+        verification: "pending",
+        isVerified: false,
+        creator: null,
+    };
+};
+
 export const mapStoredFoods = async (foods: Array<typeof FoodStorage.$inferSelect>) => {
     const optionsByFoodId = await loadServingOptionsByFoodId(foods.map((food) => food.id));
     const creatorsByUserId = await loadCreatorsByUserId(foods);
@@ -570,29 +605,6 @@ const saveOpenFoodFactsFoodToStorage = async (
     return food;
 });
 
-const importOpenFoodFactsResults = async (
-    userId: string,
-    foods: MappedOpenFoodFactsFood[]
-) => {
-    const importedFoods: Array<typeof FoodStorage.$inferSelect> = [];
-    const seenBarcodes = new Set<string>();
-
-    for (const food of foods) {
-        if (seenBarcodes.has(food.barcode)) {
-            continue;
-        }
-
-        seenBarcodes.add(food.barcode);
-        try {
-            importedFoods.push(await saveOpenFoodFactsFoodToStorage(userId, food));
-        } catch (error) {
-            logWarning(`Could not import Open Food Facts product ${food.barcode}`, error);
-        }
-    }
-
-    return importedFoods;
-};
-
 export const resolveSelectedFood = async (
     userId: string,
     selection: AddSelectedFoodInput["food"]
@@ -622,13 +634,18 @@ export const resolveSelectedFood = async (
 export const searchFoodOptions = async (userId: string, query: string) => {
     const storedFoods = await searchAccessibleFoods(userId, query);
     const localResults = await mapStoredFoods(storedFoods);
-    if (localResults.length >= LOCAL_RESULT_THRESHOLD) {
+    if (localResults.length > 0) {
         return localResults;
     }
 
     let openFoods: MappedOpenFoodFactsFood[];
     try {
-        openFoods = await searchOpenFoodFacts(query);
+        if (isBarcodeQuery(query)) {
+            const barcodeFood = await getOpenFoodFactsByBarcode(query);
+            openFoods = barcodeFood ? [barcodeFood] : [];
+        } else {
+            openFoods = await searchOpenFoodFacts(query);
+        }
     } catch (error) {
         logWarning("Open Food Facts search mapping failed; using local results", error);
         return localResults;
@@ -637,12 +654,14 @@ export const searchFoodOptions = async (userId: string, query: string) => {
         return localResults;
     }
 
-    const importedFoods = await importOpenFoodFactsResults(userId, openFoods);
-    const importedResults = await mapStoredFoods(importedFoods);
-    const resultsById = new Map<string, FoodSearchResult>();
-    [...localResults, ...importedResults].forEach((food) => resultsById.set(food.id, food));
+    const resultsByBarcode = new Map<string, FoodSearchResult>();
+    openFoods.forEach((food) => {
+        if (!resultsByBarcode.has(food.barcode)) {
+            resultsByBarcode.set(food.barcode, mapOpenFoodFactsSearchResult(food));
+        }
+    });
 
-    return Array.from(resultsById.values()).slice(0, OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT);
+    return Array.from(resultsByBarcode.values()).slice(0, OPEN_FOOD_FACTS_SEARCH_RESULT_LIMIT);
 };
 
 export const lookupFoodByBarcode = async (userId: string, barcode: string) => {
@@ -660,8 +679,20 @@ export const lookupFoodByBarcode = async (userId: string, barcode: string) => {
     }
 
     return {
-        source: "food_storage" as const,
-        food: await saveOpenFoodFactsFoodToStorage(userId, openFood),
+        source: "open_food_facts" as const,
+        food: {
+            id: openFood.barcode,
+            name: openFood.name,
+            brandname: openFood.brandname,
+            barcode: openFood.barcode,
+            foodCategory: openFood.foodCategory,
+            source: "open_food_facts",
+            verification: "pending",
+            visibility: "public",
+            servingSize: openFood.servingSize.toString(),
+            servingUnit: openFood.servingUnit,
+            nutrients: openFood.nutrients,
+        },
     };
 };
 

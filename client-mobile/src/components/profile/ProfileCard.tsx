@@ -109,9 +109,9 @@ const styles = createThemedStyles((colors) => ({
     },
     identityRow: {
         flexDirection: "row",
-        alignItems: "flex-end",
+        alignItems: "flex-start",
         gap: 13,
-        marginTop: -30,
+        marginTop: -8,
         marginLeft: 15,
     },
     avatarLift: {
@@ -121,6 +121,7 @@ const styles = createThemedStyles((colors) => ({
     },
     identityCopy: {
         flex: 1,
+        marginTop: 8,
         paddingBottom: 2,
     },
     nameRow: {

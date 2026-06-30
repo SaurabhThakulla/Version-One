@@ -351,6 +351,11 @@ export const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
         backgroundColor: colors.surface,
     },
+    recordGraphEmptyText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 12,
+    },
     rangeMetricBars: {
         gap: spacing.md,
     },

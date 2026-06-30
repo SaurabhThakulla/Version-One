@@ -32,6 +32,9 @@ import {
     FoodDiarySearchResult,
     FoodDiaryServingOption,
 } from "../../api/foodDiary";
+import FoodDiaryOptionPicker, {
+    FoodDiaryPickerOption,
+} from "../../components/foodDiary/FoodDiaryOptionPicker";
 import {
     useCreateFoodDiaryCustomMealMutation,
     useLogFoodDiaryCustomMealMutation,
@@ -41,6 +44,7 @@ import { RootStackParamList } from "../../types/types";
 import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateRecipeScreen">;
+type ServingOptionPickerValue = string;
 
 type RecipeItem = {
     key: string;
@@ -57,6 +61,13 @@ const formatCalories = (value: number) => Math.round(value).toLocaleString();
 
 const getCreatorLabel = (food: FoodDiarySearchResult) => (
     food.creator?.username ? `Created by ${food.creator.username}` : null
+);
+
+const getServingOptionPickerValue = (
+    option: FoodDiaryServingOption,
+    index: number
+): ServingOptionPickerValue => (
+    option.id || `${option.label}-${option.quantity}-${option.unit}-${index}`
 );
 
 const getErrorMessage = (error: unknown) => {
@@ -81,6 +92,8 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
     const [items, setItems] = useState<RecipeItem[]>([]);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
     const [selectedOption, setSelectedOption] = useState<FoodDiaryServingOption | null>(null);
+    const [selectedOptionPickerValue, setSelectedOptionPickerValue] =
+        useState<ServingOptionPickerValue>("");
     const [quantityInput, setQuantityInput] = useState("");
     const [feedback, setFeedback] = useState("");
     const [savedRecipeId, setSavedRecipeId] = useState<string | null>(null);
@@ -108,10 +121,19 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
         },
         0
     ), [items]);
+    const servingPickerOptions = useMemo<Array<FoodDiaryPickerOption<ServingOptionPickerValue>>>(() => (
+        (selectedFood?.servingOptions ?? []).map((option, index) => ({
+            value: getServingOptionPickerValue(option, index),
+            label: option.label,
+        }))
+    ), [selectedFood?.servingOptions]);
 
     const openServingSelector = (food: FoodDiarySearchResult) => {
-        const option = food.servingOptions.find((item) => item.isDefault)
-            ?? food.servingOptions[0];
+        const optionIndex = Math.max(
+            food.servingOptions.findIndex((item) => item.isDefault),
+            0
+        );
+        const option = food.servingOptions[optionIndex];
         if (!option) {
             setFeedback("This food does not have a usable serving.");
             return;
@@ -119,6 +141,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
 
         setSelectedFood(food);
         setSelectedOption(option);
+        setSelectedOptionPickerValue(getServingOptionPickerValue(option, optionIndex));
         setQuantityInput(formatNumber(option.quantity));
         setFeedback("");
     };
@@ -126,7 +149,21 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
     const closeServingSelector = () => {
         setSelectedFood(null);
         setSelectedOption(null);
+        setSelectedOptionPickerValue("");
         setQuantityInput("");
+    };
+
+    const handleServingPickerChange = (value: ServingOptionPickerValue) => {
+        const optionIndex = servingPickerOptions.findIndex((option) => option.value === value);
+        const option = selectedFood?.servingOptions[optionIndex];
+        if (!option) {
+            return;
+        }
+
+        setSelectedOptionPickerValue(value);
+        setSelectedOption(option);
+        setQuantityInput(formatNumber(option.quantity));
+        setFeedback("");
     };
 
     const addIngredient = () => {
@@ -427,36 +464,13 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                             style={styles.input}
                         />
 
-                        <Text style={styles.label}>Serving</Text>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.chipRow}
-                        >
-                            {(selectedFood?.servingOptions ?? []).map((option) => {
-                                const isSelected = selectedOption?.id === option.id;
-                                return (
-                                    <TouchableOpacity
-                                        key={option.id}
-                                        style={[
-                                            styles.chip,
-                                            isSelected && styles.chipSelected,
-                                        ]}
-                                        onPress={() => {
-                                            setSelectedOption(option);
-                                            setQuantityInput(formatNumber(option.quantity));
-                                        }}
-                                    >
-                                        <Text style={[
-                                            styles.chipText,
-                                            isSelected && styles.chipTextSelected,
-                                        ]}>
-                                            {option.label}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </ScrollView>
+                        <FoodDiaryOptionPicker
+                            label="Food label"
+                            title="Choose a food label"
+                            value={selectedOptionPickerValue}
+                            options={servingPickerOptions}
+                            onChange={handleServingPickerChange}
+                        />
 
                         <TouchableOpacity
                             style={styles.addIngredientButton}
@@ -587,15 +601,6 @@ const styles = createThemedStyles((colors) => ({
         width: 36, height: 36, borderRadius: 10, alignItems: "center",
         justifyContent: "center", backgroundColor: colors.elevated,
     },
-    chipRow: { gap: spacing.sm, paddingRight: spacing.sm },
-    chip: {
-        borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border,
-        paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-        backgroundColor: colors.surface,
-    },
-    chipSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-    chipText: { color: colors.textTertiary, fontFamily: fonts.labelStrong, fontSize: 11 },
-    chipTextSelected: { color: colors.accent },
     addIngredientButton: {
         marginTop: spacing.lg, minHeight: 46, borderRadius: radii.button,
         flexDirection: "row", alignItems: "center", justifyContent: "center",
