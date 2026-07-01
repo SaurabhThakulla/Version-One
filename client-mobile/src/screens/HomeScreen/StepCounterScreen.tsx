@@ -56,7 +56,7 @@ const STEP_RANGE_OPTIONS: StepRangeOption[] = [
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
-const CHART_LEFT_PADDING = 48;
+const CHART_LEFT_PADDING = 18;
 const CHART_RIGHT_PADDING = 14;
 const CHART_VERTICAL_PADDING = 14;
 const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
