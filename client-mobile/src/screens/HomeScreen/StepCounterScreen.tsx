@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle, Line, Polyline } from "react-native-svg";
+import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Pedometer } from "expo-sensors";
 
@@ -56,7 +56,10 @@ const STEP_RANGE_OPTIONS: StepRangeOption[] = [
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
-const CHART_PADDING = 14;
+const CHART_LEFT_PADDING = 48;
+const CHART_RIGHT_PADDING = 14;
+const CHART_VERTICAL_PADDING = 14;
+const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
 const circumference = 2 * Math.PI * radius;
 
@@ -84,6 +87,22 @@ function getStepStorageKey(date: Date) {
 
 function formatNumber(value: number) {
     return Math.max(0, Math.round(value)).toLocaleString("en-IN");
+}
+
+function formatStepAxisValue(value: number) {
+    const steps = Math.max(0, Math.round(value));
+
+    if (steps >= 1000) {
+        const thousands = steps / 1000;
+        const rounded =
+            thousands >= 10 || Number.isInteger(thousands)
+                ? Math.round(thousands).toString()
+                : thousands.toFixed(1);
+
+        return `${rounded}k`;
+    }
+
+    return steps.toString();
 }
 
 function getRecordType(date: Date, steps: number, goal: number): StepRecord["type"] {
@@ -684,17 +703,17 @@ function WalkingRecordGraph({
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
     const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
     const chartMaxSteps = Math.max(1, Math.ceil(maxRecordSteps * 1.15));
-    const usableWidth = CHART_WIDTH - CHART_PADDING * 2;
-    const usableHeight = CHART_HEIGHT - CHART_PADDING * 2;
+    const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
+    const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
     const chartPoints = records.map((record, index) => {
         const x = records.length === 1
-            ? CHART_WIDTH / 2
-            : CHART_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
-        const y = CHART_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
+            ? CHART_LEFT_PADDING + usableWidth / 2
+            : CHART_LEFT_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
+        const y = CHART_VERTICAL_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
         return { x, y };
     });
     const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
-    const goalY = CHART_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
+    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
     const calorieTarget = estimateCalories(stepGoal * rangeDays);
     const distanceTarget = stepGoal * 0.0007 * rangeDays;
@@ -722,21 +741,37 @@ function WalkingRecordGraph({
                     <Text style={styles.recordGraphEmptyText}>No walking data yet</Text>
                 ) : (
                     <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
-                        {[0.25, 0.5, 0.75].map((line) => (
-                            <Line
-                                key={line}
-                                x1={CHART_PADDING}
-                                x2={CHART_WIDTH - CHART_PADDING}
-                                y1={CHART_PADDING + line * usableHeight}
-                                y2={CHART_PADDING + line * usableHeight}
-                                stroke={colors.border}
-                                strokeWidth="1"
-                                strokeDasharray="4 6"
-                            />
-                        ))}
+                        {CHART_TICK_RATIOS.map((line) => {
+                            const y = CHART_VERTICAL_PADDING + line * usableHeight;
+                            const tickValue = chartMaxSteps * (1 - line);
+
+                            return (
+                                <React.Fragment key={line}>
+                                    <SvgText
+                                        x={CHART_LEFT_PADDING - 8}
+                                        y={y + 4}
+                                        fill={colors.textTertiary}
+                                        fontFamily={fonts.labelStrong}
+                                        fontSize="9"
+                                        textAnchor="end"
+                                    >
+                                        {formatStepAxisValue(tickValue)}
+                                    </SvgText>
+                                    <Line
+                                        x1={CHART_LEFT_PADDING}
+                                        x2={CHART_WIDTH - CHART_RIGHT_PADDING}
+                                        y1={y}
+                                        y2={y}
+                                        stroke={colors.border}
+                                        strokeWidth="1"
+                                        strokeDasharray={line === 1 ? undefined : "4 6"}
+                                    />
+                                </React.Fragment>
+                            );
+                        })}
                         <Line
-                            x1={CHART_PADDING}
-                            x2={CHART_WIDTH - CHART_PADDING}
+                            x1={CHART_LEFT_PADDING}
+                            x2={CHART_WIDTH - CHART_RIGHT_PADDING}
                             y1={goalY}
                             y2={goalY}
                             stroke={colors.warning}

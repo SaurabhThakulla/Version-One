@@ -50,7 +50,8 @@ must be numeric and use one of the accepted lengths before lookup.
 5. Server checks accessible local foods by barcode.
 6. If no local food exists, server queries Open Food Facts.
 7. A valid Open Food Facts product is mapped to Aura's nutrient shape and saved.
-8. The scanner sends the user to `SelectMealScreen` with the matched food.
+8. The scanner logs a matched food with its default serving, asking for meal
+   type first only when launched without meal context, then returns to the diary.
 9. If no food is found, the response includes `shouldCreateCustomFood: true`,
    and mobile can route to custom food creation with the scanned barcode filled.
 

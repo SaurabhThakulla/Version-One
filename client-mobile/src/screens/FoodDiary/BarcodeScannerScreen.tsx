@@ -21,7 +21,13 @@ import {
 import axios from "axios";
 import { ArrowLeft, Camera, RefreshCw, ScanLine } from "lucide-react-native";
 
-import { BarcodeFood, FoodDiaryMeal, getFoodDiaryFoodByBarcode } from "../../api/foodDiary";
+import {
+    BarcodeFood,
+    BarcodeFoodDiaryResponse,
+    FoodDiaryMeal,
+    getFoodDiaryFoodByBarcode,
+} from "../../api/foodDiary";
+import { useAddSelectedFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
@@ -46,6 +52,7 @@ const isValidBarcode = (value: string) =>
     /^\d+$/.test(value) && VALID_BARCODE_LENGTHS.has(value.length);
 
 type MealType = FoodDiaryMeal["mealType"];
+type BarcodeResultSource = BarcodeFoodDiaryResponse["data"]["source"];
 
 const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
     { key: "breakfast", label: "Breakfast" },
@@ -65,7 +72,7 @@ const getCategoryLabel = (value: string | null) =>
 
 // The outcome of a lookup, held while we ask which meal to add it to.
 type PendingResult =
-    | { kind: "found"; food: BarcodeFood }
+    | { kind: "found"; food: BarcodeFood; source: BarcodeResultSource }
     | { kind: "notFound"; barcode: string };
 
 const getErrorMessage = (error: unknown) => {
@@ -85,6 +92,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const resolvedDate = diaryDate ?? getTodayKey();
     const isFocused = useIsFocused();
     const token = useAuthStore((state) => state.accessToken);
+    const addFoodMutation = useAddSelectedFoodDiaryMealMutation(resolvedDate);
     const [permission, requestPermission] = useCameraPermissions();
 
     // Synchronous lock: onBarcodeScanned fires many times per second, so a ref
@@ -103,22 +111,47 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
         setPendingResult(null);
     }, []);
 
-    // Navigate to the amount/serving step (found) or the manual-add screen
-    // (not found) for the chosen meal.
+    // Add known products with their default serving. Unknown products still need
+    // manual nutrition data before they can be logged.
     const proceedWithMeal = useCallback(
-        (result: PendingResult, meal: MealType) => {
+        async (result: PendingResult, meal: MealType) => {
             if (result.kind === "found") {
-                const searchQuery = result.food.source === "open_food_facts"
-                    ? result.food.barcode ?? result.food.name
-                    : result.food.name;
+                const servingSize = Number(result.food.servingSize);
+                if (!Number.isFinite(servingSize) || servingSize <= 0) {
+                    setPendingResult(null);
+                    setIsLooking(false);
+                    setErrorMessage("This product is missing a valid serving size.");
+                    return;
+                }
 
-                navigation.replace("SelectMealScreen", {
-                    mealType: meal,
-                    diaryDate: resolvedDate,
-                    initialTab: "all",
-                    initialQuery: searchQuery,
-                    autoSelectFoodId: result.food.id,
-                });
+                setPendingResult(null);
+                setIsLooking(true);
+
+                try {
+                    const response = await addFoodMutation.mutateAsync({
+                        food: {
+                            source: result.source,
+                            id: result.source === "open_food_facts"
+                                ? result.food.barcode ?? result.food.id
+                                : result.food.id,
+                        },
+                        quantity: servingSize,
+                        servingUnit: result.food.servingUnit,
+                        mealType: meal,
+                        diaryDate: resolvedDate,
+                    });
+
+                    if (response.success) {
+                        navigation.reset({ index: 0, routes: [{ name: "DiaryScreen" }] });
+                        return;
+                    }
+
+                    setIsLooking(false);
+                    setErrorMessage(response.message || "Could not add this food to your diary.");
+                } catch (error) {
+                    setIsLooking(false);
+                    setErrorMessage(getErrorMessage(error));
+                }
                 return;
             }
 
@@ -128,7 +161,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 barcode: result.barcode,
             });
         },
-        [navigation, resolvedDate]
+        [addFoodMutation, navigation, resolvedDate]
     );
 
     const handleBarcodeScanned = useCallback(
@@ -154,7 +187,11 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             try {
                 const response = await getFoodDiaryFoodByBarcode(token, barcode);
                 const food = response.data.food;
-                result = { kind: "found", food };
+                result = {
+                    kind: "found",
+                    food,
+                    source: response.data.source,
+                };
             } catch (error) {
                 // 404 = product not found locally or on Open Food Facts → add manually.
                 if (axios.isAxiosError(error) && error.response?.status === 404) {
@@ -169,7 +206,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             // Meal already chosen (came from a meal's "Add food") → go straight to it.
             // Otherwise ask which meal before continuing (Home quick-action flow).
             if (mealType) {
-                proceedWithMeal(result, mealType);
+                await proceedWithMeal(result, mealType);
             } else {
                 setIsLooking(false);
                 setPendingResult(result);
@@ -375,7 +412,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                                     activeOpacity={0.88}
                                     onPress={() => {
                                         if (pendingResult) {
-                                            proceedWithMeal(pendingResult, meal.key);
+                                            void proceedWithMeal(pendingResult, meal.key);
                                         }
                                     }}
                                 >

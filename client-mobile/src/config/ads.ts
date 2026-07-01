@@ -8,7 +8,7 @@ export const AD_UNIT_IDS = {
 } as const;
 
 
-export const REWARDED_AD_COINS = 10;
+export const REWARDED_AD_COINS = 5;
 // Show an interstitial at most once per N qualifying completions, and never
 // more often than the frequency caps below (per user).
 export const INTERSTITIAL_FREQUENCY = 2;

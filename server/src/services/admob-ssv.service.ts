@@ -60,19 +60,16 @@ export const getAdRewardVerificationMode = (): AdRewardVerificationMode => {
     const explicitlyDisabled = process.env.ADMOB_SSV_ENABLED === "false";
     const allowClientClaims =
         process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS === "true";
-    const isDevelopment =
-        process.env.NODE_ENV === "development" ||
-        process.env.NODE_ENV === "test";
 
     if (allowClientClaims) {
         return "client";
     }
 
-    if (explicitlyDisabled && isDevelopment) {
+    if (explicitlyDisabled) {
         return "client";
     }
 
-    return explicitlyEnabled || !isDevelopment ? "ssv" : "client";
+    return explicitlyEnabled ? "ssv" : "client";
 };
 
 export const createAdRewardSession = (userId: string) => {

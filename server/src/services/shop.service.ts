@@ -26,7 +26,7 @@ const readPositiveIntEnv = (name: string, fallback: number) => {
     return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-const AD_REWARD_COINS = readPositiveIntEnv("AD_REWARD_COINS", 10);
+const AD_REWARD_COINS = readPositiveIntEnv("AD_REWARD_COINS", 5);
 const DAILY_AD_LIMIT = readPositiveIntEnv("DAILY_AD_REWARD_LIMIT", 5);
 const MONTHLY_LIMITED_WEEKLY_PLAN_ID = "weekly-membership";
 // The 3-Day Premium pass (the repurposed 'weekly' plan) bought with coins is
