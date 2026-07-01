@@ -6,10 +6,12 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
@@ -22,7 +24,17 @@ import {
     useUpdateHydrationMutation,
 } from "../../hooks/mutations/useHydrationMutation";
 import { useDebouncedCallback } from "../../hooks/useDebouncedCallback";
-import type { HydrationAction } from "../../api/hydration";
+import { setHydrationGoal, updateHydration } from "../../api/hydration";
+import type { Hydration, HydrationAction } from "../../api/hydration";
+import {
+    createHydrationLog,
+    getLocalHydration,
+    markHydrationLogSynced,
+    saveHydrationMirror,
+} from "../../db/syncQueue";
+import { queryKeys } from "../../hooks/queries/queryKeys";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { getLocalDateKey } from "../../utils/date";
 import { styles } from "../../styling/Page/hydrationStyles.css";
 import { colors } from "../../styling/theme";
 
@@ -59,16 +71,24 @@ function StatCard({ icon, color, value, label }: StatCardProps) {
 
 export default function HydrationScreen() {
     const navigation = useNavigation<NavigationProp>();
+    const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id);
+    const { isPremiumUser } = useAdEligibility();
+    const canUseOffline = Boolean(isPremiumUser && userId);
     const hydrationQuery = useHydrationQuery();
     const updateHydrationMutation = useUpdateHydrationMutation();
     const setHydrationGoalMutation = useSetHydrationGoalMutation();
-    const hydration = hydrationQuery.data?.hydration ?? null;
+    const [offlineHydration, setOfflineHydration] = useState<Hydration | null>(null);
+    const hydration = offlineHydration ?? hydrationQuery.data?.hydration ?? null;
     const [goalInput, setGoalInput] = useState("");
     const [feedback, setFeedback] = useState("");
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
+    const [isOnline, setIsOnline] = useState(true);
+    const [offlineSaving, setOfflineSaving] = useState(false);
+    const hydrationRef = useRef<Hydration | null>(null);
     const loading = hydrationQuery.isLoading;
-    const saving = setHydrationGoalMutation.isPending;
+    const saving = setHydrationGoalMutation.isPending || offlineSaving;
 
     // Net water taps queued locally but not yet saved to the backend. The ref is
     // the source of truth read by the debounced flush (no stale-closure bugs);
@@ -104,6 +124,68 @@ export default function HydrationScreen() {
     }, [goalMl, progressPercent]);
 
     useEffect(() => {
+        hydrationRef.current = hydration;
+    }, [hydration]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void getLocalOnboardingPlan().then((plan) => {
+            if (isMounted) {
+                setLocalPlan(plan);
+            }
+        });
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void NetInfo.fetch().then((state) => {
+            if (!isMounted) {
+                return;
+            }
+
+            setIsOnline(state.isConnected === true && state.isInternetReachable !== false);
+        });
+
+        const unsubscribe = NetInfo.addEventListener((state) => {
+            setIsOnline(state.isConnected === true && state.isInternetReachable !== false);
+        });
+
+        return () => {
+            isMounted = false;
+            unsubscribe();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!canUseOffline || !userId || isOnline) {
+            return;
+        }
+
+        void getLocalHydration(userId, getLocalDateKey()).then((localHydration) => {
+            if (localHydration) {
+                setOfflineHydration(localHydration);
+            }
+        });
+    }, [canUseOffline, isOnline, userId]);
+
+    useEffect(() => {
+        if (!canUseOffline || !userId || !hydrationQuery.data?.hydration) {
+            return;
+        }
+
+        void saveHydrationMirror(userId, hydrationQuery.data.hydration);
+        if (isOnline) {
+            setOfflineHydration(null);
+        }
+    }, [canUseOffline, hydrationQuery.data?.hydration, isOnline, userId]);
+
+    useEffect(() => {
         setGoalInput(hydration?.goalMl ? String(hydration.goalMl) : "");
     }, [hydration?.goalMl]);
 
@@ -114,6 +196,168 @@ export default function HydrationScreen() {
     }, [hydrationQuery.isError]);
 
     useRefreshOnFocus(hydrationQuery.refetch, Boolean(token));
+
+    const cacheHydrationResponse = useCallback((response: { hydration: Hydration }) => {
+        queryClient.setQueryData(
+            [...queryKeys.hydration, response.hydration.entryDate],
+            {
+                success: true,
+                message: "Hydration updated",
+                hydration: response.hydration,
+            }
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
+    }, [queryClient]);
+
+    const buildOptimisticHydration = useCallback((
+        action: HydrationAction | "goal",
+        goalOverride?: number
+    ): Hydration => {
+        const now = new Date().toISOString();
+        const current = hydrationRef.current;
+        const entryDate = getLocalDateKey();
+        const baseGoal = current?.goalMl && current.goalMl > 0
+            ? current.goalMl
+            : localPlan?.hydrationGoalMl ?? 0;
+        const nextGoal = action === "goal" ? goalOverride ?? baseGoal : baseGoal;
+        const currentIntake = current?.intakeMl ?? 0;
+        const nextIntake = action === "increment"
+            ? currentIntake + STEP_ML
+            : action === "decrement"
+                ? Math.max(currentIntake - STEP_ML, 0)
+                : currentIntake;
+        const nextProgress = nextGoal > 0
+            ? Math.min(Math.round((nextIntake / nextGoal) * 100), 999)
+            : 0;
+
+        return {
+            id: current?.id ?? `local_hydration_${entryDate}`,
+            entryDate,
+            intakeMl: nextIntake,
+            goalMl: nextGoal,
+            progressPercent: nextProgress,
+            createdAt: current?.createdAt ?? now,
+            updatedAt: now,
+        };
+    }, [localPlan?.hydrationGoalMl]);
+
+    const syncHydrationLogNow = useCallback(async (
+        log: Awaited<ReturnType<typeof createHydrationLog>>
+    ) => {
+        if (!token || !userId || !isOnline) {
+            return;
+        }
+
+        const response = log.action === "goal"
+            ? await setHydrationGoal(
+                token,
+                log.goalMl ?? 0,
+                log.entryDate,
+                log.clientMutationId
+            )
+            : log.action === "increment" || log.action === "decrement"
+                ? await updateHydration(
+                    token,
+                    log.action,
+                    log.entryDate,
+                    log.clientMutationId
+                )
+                : null;
+
+        if (!response) {
+            return;
+        }
+
+        await markHydrationLogSynced(log.clientMutationId, response.hydration.id);
+        await saveHydrationMirror(userId, response.hydration);
+        setOfflineHydration(response.hydration);
+        cacheHydrationResponse(response);
+    }, [cacheHydrationResponse, isOnline, token, userId]);
+
+    const savePremiumHydrationAction = useCallback(async (action: HydrationAction) => {
+        if (!userId) {
+            return;
+        }
+
+        const current = hydrationRef.current;
+        if (action === "decrement" && (current?.intakeMl ?? 0) <= 0) {
+            return;
+        }
+
+        const nextHydration = buildOptimisticHydration(action);
+        hydrationRef.current = nextHydration;
+        setOfflineHydration(nextHydration);
+        cacheHydrationResponse({ hydration: nextHydration });
+
+        const log = await createHydrationLog({
+            userId,
+            entryDate: nextHydration.entryDate,
+            action,
+            intakeMl: nextHydration.intakeMl,
+            goalMl: nextHydration.goalMl,
+        });
+
+        if (!isOnline) {
+            setFeedback("Saved offline. We'll sync when you're back online.");
+            return;
+        }
+
+        try {
+            await syncHydrationLogNow(log);
+            setFeedback("");
+        } catch (error) {
+            console.warn("Hydration saved locally but sync failed:", error);
+            setFeedback("Saved offline. We'll retry syncing soon.");
+        }
+    }, [
+        buildOptimisticHydration,
+        cacheHydrationResponse,
+        isOnline,
+        syncHydrationLogNow,
+        userId,
+    ]);
+
+    const savePremiumHydrationGoal = useCallback(async (goalMlValue: number) => {
+        if (!userId) {
+            return;
+        }
+
+        setOfflineSaving(true);
+        const nextHydration = buildOptimisticHydration("goal", goalMlValue);
+        hydrationRef.current = nextHydration;
+        setOfflineHydration(nextHydration);
+        cacheHydrationResponse({ hydration: nextHydration });
+
+        try {
+            const log = await createHydrationLog({
+                userId,
+                entryDate: nextHydration.entryDate,
+                action: "goal",
+                intakeMl: nextHydration.intakeMl,
+                goalMl: nextHydration.goalMl,
+            });
+
+            if (!isOnline) {
+                setFeedback("Saved offline. We'll sync when you're back online.");
+                return;
+            }
+
+            await syncHydrationLogNow(log);
+            setFeedback("");
+        } catch (error) {
+            console.warn("Hydration goal saved locally but sync failed:", error);
+            setFeedback("Saved offline. We'll retry syncing soon.");
+        } finally {
+            setOfflineSaving(false);
+        }
+    }, [
+        buildOptimisticHydration,
+        cacheHydrationResponse,
+        isOnline,
+        syncHydrationLogNow,
+        userId,
+    ]);
 
     const flushHydration = useCallback(async () => {
         if (isFlushingRef.current || !token) return;
@@ -145,6 +389,18 @@ export default function HydrationScreen() {
 
     const handleAdjustWater = (action: "increment" | "decrement") => {
         if (!token) return;
+
+        if (!isOnline && !canUseOffline) {
+            setFeedback("Offline mode is available in Premium.");
+            return;
+        }
+
+        if (canUseOffline) {
+            setFeedback("");
+            void savePremiumHydrationAction(action);
+            return;
+        }
+
         // Don't queue a decrement that would take the optimistic total below zero.
         // Read the ref (synchronous) so rapid taps don't queue extra decrements.
         const optimistic = Math.max(
@@ -181,6 +437,16 @@ export default function HydrationScreen() {
         }
 
         setFeedback("");
+
+        if (!isOnline && !canUseOffline) {
+            setFeedback("Offline mode is available in Premium.");
+            return;
+        }
+
+        if (canUseOffline) {
+            await savePremiumHydrationGoal(parsedGoal);
+            return;
+        }
 
         try {
             await setHydrationGoalMutation.mutateAsync(parsedGoal);

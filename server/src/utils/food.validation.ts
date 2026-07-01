@@ -61,6 +61,15 @@ const nutrientsSchema = z.object({
     micro: microSchema,
 });
 
+const diaryNutrientsSnapshotSchema = nutrientsSchema.extend({
+    name: z.string().trim().min(1).max(100).optional(),
+    ingredients: z.array(z.object({
+        name: z.string().trim().min(1).max(100),
+        quantity: z.number().positive(),
+        unit: servingUnitSchema,
+    })).max(50).optional(),
+});
+
 export const servingOptionSchema = z.object({
     label: z.string().trim().min(1).max(100),
     quantity: z.number().positive(),
@@ -104,7 +113,7 @@ export const insertFoodDiarySchema = z.object({
     protein: z.number().min(0),
     carbs: z.number().min(0),
     fat: z.number().min(0),
-    nutrientsSnapshot: nutrientsSchema,
+    nutrientsSnapshot: diaryNutrientsSnapshotSchema,
 });
 
 export const updateFoodDiarySchema = insertFoodDiarySchema.partial().refine(

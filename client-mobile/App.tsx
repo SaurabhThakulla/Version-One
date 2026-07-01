@@ -42,10 +42,16 @@ import {
 } from "./src/services/notifications/auraReminderNotification";
 import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
+import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+function OfflineSyncBridge() {
+  useOfflineSync();
+  return null;
+}
 
 function App() {
   const [soraLoaded] = useSoraFonts({
@@ -351,6 +357,7 @@ function App() {
       persistOptions={queryPersistOptions}
     >
       <SafeAreaProvider>
+        <OfflineSyncBridge />
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}

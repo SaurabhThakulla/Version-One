@@ -61,6 +61,27 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 22,
     },
 
+    adminOnboardingButton: {
+        alignSelf: "flex-start",
+        minHeight: 34,
+        marginTop: 12,
+        paddingHorizontal: 12,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+    },
+
+    adminOnboardingButtonText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
     heroCard: {
         marginTop: spacing.lg,
         padding: spacing.lg,

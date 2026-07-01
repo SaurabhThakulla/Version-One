@@ -137,6 +137,25 @@ export type FoodDiaryPayload = {
     cholesterolMg?: number;
     date?: string;
     mealType?: FoodDiaryMeal["mealType"];
+    clientMutationId?: string;
+};
+
+export type AddFoodDiaryCanonicalPayload = {
+    foodId?: string;
+    mealType: FoodDiaryMeal["mealType"];
+    diaryDate: string;
+    quantity: number;
+    unit: FoodDiaryServingUnit;
+    servingOptionId?: string;
+    calculatedGrams?: number;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    nutrientsSnapshot: FoodDiaryNutrients & {
+        name?: string;
+    };
+    clientMutationId?: string;
 };
 
 export type SearchAddFoodDiaryPayload = {
@@ -147,6 +166,7 @@ export type SearchAddFoodDiaryPayload = {
     servingOptionId?: string;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
+    clientMutationId?: string;
 };
 
 export type FoodDiaryServingOption = {
@@ -235,6 +255,7 @@ export type AddSelectedFoodDiaryPayload = {
     servingOptionId?: string;
     mealType: FoodDiaryMeal["mealType"];
     diaryDate: string;
+    clientMutationId?: string;
 };
 
 export type UpdateFoodDiaryMealPayload = {
@@ -251,6 +272,16 @@ export type UpdateFoodDiaryMealPayload = {
 export type SearchAddFoodDiaryResponse = {
     success: boolean;
     message: string;
+    data?: {
+        source?: "open_food_facts" | "food_storage";
+        food?: {
+            id: string;
+            name?: string;
+        };
+        diaryEntry?: {
+            id: string;
+        };
+    };
 };
 
 export type FoodDiaryCustomMealItem = {
@@ -367,7 +398,7 @@ export async function setCalorieGoal(
 
 export async function addFoodDiaryMeal(
     token: string,
-    payload: FoodDiaryPayload
+    payload: FoodDiaryPayload | AddFoodDiaryCanonicalPayload
 ): Promise<FoodDiaryResponse> {
     const response = await api.post("/foods/diary", payload, {
         headers: { Authorization: `Bearer ${token}` },
@@ -389,11 +420,13 @@ export async function searchAndAddFoodDiaryMeal(
 
 export async function searchFoodDiaryFoods(
     token: string,
-    query: string
+    query: string,
+    signal?: AbortSignal
 ): Promise<SearchFoodDiaryResponse> {
     const response = await api.get("/food/diary/search", {
         params: { query },
         headers: { Authorization: `Bearer ${token}` },
+        signal,
     });
 
     return response.data;

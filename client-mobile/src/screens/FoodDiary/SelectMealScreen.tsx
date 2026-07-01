@@ -15,6 +15,7 @@ import {
 import axios from "axios";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft,
     Barcode,
@@ -37,8 +38,10 @@ import TopToast from "../../components/TopToast";
 import {
     FoodDiaryCustomMeal,
     FoodDiaryMeal,
+    FoodDiaryResponse,
     FoodDiarySearchResult,
     FoodDiaryServingOption,
+    NutritionSummaryResponse,
 } from "../../api/foodDiary";
 import {
     useAddSelectedFoodDiaryMealMutation,
@@ -50,8 +53,15 @@ import {
     useFoodDiaryQuery,
     useMyFoodDiaryFoodsQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import { useDebounce } from "../../hooks/useDebounce";
+import { useDebouncedFoodSearch } from "../../hooks/useDebouncedFoodSearch";
+import {
+    addMealToNutritionSummary,
+    appendLocalMealToFoodDiaryResponse,
+    createOfflineFoodLog,
+    saveFoodToLocalCache,
+} from "../../db/offlineFood";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
@@ -182,18 +192,14 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
 
 export default function SelectMealScreen({ navigation, route }: Props) {
     const { mealType: initialMealType, diaryDate, initialTab = "all", initialQuery = "", autoSelectFoodId } = route.params;
+    const queryClient = useQueryClient();
     const [selectedMealType, setSelectedMealType] = useState<MealType>(initialMealType);
     const [activeTab, setActiveTab] = useState<FoodTab>(initialTab);
     const [searchValue, setSearchValue] = useState(initialQuery);
-    const [hasFocusedSearch, setHasFocusedSearch] = useState(false);
+    const [hasFocusedSearch, setHasFocusedSearch] = useState(Boolean(initialQuery || autoSelectFoodId));
     const contentScrollRef = useRef<ScrollView>(null);
     const searchSectionY = useRef(0);
-    // Typing stays instant; only queries with 2+ characters drive the food
-    // search API, debounced so we don't hit the backend on every keystroke.
     const trimmedSearchValue = searchValue.trim();
-    const debouncedTrimmed = useDebounce(trimmedSearchValue, 500);
-    const debouncedSearchValue =
-        !hasFocusedSearch || trimmedSearchValue.length < 2 ? "" : debouncedTrimmed;
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
@@ -202,11 +208,15 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const [selectedServingPickerValue, setSelectedServingPickerValue] =
         useState<ServingOptionPickerValue>("");
     const [quantityInput, setQuantityInput] = useState("");
-    const { isFreeUser } = useAdEligibility();
+    const [isAddingOffline, setIsAddingOffline] = useState(false);
+    const { isFreeUser, isPremiumUser } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id);
 
     const diaryQuery = useFoodDiaryQuery(diaryDate);
-    const foodSearchQuery = useFoodDiaryFoodSearchQuery(debouncedSearchValue);
+    const foodSearch = useDebouncedFoodSearch(
+        hasFocusedSearch ? trimmedSearchValue : "",
+        { enabled: hasFocusedSearch }
+    );
     const suggestionsQuery = useFoodDiaryFoodSearchQuery(DEFAULT_SUGGESTION_QUERY);
     const customMealsQuery = useFoodDiaryCustomMealsQuery();
     const myFoodsQuery = useMyFoodDiaryFoodsQuery();
@@ -215,11 +225,12 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     const normalizedSearchValue = trimmedSearchValue;
     const normalizedSearchLower = normalizedSearchValue.toLowerCase();
-    const searchResults = foodSearchQuery.data?.foods ?? [];
+    const searchResults = normalizedSearchValue.length >= 2 ? foodSearch.foods : [];
     const suggestions = suggestionsQuery.data?.foods ?? [];
     const customMeals = customMealsQuery.data?.meals ?? [];
     const myFoods = myFoodsQuery.data?.foods ?? [];
-    const isAdding = addFoodMutation.isPending || logMealMutation.isPending;
+    const isAdding = addFoodMutation.isPending || logMealMutation.isPending || isAddingOffline;
+    const canUseOffline = Boolean(isPremiumUser && userId);
     const selectedQuantity = Number(quantityInput);
     const selectedCalories = selectedServingOption
         && Number.isFinite(selectedQuantity)
@@ -365,6 +376,50 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         setFeedback("");
 
+        if (!foodSearch.isOnline) {
+            if (!canUseOffline || !userId) {
+                setFeedback("Offline mode is available in Premium.");
+                return;
+            }
+
+            setIsAddingOffline(true);
+            try {
+                const offlineMeal = await createOfflineFoodLog({
+                    userId,
+                    food: selectedFood,
+                    servingOption: selectedServingOption,
+                    quantity,
+                    mealType: selectedMealType,
+                    diaryDate,
+                });
+
+                queryClient.setQueryData<FoodDiaryResponse | undefined>(
+                    queryKeys.foodDiary.byDate(diaryDate),
+                    (current) => appendLocalMealToFoodDiaryResponse(
+                        current,
+                        offlineMeal,
+                        diaryDate
+                    )
+                );
+                queryClient.setQueryData<NutritionSummaryResponse | undefined>(
+                    queryKeys.foodDiary.nutritionSummary(diaryDate),
+                    (current) => addMealToNutritionSummary(current, offlineMeal, diaryDate)
+                );
+                void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+                setToastMsg("Food saved offline. We'll sync it when you're back online.");
+                navigation.popTo("DiaryScreen");
+            } catch (error) {
+                setFeedback(
+                    error instanceof Error
+                        ? error.message
+                        : "Could not add this food offline."
+                );
+            } finally {
+                setIsAddingOffline(false);
+            }
+            return;
+        }
+
         try {
             const response = await addFoodMutation.mutateAsync({
                 food: {
@@ -383,6 +438,16 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             setToastMsg(response.message);
 
             if (response.success) {
+                if (canUseOffline && userId) {
+                    void saveFoodToLocalCache(
+                        userId,
+                        selectedFood,
+                        response.data?.food?.id ?? null
+                    ).catch((error) => {
+                        console.warn("Could not save food to offline cache:", error);
+                    });
+                }
+
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
                 navigation.popTo("DiaryScreen");
             }
@@ -393,6 +458,15 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     const addSavedMeal = async (mealId: string) => {
         if (isAdding) {
+            return;
+        }
+
+        if (!foodSearch.isOnline) {
+            setFeedback(
+                canUseOffline
+                    ? "Saved meals are not available offline yet."
+                    : "Offline mode is available in Premium."
+            );
             return;
         }
 
@@ -699,7 +773,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             return renderFoodList(
                 "Search Results",
                 searchResults,
-                foodSearchQuery.isFetching ? "Searching foods..." : "No matching foods found."
+                foodSearch.isFetching ? "Searching foods..." : "No matching foods found."
             );
         }
 
@@ -905,10 +979,16 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         placeholderTextColor={colors.textMuted}
                         style={styles.searchInput}
                     />
-                    {foodSearchQuery.isFetching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+                    {foodSearch.isFetching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
                 </View>
 
                 {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}
+                {!feedback && foodSearch.offlineMessage ? (
+                    <Text style={styles.feedbackText}>{foodSearch.offlineMessage}</Text>
+                ) : null}
+                {!feedback && !foodSearch.offlineMessage && foodSearch.errorMessage ? (
+                    <Text style={styles.feedbackText}>{foodSearch.errorMessage}</Text>
+                ) : null}
 
                 {renderTabContent()}
             </ScrollView>

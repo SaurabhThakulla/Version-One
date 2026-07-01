@@ -28,6 +28,7 @@ import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
+import type { RootStackParamList } from "../../types/types";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -36,7 +37,7 @@ const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 const STEP_HISTORY_STORAGE_PREFIX = "aura_steps_";
 
-type NavigationProp = NativeStackNavigationProp<any>;
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const formatLiters = (ml: number) => {
     const liters = ml / 1000;
@@ -296,6 +297,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const hydrationLoading = homeSummaryQuery.isLoading && !hydration;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const fullName = user?.username || "User";
+    const isAdmin = user?.role === "admin";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const workoutActivityCardWidth = Math.min(Math.max(width * 0.78, 270), 320);
@@ -370,6 +372,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     };
     const handleTaskChipPress = () => {
         onTabPress?.("Category");
+    };
+    const handleAdminOnboardingPress = () => {
+        navigation.navigate("PreSignup");
     };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
@@ -509,6 +514,23 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     <Text style={styles.greetingTitle}>
                         Let's crush your goals today
                     </Text>
+
+                    {isAdmin ? (
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            style={styles.adminOnboardingButton}
+                            onPress={handleAdminOnboardingPress}
+                        >
+                            <Ionicons
+                                name="albums-outline"
+                                size={16}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.adminOnboardingButtonText}>
+                                View onboarding
+                            </Text>
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
 
                 <View style={styles.heroCard}>
