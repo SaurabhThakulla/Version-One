@@ -713,8 +713,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     activityBottleWrap: {
-        width: 62,
-        height: 104,
+        width: 70,
+        height: 112,
         alignItems: "center",
         justifyContent: "flex-end",
     },

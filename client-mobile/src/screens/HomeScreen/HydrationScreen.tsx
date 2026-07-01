@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Animated,
+    Easing,
     Text,
     TextInput,
     TouchableOpacity,
@@ -116,6 +118,38 @@ export default function HydrationScreen() {
     const remainingMl = Math.max(goalMl - intakeMl, 0);
     const bottleFill = Math.min(progressPercent, MAX_BOTTLE_FILL);
     const cupsDone = Math.min(Math.floor(intakeMl / 200), 8);
+    const wave = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const animation = Animated.loop(
+            Animated.timing(wave, {
+                toValue: 1,
+                duration: 2800,
+                easing: Easing.inOut(Easing.sin),
+                useNativeDriver: true,
+            })
+        );
+
+        animation.start();
+        return () => animation.stop();
+    }, [wave]);
+
+    const waveTranslateX = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [-18, 18, -18],
+    });
+    const waveBackTranslateX = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [14, -14, 14],
+    });
+    const bubbleTranslateY = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [5, -8, 5],
+    });
+    const bubbleOpacity = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [0.26, 0.48, 0.26],
+    });
 
     const statusText = useMemo(() => {
         if (!goalMl) return "Set goal";
@@ -497,13 +531,48 @@ export default function HydrationScreen() {
 
                     <View style={styles.bottleZone}>
                         <View style={styles.bottleGlow} />
-                        <View style={styles.bottleCap} />
+                        <View style={styles.bottleCap}>
+                            <View style={styles.bottleCapStripe} />
+                        </View>
                         <View style={styles.bottleNeck} />
                         <View style={styles.bottleBody}>
                             <View style={[styles.bottleFill, { height: `${bottleFill}%` }]}>
-                                <View style={styles.bottleWave} />
+                                <Animated.View
+                                    style={[
+                                        styles.bottleWaveBack,
+                                        { transform: [{ translateX: waveBackTranslateX }] },
+                                    ]}
+                                />
+                                <Animated.View
+                                    style={[
+                                        styles.bottleWave,
+                                        { transform: [{ translateX: waveTranslateX }] },
+                                    ]}
+                                />
+                                <Animated.View
+                                    style={[
+                                        styles.bottleBubbleLarge,
+                                        {
+                                            opacity: bubbleOpacity,
+                                            transform: [{ translateY: bubbleTranslateY }],
+                                        },
+                                    ]}
+                                />
+                                <Animated.View
+                                    style={[
+                                        styles.bottleBubbleSmall,
+                                        {
+                                            opacity: bubbleOpacity,
+                                            transform: [{ translateY: bubbleTranslateY }],
+                                        },
+                                    ]}
+                                />
                             </View>
+                            <View style={styles.bottleInnerShade} />
                             <View style={styles.bottleShine} />
+                            <View style={[styles.bottleTick, styles.bottleTickTop]} />
+                            <View style={[styles.bottleTick, styles.bottleTickMiddle]} />
+                            <View style={[styles.bottleTick, styles.bottleTickBottom]} />
                         </View>
                     </View>
 
@@ -606,4 +675,3 @@ export default function HydrationScreen() {
         </SafeAreaView>
     );
 }
-

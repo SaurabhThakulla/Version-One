@@ -2,6 +2,7 @@ import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -199,9 +200,12 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const [hasFocusedSearch, setHasFocusedSearch] = useState(Boolean(initialQuery || autoSelectFoodId));
     const contentScrollRef = useRef<ScrollView>(null);
     const searchSectionY = useRef(0);
+    const searchResultsSectionY = useRef(0);
+    const lastAutoScrolledSearchRef = useRef("");
     const trimmedSearchValue = searchValue.trim();
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
     const [selectedServingOption, setSelectedServingOption] =
         useState<FoodDiaryServingOption | null>(null);
@@ -283,6 +287,32 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         return myFoods;
     }, [myFoods, normalizedSearchValue.length, searchResults]);
+
+    const visibleSearchResultCount = useMemo(() => {
+        if (normalizedSearchValue.length < 2) {
+            return 0;
+        }
+
+        if (activeTab === "meals" || activeTab === "recipes") {
+            return visibleMeals.length;
+        }
+
+        if (activeTab === "foods") {
+            return visibleMyFoods.length;
+        }
+
+        if (activeTab === "all") {
+            return searchResults.length;
+        }
+
+        return 0;
+    }, [
+        activeTab,
+        normalizedSearchValue.length,
+        searchResults.length,
+        visibleMeals.length,
+        visibleMyFoods.length,
+    ]);
 
     const getFallbackServingOption = (food: FoodDiarySearchResult): FoodDiaryServingOption => ({
         id: "",
@@ -494,6 +524,20 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         setFeedback(`${feature} is not connected yet.`);
     };
 
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener("keyboardDidShow", (event) => {
+            setKeyboardHeight(event.endCoordinates.height);
+        });
+        const hideSubscription = Keyboard.addListener("keyboardDidHide", () => {
+            setKeyboardHeight(0);
+        });
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
+
     const handleSearchFocus = () => {
         setHasFocusedSearch(true);
 
@@ -508,8 +552,59 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         }, 280);
     };
 
-    const renderFoodList = (title: string, foods: FoodDiarySearchResult[], emptyText: string) => (
-        <View style={styles.sectionBlock}>
+    const handleSearchResultsLayout: React.ComponentProps<typeof View>["onLayout"] = (event) => {
+        searchResultsSectionY.current = event.nativeEvent.layout.y;
+    };
+
+    useEffect(() => {
+        if (
+            !hasFocusedSearch ||
+            normalizedSearchValue.length < 2 ||
+            visibleSearchResultCount === 0 ||
+            foodSearch.isFetching
+        ) {
+            return;
+        }
+
+        const scrollKey = [
+            activeTab,
+            normalizedSearchValue,
+            visibleSearchResultCount,
+            keyboardHeight > 0 ? "keyboard" : "no-keyboard",
+        ].join(":");
+
+        if (lastAutoScrolledSearchRef.current === scrollKey) {
+            return;
+        }
+
+        lastAutoScrolledSearchRef.current = scrollKey;
+
+        const scrollToResults = () => {
+            const targetY = Math.max(searchResultsSectionY.current - spacing.sm, 0);
+            contentScrollRef.current?.scrollTo({ y: targetY, animated: true });
+        };
+
+        requestAnimationFrame(scrollToResults);
+        const timeout = setTimeout(scrollToResults, keyboardHeight > 0 ? 180 : 320);
+
+        return () => clearTimeout(timeout);
+    }, [
+        activeTab,
+        foodSearch.isFetching,
+        hasFocusedSearch,
+        keyboardHeight,
+        normalizedSearchValue,
+        normalizedSearchValue.length,
+        visibleSearchResultCount,
+    ]);
+
+    const renderFoodList = (
+        title: string,
+        foods: FoodDiarySearchResult[],
+        emptyText: string,
+        onLayout?: React.ComponentProps<typeof View>["onLayout"]
+    ) => (
+        <View style={styles.sectionBlock} onLayout={onLayout}>
             <View style={styles.sectionHeaderRow}>
                 <View>
                     <Text style={styles.sectionEyebrow}>{MEAL_LABELS[selectedMealType]}</Text>
@@ -757,7 +852,8 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     ? "No matching foods found."
                     : myFoodsQuery.isLoading
                         ? "Loading your foods..."
-                        : "Tap Create Food above to add your own nutrition data."
+                        : "Tap Create Food above to add your own nutrition data.",
+                normalizedSearchValue.length >= 2 ? handleSearchResultsLayout : undefined
             );
         }
 
@@ -773,7 +869,8 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             return renderFoodList(
                 "Search Results",
                 searchResults,
-                foodSearch.isFetching ? "Searching foods..." : "No matching foods found."
+                foodSearch.isFetching ? "Searching foods..." : "No matching foods found.",
+                handleSearchResultsLayout
             );
         }
 
@@ -800,7 +897,10 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             <ScrollView
                 ref={contentScrollRef}
                 style={styles.content}
-                contentContainerStyle={styles.contentContainer}
+                contentContainerStyle={[
+                    styles.contentContainer,
+                    { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 112 : 112 },
+                ]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
             >

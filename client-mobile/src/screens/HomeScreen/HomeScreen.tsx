@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+    Animated,
+    Easing,
     ScrollView,
     Image,
     StyleProp,
@@ -15,7 +17,7 @@ import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { ClipPath, Defs, G, Path, Rect } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
@@ -127,55 +129,127 @@ function CircularProgress({
     );
 }
 
+const AnimatedG = Animated.createAnimatedComponent(G);
+
 function HydrationBottle({ progress }: { progress: number }) {
     const waterLevel = clampPercent(progress);
-    const waterTop = 106 - (waterLevel / 100) * 70;
+    const waterTop = 108 - (waterLevel / 100) * 72;
+    const wave = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const animation = Animated.loop(
+            Animated.timing(wave, {
+                toValue: 1,
+                duration: 2600,
+                easing: Easing.inOut(Easing.sin),
+                useNativeDriver: true,
+            })
+        );
+
+        animation.start();
+        return () => animation.stop();
+    }, [wave]);
+
+    const waveTranslateX = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [-6, 6, -6],
+    });
+    const bubbleTranslateY = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [3, -4, 3],
+    });
 
     return (
-        <Svg width={62} height={108} viewBox="0 0 72 120">
+        <Svg width={68} height={112} viewBox="0 0 76 124">
             <Defs>
+                <LinearGradient id="hydration-bottle-glass" x1="20%" y1="0%" x2="82%" y2="100%">
+                    <Stop offset="0%" stopColor={colors.accentSoft} stopOpacity={0.95} />
+                    <Stop offset="58%" stopColor={colors.surface} stopOpacity={0.78} />
+                    <Stop offset="100%" stopColor={colors.card} stopOpacity={0.92} />
+                </LinearGradient>
+                <LinearGradient id="hydration-bottle-water" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor={colors.accent} stopOpacity={0.95} />
+                    <Stop offset="100%" stopColor={colors.accentStrong} stopOpacity={1} />
+                </LinearGradient>
                 <ClipPath id="hydration-bottle-clip">
-                    <Path d="M24 22V32C24 35 21 37 18 40C13 45 11 52 11 60V105C11 112 16 116 23 116H49C56 116 61 112 61 105V60C61 52 59 45 54 40C51 37 48 35 48 32V22H24Z" />
+                    <Path d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22H25Z" />
                 </ClipPath>
             </Defs>
 
             <Rect
                 x={22}
                 y={6}
-                width={28}
-                height={18}
-                rx={5}
-                fill={colors.card}
+                width={32}
+                height={16}
+                rx={6}
+                fill={colors.elevated}
                 stroke={colors.accent}
-                strokeWidth={4}
+                strokeWidth={3}
+            />
+            <Rect
+                x={27}
+                y={20}
+                width={22}
+                height={12}
+                rx={4}
+                fill={colors.elevated}
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+            />
+
+            <Path
+                d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22"
+                fill="url(#hydration-bottle-glass)"
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
             />
 
             <G clipPath="url(#hydration-bottle-clip)">
+                <Rect x={10} y={waterTop} width={58} height={124 - waterTop} fill="url(#hydration-bottle-water)" />
+                <AnimatedG transform={[{ translateX: waveTranslateX }]}>
+                    <Path
+                        d={`M2 ${waterTop} C14 ${waterTop - 8} 27 ${waterTop + 7} 40 ${waterTop} C52 ${waterTop - 6} 64 ${waterTop + 4} 76 ${waterTop - 2} V124H2Z`}
+                        fill="url(#hydration-bottle-water)"
+                    />
+                    <Path
+                        d={`M2 ${waterTop} C14 ${waterTop - 8} 27 ${waterTop + 7} 40 ${waterTop} C52 ${waterTop - 6} 64 ${waterTop + 4} 76 ${waterTop - 2}`}
+                        fill="none"
+                        stroke={colors.onAccent}
+                        strokeOpacity={0.42}
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                    />
+                </AnimatedG>
                 <Path
-                    d={`M8 ${waterTop} C18 ${waterTop - 8} 28 ${waterTop + 7} 39 ${waterTop} C49 ${waterTop - 6} 58 ${waterTop + 4} 66 ${waterTop - 2} V120H8Z`}
-                    fill={colors.accentStrong}
-                />
-                <Path
-                    d={`M8 ${waterTop} C18 ${waterTop - 8} 28 ${waterTop + 7} 39 ${waterTop} C49 ${waterTop - 6} 58 ${waterTop + 4} 66 ${waterTop - 2}`}
-                    fill="none"
-                    stroke={colors.accent}
-                    strokeWidth={3}
-                    strokeLinecap="round"
-                />
-                <Path
-                    d="M50 38C55 44 57 51 57 62"
+                    d="M25 46C21 54 20 65 20 92"
                     fill="none"
                     stroke={colors.borderSoft}
-                    strokeWidth={4}
+                    strokeOpacity={0.7}
+                    strokeWidth={5}
                     strokeLinecap="round"
                 />
+                <AnimatedG transform={[{ translateY: bubbleTranslateY }]}>
+                    <Circle cx={48} cy={88} r={3} fill={colors.card} opacity={0.44} />
+                    <Circle cx={55} cy={72} r={2} fill={colors.card} opacity={0.36} />
+                    <Circle cx={31} cy={96} r={2} fill={colors.card} opacity={0.32} />
+                </AnimatedG>
             </G>
 
             <Path
-                d="M24 22V32C24 35 21 37 18 40C13 45 11 52 11 60V105C11 112 16 116 23 116H49C56 116 61 112 61 105V60C61 52 59 45 54 40C51 37 48 35 48 32V22"
+                d="M57 61H62M57 78H62M57 95H62"
+                fill="none"
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+                strokeLinecap="round"
+            />
+
+            <Path
+                d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22"
                 fill="none"
                 stroke={colors.accent}
-                strokeWidth={4}
+                strokeWidth={3}
                 strokeLinejoin="round"
                 strokeLinecap="round"
             />

@@ -29,6 +29,7 @@ type FoodLogSnapshot = FoodDiaryNutrients & {
 
 type OfflineSyncOptions = {
     onSyncStart?: (pendingCount: number) => void;
+    onSyncComplete?: (syncedCount: number) => void;
 };
 
 const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload => {
@@ -52,7 +53,7 @@ const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload
 };
 
 export function useOfflineSync(options: OfflineSyncOptions = {}) {
-    const { onSyncStart } = options;
+    const { onSyncComplete, onSyncStart } = options;
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
@@ -79,6 +80,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             }
 
             onSyncStart?.(pendingCount);
+            let hasSyncFailure = false;
 
             for (const log of hydrationLogs) {
                 try {
@@ -123,6 +125,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     );
                 } catch (error) {
                     console.warn("Hydration offline sync failed:", error);
+                    hasSyncFailure = true;
                     break;
                 }
             }
@@ -142,6 +145,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     });
                 } catch (error) {
                     console.warn("Food diary offline sync failed:", error);
+                    hasSyncFailure = true;
                     break;
                 }
             }
@@ -150,11 +154,15 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
+
+            if (!hasSyncFailure) {
+                onSyncComplete?.(pendingCount);
+            }
         } finally {
             isSyncingRef.current = false;
             setIsSyncing(false);
         }
-    }, [isOnline, isPremiumUser, onSyncStart, queryClient, token, userId]);
+    }, [isOnline, isPremiumUser, onSyncComplete, onSyncStart, queryClient, token, userId]);
 
     useEffect(() => {
         let isMounted = true;

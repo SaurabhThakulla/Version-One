@@ -25,9 +25,10 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: "transparent",
     },
     scrollContent: {
-        paddingHorizontal: 18,
+        paddingHorizontal: 0,
         paddingTop: 8,
         paddingBottom: 120,
+        alignItems: "stretch",
     },
     topBar: {
         display: "flex",
@@ -180,6 +181,7 @@ export const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
+        paddingHorizontal: 18,
         marginBottom: 14,
     },
     headerTitleRow: {
@@ -202,10 +204,15 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.body,
         fontSize: 12,
     },
+    createSplitCard: {
+        borderRadius: 0,
+    },
     breakdownButton: {
+        width: "100%",
+        alignSelf: "stretch",
         minHeight: 50,
         paddingVertical: 13,
-        borderRadius: radii.button,
+        borderRadius: 0,
         backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
@@ -219,7 +226,9 @@ export const styles = createThemedStyles((colors) => ({
     },
     statsRow: {
         flexDirection: "row",
-        gap: 10,
+        gap: 0,
+        width: "100%",
+        alignSelf: "stretch",
         marginVertical: 16,
     },
     statCard: {
@@ -227,7 +236,7 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: 12,
     },
     statLabel: {
@@ -251,6 +260,8 @@ export const styles = createThemedStyles((colors) => ({
     },
     routineList: {
         gap: 0,
+        width: "100%",
+        alignSelf: "stretch",
     },
     listHeader: {
         marginTop: 2,
@@ -272,16 +283,20 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "900",
     },
     routineCard: {
+        width: "100%",
+        alignSelf: "stretch",
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radii.card,
+        borderRadius: 0,
         padding: spacing.lg,
         marginBottom: spacing.md,
         overflow: "hidden",
     },
     routineCardWrap: {
         position: "relative",
+        width: "100%",
+        alignSelf: "stretch",
     },
     cardAccent: {
         position: "absolute",
@@ -417,8 +432,10 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
     emptyStateCard: {
+        width: "100%",
+        alignSelf: "stretch",
         padding: 20,
-        borderRadius: 22,
+        borderRadius: 0,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,

@@ -520,13 +520,15 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
     },
     listContent: {
-        paddingHorizontal: 16,
         paddingTop: 6,
         paddingBottom: 112,
         gap: 10,
+        alignItems: "stretch",
     },
     exerciseRow: {
-        borderRadius: radii.card,
+        width: "100%",
+        alignSelf: "stretch",
+        borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,

@@ -40,6 +40,9 @@ export const REMINDER_INTERVAL_SECONDS = 3 * 60 * 60;
 const AURA_REMINDER_NOTIFICATION_ID = "aura-reminder-notification";
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
 const AURA_DAILY_RESET_NOTIFICATION_ID = "aura-daily-reset-reminder";
+const AURA_MORNING_NOTIFICATION_ID = "aura-morning-reminder";
+const AURA_HYDRATION_NOTIFICATION_ID = "aura-hydration-reminder";
+const AURA_MOVE_NOTIFICATION_ID = "aura-move-reminder";
 const AURA_DAILY_RANDOM_NOTIFICATION_PREFIX = "aura-daily-random-reminder-";
 const AURA_WEEKLY_INACTIVE_NOTIFICATION_ID = "aura-weekly-inactive-reminder";
 const AURA_REMINDER_CHANNEL_ID = "aura-reminders-v2";
@@ -50,8 +53,12 @@ const ENABLED_STORAGE_VALUE = "true";
 const DISABLED_STORAGE_VALUE = "false";
 const DAILY_RANDOM_REMINDER_DAYS = 7;
 const WEEKLY_INACTIVE_REMINDER_SECONDS = 7 * 24 * 60 * 60;
-const DAILY_RESET_REMINDER_SECONDS = 24 * 60 * 60;
-const DAILY_RESET_REMINDER_HOUR = 7;
+const MORNING_REMINDER_HOUR = 8;
+const HYDRATION_REMINDER_HOUR = 14;
+const MOVE_REMINDER_HOUR = 17;
+const MOVE_REMINDER_MINUTE = 30;
+// Evening "day wrap-up" check-in at 7 PM in the device's local time.
+const DAILY_RESET_REMINDER_HOUR = 19;
 const DAILY_RANDOM_REMINDER_WINDOW_START_HOUR = 9;
 const DAILY_RANDOM_REMINDER_WINDOW_END_HOUR = 21;
 
@@ -75,6 +82,47 @@ const DAILY_RANDOM_REMINDER_COPY = [
     {
         title: "Momentum check",
         body: "A 20-second log can keep your week looking clean.",
+    },
+];
+
+type DailyAuraReminder = {
+    identifier: string;
+    hour: number;
+    minute: number;
+    title: string;
+    body: string;
+};
+
+// Fixed-time daily reminders. Each uses a DAILY trigger so it fires once a day
+// at the given local time without the drift a repeating TIME_INTERVAL causes.
+const DAILY_AURA_REMINDERS: DailyAuraReminder[] = [
+    {
+        identifier: AURA_MORNING_NOTIFICATION_ID,
+        hour: MORNING_REMINDER_HOUR,
+        minute: 0,
+        title: "Good morning ☀️",
+        body: "Kick off your day — log breakfast and your first glass of water.",
+    },
+    {
+        identifier: AURA_HYDRATION_NOTIFICATION_ID,
+        hour: HYDRATION_REMINDER_HOUR,
+        minute: 0,
+        title: "Hydration check 💧",
+        body: "Add a glass of water to keep your streak flowing.",
+    },
+    {
+        identifier: AURA_MOVE_NOTIFICATION_ID,
+        hour: MOVE_REMINDER_HOUR,
+        minute: MOVE_REMINDER_MINUTE,
+        title: "Time to move 🏃",
+        body: "A short walk gets you closer to today's step goal.",
+    },
+    {
+        identifier: AURA_DAILY_RESET_NOTIFICATION_ID,
+        hour: DAILY_RESET_REMINDER_HOUR,
+        minute: 0,
+        title: "Evening check-in 🌙",
+        body: "Wrap up your day — log your meals, water, steps, or workout.",
     },
 ];
 
@@ -110,6 +158,24 @@ async function cancelScheduledNotificationsByPrefix(prefix: string): Promise<voi
     );
 }
 
+// Diagnostic helper: dumps everything currently in the OS notification queue so
+// we can confirm on-device exactly which AURA notifications are scheduled.
+export async function logScheduledAuraNotifications(): Promise<void> {
+    try {
+        const scheduled = await getAllScheduledNotificationsAsync();
+        console.log(
+            `[AURA] ${scheduled.length} scheduled notification(s):`,
+            scheduled.map((item) => ({
+                id: item.identifier,
+                title: item.content.title,
+                trigger: item.trigger,
+            }))
+        );
+    } catch (error) {
+        console.warn("Failed to read scheduled AURA notifications:", error);
+    }
+}
+
 function isCurrentAuraReminderSchedule(
     notification: NotificationRequest | undefined
 ) {
@@ -125,11 +191,13 @@ function isCurrentAuraReminderSchedule(
         return false;
     }
 
+    // Match only on fields that survive the round trip through
+    // getAllScheduledNotificationsAsync. Android does not reliably echo
+    // channelId / categoryIdentifier back, so checking them here produced false
+    // negatives that made scheduling throw and skipped every other reminder.
     return (
         trigger.seconds === REMINDER_INTERVAL_SECONDS &&
-        trigger.repeats === true &&
-        trigger.channelId === AURA_REMINDER_CHANNEL_ID &&
-        notification.content.categoryIdentifier === AURA_REMINDER_CATEGORY_ID
+        trigger.repeats === true
     );
 }
 
@@ -174,22 +242,29 @@ function getSecondsUntil(date: Date): number {
 async function scheduleRandomDailyAuraReminders(): Promise<void> {
     await cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX);
 
-    await Promise.all(
+    await Promise.allSettled(
         Array.from({ length: DAILY_RANDOM_REMINDER_DAYS }, async (_item, index) => {
             const copy = DAILY_RANDOM_REMINDER_COPY[
                 Math.floor(Math.random() * DAILY_RANDOM_REMINDER_COPY.length)
             ];
 
-            await scheduleNotificationAsync({
-                identifier: `${AURA_DAILY_RANDOM_NOTIFICATION_PREFIX}${index}`,
-                content: getAuraReminderContent(false, copy),
-                trigger: {
-                    type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-                    seconds: getSecondsUntil(getRandomDailyReminderDate(index)),
-                    repeats: false,
-                    channelId: AURA_REMINDER_CHANNEL_ID,
-                },
-            });
+            try {
+                await scheduleNotificationAsync({
+                    identifier: `${AURA_DAILY_RANDOM_NOTIFICATION_PREFIX}${index}`,
+                    content: getAuraReminderContent(false, copy),
+                    trigger: {
+                        type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+                        seconds: getSecondsUntil(getRandomDailyReminderDate(index)),
+                        repeats: false,
+                        channelId: AURA_REMINDER_CHANNEL_ID,
+                    },
+                });
+            } catch (error) {
+                console.warn(
+                    `Failed to schedule random daily AURA reminder ${index}:`,
+                    error
+                );
+            }
         })
     );
 }
@@ -211,42 +286,64 @@ async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
     });
 }
 
-async function scheduleDailyResetAuraReminder(): Promise<void> {
-    const nextDate = new Date();
-    nextDate.setHours(DAILY_RESET_REMINDER_HOUR, 0, 0, 0);
-    if (nextDate <= new Date()) {
-        nextDate.setDate(nextDate.getDate() + 1);
-    }
-
-    await cancelScheduledNotificationAsync(AURA_DAILY_RESET_NOTIFICATION_ID);
-    await scheduleNotificationAsync({
-        identifier: AURA_DAILY_RESET_NOTIFICATION_ID,
-        content: getAuraReminderContent(false, {
-            title: "Daily reset is ready",
-            body: "Your AURA day has reset. Set today's tone with water, steps, or breakfast.",
-        }),
-        trigger: {
-            type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-            seconds: getSecondsUntil(nextDate),
-            repeats: true,
-            channelId: AURA_REMINDER_CHANNEL_ID,
-        },
-    });
+async function scheduleDailyAuraReminders(): Promise<void> {
+    await Promise.allSettled(
+        DAILY_AURA_REMINDERS.map(async (reminder) => {
+            try {
+                await cancelScheduledNotificationAsync(reminder.identifier);
+                await scheduleNotificationAsync({
+                    identifier: reminder.identifier,
+                    content: getAuraReminderContent(false, {
+                        title: reminder.title,
+                        body: reminder.body,
+                    }),
+                    trigger: {
+                        type: SchedulableTriggerInputTypes.DAILY,
+                        hour: reminder.hour,
+                        minute: reminder.minute,
+                        channelId: AURA_REMINDER_CHANNEL_ID,
+                    },
+                });
+            } catch (error) {
+                console.warn(
+                    `Failed to schedule daily AURA reminder "${reminder.identifier}":`,
+                    error
+                );
+            }
+        })
+    );
 }
 
 async function scheduleAuraEngagementNotifications(): Promise<void> {
     await createNotificationChannel();
     await createAuraReminderCategory();
-    await Promise.all([
-        scheduleDailyResetAuraReminder(),
+
+    // allSettled so one failing group can never block the others.
+    const results = await Promise.allSettled([
+        scheduleDailyAuraReminders(),
         scheduleRandomDailyAuraReminders(),
         scheduleWeeklyInactiveAuraReminder(),
     ]);
+
+    results.forEach((result) => {
+        if (result.status === "rejected") {
+            console.warn(
+                "AURA engagement notification group failed:",
+                result.reason
+            );
+        }
+    });
+
+    if (__DEV__) {
+        await logScheduledAuraNotifications();
+    }
 }
 
 async function cancelAuraEngagementNotifications(): Promise<void> {
-    await Promise.all([
-        cancelScheduledNotificationAsync(AURA_DAILY_RESET_NOTIFICATION_ID),
+    await Promise.allSettled([
+        ...DAILY_AURA_REMINDERS.map(({ identifier }) =>
+            cancelScheduledNotificationAsync(identifier)
+        ),
         cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX),
         cancelScheduledNotificationAsync(AURA_WEEKLY_INACTIVE_NOTIFICATION_ID),
     ]);
@@ -372,50 +469,51 @@ export async function createNotificationChannel(): Promise<void> {
 }
 
 export async function startAuraReminderNotification(): Promise<void> {
+    const permissions = await getPermissionsAsync();
+    if (!isNotificationPermissionGranted(permissions)) {
+        throw new Error("Notification permission has not been granted.");
+    }
+
+    await createNotificationChannel();
+    await createAuraReminderCategory();
+    await cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID);
+
+    await scheduleNotificationAsync({
+        identifier: AURA_REMINDER_NOTIFICATION_ID,
+        content: getAuraReminderContent(),
+        trigger: {
+            type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: REMINDER_INTERVAL_SECONDS,
+            repeats: true,
+            channelId: AURA_REMINDER_CHANNEL_ID,
+        },
+    });
+
+    // Persist the enabled flag before anything else. Previously a strict trigger
+    // round-trip check ran here and threw on a shape mismatch (common on
+    // Android), which skipped engagement scheduling and left only the 3-hour
+    // reminder alive — the exact "only the 3h works" symptom.
     try {
-        const permissions = await getPermissionsAsync();
-        if (!isNotificationPermissionGranted(permissions)) {
-            throw new Error("Notification permission has not been granted.");
-        }
-
-        await createNotificationChannel();
-        await createAuraReminderCategory();
-        await cancelScheduledNotificationAsync(
-            AURA_REMINDER_NOTIFICATION_ID
+        await AsyncStorage.setItem(
+            AURA_REMINDER_STORAGE_KEY,
+            ENABLED_STORAGE_VALUE
         );
+    } catch (storageError) {
+        await cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID);
+        throw storageError;
+    }
 
-        await scheduleNotificationAsync({
-            identifier: AURA_REMINDER_NOTIFICATION_ID,
-            content: getAuraReminderContent(),
-            trigger: {
-                type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-                seconds: REMINDER_INTERVAL_SECONDS,
-                repeats: true,
-                channelId: AURA_REMINDER_CHANNEL_ID,
-            },
-        });
+    // Engagement notifications are scheduled independently and never throw
+    // (each group is best-effort), so they can't take down the core reminder.
+    await scheduleAuraEngagementNotifications();
 
-        const scheduledReminder = await getScheduledAuraReminder();
-        if (!isCurrentAuraReminderSchedule(scheduledReminder)) {
-            throw new Error("The AURA reminder schedule was not retained.");
-        }
-
-        try {
-            await AsyncStorage.setItem(
-                AURA_REMINDER_STORAGE_KEY,
-                ENABLED_STORAGE_VALUE
-            );
-        } catch (storageError) {
-            await cancelScheduledNotificationAsync(
-                AURA_REMINDER_NOTIFICATION_ID
-            );
-            await cancelAuraEngagementNotifications();
-            throw storageError;
-        }
-
-        await scheduleAuraEngagementNotifications();
-    } catch (error) {
-        throw error;
+    // Best-effort sanity check: log, but never throw, if the reminder somehow
+    // isn't in the queue.
+    const scheduledReminder = await getScheduledAuraReminder();
+    if (!scheduledReminder) {
+        console.warn(
+            "AURA reminder was scheduled but is missing from the notification queue."
+        );
     }
 }
 
@@ -509,5 +607,6 @@ export async function refreshAuraEngagementNotifications(): Promise<void> {
 
         await scheduleAuraEngagementNotifications();
     } catch (error) {
+        console.warn("Failed to refresh AURA engagement notifications:", error);
     }
 }

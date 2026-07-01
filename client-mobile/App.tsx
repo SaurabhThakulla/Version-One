@@ -49,11 +49,12 @@ import { getLocalDateKey } from "./src/utils/date";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
+  onSyncComplete: (syncedCount: number) => void;
   onSyncStart: (pendingCount: number) => void;
 };
 
-function OfflineSyncBridge({ onSyncStart }: OfflineSyncBridgeProps) {
-  useOfflineSync({ onSyncStart });
+function OfflineSyncBridge({ onSyncComplete, onSyncStart }: OfflineSyncBridgeProps) {
+  useOfflineSync({ onSyncComplete, onSyncStart });
   return null;
 }
 
@@ -122,6 +123,14 @@ function App() {
       pendingCount === 1
         ? "Syncing 1 offline update..."
         : `Syncing ${pendingCount} offline updates...`
+    );
+  }, []);
+
+  const handleOfflineSyncComplete = useCallback((syncedCount: number) => {
+    setStatusMsg(
+      syncedCount === 1
+        ? "Offline update synced."
+        : `${syncedCount} offline updates synced.`
     );
   }, []);
 
@@ -369,7 +378,10 @@ function App() {
       persistOptions={queryPersistOptions}
     >
       <SafeAreaProvider>
-        <OfflineSyncBridge onSyncStart={handleOfflineSyncStart} />
+        <OfflineSyncBridge
+          onSyncComplete={handleOfflineSyncComplete}
+          onSyncStart={handleOfflineSyncStart}
+        />
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}

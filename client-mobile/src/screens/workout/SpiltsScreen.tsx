@@ -275,6 +275,7 @@ export default function WorkoutScreen() {
                     buttonText="Create Split"
                     submitText="Create"
                     onCreate={handleCreateSplit}
+                    style={styles.createSplitCard}
                 />
                 <TouchableOpacity
                     activeOpacity={0.86}

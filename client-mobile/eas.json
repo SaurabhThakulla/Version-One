@@ -7,21 +7,20 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {}
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
-      "env": {}
+      "environment": "preview"
     },
     "production-apk": {
       "autoIncrement": true,
       "android": {
         "buildType": "apk"
       },
-      "env": {},
       "environment": "production"
     },
     "test-ads-apk": {
@@ -30,6 +29,7 @@
       "android": {
         "buildType": "apk"
       },
+      "environment": "preview",
       "env": {
         "EXPO_PUBLIC_ENABLE_ADS": "true",
         "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-3940256099942544~3347511713",
@@ -44,7 +44,6 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "env": {},
       "environment": "production"
     }
   },
