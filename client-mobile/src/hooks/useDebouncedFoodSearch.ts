@@ -22,7 +22,7 @@ export function useDebouncedFoodSearch(
 ) {
     const {
         enabled = true,
-        debounceMs = 3000,
+        debounceMs = 500,
         minBackendQueryLength = 2,
     } = options;
     const token = useAuthStore((state) => state.accessToken);

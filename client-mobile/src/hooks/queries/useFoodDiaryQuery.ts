@@ -1,11 +1,12 @@
 import NetInfo from "@react-native-community/netinfo";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
     getFoodDiaryCustomMeals,
     getFoodDiary,
     getMyFoodDiaryFoods,
     getNutritionSummary,
+    NutritionSummaryResponse,
     searchFoodDiaryFoods,
 } from "../../api/foodDiary";
 import { getLocalFoodDiary, getLocalNutritionSummary } from "../../db/offlineFood";
@@ -90,6 +91,7 @@ export function useNutritionSummaryQuery(date?: string) {
         return state.user?.id;
     });
     const { isPremiumUser } = useAdEligibility();
+    const queryClient = useQueryClient();
 
     return useQuery({
         queryKey: queryKeys.foodDiary.nutritionSummary(date),
@@ -105,7 +107,14 @@ export function useNutritionSummaryQuery(date?: string) {
                     state.isConnected === true && state.isInternetReachable !== false;
 
                 if (!isOnline && isPremiumUser && userId) {
-                    return getLocalNutritionSummary(userId, date ?? getLocalDateKey());
+                    const previous = queryClient.getQueryData<NutritionSummaryResponse>(
+                        queryKeys.foodDiary.nutritionSummary(date)
+                    );
+                    return getLocalNutritionSummary(
+                        userId,
+                        date ?? getLocalDateKey(),
+                        previous
+                    );
                 }
 
                 return getNutritionSummary(token, date);

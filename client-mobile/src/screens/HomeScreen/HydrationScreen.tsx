@@ -29,9 +29,9 @@ import type { Hydration, HydrationAction } from "../../api/hydration";
 import {
     createHydrationLog,
     getLocalHydration,
-    markHydrationLogSynced,
     saveHydrationMirror,
 } from "../../db/syncQueue";
+import { createClientMutationId } from "../../db/sqlite";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalDateKey } from "../../utils/date";
@@ -242,39 +242,10 @@ export default function HydrationScreen() {
         };
     }, [localPlan?.hydrationGoalMl]);
 
-    const syncHydrationLogNow = useCallback(async (
-        log: Awaited<ReturnType<typeof createHydrationLog>>
-    ) => {
-        if (!token || !userId || !isOnline) {
-            return;
-        }
-
-        const response = log.action === "goal"
-            ? await setHydrationGoal(
-                token,
-                log.goalMl ?? 0,
-                log.entryDate,
-                log.clientMutationId
-            )
-            : log.action === "increment" || log.action === "decrement"
-                ? await updateHydration(
-                    token,
-                    log.action,
-                    log.entryDate,
-                    log.clientMutationId
-                )
-                : null;
-
-        if (!response) {
-            return;
-        }
-
-        await markHydrationLogSynced(log.clientMutationId, response.hydration.id);
-        await saveHydrationMirror(userId, response.hydration);
-        setOfflineHydration(response.hydration);
-        cacheHydrationResponse(response);
-    }, [cacheHydrationResponse, isOnline, token, userId]);
-
+    // When online we write straight to the server (so the background sync in
+    // useOfflineSync has nothing to replay and can't double-count). We only fall
+    // back to the local queue when offline or when the request fails, reusing the
+    // same clientMutationId so the eventual replay is deduped server-side.
     const savePremiumHydrationAction = useCallback(async (action: HydrationAction) => {
         if (!userId) {
             return;
@@ -290,33 +261,40 @@ export default function HydrationScreen() {
         setOfflineHydration(nextHydration);
         cacheHydrationResponse({ hydration: nextHydration });
 
-        const log = await createHydrationLog({
+        const clientMutationId = createClientMutationId("hydration");
+
+        if (isOnline && token) {
+            try {
+                const response = await updateHydration(
+                    token,
+                    action,
+                    nextHydration.entryDate,
+                    clientMutationId
+                );
+                await saveHydrationMirror(userId, response.hydration);
+                setOfflineHydration(response.hydration);
+                cacheHydrationResponse(response);
+                setFeedback("");
+                return;
+            } catch (error) {
+                console.warn("Hydration sync failed, queuing for retry:", error);
+            }
+        }
+
+        await createHydrationLog({
             userId,
             entryDate: nextHydration.entryDate,
             action,
             intakeMl: nextHydration.intakeMl,
             goalMl: nextHydration.goalMl,
+            clientMutationId,
         });
-
-        if (!isOnline) {
-            setFeedback("Saved offline. We'll sync when you're back online.");
-            return;
-        }
-
-        try {
-            await syncHydrationLogNow(log);
-            setFeedback("");
-        } catch (error) {
-            console.warn("Hydration saved locally but sync failed:", error);
-            setFeedback("Saved offline. We'll retry syncing soon.");
-        }
-    }, [
-        buildOptimisticHydration,
-        cacheHydrationResponse,
-        isOnline,
-        syncHydrationLogNow,
-        userId,
-    ]);
+        setFeedback(
+            isOnline
+                ? "Saved offline. We'll retry syncing soon."
+                : "Saved offline. We'll sync when you're back online."
+        );
+    }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, token, userId]);
 
     const savePremiumHydrationGoal = useCallback(async (goalMlValue: number) => {
         if (!userId) {
@@ -329,35 +307,44 @@ export default function HydrationScreen() {
         setOfflineHydration(nextHydration);
         cacheHydrationResponse({ hydration: nextHydration });
 
+        const clientMutationId = createClientMutationId("hydration");
+
         try {
-            const log = await createHydrationLog({
+            if (isOnline && token) {
+                try {
+                    const response = await setHydrationGoal(
+                        token,
+                        goalMlValue,
+                        nextHydration.entryDate,
+                        clientMutationId
+                    );
+                    await saveHydrationMirror(userId, response.hydration);
+                    setOfflineHydration(response.hydration);
+                    cacheHydrationResponse(response);
+                    setFeedback("");
+                    return;
+                } catch (error) {
+                    console.warn("Hydration goal sync failed, queuing for retry:", error);
+                }
+            }
+
+            await createHydrationLog({
                 userId,
                 entryDate: nextHydration.entryDate,
                 action: "goal",
                 intakeMl: nextHydration.intakeMl,
                 goalMl: nextHydration.goalMl,
+                clientMutationId,
             });
-
-            if (!isOnline) {
-                setFeedback("Saved offline. We'll sync when you're back online.");
-                return;
-            }
-
-            await syncHydrationLogNow(log);
-            setFeedback("");
-        } catch (error) {
-            console.warn("Hydration goal saved locally but sync failed:", error);
-            setFeedback("Saved offline. We'll retry syncing soon.");
+            setFeedback(
+                isOnline
+                    ? "Saved offline. We'll retry syncing soon."
+                    : "Saved offline. We'll sync when you're back online."
+            );
         } finally {
             setOfflineSaving(false);
         }
-    }, [
-        buildOptimisticHydration,
-        cacheHydrationResponse,
-        isOnline,
-        syncHydrationLogNow,
-        userId,
-    ]);
+    }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, token, userId]);
 
     const flushHydration = useCallback(async () => {
         if (isFlushingRef.current || !token) return;

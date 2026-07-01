@@ -27,6 +27,10 @@ type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
 };
 
+type OfflineSyncOptions = {
+    onSyncStart?: (pendingCount: number) => void;
+};
+
 const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload => {
     const nutrientsSnapshot = JSON.parse(row.nutrientsSnapshot) as FoodLogSnapshot;
 
@@ -47,7 +51,8 @@ const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload
     };
 };
 
-export function useOfflineSync() {
+export function useOfflineSync(options: OfflineSyncOptions = {}) {
+    const { onSyncStart } = options;
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
@@ -66,6 +71,15 @@ export function useOfflineSync() {
 
         try {
             const hydrationLogs = await getUnsyncedHydrationLogs(userId);
+            const foodLogs = await getUnsyncedFoodLogs(userId);
+            const pendingCount = hydrationLogs.length + foodLogs.length;
+
+            if (pendingCount === 0) {
+                return;
+            }
+
+            onSyncStart?.(pendingCount);
+
             for (const log of hydrationLogs) {
                 try {
                     if (log.action === "goal") {
@@ -113,7 +127,6 @@ export function useOfflineSync() {
                 }
             }
 
-            const foodLogs = await getUnsyncedFoodLogs(userId);
             for (const log of foodLogs) {
                 try {
                     const response = await addFoodDiaryMeal(token, parseFoodLogPayload(log));
@@ -141,7 +154,7 @@ export function useOfflineSync() {
             isSyncingRef.current = false;
             setIsSyncing(false);
         }
-    }, [isOnline, isPremiumUser, queryClient, token, userId]);
+    }, [isOnline, isPremiumUser, onSyncStart, queryClient, token, userId]);
 
     useEffect(() => {
         let isMounted = true;

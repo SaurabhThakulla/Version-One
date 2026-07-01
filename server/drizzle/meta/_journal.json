@@ -309,6 +309,20 @@
       "when": 1782742486482,
       "tag": "0043_safe_ricochet",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1782910035627,
+      "tag": "0044_offline_mutation_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1782910138962,
+      "tag": "0045_processed_mutations_rls",
+      "breakpoints": true
     }
   ]
 }

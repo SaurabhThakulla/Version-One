@@ -48,8 +48,12 @@ import { registerAuraPushNotifications } from "./src/services/notifications/aura
 import { getLocalDateKey } from "./src/utils/date";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-function OfflineSyncBridge() {
-  useOfflineSync();
+type OfflineSyncBridgeProps = {
+  onSyncStart: (pendingCount: number) => void;
+};
+
+function OfflineSyncBridge({ onSyncStart }: OfflineSyncBridgeProps) {
+  useOfflineSync({ onSyncStart });
   return null;
 }
 
@@ -112,6 +116,14 @@ function App() {
 
     navigationRef.navigate("StepCounterScreen");
   }, [token]);
+
+  const handleOfflineSyncStart = useCallback((pendingCount: number) => {
+    setStatusMsg(
+      pendingCount === 1
+        ? "Syncing 1 offline update..."
+        : `Syncing ${pendingCount} offline updates...`
+    );
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -357,7 +369,7 @@ function App() {
       persistOptions={queryPersistOptions}
     >
       <SafeAreaProvider>
-        <OfflineSyncBridge />
+        <OfflineSyncBridge onSyncStart={handleOfflineSyncStart} />
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}

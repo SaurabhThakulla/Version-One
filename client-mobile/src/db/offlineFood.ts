@@ -654,21 +654,30 @@ export async function getLocalFoodDiary(userId: string, diaryDate: string) {
     } satisfies FoodDiaryResponse;
 }
 
-export async function getLocalNutritionSummary(userId: string, date: string) {
+export async function getLocalNutritionSummary(
+    userId: string,
+    date: string,
+    previous?: NutritionSummaryResponse
+) {
     const diary = await getLocalFoodDiary(userId, date);
 
+    // Consumed totals come from the local diary; goals aren't stored offline, so
+    // carry over the last summary the server returned while online.
     return {
         success: true,
         message: "Fetched offline nutrition summary",
         date,
         caloriesConsumed: diary.meals.reduce((sum, meal) => sum + meal.calories, 0),
-        calorieGoal: 0,
+        calorieGoal: previous?.calorieGoal ?? 0,
         proteinGrams: diary.meals.reduce((sum, meal) => sum + meal.proteinGrams, 0),
         carbsGrams: diary.meals.reduce((sum, meal) => sum + meal.carbsGrams, 0),
         fatGrams: diary.meals.reduce((sum, meal) => sum + meal.fatGrams, 0),
-        proteinGoal: 0,
-        carbsGoal: 0,
-        fatGoal: 0,
+        proteinGoal: previous?.proteinGoal ?? 0,
+        carbsGoal: previous?.carbsGoal ?? 0,
+        fatGoal: previous?.fatGoal ?? 0,
+        saturatedFatGoal: previous?.saturatedFatGoal,
+        transFatGoal: previous?.transFatGoal,
+        cholesterolGoal: previous?.cholesterolGoal,
     } satisfies NutritionSummaryResponse;
 }
 

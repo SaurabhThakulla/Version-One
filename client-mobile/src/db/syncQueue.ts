@@ -33,6 +33,7 @@ type CreateHydrationLogInput = {
     action: Exclude<LocalHydrationAction, "mirror">;
     intakeMl?: number | null;
     goalMl?: number | null;
+    clientMutationId?: string;
 };
 
 export async function enqueueSyncQueue(
@@ -86,7 +87,7 @@ export async function createHydrationLog(input: CreateHydrationLogInput) {
     const db = await getSQLiteDb();
     const createdAt = nowIso();
     const localLogId = createLocalId("hydration");
-    const clientMutationId = createClientMutationId("hydration");
+    const clientMutationId = input.clientMutationId ?? createClientMutationId("hydration");
     const row: HydrationLogRow = {
         localLogId,
         serverLogId: null,
