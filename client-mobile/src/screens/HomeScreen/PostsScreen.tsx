@@ -26,9 +26,8 @@ import CreateActionCard, { type CreateActionImage } from "../../components/ui/Cr
 import NativeAdCard from "../../components/ads/NativeAdCard";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
-import PostCardWithAuthorBanner, {
-    PostCardSkeleton,
-} from "../../components/profile/PostCardWithAuthorBanner";
+import { PostCardSkeleton } from "../../components/profile/PostCardWithAuthorBanner";
+import SavablePostCard from "../../components/profile/SavablePostCard";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
 import {
     addPost,
@@ -42,6 +41,7 @@ import {
     type StreakStory,
 } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
+import { useSavedPostsStore } from "../../store/savedPostsStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useButtonLock } from "../../hooks/useButtonLock";
@@ -229,7 +229,12 @@ export default function FeedScreen() {
     const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
+    const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
     const { isFreeUser } = useAdEligibility();
+
+    useEffect(() => {
+        void hydrateSavedPosts(user?.id ?? null);
+    }, [hydrateSavedPosts, user?.id]);
     const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();
     const [searchQuery, setSearchQuery] = useState("");
     const {
@@ -625,10 +630,13 @@ export default function FeedScreen() {
 
         return (
             <View style={styles.feedItem}>
-                <PostCardWithAuthorBanner
+                <SavablePostCard
                     post={item}
                     initials={getInitials(item.username)}
                     onAuthorPress={() => openProfile(item)}
+                    onToggleSaved={(saved) =>
+                        setToastMsg(saved ? "Saved to your collection" : "Removed from saved")
+                    }
                     voteControl={
                         <VoteControl
                             isVoted={item.userVoted}

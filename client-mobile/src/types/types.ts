@@ -73,6 +73,9 @@ export type RootStackParamList = {
     WorkoutExerciseSelectScreen: {
         splitId: string;
         splitTitle: string;
+        replaceExerciseId?: string;
+        replaceExerciseTitle?: string;
+        replaceOrderIndex?: number;
     };
     Main:
     | {

@@ -18,6 +18,11 @@ type Props = {
     onShare?: () => void;
     onSave?: () => void;
     onMore?: () => void;
+    /**
+     * When provided the save button is controlled by the parent (used by the
+     * saved-posts cache). When omitted it falls back to local toggle state.
+     */
+    isSaved?: boolean;
 };
 
 const formatRelativeTime = (iso: string) => {
@@ -55,11 +60,16 @@ export default function PostCardWithAuthorBanner({
     onAuthorPress,
     onSave,
     onMore,
+    isSaved: isSavedProp,
 }: Props) {
-    const [isSaved, setIsSaved] = useState(false);
+    const [internalSaved, setInternalSaved] = useState(false);
+    const isControlled = isSavedProp !== undefined;
+    const isSaved = isControlled ? isSavedProp : internalSaved;
     const hasDescription = post.description.trim().length > 0;
     const handleSavePress = () => {
-        setIsSaved((current) => !current);
+        if (!isControlled) {
+            setInternalSaved((current) => !current);
+        }
         onSave?.();
     };
 

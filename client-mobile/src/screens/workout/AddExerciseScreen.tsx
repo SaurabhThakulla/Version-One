@@ -16,7 +16,10 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
 import { WorkoutCatalogExercise, WorkoutExercise } from "../../api/workout";
-import { useCreateWorkoutExerciseMutation } from "../../hooks/mutations/useWorkoutMutation";
+import {
+    useCreateWorkoutExerciseMutation,
+    useUpdateWorkoutExerciseMutation,
+} from "../../hooks/mutations/useWorkoutMutation";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useDebounce } from "../../hooks/useDebounce";
 import {
@@ -33,6 +36,9 @@ const PAGE_SIZE = 10;
 type RouteParams = {
     splitId: string;
     splitTitle: string;
+    replaceExerciseId?: string;
+    replaceExerciseTitle?: string;
+    replaceOrderIndex?: number;
 };
 
 type ExerciseInstruction = {
@@ -98,6 +104,7 @@ export default function AddExerciseScreen() {
     const catalogQuery = useWorkoutCatalogQuery();
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const updateExerciseMutation = useUpdateWorkoutExerciseMutation();
     const updateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.updateWorkoutDraft);
     const [search, setSearch] = useState("");
     const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
@@ -107,13 +114,22 @@ export default function AddExerciseScreen() {
 
     const catalogExercises = catalogQuery.data?.exercises ?? [];
     const split = splitQuery.data?.split ?? null;
+    const isReplaceMode = Boolean(params.replaceExerciseId);
+    const exerciseBeingReplaced = useMemo(() => {
+        if (!params.replaceExerciseId) {
+            return null;
+        }
+
+        return split?.exercises.find((exercise) => exercise.id === params.replaceExerciseId) ?? null;
+    }, [params.replaceExerciseId, split?.exercises]);
     const existingCatalogIds = useMemo(() => {
         return new Set(
             (split?.exercises ?? [])
+                .filter((exercise) => exercise.id !== params.replaceExerciseId)
                 .map((exercise) => exercise.exerciseCatalogId)
                 .filter((id): id is string => Boolean(id))
         );
-    }, [split?.exercises]);
+    }, [params.replaceExerciseId, split?.exercises]);
 
     // Input stays instant; the catalog filter runs off a debounced value so
     // typing doesn't re-filter the whole catalog on every keystroke.
@@ -167,6 +183,10 @@ export default function AddExerciseScreen() {
         }
 
         setSelectedIds((current) => {
+            if (isReplaceMode) {
+                return current[exercise.id] ? {} : { [exercise.id]: true };
+            }
+
             const next = { ...current };
             if (next[exercise.id]) {
                 delete next[exercise.id];
@@ -184,6 +204,54 @@ export default function AddExerciseScreen() {
 
         try {
             setIsAdding(true);
+            if (isReplaceMode && params.replaceExerciseId) {
+                const replacement = selectedExercises[0];
+                if (!replacement) {
+                    return;
+                }
+
+                const response = await updateExerciseMutation.mutateAsync({
+                    splitId: split.id,
+                    exerciseId: params.replaceExerciseId,
+                    exerciseCatalogId: replacement.id,
+                    title: replacement.name,
+                    targetMuscle: getPrimaryTarget(replacement),
+                    orderIndex: exerciseBeingReplaced?.orderIndex ?? params.replaceOrderIndex ?? 0,
+                });
+
+                if (!response.success || !response.exercise) {
+                    throw new Error(response.message || "Failed to replace exercise");
+                }
+
+                await updateWorkoutDraft((draft) => {
+                    if (draft.splitId !== split.id) {
+                        return null;
+                    }
+
+                    const currentSplit = draft.split ?? split;
+                    const splitTitle = currentSplit.title || params.splitTitle;
+
+                    return {
+                        splitId: currentSplit.id,
+                        splitTitle,
+                        split: {
+                            ...currentSplit,
+                            exercises: currentSplit.exercises.map((item) =>
+                                item.id === response.exercise!.id ? response.exercise! : item
+                            ),
+                        },
+                        routeParams: {
+                            splitId: currentSplit.id,
+                            splitTitle,
+                            mode: "active" as const,
+                        },
+                    };
+                }, { persistImmediately: true });
+
+                navigation.goBack();
+                return;
+            }
+
             for (const [index, exercise] of selectedExercises.entries()) {
                 const response = await createExerciseMutation.mutateAsync({
                     splitId: split.id,
@@ -234,7 +302,7 @@ export default function AddExerciseScreen() {
             navigation.goBack();
         } catch (error) {
             console.error("Failed to add selected exercises:", error);
-            setToastMsg(error instanceof Error ? error.message : "Failed to add exercise");
+            setToastMsg(error instanceof Error ? error.message : isReplaceMode ? "Failed to replace exercise" : "Failed to add exercise");
         } finally {
             setIsAdding(false);
         }
@@ -249,8 +317,14 @@ export default function AddExerciseScreen() {
                     <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <View style={styles.headerCopy}>
-                    <Text style={styles.headerTitle}>Add Exercise</Text>
-                    <Text style={styles.headerSubtitle}>{params.splitTitle}</Text>
+                    <Text style={styles.headerTitle}>
+                        {isReplaceMode ? "Replace Exercise" : "Add Exercise"}
+                    </Text>
+                    <Text style={styles.headerSubtitle}>
+                        {isReplaceMode
+                            ? `Swap ${params.replaceExerciseTitle ?? exerciseBeingReplaced?.title ?? "exercise"} in ${params.splitTitle}`
+                            : params.splitTitle}
+                    </Text>
                 </View>
             </View>
 
@@ -367,9 +441,15 @@ export default function AddExerciseScreen() {
                         <ActivityIndicator color={colors.onAccent} />
                     ) : (
                         <>
-                            <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
+                            <Ionicons
+                                name={isReplaceMode ? "swap-horizontal-outline" : "add-circle-outline"}
+                                size={20}
+                                color={colors.onAccent}
+                            />
                             <Text style={styles.addButtonText}>
-                                {selectedCount === 1 ? "Add 1 Exercise" : `Add ${selectedCount} Exercises`}
+                                {isReplaceMode
+                                    ? "Replace Exercise"
+                                    : selectedCount === 1 ? "Add 1 Exercise" : `Add ${selectedCount} Exercises`}
                             </Text>
                         </>
                     )}

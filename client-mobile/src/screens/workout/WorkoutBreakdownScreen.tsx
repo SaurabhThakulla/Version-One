@@ -77,6 +77,20 @@ const getStartOfWeek = (date: Date) => {
 const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
     const now = new Date();
 
+    if (timeframe === "Today") {
+        const from = getStartOfDay(now);
+        const to = new Date(from);
+        to.setDate(from.getDate() + 1);
+
+        return [{
+            label: "Today",
+            sessions: sessions.filter((session) => {
+                const date = getCompletedAt(session);
+                return date >= from && date < to;
+            }),
+        }];
+    }
+
     if (timeframe === "Weekly") {
         const start = getStartOfDay(now);
         start.setDate(start.getDate() - 6);

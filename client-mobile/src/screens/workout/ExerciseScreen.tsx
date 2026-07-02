@@ -116,6 +116,7 @@ export default function WorkoutLogScreen() {
     const [pendingDiscardSession, setPendingDiscardSession] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
+    const [exerciseMenuTarget, setExerciseMenuTarget] = useState<WorkoutSplit["exercises"][number] | null>(null);
     const loading = !split && (splitQuery.isLoading || (isReadOnly && historyQuery.isLoading));
     const activeDraftMatchesScreen = Boolean(
         !isReadOnly &&
@@ -581,7 +582,6 @@ export default function WorkoutLogScreen() {
             delete next[setId];
             return next;
         });
-
         try {
             setSaving(true);
             const response = await deleteSetMutation.mutateAsync({
@@ -622,6 +622,24 @@ export default function WorkoutLogScreen() {
 
     const confirmDeleteSet = (setId: string, setNumber: number) => {
         setPendingDeleteSet({ id: setId, setNumber });
+    };
+
+    const handleDeleteDraftSet = (exerciseId: string, draftIndex: number) => {
+        setSetDrafts((prev) => {
+            const drafts = prev[exerciseId] ?? [];
+            const nextDrafts = drafts.filter((_, index) => index !== draftIndex);
+            if (nextDrafts.length === drafts.length) {
+                return prev;
+            }
+
+            const next = { ...prev };
+            if (nextDrafts.length === 0) {
+                delete next[exerciseId];
+            } else {
+                next[exerciseId] = nextDrafts;
+            }
+            return next;
+        });
     };
 
     const getExerciseDrafts = (exerciseId: string) => {
@@ -683,6 +701,17 @@ export default function WorkoutLogScreen() {
         } finally {
             setMutatingExerciseId(null);
         }
+    };
+
+    const handleReplaceExercise = (exercise: WorkoutSplit["exercises"][number]) => {
+        setExerciseMenuTarget(null);
+        navigation.navigate("WorkoutExerciseSelectScreen", {
+            splitId: params.splitId,
+            splitTitle: split?.title ?? params.splitTitle,
+            replaceExerciseId: exercise.id,
+            replaceExerciseTitle: exercise.title,
+            replaceOrderIndex: exercise.orderIndex,
+        });
     };
 
     // Marking a set done is local-only for instant feedback — the logged
@@ -964,13 +993,44 @@ export default function WorkoutLogScreen() {
                                 {!isReadOnly && (
                                     <TouchableOpacity
                                         style={styles.menuBtn}
-                                        onPress={() => void handleDeleteExercise(exercise)}
+                                        onPress={() => {
+                                            setExerciseMenuTarget((current) =>
+                                                current?.id === exercise.id ? null : exercise
+                                            );
+                                        }}
                                         disabled={mutatingExerciseId === exercise.id}
                                     >
-                                        <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
                                     </TouchableOpacity>
                                 )}
                             </View>
+
+                            {!isReadOnly && exerciseMenuTarget?.id === exercise.id && (
+                                <View style={styles.exerciseContextMenu}>
+                                    <TouchableOpacity
+                                        activeOpacity={0.86}
+                                        style={styles.contextMenuItem}
+                                        onPress={() => handleReplaceExercise(exercise)}
+                                    >
+                                        <Ionicons name="swap-horizontal-outline" size={17} color={colors.accent} />
+                                        <Text style={styles.contextMenuText}>Replace Exercise</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        activeOpacity={0.86}
+                                        style={[styles.contextMenuItem, styles.contextMenuDangerItem]}
+                                        onPress={() => {
+                                            setExerciseMenuTarget(null);
+                                            void handleDeleteExercise(exercise);
+                                        }}
+                                        disabled={mutatingExerciseId === exercise.id}
+                                    >
+                                        <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                        <Text style={[styles.contextMenuText, styles.contextMenuDangerText]}>
+                                            Delete Exercise
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
 
 
                             <View style={styles.setHeaderRow}>
@@ -978,6 +1038,7 @@ export default function WorkoutLogScreen() {
                                 <Text style={styles.setHeaderCell}>PREVIOUS</Text>
                                 <Text style={styles.setHeaderCell}>WEIGHT</Text>
                                 <Text style={styles.setHeaderCell}>REPS</Text>
+                                {!isReadOnly && <View style={styles.setDeleteWrap} />}
                                 <View style={styles.setCheckWrap}>
                                     <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
                                 </View>
@@ -1004,18 +1065,7 @@ export default function WorkoutLogScreen() {
                                             isSetCompleted && styles.setRowCompleted,
                                         ]}
                                     >
-                                        {isReadOnly ? (
-                                            <Text style={styles.setCell}>{set.setNumber}</Text>
-                                        ) : (
-                                            <TouchableOpacity
-                                                style={styles.setCellButton}
-                                                activeOpacity={0.7}
-                                                onPress={() => confirmDeleteSet(set.id, set.setNumber)}
-                                                disabled={saving}
-                                            >
-                                                <Text style={styles.setCell}>{set.setNumber}</Text>
-                                            </TouchableOpacity>
-                                        )}
+                                        <Text style={styles.setCell}>{set.setNumber}</Text>
                                         <Text style={styles.setCell}>
                                             {(draft.previousReps ?? String(set.reps))} x {draft.previousWeight ?? String(set.weight)}
                                         </Text>
@@ -1032,6 +1082,7 @@ export default function WorkoutLogScreen() {
                                                         onChangeText={(text) => handleUpdateSetField(set.id, "weight", text)}
                                                         keyboardType="numeric"
                                                         selectTextOnFocus
+                                                        editable={!saving}
                                                         style={styles.setCellInput}
                                                     />
                                                 </View>
@@ -1041,10 +1092,23 @@ export default function WorkoutLogScreen() {
                                                         onChangeText={(text) => handleUpdateSetField(set.id, "reps", text)}
                                                         keyboardType="numeric"
                                                         selectTextOnFocus
+                                                        editable={!saving}
                                                         style={styles.setCellInput}
                                                     />
                                                 </View>
                                             </>
+                                        )}
+                                        {!isReadOnly && (
+                                            <View style={styles.setDeleteWrap}>
+                                                <TouchableOpacity
+                                                    activeOpacity={0.82}
+                                                    style={styles.setDeleteButton}
+                                                    onPress={() => confirmDeleteSet(set.id, set.setNumber)}
+                                                    disabled={saving}
+                                                >
+                                                    <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                                                </TouchableOpacity>
+                                            </View>
                                         )}
                                         <View style={styles.setCheckWrap}>
                                             {isReadOnly ? (
@@ -1103,6 +1167,16 @@ export default function WorkoutLogScreen() {
                                                 style={styles.setCellInput}
                                             />
                                         </View>
+                                        <View style={styles.setDeleteWrap}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.82}
+                                                style={styles.setDeleteButton}
+                                                onPress={() => handleDeleteDraftSet(exercise.id, draftIndex)}
+                                                disabled={saving}
+                                            >
+                                                <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                                            </TouchableOpacity>
+                                        </View>
                                         <View style={styles.setCheckWrap}>
                                             <TouchableOpacity
                                                 activeOpacity={0.86}
@@ -1155,8 +1229,8 @@ export default function WorkoutLogScreen() {
             >
                 <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                     <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Set</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 8 }}>Delete Set</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 18 }}>
                             Delete set {pendingDeleteSet?.setNumber}?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
@@ -1164,13 +1238,13 @@ export default function WorkoutLogScreen() {
                                 onPress={() => setPendingDeleteSet(null)}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={handleDeleteSet}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
-                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
+                                <Text style={{ color: colors.onDanger, fontSize: 13, fontWeight: "700" }}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -1185,8 +1259,8 @@ export default function WorkoutLogScreen() {
             >
                 <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                     <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Finish Workout</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 8 }}>Finish Workout</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 18 }}>
                             Are you sure you want to finish?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
@@ -1194,7 +1268,7 @@ export default function WorkoutLogScreen() {
                                 onPress={() => setPendingEndSession(false)}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: colors.text, fontWeight: "600" }}>Wait</Text>
+                                <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>Wait</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={() => {
@@ -1204,14 +1278,14 @@ export default function WorkoutLogScreen() {
                                 disabled={finishLocked}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.dangerBorder, opacity: finishLocked ? 0.65 : 1 }}
                             >
-                                <Text style={{ color: colors.danger, fontWeight: "700" }}>Discard</Text>
+                                <Text style={{ color: colors.danger, fontSize: 13, fontWeight: "700" }}>Discard</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmFinishSession}
                                 disabled={finishLocked}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger, opacity: finishLocked ? 0.65 : 1 }}
                             >
-                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>
+                                <Text style={{ color: colors.onDanger, fontSize: 13, fontWeight: "700" }}>
                                     {finishLocked ? "Finishing" : "Finish"}
                                 </Text>
                             </TouchableOpacity>
@@ -1228,8 +1302,8 @@ export default function WorkoutLogScreen() {
             >
                 <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                     <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Discard Workout</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 8 }}>Discard Workout</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 18 }}>
                             Discard this workout? Your unsaved workout progress will be lost.
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
@@ -1237,14 +1311,14 @@ export default function WorkoutLogScreen() {
                                 onPress={() => setPendingDiscardSession(false)}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                             >
-                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDiscardWorkout}
                                 disabled={saving}
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger, opacity: saving ? 0.65 : 1 }}
                             >
-                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Discard</Text>
+                                <Text style={{ color: colors.onDanger, fontSize: 13, fontWeight: "700" }}>Discard</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -1281,7 +1355,7 @@ const styles = createThemedStyles((colors) => ({
     headerTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 18,
         flex: 1,
         marginLeft: 12,
     },
@@ -1294,7 +1368,7 @@ const styles = createThemedStyles((colors) => ({
     finishBtnText: {
         color: colors.onAccent,
         fontFamily: fonts.button,
-        fontSize: 15,
+        fontSize: 13,
     },
     statsRow: {
         flexDirection: "row",
@@ -1313,14 +1387,14 @@ const styles = createThemedStyles((colors) => ({
     statLabel: {
         ...type.label,
         color: colors.textTertiary,
-        fontSize: 11,
+        fontSize: 10,
         marginBottom: 6,
         textAlign: "center",
     },
     statValue: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 18,
         textAlign: "center",
     },
     bodiesCard: {
@@ -1350,21 +1424,22 @@ const styles = createThemedStyles((colors) => ({
     activeBadgeLabel: {
         ...type.label,
         color: colors.textTertiary,
-        fontSize: 11,
+        fontSize: 10,
         marginBottom: 4,
     },
     activeBadgeTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 20,
+        fontSize: 18,
         marginBottom: 2,
     },
     activeBadgeSubtitle: {
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 13,
+        fontSize: 12,
     },
     exerciseCard: {
+        position: "relative",
         width: "100%",
         alignSelf: "stretch",
         marginBottom: 14,
@@ -1395,13 +1470,15 @@ const styles = createThemedStyles((colors) => ({
     menuBtn: {
         width: 36,
         height: 36,
+        borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
+        backgroundColor: colors.elevated,
     },
     notesText: {
         color: colors.text,
         fontFamily: fonts.bodyStrong,
-        fontSize: 14,
+        fontSize: 12,
         marginBottom: 16,
     },
     restRow: {
@@ -1412,7 +1489,7 @@ const styles = createThemedStyles((colors) => ({
     },
     restText: {
         color: colors.text,
-        fontSize: 16,
+        fontSize: 14,
     },
     setHeaderRow: {
         flexDirection: "row",
@@ -1423,23 +1500,25 @@ const styles = createThemedStyles((colors) => ({
     setHeaderCell: {
         ...type.label,
         color: colors.textTertiary,
-        fontSize: 11,
+        fontSize: 10,
         flex: 1,
         textAlign: "center",
     },
     setHeaderCheck: {
         color: colors.text,
         width: "60%",
-        fontSize: 11,
+        fontSize: 10,
         textAlign: "center",
         fontWeight: "400",
     },
     setRow: {
+        position: "relative",
         flexDirection: "row",
         alignItems: "center",
         paddingVertical: 14,
         borderTopWidth: 1,
         borderTopColor: colors.border,
+        overflow: "visible",
     },
     setRowAlt: {
         backgroundColor: colors.surfaceMuted,
@@ -1455,12 +1534,9 @@ const styles = createThemedStyles((colors) => ({
         color: colors.text,
         fontFamily: fonts.bodyStrong,
         flex: 1,
-        fontSize: 16,
+        fontSize: 14,
         fontWeight: "700",
         textAlign: "center",
-    },
-    setCellButton: {
-        flex: 1,
     },
     setCellInputWrap: {
         flex: 1,
@@ -1469,12 +1545,25 @@ const styles = createThemedStyles((colors) => ({
     setCellInput: {
         color: colors.accent,
         fontFamily: fonts.bodyStrong,
-        fontSize: 16,
+        fontSize: 14,
         fontWeight: "700",
         textAlign: "center",
         paddingVertical: 0,
         paddingHorizontal: 0,
         minHeight: 24,
+    },
+    setDeleteWrap: {
+        width: 34,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    setDeleteButton: {
+        width: 30,
+        height: 30,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
     },
     setCheckWrap: {
         width: 34,
@@ -1508,6 +1597,7 @@ const styles = createThemedStyles((colors) => ({
     addSetButtonText: {
         color: colors.accent,
         fontFamily: fonts.button,
+        fontSize: 13,
     
     },
     addExerciseCard: {
@@ -1525,12 +1615,12 @@ const styles = createThemedStyles((colors) => ({
     addExerciseTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
-        fontSize: 18,
+        fontSize: 16,
     },
     addExercisepara: {
         color: colors.textTertiary,
         fontFamily: fonts.body,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: "800",
     },
     bottomActionBar: {
@@ -1553,10 +1643,45 @@ const styles = createThemedStyles((colors) => ({
     addExerciseButtonText: {
         color: colors.onAccent,
         fontFamily: fonts.button,
-        fontSize: 15,
+        fontSize: 13,
+    },
+    exerciseContextMenu: {
+        position: "absolute",
+        top: 58,
+        right: 18,
+        width: 196,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: 6,
+        gap: 4,
+        zIndex: 40,
+        elevation: 10,
+    },
+    contextMenuItem: {
+        minHeight: 38,
+        borderRadius: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+        paddingHorizontal: 10,
+        backgroundColor: colors.elevated,
+    },
+    contextMenuDangerItem: {
+        backgroundColor: colors.dangerSoft,
+    },
+    contextMenuText: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 12,
+    },
+    contextMenuDangerText: {
+        color: colors.danger,
     },
     errorText: {
         color: colors.danger,
+        fontSize: 12,
         marginHorizontal: 16,
         marginTop: 10,
     },

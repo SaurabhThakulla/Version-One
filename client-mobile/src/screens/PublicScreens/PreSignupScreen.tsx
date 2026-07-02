@@ -14,14 +14,14 @@ import { colors, createThemedStyles, fonts, radii } from "../../styling/theme";
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-type StepKey = "scan" | "goal" | "profile" | "activity" | "review" | "premium" | "ready";
+type StepKey = "intro" | "scan" | "goal" | "age" | "sex" | "height" | "weight" | "activity" | "review" | "premium" | "ready";
 type GoalKey = "lose" | "muscle" | "healthy" | "stronger" | "tracking";
 type SexKey = "male" | "female" | "other";
 type ActivityKey = "sedentary" | "light" | "active" | "very";
 type PlanKey = "weekly" | "monthly" | "yearly";
 type IconName = keyof typeof Ionicons.glyphMap;
 
-const steps: StepKey[] = ["scan", "goal", "profile", "activity", "review", "premium", "ready"];
+const steps: StepKey[] = ["intro", "scan", "goal", "age", "sex", "height", "weight", "activity", "review", "premium", "ready"];
 const goals: Array<{ key: GoalKey; title: string; icon: IconName }> = [
     { key: "lose", title: "Lose weight", icon: "flame-outline" },
     { key: "muscle", title: "Build muscle", icon: "barbell-outline" },
@@ -34,6 +34,11 @@ const activities: Array<{ key: ActivityKey; title: string; subtitle: string; ico
     { key: "light", title: "Lightly active", subtitle: "Walks or light workouts", icon: "walk-outline" },
     { key: "active", title: "Active", subtitle: "Training 3-5 days/week", icon: "accessibility-outline" },
     { key: "very", title: "Very active", subtitle: "Hard training or active job", icon: "barbell-outline" },
+];
+const sexOptions: Array<{ key: SexKey; title: string; subtitle: string; icon: IconName }> = [
+    { key: "male", title: "Male", subtitle: "Uses male calorie equations", icon: "male-outline" },
+    { key: "female", title: "Female", subtitle: "Uses female calorie equations", icon: "female-outline" },
+    { key: "other", title: "Prefer not to say", subtitle: "Uses a balanced estimate", icon: "person-outline" },
 ];
 const plans: Array<{ key: PlanKey; title: string; price: string; cadence: string; badge?: string }> = [
     { key: "weekly", title: "Weekly", price: "Rs 39", cadence: "per week" },
@@ -86,14 +91,35 @@ function MacroTile({ icon, label, value }: { icon: IconName; label: string; valu
     );
 }
 
-function NumberCard({ label, value, unit, min, max, onChange }: {
-    label: string; value: number; unit: string; min: number; max: number; onChange: (value: number) => void;
+function NumberCard({ label, value, unit, min, max, onChange, icon, helper }: {
+    label: string;
+    value: number;
+    unit: string;
+    min: number;
+    max: number;
+    onChange: (value: number) => void;
+    icon: IconName;
+    helper: string;
 }) {
+    const rangePercent = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+
     return (
-        <View style={styles.sectionCard}>
+        <View style={styles.metricPanel}>
+            <View style={styles.metricVisual}>
+                <View style={styles.metricGlow} />
+                <View style={styles.metricIconRing}>
+                    <Ionicons name={icon} size={36} color={colors.accent} />
+                </View>
+                <Text style={styles.metricValue}>{value}</Text>
+                <Text style={styles.metricUnit}>{unit}</Text>
+                <View style={styles.metricTrack}>
+                    <View style={[styles.metricFill, { width: `${rangePercent}%` }]} />
+                </View>
+            </View>
+
             <View style={styles.cardTitleRow}>
                 <Text style={styles.cardTitle}>{label}</Text>
-                <Text style={styles.cardPill}>{unit}</Text>
+                <Text style={styles.cardPill}>{helper}</Text>
             </View>
             <View style={styles.numberRow}>
                 <TouchableOpacity style={styles.roundBtn} onPress={() => onChange(Math.max(min, value - 1))}>
@@ -198,6 +224,59 @@ export default function PreSignupScreen() {
     const goBack = () => stepIndex > 0 && animateTo(stepIndex - 1);
     const skipCurrent = () => currentStep === "review" ? animateTo(stepIndex + 1) : void finishOnboarding();
 
+    const renderIntroStep = () => (
+        <View style={styles.screenBlock}>
+            <View style={styles.introHero}>
+                <Image source={nutritionBowlImage} style={styles.introImage} resizeMode="cover" />
+                <View style={styles.introOverlay} />
+                <View style={styles.introBadge}>
+                    <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
+                    <Text style={styles.introBadgeText}>Built for daily fitness</Text>
+                </View>
+                <View style={styles.introStatsRow}>
+                    <View style={styles.introStat}>
+                        <Text style={styles.introStatValue}>2.1k</Text>
+                        <Text style={styles.introStatLabel}>kcal</Text>
+                    </View>
+                    <View style={styles.introStat}>
+                        <Text style={styles.introStatValue}>128g</Text>
+                        <Text style={styles.introStatLabel}>protein</Text>
+                    </View>
+                    <View style={styles.introStat}>
+                        <Text style={styles.introStatValue}>3.0L</Text>
+                        <Text style={styles.introStatLabel}>water</Text>
+                    </View>
+                </View>
+            </View>
+            <Text style={styles.eyebrow}>WELCOME</Text>
+            <Text style={styles.title}>What is AuraFix?</Text>
+            <Text style={styles.subtitle}>A simple fitness tracker for meals, workouts, water, and daily targets without making the app feel heavy.</Text>
+            <View style={styles.introFeatureGrid}>
+                <View style={styles.introFeatureCard}>
+                    <View style={styles.introFeatureIcon}>
+                        <Ionicons name="restaurant-outline" size={21} color={colors.accent} />
+                    </View>
+                    <Text style={styles.introFeatureTitle}>Food</Text>
+                    <Text style={styles.introFeatureText}>Log meals and see macros fast.</Text>
+                </View>
+                <View style={styles.introFeatureCard}>
+                    <View style={styles.introFeatureIcon}>
+                        <Ionicons name="barbell-outline" size={21} color={colors.accent} />
+                    </View>
+                    <Text style={styles.introFeatureTitle}>Training</Text>
+                    <Text style={styles.introFeatureText}>Keep routines and progress together.</Text>
+                </View>
+                <View style={styles.introFeatureCard}>
+                    <View style={styles.introFeatureIcon}>
+                        <Ionicons name="water-outline" size={21} color={colors.accent} />
+                    </View>
+                    <Text style={styles.introFeatureTitle}>Water</Text>
+                    <Text style={styles.introFeatureText}>Track hydration with your plan.</Text>
+                </View>
+            </View>
+        </View>
+    );
+
     const renderScanStep = () => (
         <View style={styles.screenBlock}>
             <View style={styles.scanCard}>
@@ -244,7 +323,7 @@ export default function PreSignupScreen() {
                 })}
             </View>
             <View style={styles.insightCard}>
-                <Ionicons name="radio-outline" size={42} color={colors.accent} />
+                <Ionicons name="radio-outline" size={36} color={colors.accent} />
                 <View style={styles.insightCopy}>
                     <Text style={styles.insightTitle}>Personalized plan</Text>
                     <Text style={styles.insightText}>Calories, macros, and workouts tuned to your goal.</Text>
@@ -253,24 +332,112 @@ export default function PreSignupScreen() {
         </View>
     );
 
-    const renderProfileStep = () => (
+    const renderAgeStep = () => (
         <View style={styles.screenBlock}>
-            <Text style={styles.eyebrow}>BASIC INFO</Text>
-            <Text style={styles.title}>Tell us about you</Text>
-            <Text style={styles.subtitle}>Used to calculate your daily calorie needs.</Text>
-            <NumberCard label="Age" value={age} unit="years" min={13} max={90} onChange={setAge} />
-            <View style={styles.sectionCard}>
-                <View style={styles.cardTitleRow}><Text style={styles.cardTitle}>Sex</Text><Text style={styles.cardPill}>for recommendations</Text></View>
-                <View style={styles.segmentRow}>
-                    {(["male", "female", "other"] as SexKey[]).map((item) => (
-                        <TouchableOpacity key={item} style={[styles.segment, sex === item && styles.segmentSelected]} onPress={() => setSex(item)}>
-                            <Text style={[styles.segmentText, sex === item && styles.segmentTextSelected]}>{item[0].toUpperCase() + item.slice(1)}</Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
+            <Text style={styles.eyebrow}>ABOUT YOU</Text>
+            <Text style={styles.title}>How old are you?</Text>
+            <Text style={styles.subtitle}>Age helps tune your daily energy estimate and recovery range.</Text>
+            <NumberCard
+                label="Age"
+                value={age}
+                unit="years"
+                min={13}
+                max={90}
+                onChange={setAge}
+                icon="calendar-clear-outline"
+                helper="baseline"
+            />
+            <View style={styles.profileNote}>
+                <Ionicons name="shield-checkmark-outline" size={24} color={colors.accent} />
+                <Text style={styles.profileNoteText}>Used only to estimate your plan. You can change it later.</Text>
             </View>
-            <NumberCard label="Height" value={heightCm} unit="cm" min={120} max={230} onChange={setHeightCm} />
-            <NumberCard label="Weight" value={weightKg} unit="kg" min={35} max={180} onChange={setWeightKg} />
+        </View>
+    );
+
+    const renderSexStep = () => (
+        <View style={styles.screenBlock}>
+            <Text style={styles.eyebrow}>BODY ESTIMATE</Text>
+            <Text style={styles.title}>Which estimate should we use?</Text>
+            <Text style={styles.subtitle}>This adjusts the calorie math. Choose what fits best.</Text>
+            <View style={styles.sexHero}>
+                <View style={styles.sexHeroRing}>
+                    <Ionicons
+                        name={sexOptions.find((option) => option.key === sex)?.icon ?? "person-outline"}
+                        size={48}
+                        color={colors.accent}
+                    />
+                </View>
+                <Text style={styles.sexHeroText}>
+                    {sexOptions.find((option) => option.key === sex)?.title ?? "Balanced estimate"}
+                </Text>
+            </View>
+            <View style={styles.optionList}>
+                {sexOptions.map((option) => {
+                    const selected = sex === option.key;
+                    return (
+                        <TouchableOpacity
+                            key={option.key}
+                            style={[styles.optionCard, styles.sexOption, selected && styles.optionSelected]}
+                            onPress={() => setSex(option.key)}
+                            activeOpacity={0.84}
+                        >
+                            <View style={styles.optionIcon}>
+                                <Ionicons name={option.icon} size={24} color={colors.accent} />
+                            </View>
+                            <View style={styles.optionCopy}>
+                                <Text style={styles.optionTitle}>{option.title}</Text>
+                                <Text style={styles.optionSubtitle}>{option.subtitle}</Text>
+                            </View>
+                            <SelectCheck selected={selected} />
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+        </View>
+    );
+
+    const renderHeightStep = () => (
+        <View style={styles.screenBlock}>
+            <Text style={styles.eyebrow}>BODY DETAILS</Text>
+            <Text style={styles.title}>What is your height?</Text>
+            <Text style={styles.subtitle}>Height helps estimate your resting calorie burn more accurately.</Text>
+            <NumberCard
+                label="Height"
+                value={heightCm}
+                unit="cm"
+                min={120}
+                max={230}
+                onChange={setHeightCm}
+                icon="resize-outline"
+                helper="measurement"
+            />
+            <View style={styles.measureHintCard}>
+                <View style={styles.measureLineTall} />
+                <View style={styles.measureLineShort} />
+                <Text style={styles.measureHintText}>Stand straight and use your usual measured height.</Text>
+            </View>
+        </View>
+    );
+
+    const renderWeightStep = () => (
+        <View style={styles.screenBlock}>
+            <Text style={styles.eyebrow}>BODY DETAILS</Text>
+            <Text style={styles.title}>What is your current weight?</Text>
+            <Text style={styles.subtitle}>This sets your protein target, water goal, and calorie range.</Text>
+            <NumberCard
+                label="Weight"
+                value={weightKg}
+                unit="kg"
+                min={35}
+                max={180}
+                onChange={setWeightKg}
+                icon="scale-outline"
+                helper="today"
+            />
+            <View style={styles.weightPreviewCard}>
+                <MacroTile icon="barbell-outline" label="Protein" value={`${planSummary.proteinGoal}g`} />
+                <MacroTile icon="water-outline" label="Water" value={`${(planSummary.hydrationGoalMl / 1000).toFixed(1)} L`} />
+            </View>
         </View>
     );
     const renderActivityStep = () => (
@@ -311,7 +478,7 @@ export default function PreSignupScreen() {
                 <View style={styles.starRow}>
                     {[1, 2, 3, 4, 5].map((star) => (
                         <TouchableOpacity key={star} onPress={() => setRating(star)}>
-                            <Ionicons name={star <= rating ? "star" : "star-outline"} size={36} color={star <= rating ? colors.accent : colors.borderStrong} />
+                            <Ionicons name={star <= rating ? "star" : "star-outline"} size={32} color={star <= rating ? colors.accent : colors.borderStrong} />
                         </TouchableOpacity>
                     ))}
                 </View>
@@ -329,7 +496,7 @@ export default function PreSignupScreen() {
                     <Ionicons name="create-outline" size={22} color={colors.textMuted} />
                 </View>
             </View>
-            <View style={styles.quickCard}><Ionicons name="time-outline" size={34} color={colors.accent} /><Text style={styles.quickText}>Takes less than 30 seconds</Text></View>
+            <View style={styles.quickCard}><Ionicons name="time-outline" size={30} color={colors.accent} /><Text style={styles.quickText}>Takes less than 30 seconds</Text></View>
         </View>
     );
 
@@ -375,7 +542,7 @@ export default function PreSignupScreen() {
         return (
             <View style={styles.screenBlock}>
                 <View style={styles.readyBadge}>
-                    <Ionicons name="checkmark-circle" size={56} color={colors.accent} />
+                    <Ionicons name="checkmark-circle" size={50} color={colors.accent} />
                 </View>
                 <Text style={[styles.eyebrow, styles.centerText]}>PLAN READY</Text>
                 <Text style={[styles.title, styles.centerText]}>Your plan is ready</Text>
@@ -398,9 +565,13 @@ export default function PreSignupScreen() {
         );
     };
     const renderStep = () => {
+        if (currentStep === "intro") return renderIntroStep();
         if (currentStep === "scan") return renderScanStep();
         if (currentStep === "goal") return renderGoalStep();
-        if (currentStep === "profile") return renderProfileStep();
+        if (currentStep === "age") return renderAgeStep();
+        if (currentStep === "sex") return renderSexStep();
+        if (currentStep === "height") return renderHeightStep();
+        if (currentStep === "weight") return renderWeightStep();
         if (currentStep === "activity") return renderActivityStep();
         if (currentStep === "review") return renderReviewStep();
         if (currentStep === "premium") return renderPremiumStep();
@@ -472,9 +643,9 @@ const styles = createThemedStyles((colors) => ({
     backButton: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
     hiddenButton: { opacity: 0 },
     logoRow: { flexDirection: "row", alignItems: "center" },
-    logoText: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 24, letterSpacing: 0 },
+    logoText: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 22, letterSpacing: 0 },
     logoTextDark: { color: "#111827" },
-    logoAccent: { color: colors.accent, fontFamily: fonts.display, fontSize: 24, letterSpacing: 0 },
+    logoAccent: { color: colors.accent, fontFamily: fonts.display, fontSize: 22, letterSpacing: 0 },
     skipButton: { minWidth: 54, alignItems: "flex-end", paddingVertical: 8 },
     skipPlaceholder: { width: 54 },
     skipText: { color: "rgba(255,255,255,0.78)", fontFamily: fonts.labelStrong, fontSize: 13 },
@@ -483,9 +654,23 @@ const styles = createThemedStyles((colors) => ({
     screenBlock: { paddingTop: 10 },
     premiumScreen: { paddingTop: 6 },
     eyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, letterSpacing: 2.2, marginBottom: 8 },
-    title: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: 0, marginBottom: 8 },
-    subtitle: { color: "rgba(255,255,255,0.70)", fontFamily: fonts.body, fontSize: 14, lineHeight: 20, marginBottom: 18 },
+    title: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 24, lineHeight: 30, letterSpacing: 0, marginBottom: 8 },
+    subtitle: { color: "rgba(255,255,255,0.70)", fontFamily: fonts.body, fontSize: 13, lineHeight: 19, marginBottom: 16 },
     centerText: { textAlign: "center" },
+    introHero: { height: 254, borderRadius: 22, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.04)", marginBottom: 18 },
+    introImage: { width: "100%", height: "100%" },
+    introOverlay: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.30)" },
+    introBadge: { position: "absolute", left: 14, top: 14, borderRadius: radii.pill, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "rgba(0,0,0,0.62)", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, paddingVertical: 7 },
+    introBadgeText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 11 },
+    introStatsRow: { position: "absolute", left: 12, right: 12, bottom: 12, flexDirection: "row", gap: 8 },
+    introStat: { flex: 1, minHeight: 62, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(0,0,0,0.58)", alignItems: "center", justifyContent: "center" },
+    introStatValue: { color: colors.text, fontFamily: fonts.display, fontSize: 16 },
+    introStatLabel: { marginTop: 2, color: "rgba(255,255,255,0.66)", fontFamily: fonts.body, fontSize: 10 },
+    introFeatureGrid: { flexDirection: "row", gap: 8 },
+    introFeatureCard: { flex: 1, minHeight: 122, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", padding: 10 },
+    introFeatureIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", backgroundColor: "rgba(96,165,250,0.10)", marginBottom: 10 },
+    introFeatureTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
+    introFeatureText: { marginTop: 5, color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 11, lineHeight: 15 },
     scanCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: "rgba(96,165,250,0.06)", shadowColor: colors.accent, shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
     scanFrame: { height: 238, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(255,255,255,0.04)" },
     scanFoodImage: { width: "100%", height: "100%" },
@@ -493,26 +678,45 @@ const styles = createThemedStyles((colors) => ({
     scanPill: { position: "absolute", bottom: 14, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.pill, paddingHorizontal: 13, paddingVertical: 7, borderWidth: 1, borderColor: colors.accent, backgroundColor: "rgba(0,0,0,0.82)" },
     scanPillText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
     macroGrid: { flexDirection: "row", gap: 7, marginTop: 10 },
-    macroTile: { flex: 1, minHeight: 82, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)" },
+    macroTile: { flex: 1, minHeight: 76, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)" },
     macroLabel: { marginTop: 5, color: "rgba(255,255,255,0.72)", fontFamily: fonts.body, fontSize: 10 },
-    macroValue: { marginTop: 3, color: colors.text, fontFamily: fonts.display, fontSize: 18 },
+    macroValue: { marginTop: 3, color: colors.text, fontFamily: fonts.display, fontSize: 16 },
     optionList: { gap: 10 },
     optionCard: { minHeight: 68, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", backgroundColor: "rgba(255,255,255,0.025)", flexDirection: "row", alignItems: "center", padding: 12, gap: 12 },
     activityOption: { minHeight: 76 },
     optionSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.18)", shadowColor: colors.accent, shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
     optionIcon: { width: 48, height: 48, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.55)", backgroundColor: "rgba(96,165,250,0.08)" },
-    optionTitle: { flex: 1, color: colors.text, fontFamily: fonts.display, fontSize: 16, lineHeight: 21 },
+    optionTitle: { flex: 1, color: colors.text, fontFamily: fonts.display, fontSize: 15, lineHeight: 20 },
     optionCopy: { flex: 1, minWidth: 0 },
     optionSubtitle: { marginTop: 3, color: "rgba(255,255,255,0.58)", fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
     checkCircle: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: "rgba(255,255,255,0.42)", alignItems: "center", justifyContent: "center" },
     checkCircleSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
     insightCard: { marginTop: 14, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.05)", padding: 14, flexDirection: "row", alignItems: "center", gap: 14 },
     insightCopy: { flex: 1 },
-    insightTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 15 },
+    insightTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
     insightText: { marginTop: 4, color: "rgba(255,255,255,0.68)", fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
     sectionCard: { borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", backgroundColor: "rgba(255,255,255,0.035)", padding: 14, marginBottom: 10 },
+    metricPanel: { borderRadius: 22, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.045)", padding: 14, marginBottom: 14 },
+    metricVisual: { minHeight: 210, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.08)", borderWidth: 1, borderColor: "rgba(96,165,250,0.24)", marginBottom: 14 },
+    metricGlow: { position: "absolute", width: 168, height: 168, borderRadius: 84, backgroundColor: "rgba(96,165,250,0.14)", top: 22 },
+    metricIconRing: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", backgroundColor: "rgba(0,0,0,0.30)", marginBottom: 10 },
+    metricValue: { color: colors.text, fontFamily: fonts.display, fontSize: 44, lineHeight: 48 },
+    metricUnit: { color: "rgba(255,255,255,0.64)", fontFamily: fonts.labelStrong, fontSize: 11, textTransform: "uppercase", letterSpacing: 1 },
+    metricTrack: { width: "74%", height: 6, borderRadius: radii.pill, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 18, overflow: "hidden" },
+    metricFill: { height: "100%", borderRadius: radii.pill, backgroundColor: colors.accent },
+    profileNote: { minHeight: 58, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+    profileNoteText: { flex: 1, color: "rgba(255,255,255,0.68)", fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
+    sexHero: { minHeight: 154, borderRadius: 22, borderWidth: 1, borderColor: "rgba(96,165,250,0.26)", backgroundColor: "rgba(96,165,250,0.08)", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+    sexHeroRing: { width: 86, height: 86, borderRadius: 43, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.34)", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", marginBottom: 10 },
+    sexHeroText: { color: colors.text, fontFamily: fonts.display, fontSize: 16 },
+    sexOption: { minHeight: 78 },
+    measureHintCard: { minHeight: 68, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
+    measureLineTall: { width: 4, height: 44, borderRadius: radii.pill, backgroundColor: colors.accent },
+    measureLineShort: { width: 4, height: 28, borderRadius: radii.pill, backgroundColor: "rgba(96,165,250,0.45)" },
+    measureHintText: { flex: 1, color: "rgba(255,255,255,0.68)", fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
+    weightPreviewCard: { flexDirection: "row", gap: 10, marginTop: 2 },
     cardTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12, gap: 10 },
-    cardTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 16 },
+    cardTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 15 },
     cardPill: { color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 10, borderRadius: radii.pill, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", paddingHorizontal: 8, paddingVertical: 4, overflow: "hidden" },
     segmentRow: { flexDirection: "row", gap: 8 },
     segment: { flex: 1, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.03)" },
@@ -521,7 +725,7 @@ const styles = createThemedStyles((colors) => ({
     segmentTextSelected: { color: colors.accent },
     numberRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     roundBtn: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", backgroundColor: "rgba(255,255,255,0.06)" },
-    numberValue: { color: colors.accent, fontFamily: fonts.display, fontSize: 31, lineHeight: 36 },
+    numberValue: { color: colors.accent, fontFamily: fonts.display, fontSize: 27, lineHeight: 32 },
     timelineCard: { marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", padding: 14 },
     timelineTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14, marginBottom: 16 },
     timelineTrack: { height: 2, backgroundColor: "rgba(255,255,255,0.28)", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -529,7 +733,7 @@ const styles = createThemedStyles((colors) => ({
     timelineDotActive: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
     reviewCard: { borderRadius: 20, borderWidth: 1.5, borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.07)", padding: 14, marginTop: 10 },
     starRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
-    reviewTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 20, textAlign: "center", marginBottom: 14 },
+    reviewTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 18, textAlign: "center", marginBottom: 14 },
     reviewChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.14)", paddingTop: 14 },
     reviewChip: { width: "48%", minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 8 },
     reviewChipText: { color: colors.text, fontFamily: fonts.body, fontSize: 12 },
@@ -537,7 +741,7 @@ const styles = createThemedStyles((colors) => ({
     reviewInput: { flex: 1, minHeight: 70, color: colors.text, fontFamily: fonts.body, fontSize: 13, textAlignVertical: "top" },
     quickCard: { marginTop: 12, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", minHeight: 56, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
     quickText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
-    paywallTitle: { color: "#111827", fontFamily: fonts.display, fontSize: 22, lineHeight: 28, letterSpacing: 0, marginBottom: 8 },
+    paywallTitle: { color: "#111827", fontFamily: fonts.display, fontSize: 20, lineHeight: 26, letterSpacing: 0, marginBottom: 8 },
     paywallAccent: { color: "#2563EB" },
     paywallSubtitle: { color: "#6B7280", fontFamily: fonts.body, fontSize: 13, lineHeight: 19, marginBottom: 14 },
     compareCard: { borderRadius: 18, backgroundColor: "#FFFFFF", padding: 10, shadowColor: "#111827", shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
@@ -552,14 +756,14 @@ const styles = createThemedStyles((colors) => ({
     featureMark: { width: 64, alignItems: "center" },
     featureMarkPremium: { backgroundColor: "rgba(37,99,235,0.05)", alignSelf: "stretch", justifyContent: "center" },
     featureDash: { color: "#9CA3AF", fontFamily: fonts.display, fontSize: 20 },
-    choosePlanText: { marginTop: 16, marginBottom: 10, textAlign: "center", color: "#111827", fontFamily: fonts.display, fontSize: 16 },
+    choosePlanText: { marginTop: 16, marginBottom: 10, textAlign: "center", color: "#111827", fontFamily: fonts.display, fontSize: 15 },
     planRow: { flexDirection: "row", gap: 9 },
     planCard: { flex: 1, minHeight: 104, borderRadius: 15, borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", paddingHorizontal: 8, shadowColor: "#111827", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
     planSelected: { borderColor: "#2563EB", borderWidth: 2, backgroundColor: "#EEF6FF" },
     planBadge: { position: "absolute", top: -10, borderRadius: radii.pill, overflow: "hidden", backgroundColor: "#2563EB", color: "#FFFFFF", fontFamily: fonts.labelStrong, fontSize: 9, paddingHorizontal: 8, paddingVertical: 4 },
     planTitle: { color: "#111827", fontFamily: fonts.labelStrong, fontSize: 12 },
     planTextSelected: { color: "#2563EB" },
-    planPrice: { marginTop: 5, color: "#111827", fontFamily: fonts.display, fontSize: 22 },
+    planPrice: { marginTop: 5, color: "#111827", fontFamily: fonts.display, fontSize: 20 },
     planCadence: { color: "#6B7280", fontFamily: fonts.body, fontSize: 10 },
     termsText: { marginTop: 12, textAlign: "center", color: "#6B7280", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
     bottomBar: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 12, backgroundColor: "#000000" },
@@ -569,13 +773,13 @@ const styles = createThemedStyles((colors) => ({
     dotActive: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
     ctaButton: { minHeight: 52, borderRadius: 14, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
     premiumCtaButton: { backgroundColor: "#2563EB" },
-    ctaText: { color: "#04111F", fontFamily: fonts.display, fontSize: 16 },
+    ctaText: { color: "#04111F", fontFamily: fonts.display, fontSize: 15 },
     laterButton: { alignItems: "center", paddingTop: 12, paddingBottom: 2 },
     laterText: { color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 13 },
-    readyBadge: { alignSelf: "center", width: 78, height: 78, borderRadius: 39, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.14)", borderWidth: 1, borderColor: colors.accent, marginBottom: 16 },
+    readyBadge: { alignSelf: "center", width: 70, height: 70, borderRadius: 35, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.14)", borderWidth: 1, borderColor: colors.accent, marginBottom: 16 },
     readyGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
     readyMetric: { width: "48%", minHeight: 92, borderRadius: 16, borderWidth: 1, borderColor: "rgba(96,165,250,0.45)", backgroundColor: "rgba(96,165,250,0.10)", alignItems: "center", justifyContent: "center", padding: 10 },
-    readyMetricValue: { marginTop: 6, color: colors.text, fontFamily: fonts.display, fontSize: 17 },
+    readyMetricValue: { marginTop: 6, color: colors.text, fontFamily: fonts.display, fontSize: 15 },
     readyMetricLabel: { marginTop: 2, color: "rgba(255,255,255,0.64)", fontFamily: fonts.body, fontSize: 11 },
     readyList: { marginTop: 14, gap: 8 },
     planReadyRow: { minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.045)", paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 12 },

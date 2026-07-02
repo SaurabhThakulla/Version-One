@@ -37,6 +37,7 @@ export default function WorkoutScreen() {
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
+    const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const totalSets = splits.reduce(
@@ -205,6 +206,18 @@ export default function WorkoutScreen() {
 
             if (!response.success || (!response.split && !response.splitId)) {
                 setError(response.message || "Failed to create split");
+                return;
+            }
+
+            const createdSplitId = response.split?.id ?? response.splitId;
+            const createdSplitTitle = response.split?.title ?? splitTitle;
+            if (createdSplitId) {
+                requestAnimationFrame(() => {
+                    navigation.navigate("WorkoutExerciseSelectScreen", {
+                        splitId: createdSplitId,
+                        splitTitle: createdSplitTitle,
+                    });
+                });
             }
         } catch (createError) {
             console.error("Failed to create split:", createError);
@@ -249,6 +262,19 @@ export default function WorkoutScreen() {
         }
 
         navigation.navigate("Main", { initialTab: "Home" });
+    };
+
+    const openAddExerciseForSplit = (split: WorkoutSplit) => {
+        setSplitMenuTarget(null);
+        navigation.navigate("WorkoutExerciseSelectScreen", {
+            splitId: split.id,
+            splitTitle: split.title,
+        });
+    };
+
+    const requestDeleteSplit = (split: WorkoutSplit) => {
+        setSplitMenuTarget(null);
+        setPendingDeleteSplit(split);
     };
 
     return (
@@ -368,16 +394,41 @@ export default function WorkoutScreen() {
                                                 <Text style={styles.progressText}>{setCount} sets</Text>
                                             </View>
 
-                                            {split.exercises.length > 0 && (
-                                                <View style={styles.previewChipsRow}>
-                                                    {split.exercises.slice(0, 3).map((exercise) => (
-                                                        <View key={exercise.id} style={styles.previewChip}>
-                                                            <Text style={styles.previewChipText}>{exercise.title}</Text>
-                                                        </View>
-                                                    ))}
-                                                </View>
-                                            )}
                                         </TouchableOpacity>
+
+                                        <TouchableOpacity
+                                            activeOpacity={0.82}
+                                            onPress={() => setSplitMenuTarget((current) =>
+                                                current?.id === split.id ? null : split
+                                            )}
+                                            style={styles.moreButton}
+                                            disabled={mutatingSplitId === split.id}
+                                        >
+                                            <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
+                                        </TouchableOpacity>
+
+                                        {splitMenuTarget?.id === split.id && (
+                                            <View style={styles.inlineMenu}>
+                                                <TouchableOpacity
+                                                    activeOpacity={0.86}
+                                                    onPress={() => openAddExerciseForSplit(split)}
+                                                    style={styles.inlineMenuItem}
+                                                >
+                                                    <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
+                                                    <Text style={styles.inlineMenuText}>Add Exercises</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    activeOpacity={0.86}
+                                                    onPress={() => requestDeleteSplit(split)}
+                                                    style={[styles.inlineMenuItem, styles.inlineMenuDangerItem]}
+                                                >
+                                                    <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                                    <Text style={[styles.inlineMenuText, styles.inlineMenuDangerText]}>
+                                                        Delete Split
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        )}
 
                                         <TouchableOpacity
                                             activeOpacity={0.86}
@@ -395,14 +446,6 @@ export default function WorkoutScreen() {
                                             <Ionicons name="arrow-forward-outline" size={17} color={colors.onAccent} />
                                         </TouchableOpacity>
                                     </View>
-
-                                    <TouchableOpacity
-                                        onPress={() => setPendingDeleteSplit(split)}
-                                        style={styles.moreButton}
-                                        disabled={mutatingSplitId === split.id}
-                                    >
-                                        <Ionicons name="trash" size={18} color={colors.danger} />
-                                    </TouchableOpacity>
                                 </View>
                             );
                         })}
