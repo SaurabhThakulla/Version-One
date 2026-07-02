@@ -206,7 +206,7 @@ export const getShop = async (userId: string) => {
             verificationMode: getAdRewardVerificationMode(),
         },
         membershipPlans: planRows
-            .filter((plan) => plan.currency === "INR")
+            .filter((plan) => plan.currency !== "COIN")
             .map((plan) => ({
                 id: plan.id,
                 title: plan.title,
@@ -600,7 +600,7 @@ export const createMembershipOrder = async (
                 and(
                     eq(membershipPlans.id, planId),
                     eq(membershipPlans.active, true),
-                    eq(membershipPlans.currency, "INR")
+                    sql`${membershipPlans.currency} <> 'COIN'`
                 )
             )
             .limit(1);
@@ -742,6 +742,14 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
         }
 
         if (order.status === "paid") {
+            await tx
+                .update(membershipOrders)
+                .set({
+                    amountMinor: input.amountMinor,
+                    currency: input.currency,
+                    updatedAt: new Date(),
+                })
+                .where(eq(membershipOrders.id, order.id));
             return;
         }
 
@@ -774,6 +782,8 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             .update(membershipOrders)
             .set({
                 status: "paid",
+                amountMinor: input.amountMinor,
+                currency: input.currency,
                 provider: "paddle",
                 providerPaymentId: input.providerTransactionId,
                 updatedAt: new Date(),

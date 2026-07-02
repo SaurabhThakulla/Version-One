@@ -58,6 +58,8 @@ export type PaddleMembershipPayment = {
     userId: string;
     planId: string;
     durationDays: number;
+    amountMinor: number;
+    currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
 };
@@ -302,6 +304,13 @@ const normalizeCurrencyCode = (value: string | null | undefined) => {
     return normalized && /^[A-Z]{3}$/.test(normalized) ? normalized : undefined;
 };
 
+const normalizeMembershipCurrency = (value: string | null | undefined) => {
+    const normalized = value?.trim().toUpperCase();
+    return normalized && (normalized === "COIN" || /^[A-Z]{3}$/.test(normalized))
+        ? normalized
+        : undefined;
+};
+
 const getInternalCoinPacks = (): InternalCoinPack[] => [
     {
         id: "coins_100",
@@ -438,6 +447,10 @@ export const validatePaddlePriceIdsOnStartup = async () => {
         return;
     }
 
+    if (process.env.PADDLE_VALIDATE_PRICE_IDS_ON_STARTUP !== "true") {
+        return;
+    }
+
     let apiKey = "";
     try {
         apiKey = getPaddleApiKey();
@@ -530,7 +543,9 @@ const buildMembershipPaymentFromTransaction = (
     providerTransactionId: string,
     customData: Record<string, unknown>,
     order: typeof membershipOrders.$inferSelect,
-    plan: typeof membershipPlans.$inferSelect
+    plan: typeof membershipPlans.$inferSelect,
+    currencyCode?: string | null,
+    amountMinor?: number
 ): PaddleMembershipPayment => {
     const userId = typeof customData.userId === "string" ? customData.userId : order.userId;
     const planId = typeof customData.planId === "string" ? customData.planId : order.planId;
@@ -545,10 +560,19 @@ const buildMembershipPaymentFromTransaction = (
         throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
     }
 
+    const paidAmountMinor = amountMinor ?? order.amountMinor ?? plan.priceMinor;
+    const paidCurrency =
+        normalizeMembershipCurrency(currencyCode) ??
+        normalizeMembershipCurrency(order.currency) ??
+        normalizeMembershipCurrency(plan.currency) ??
+        plan.currency;
+
     return {
         userId,
         planId,
         durationDays,
+        amountMinor: paidAmountMinor,
+        currency: paidCurrency,
         providerTransactionId,
         idempotencyKey,
     };
@@ -905,6 +929,8 @@ export const createPaddleMembershipCheckout = async ({
                 userId,
                 planId: plan.id,
                 durationDays: plan.durationDays,
+                amountMinor: plan.priceMinor,
+                currency: plan.currency,
                 providerTransactionId: transactionId,
                 idempotencyKey,
             } satisfies PaddleMembershipPayment,
@@ -1050,13 +1076,34 @@ export const parsePaddleMembershipPayment = async (
         throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
     }
 
-    return {
-        userId,
-        planId,
-        durationDays,
+    const [order] = await db
+        .select()
+        .from(membershipOrders)
+        .where(eq(membershipOrders.providerOrderId, providerTransactionId))
+        .limit(1);
+
+    if (!order) {
+        throw new PaddleServiceError("Membership order was not found for this Paddle transaction", 404);
+    }
+
+    const [plan] = await db
+        .select()
+        .from(membershipPlans)
+        .where(eq(membershipPlans.id, order.planId))
+        .limit(1);
+
+    if (!plan) {
+        throw new PaddleServiceError("Membership plan not found", 404);
+    }
+
+    return buildMembershipPaymentFromTransaction(
         providerTransactionId,
-        idempotencyKey,
-    };
+        customData,
+        order,
+        plan,
+        event.data?.currency_code,
+        parsePaddleAmountMinor(event.data?.details?.totals?.grand_total)
+    );
 };
 
 export const syncPaddleCoinPackTransaction = async (
@@ -1121,7 +1168,9 @@ export const syncPaddleMembershipTransaction = async (
                 transaction.id!,
                 transaction.custom_data ?? {},
                 order,
-                plan
+                plan,
+                transaction.currency_code,
+                parsePaddleAmountMinor(transaction.details?.totals?.grand_total)
             ),
         notFoundMessage: "Membership order was not found for this Paddle transaction",
         logMessage: "Paddle membership transaction sync failed",

@@ -82,7 +82,10 @@ export const membershipPlans = pgTable(
         check("membership_plans_price_minor_nonnegative", sql`${table.priceMinor} >= 0`),
         check("membership_plans_price_coins_nonnegative", sql`${table.priceCoins} >= 0`),
         check("membership_plans_duration_positive", sql`${table.durationDays} > 0`),
-        check("membership_plans_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
+        check(
+            "membership_plans_currency_valid",
+            sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
     ]
 );
 
@@ -239,7 +242,10 @@ export const membershipOrders = pgTable(
         uniqueIndex("membership_orders_provider_order_idx").on(table.providerOrderId),
         index("membership_orders_user_created_idx").on(table.userId, table.createdAt),
         check("membership_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
-        check("membership_orders_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
+        check(
+            "membership_orders_currency_valid",
+            sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
     ]
 );
 

@@ -28,6 +28,22 @@ const PADDLE_COIN_SCHEMA_STATEMENTS = [
         CONSTRAINT "paddle_coin_orders_currency_valid" CHECK ("currency" ~ '^[A-Z]{3}$')
     )`,
     `ALTER TABLE "membership_plans" ADD COLUMN IF NOT EXISTS "paddle_price_id" text`,
+    `ALTER TABLE "membership_plans" DROP CONSTRAINT IF EXISTS "membership_plans_currency_valid"`,
+    `DO $$ BEGIN
+        ALTER TABLE "membership_plans"
+        ADD CONSTRAINT "membership_plans_currency_valid"
+        CHECK ("currency" = 'COIN' OR "currency" ~ '^[A-Z]{3}$');
+    EXCEPTION
+        WHEN duplicate_object THEN null;
+    END $$`,
+    `ALTER TABLE "membership_orders" DROP CONSTRAINT IF EXISTS "membership_orders_currency_valid"`,
+    `DO $$ BEGIN
+        ALTER TABLE "membership_orders"
+        ADD CONSTRAINT "membership_orders_currency_valid"
+        CHECK ("currency" = 'COIN' OR "currency" ~ '^[A-Z]{3}$');
+    EXCEPTION
+        WHEN duplicate_object THEN null;
+    END $$`,
     `ALTER TABLE "paddle_coin_orders" DROP CONSTRAINT IF EXISTS "paddle_coin_orders_currency_valid"`,
     `DO $$ BEGIN
         ALTER TABLE "paddle_coin_orders"
