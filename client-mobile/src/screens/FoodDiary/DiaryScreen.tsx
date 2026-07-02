@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -192,6 +191,7 @@ const DiaryScreen: React.FC = () => {
     const [calorieGoalFeedback, setCalorieGoalFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
+    const [pendingDeleteFood, setPendingDeleteFood] = useState<FoodDiaryMeal | null>(null);
     const [editingFood, setEditingFood] = useState<FoodDiaryMeal | null>(null);
     const [editQuantityInput, setEditQuantityInput] = useState("");
     const [editFoodFeedback, setEditFoodFeedback] = useState("");
@@ -433,24 +433,21 @@ const DiaryScreen: React.FC = () => {
             return;
         }
 
-        Alert.alert(
-            "Remove food?",
-            "This will remove the food from your diary.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Remove",
-                    style: "destructive",
-                    onPress: () => {
-                        setDeletingMealId(food.id);
-                        void deleteFoodMutation.mutateAsync(food.id)
-                            .then(() => setToastMsg("Food removed from diary"))
-                            .catch(() => setToastMsg("Could not remove food"))
-                            .finally(() => setDeletingMealId(null));
-                    },
-                },
-            ]
-        );
+        setPendingDeleteFood(food);
+    };
+
+    const confirmDeleteFood = () => {
+        const food = pendingDeleteFood;
+        if (!food || deleteFoodMutation.isPending || updateFoodMutation.isPending) {
+            return;
+        }
+
+        setPendingDeleteFood(null);
+        setDeletingMealId(food.id);
+        void deleteFoodMutation.mutateAsync(food.id)
+            .then(() => setToastMsg("Food removed from diary"))
+            .catch(() => setToastMsg("Could not remove food"))
+            .finally(() => setDeletingMealId(null));
     };
 
     return (
@@ -1124,6 +1121,62 @@ const DiaryScreen: React.FC = () => {
                         </View>
                     </View>
                 </KeyboardAvoidingView>
+            </Modal>
+
+            <Modal
+                visible={pendingDeleteFood !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPendingDeleteFood(null)}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.modalCard}>
+                        <View style={styles.modalHeader}>
+                            <View>
+                                <Text style={styles.modalEyebrow}>
+                                    {pendingDeleteFood?.mealType ?? "Food"}
+                                </Text>
+                                <Text style={styles.modalTitle}>Remove food?</Text>
+                            </View>
+
+                            <TouchableOpacity
+                                style={styles.modalCloseBtn}
+                                disabled={deleteFoodMutation.isPending}
+                                onPress={() => setPendingDeleteFood(null)}
+                            >
+                                <X color={colors.textSecondary} size={19} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.modalDescription} numberOfLines={2}>
+                            This will remove {pendingDeleteFood?.name ?? "this food"} from your diary.
+                        </Text>
+
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                style={styles.cancelBtn}
+                                disabled={deleteFoodMutation.isPending}
+                                onPress={() => setPendingDeleteFood(null)}
+                            >
+                                <Text style={styles.cancelBtnText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.removeFoodBtn,
+                                    deleteFoodMutation.isPending && styles.saveFoodBtnDisabled,
+                                ]}
+                                disabled={deleteFoodMutation.isPending}
+                                onPress={confirmDeleteFood}
+                            >
+                                {deleteFoodMutation.isPending ? (
+                                    <ActivityIndicator size="small" color={colors.onDanger} />
+                                ) : (
+                                    <Text style={styles.removeFoodBtnText}>Remove</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
             </Modal>
         </SafeAreaView>
     );

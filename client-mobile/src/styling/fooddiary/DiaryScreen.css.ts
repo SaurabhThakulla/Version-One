@@ -891,6 +891,22 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.button,
         fontSize: 13,
     },
+
+    removeFoodBtn: {
+        minWidth: 92,
+        borderRadius: 10,
+        paddingHorizontal: 15,
+        paddingVertical: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.danger,
+    },
+
+    removeFoodBtnText: {
+        color: colors.onDanger,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
     };
 });
 
