@@ -44,15 +44,11 @@ import { useAuthStore } from "../../store/authStore";
 import { useSavedPostsStore } from "../../store/savedPostsStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import { useButtonLock } from "../../hooks/useButtonLock";
 import { useDebounce } from "../../hooks/useDebounce";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import type { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-
-const ACTIVE_VOTE_COLOR = "#38BDF8";
-const INACTIVE_VOTE_COLOR = "#FFFFFF";
 
 type PostsInfiniteData = InfiniteData<PostsResponse, string | null>;
 type StreakStoriesInfiniteData = InfiniteData<StreakStoriesResponse, string | null>;
@@ -138,34 +134,94 @@ function VoteControl({
     onPress: () => void;
 }) {
     const scale = React.useRef(new Animated.Value(isVoted ? 1.08 : 1)).current;
+    const rotate = React.useRef(new Animated.Value(0)).current;
+    const glow = React.useRef(new Animated.Value(0)).current;
+    const burst = React.useRef(new Animated.Value(0)).current;
+    const hasMounted = React.useRef(false);
 
     useEffect(() => {
-        if (isVoted) {
-            scale.setValue(0.92);
-            Animated.sequence([
-                Animated.timing(scale, {
-                    toValue: 1.28,
-                    duration: 130,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                }),
-                Animated.spring(scale, {
-                    toValue: 1.08,
-                    friction: 4,
-                    tension: 120,
-                    useNativeDriver: true,
-                }),
-            ]).start();
+        if (!hasMounted.current) {
+            hasMounted.current = true;
+            scale.setValue(isVoted ? 1.08 : 1);
             return;
         }
 
-        Animated.timing(scale, {
-            toValue: 1,
-            duration: 120,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-        }).start();
-    }, [isVoted, scale]);
+        scale.stopAnimation();
+        rotate.stopAnimation();
+        glow.stopAnimation();
+        burst.stopAnimation();
+
+        rotate.setValue(0);
+        glow.setValue(0);
+        burst.setValue(0);
+        scale.setValue(isVoted ? 0.84 : 1.16);
+
+        Animated.parallel([
+            Animated.sequence([
+                Animated.spring(scale, {
+                    toValue: isVoted ? 1.26 : 0.92,
+                    friction: 4,
+                    tension: 150,
+                    useNativeDriver: true,
+                }),
+                Animated.spring(scale, {
+                    toValue: isVoted ? 1.08 : 1,
+                    friction: 5,
+                    tension: 115,
+                    useNativeDriver: true,
+                }),
+            ]),
+            Animated.sequence([
+                Animated.timing(rotate, {
+                    toValue: isVoted ? 1 : -1,
+                    duration: 110,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                }),
+                Animated.spring(rotate, {
+                    toValue: 0,
+                    friction: 5,
+                    tension: 130,
+                    useNativeDriver: true,
+                }),
+            ]),
+            Animated.timing(glow, {
+                toValue: 1,
+                duration: isVoted ? 460 : 340,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(burst, {
+                toValue: 1,
+                duration: isVoted ? 520 : 360,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, [burst, glow, isVoted, rotate, scale]);
+
+    const animatedRotation = rotate.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: ["-13deg", "0deg", "13deg"],
+    });
+    const glowOpacity = glow.interpolate({
+        inputRange: [0, 0.16, 1],
+        outputRange: [0, isVoted ? 0.34 : 0.2, 0],
+    });
+    const glowScale = glow.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.72, isVoted ? 1.75 : 1.35],
+    });
+    const burstOpacity = burst.interpolate({
+        inputRange: [0, 0.12, 0.78, 1],
+        outputRange: [0, 1, 1, 0],
+    });
+    const burstScale = burst.interpolate({
+        inputRange: [0, 0.2, 1],
+        outputRange: [0.3, 1, 0.68],
+    });
+    const particleDirection = isVoted ? -1 : 1;
+    const particleColor = isVoted ? colors.accent : colors.textMuted;
 
     return (
         <TouchableOpacity
@@ -173,13 +229,54 @@ function VoteControl({
             onPress={onPress}
             disabled={disabled}
             activeOpacity={0.78}
+            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
         >
+            <Animated.View
+                pointerEvents="none"
+                style={[
+                    styles.voteGlow,
+                    {
+                        backgroundColor: isVoted ? colors.accent : colors.textMuted,
+                        opacity: glowOpacity,
+                        transform: [{ scale: glowScale }],
+                    },
+                ]}
+            />
+            {[0, 1, 2].map((particle) => {
+                const translateX = burst.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, particle === 0 ? -13 : particle === 1 ? 0 : 13],
+                });
+                const translateY = burst.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, particleDirection * (particle === 1 ? 18 : 13)],
+                });
+
+                return (
+                    <Animated.View
+                        key={particle}
+                        pointerEvents="none"
+                        style={[
+                            styles.voteParticle,
+                            {
+                                backgroundColor: particleColor,
+                                opacity: burstOpacity,
+                                transform: [
+                                    { translateX },
+                                    { translateY },
+                                    { scale: burstScale },
+                                ],
+                            },
+                        ]}
+                    />
+                );
+            })}
             <Animated.Text
                 style={[
                     styles.voteInfinityMark,
                     {
-                        color: isVoted ? ACTIVE_VOTE_COLOR : INACTIVE_VOTE_COLOR,
-                        transform: [{ scale }],
+                        color: isVoted ? colors.accent : colors.textSecondary,
+                        transform: [{ scale }, { rotate: animatedRotation }],
                     },
                 ]}
             >
@@ -224,7 +321,8 @@ const StreakStoryCard = React.memo(function StreakStoryCard({
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
     const queryClient = useQueryClient();
-    const [votingPostId, setVotingPostId] = useState<string | null>(null);
+    const pendingVoteIdsRef = React.useRef<Set<string>>(new Set());
+    const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const token = useAuthStore((state) => state.accessToken);
@@ -235,7 +333,6 @@ export default function FeedScreen() {
     useEffect(() => {
         void hydrateSavedPosts(user?.id ?? null);
     }, [hydrateSavedPosts, user?.id]);
-    const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();
     const [searchQuery, setSearchQuery] = useState("");
     const {
         data: postsData,
@@ -454,7 +551,22 @@ export default function FeedScreen() {
         []
     );
 
-    const handleVote = (postId: string) => {
+    const setVotePending = useCallback((postId: string, isPending: boolean) => {
+        const nextPendingVoteIds = new Set(pendingVoteIdsRef.current);
+
+        if (isPending) {
+            nextPendingVoteIds.add(postId);
+        } else {
+            nextPendingVoteIds.delete(postId);
+        }
+
+        pendingVoteIdsRef.current = nextPendingVoteIds;
+        setPendingVoteIds(nextPendingVoteIds);
+    }, []);
+
+    const handleVote = (postToVote: Post) => {
+        const postId = postToVote.id;
+
         if (!token) {
             setToastMsg("You must be logged in to vote");
             return;
@@ -465,29 +577,31 @@ export default function FeedScreen() {
             return;
         }
 
-        if (isVotePending || votingPostId === postId) {
+        if (pendingVoteIdsRef.current.has(postId)) {
             return;
         }
 
-        void runVoteAction(async () => {
-            const previousPostsData = queryClient.getQueryData<PostsInfiniteData>(queryKeys.posts);
+        setVotePending(postId, true);
 
-            await queryClient.cancelQueries({ queryKey: queryKeys.posts });
-            setVotingPostId(postId);
-            queryClient.setQueryData<PostsInfiniteData>(
-                queryKeys.posts,
-                (currentData) => updatePostInPages(currentData, postId, (post) => ({
-                    ...post,
-                    userVoted: !post.userVoted,
-                    votes: post.userVoted ? post.votes - 1 : post.votes + 1,
-                }))
-            );
+        void queryClient.cancelQueries({ queryKey: queryKeys.posts });
+        queryClient.setQueryData<PostsInfiniteData>(
+            queryKeys.posts,
+            (currentData) => updatePostInPages(currentData, postId, (post) => ({
+                ...post,
+                userVoted: !post.userVoted,
+                votes: Math.max(post.votes + (post.userVoted ? -1 : 1), 0),
+            }))
+        );
 
+        void (async () => {
             try {
                 const response = await votePost(token, postId);
 
                 if (!response.success) {
-                    queryClient.setQueryData(queryKeys.posts, previousPostsData);
+                    queryClient.setQueryData<PostsInfiniteData>(
+                        queryKeys.posts,
+                        (currentData) => updatePostInPages(currentData, postId, () => postToVote)
+                    );
                     setToastMsg(response.message || "Failed to vote");
                     return;
                 }
@@ -513,13 +627,16 @@ export default function FeedScreen() {
                     );
                 }
             } catch (error) {
-                queryClient.setQueryData(queryKeys.posts, previousPostsData);
+                queryClient.setQueryData<PostsInfiniteData>(
+                    queryKeys.posts,
+                    (currentData) => updatePostInPages(currentData, postId, () => postToVote)
+                );
                 const message = error instanceof Error ? error.message : "Failed to vote";
                 setToastMsg(message);
             } finally {
-                setVotingPostId(null);
+                setVotePending(postId, false);
             }
-        });
+        })();
     };
 
     const isInitialLoading = isLoading && fetchedPosts.length === 0;
@@ -640,8 +757,8 @@ export default function FeedScreen() {
                     voteControl={
                         <VoteControl
                             isVoted={item.userVoted}
-                            disabled={isVotePending || votingPostId === item.id}
-                            onPress={() => handleVote(item.id)}
+                            disabled={pendingVoteIds.has(item.id)}
+                            onPress={() => handleVote(item)}
                         />
                     }
                 />

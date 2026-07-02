@@ -29,7 +29,9 @@ export const EditTask = z.object({
     description: z.string().trim().min(2).max(50),
 })
 export const UpdateTask = z.object({
-    status:z.boolean()
+    status: z.boolean(),
+    date: z.string().trim().optional(),
+    currentDate: z.string().trim().optional(),
 })
 // Fixed set of post tags. A post no longer has a free-text title — the user
 // picks one of these tags, which is shown highlighted at the top of the post.

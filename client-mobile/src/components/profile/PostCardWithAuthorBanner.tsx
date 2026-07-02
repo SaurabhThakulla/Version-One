@@ -141,8 +141,11 @@ export default function PostCardWithAuthorBanner({
             </View>
 
             <View style={styles.actionBar}>
+                <View style={styles.voteAction}>
+                    {voteControl}
+                </View>
                 <TouchableOpacity
-                    style={styles.saveButton}
+                    style={[styles.saveButton, isSaved && styles.saveButtonActive]}
                     onPress={handleSavePress}
                     activeOpacity={0.72}
                     hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
@@ -152,16 +155,9 @@ export default function PostCardWithAuthorBanner({
                     <Ionicons
                         name={isSaved ? "bookmark" : "bookmark-outline"}
                         size={19}
-                        color={isSaved ? themeColors.accent : themeColors.textSecondary}
+                        color={isSaved ? "#FF0000" : themeColors.textSecondary}
                     />
-                    <Text style={[styles.saveButtonText, isSaved && styles.saveButtonTextActive]}>
-                        {isSaved ? "Saved" : "Save"}
-                    </Text>
                 </TouchableOpacity>
-
-                <View style={styles.voteAction}>
-                    {voteControl}
-                </View>
             </View>
         </View>
     );
@@ -325,13 +321,11 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         gap: 6,
     },
-    saveButtonText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
+    saveButtonActive: {
+        backgroundColor: colors.accent,
     },
     saveButtonTextActive: {
-        color: colors.accent,
+        color: colors.card,
     },
     voteAction: {
         minWidth: 42,

@@ -13,8 +13,8 @@ export const queryKeys = {
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
-        byCategory: function (categoryId?: string | null) {
-            return ["tasks", "category", categoryId ?? "none"] as const;
+        byCategory: function (categoryId?: string | null, date?: string | null) {
+            return ["tasks", "category", categoryId ?? "none", date ?? "today"] as const;
         },
         summary: ["tasks", "summary"] as const,
     },

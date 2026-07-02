@@ -332,6 +332,22 @@ export const styles = createThemedStyles((colors) => ({
         height: 30,
         alignItems: "center",
         justifyContent: "center",
+        position: "relative",
+        overflow: "visible",
+    },
+
+    voteGlow: {
+        position: "absolute",
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+    },
+
+    voteParticle: {
+        position: "absolute",
+        width: 5,
+        height: 5,
+        borderRadius: 999,
     },
 
     voteInfinityMark: {

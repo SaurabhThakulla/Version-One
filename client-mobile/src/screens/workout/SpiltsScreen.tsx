@@ -289,7 +289,14 @@ export default function WorkoutScreen() {
                         </TouchableOpacity>
                         <Text style={styles.sectionTitle}>Your Splits</Text>
                     </View>
-                    <Text style={styles.sectionRight}>{splits.length} total</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.headerBreakdownButton}
+                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                    >
+                        <Ionicons name="analytics-outline" size={14} color={colors.onAccent} />
+                        <Text style={styles.headerBreakdownText}>Breakdown</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <CreateActionCard
@@ -303,15 +310,6 @@ export default function WorkoutScreen() {
                     onCreate={handleCreateSplit}
                     style={styles.createSplitCard}
                 />
-                <TouchableOpacity
-                    activeOpacity={0.86}
-                    style={styles.breakdownButton}
-                    onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                >
-                    <Ionicons name="analytics-outline" size={18} color={colors.onAccent} />
-                    <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
-                </TouchableOpacity>
-
                 <View style={styles.statsRow}>
                     <View style={styles.statCard}>
                         <Text style={styles.statLabel}>Total</Text>
@@ -348,50 +346,47 @@ export default function WorkoutScreen() {
                     <View style={styles.routineList}>
                         {splits.map((split, index) => {
                             const splitColor = splitColors[index % splitColors.length];
+                            const exerciseCount = split.exercises.length;
                             const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
-                            const progress = Math.min(100, split.exercises.length * 20);
+                            const exerciseLabel = exerciseCount === 1 ? "Exercise" : "Exercises";
+                            const setLabel = setCount === 1 ? "Set" : "Sets";
 
                             return (
                                 <View key={split.id} style={styles.routineCardWrap}>
                                     <View style={styles.routineCard}>
-                                        <View style={[styles.cardAccent, { backgroundColor: `${splitColor}26` }]} />
-
                                         <TouchableOpacity
                                             activeOpacity={0.82}
                                             disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
                                             onPress={() => handleViewRoutine(split)}
                                         >
                                             <View style={styles.routineTopRow}>
-                                                <View style={[styles.routineIcon, { backgroundColor: splitColor }]}>
-                                                    <Text style={styles.routineIconText}>
-                                                        {split.title.substring(0, 2).toUpperCase()}
-                                                    </Text>
-                                                </View>
-
                                                 <View style={styles.routineCopy}>
                                                     <Text style={styles.routineTitle}>{split.title}</Text>
                                                     <Text style={styles.routineDescription}>
-                                                        {split.description?.trim() || "Tap to view exercises and sets"}
+                                                        {split.description?.trim() || "Tap to view and manage this split"}
                                                     </Text>
                                                 </View>
                                             </View>
 
-                                            <View style={styles.progressBar}>
-                                                <View
-                                                    style={[
-                                                        styles.progressFill,
-                                                        {
-                                                            width: `${progress}%` as `${number}%`,
-                                                            backgroundColor: splitColor,
-                                                        },
-                                                    ]}
-                                                />
-                                            </View>
-
-                                            <View style={styles.progressBottom}>
-                                                <Text style={styles.progressText}>{split.exercises.length} exercises</Text>
-                                                <Text style={[styles.progressText, { color: splitColor }]}>{progress}%</Text>
-                                                <Text style={styles.progressText}>{setCount} sets</Text>
+                                            <View style={styles.splitMetricsRow}>
+                                                <View style={styles.splitMetricCard}>
+                                                    <View style={[styles.splitMetricIcon, { backgroundColor: `${splitColor}18` }]}>
+                                                        <Ionicons name="barbell-outline" size={16} color={splitColor} />
+                                                    </View>
+                                                    <View>
+                                                        <Text style={styles.splitMetricValue}>{exerciseCount}</Text>
+                                                        <Text style={styles.splitMetricLabel}>{exerciseLabel}</Text>
+                                                    </View>
+                                                </View>
+                                                <View style={styles.splitMetricCard}>
+                                                    <View style={[styles.splitMetricIcon, { backgroundColor: `${splitColor}18` }]}>
+                                                        <Ionicons name="list-outline" size={16} color={splitColor} />
+                                                    </View>
+                                                    <View>
+                                                        <Text style={styles.splitMetricValue}>{setCount}</Text>
+                                                        <Text style={styles.splitMetricLabel}>{setLabel}</Text>
+                                                    </View>
+                                                </View>
                                             </View>
 
                                         </TouchableOpacity>

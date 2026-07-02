@@ -684,9 +684,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             { width: workoutActivityCardWidth },
                         ]}
                     >
-                        <View style={styles.workoutCardBlobOne} />
-                        <View style={styles.workoutCardBlobTwo} />
-
                         <View style={styles.workoutFeatureHeader}>
                             <View style={styles.workoutTopChip}>
                                 <Ionicons name="barbell-outline" size={14} color={colors.text} />
@@ -780,9 +777,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         ]}
                         onPress={handleStepsPress}
                     >
-                        <View style={styles.planActivityBlobOne} />
-                        <View style={styles.planActivityBlobTwo} />
-
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
@@ -790,17 +784,28 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             <Text style={styles.activityTitle}>Steps</Text>
                         </View>
 
-                        <View style={styles.stepsMiniWrap}>
-                            <CircularProgress
-                                progress={stepPercent}
-                                size={88}
-                                strokeWidth={3}
-                                progressColor={colors.accent}
-                                trackColor={colors.border}
-                            >
-                                <Text style={styles.stepsValue}>{stepValueText}</Text>
-                                <Text style={styles.stepsGoal}>/ {stepGoalText}</Text>
-                            </CircularProgress>
+                        <View style={styles.stepsVisualRow}>
+                            <View style={styles.stepsRingWrap}>
+                                <CircularProgress
+                                    progress={stepPercent}
+                                    size={78}
+                                    strokeWidth={3}
+                                    progressColor={colors.accent}
+                                    trackColor={colors.border}
+                                >
+                                    <Text style={styles.stepsValue}>{stepValueText}</Text>
+                                    <Text style={styles.stepsGoal}>steps</Text>
+                                </CircularProgress>
+                            </View>
+
+                            <View style={styles.stepsCopy}>
+                                <Text style={styles.stepsCopyLabel}>Today</Text>
+                                <Text style={styles.stepsCopyValue}>{stepValueText}</Text>
+                                <Text style={styles.stepsTargetText}>Goal {stepGoalText}</Text>
+                                <View style={styles.stepsProgressTrack}>
+                                    <View style={[styles.stepsProgressFill, { width: `${stepPercent}%` }]} />
+                                </View>
+                            </View>
                         </View>
 
                         <View style={styles.activityFooter}>
@@ -819,9 +824,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             { width: planActivityCardWidth },
                         ]}
                     >
-                        <View style={styles.planActivityBlobOne} />
-                        <View style={styles.planActivityBlobTwo} />
-
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="water-outline" size={20} color={colors.accent} />

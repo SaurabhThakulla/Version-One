@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
     View,
     Text,
@@ -6,6 +6,7 @@ import {
     FlatList,
     Modal,
     ActivityIndicator,
+    ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -23,6 +24,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/taskStyles";
 import CreateActionCard from "../../components/ui/CreateActionCard";
+import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
+import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { Category } from "../../api/categories";
@@ -35,30 +38,133 @@ import {
     useDeleteTaskMutation,
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
-import { useButtonLock } from "../../hooks/useButtonLock";
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
+import { getLocalDateKey } from "../../utils/date";
 
 type NavigationProp = NativeStackNavigationProp<any>;
+type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
+type TaskFilter = "all" | "active" | "finished";
+
+type FilterOption = {
+    key: TaskFilter;
+    label: string;
+    icon: IoniconName;
+};
+
+type WeekDay = {
+    key: string;
+    label: string;
+    dateNumber: number;
+    date: Date;
+    isToday: boolean;
+    isSelected: boolean;
+};
 
 type TaskRowProps = {
     item: Task;
     isMutating: boolean;
-    isToggleLocked: boolean;
     onDelete: (taskId: string, taskTitle: string) => void;
-    onToggle: (taskId: string, currentStatus: boolean) => void;
+    onToggle: (task: Task) => void;
+};
+
+const FILTER_OPTIONS: FilterOption[] = [
+    { key: "all", label: "All", icon: "apps-outline" },
+    { key: "active", label: "Active", icon: "sunny-outline" },
+    { key: "finished", label: "Finished", icon: "checkmark-done-outline" },
+];
+
+const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+const isSameDate = (left: Date, right: Date) => getLocalDateKey(left) === getLocalDateKey(right);
+
+const getWeekDays = (selectedDate: Date, today: Date): WeekDay[] => {
+    const start = new Date(selectedDate);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - start.getDay());
+
+    return Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(start);
+        date.setDate(start.getDate() + index);
+
+        return {
+            key: getLocalDateKey(date),
+            label: WEEKDAY_LABELS[date.getDay()],
+            dateNumber: date.getDate(),
+            date,
+            isToday: isSameDate(date, today),
+            isSelected: isSameDate(date, selectedDate),
+        };
+    });
+};
+
+const getHeaderTitle = (selectedDate: Date, today: Date) => {
+    if (isSameDate(selectedDate, today)) {
+        return "TODAY";
+    }
+
+    return WEEKDAY_LABELS[selectedDate.getDay()];
+};
+
+const getHeaderDate = (date: Date) => `${MONTH_LABELS[date.getMonth()]} ${date.getDate()}`;
+
+const getTaskIconName = (task: Task): IoniconName => {
+    const value = `${task.title} ${task.description ?? ""}`.toLowerCase();
+
+    if (value.includes("water") || value.includes("drink") || value.includes("hydration")) {
+        return "water-outline";
+    }
+
+    if (value.includes("workout") || value.includes("exercise") || value.includes("gym")) {
+        return "barbell-outline";
+    }
+
+    if (value.includes("meal") || value.includes("food") || value.includes("diet") || value.includes("protein")) {
+        return "restaurant-outline";
+    }
+
+    if (value.includes("walk") || value.includes("step") || value.includes("run")) {
+        return "footsteps-outline";
+    }
+
+    if (value.includes("sleep") || value.includes("bed")) {
+        return "moon-outline";
+    }
+
+    if (value.includes("read") || value.includes("study")) {
+        return "book-outline";
+    }
+
+    return "checkmark-done-outline";
+};
+
+const updateTaskInResponse = (
+    data: TasksResponse | undefined,
+    taskId: string,
+    updateTask: (task: Task) => Task
+): TasksResponse | undefined => {
+    if (!data) return data;
+
+    return {
+        ...data,
+        tasks: data.tasks.map((task) => (
+            task.id === taskId ? updateTask(task) : task
+        )),
+    };
 };
 
 const TaskRow = memo(function TaskRow({
     item,
     isMutating,
-    isToggleLocked,
     onDelete,
     onToggle,
 }: TaskRowProps) {
     useThemeStore((state) => state.scheme);
     const scale = useSharedValue(1);
     const fillOpacity = useSharedValue(item.status ? 1 : 0);
+    const iconName = getTaskIconName(item);
+    const statusLabel = item.status ? "Finished" : "Pending";
     const animatedCheckStyle = useAnimatedStyle(() => ({
         transform: [{ scale: scale.value }],
     }));
@@ -75,41 +181,90 @@ const TaskRow = memo(function TaskRow({
             withTiming(0.88, { duration: 90 }),
             withSpring(1, { damping: 12, stiffness: 300 })
         );
-        onToggle(item.id, item.status);
+        void Haptics.selectionAsync();
+        onToggle(item);
     };
 
     return (
-        <View style={[styles.taskCard, item.status && styles.taskDone]}>
-            <View style={styles.taskLeft}>
-                <TouchableOpacity
-                    style={styles.checkButton}
-                    onPress={handlePress}
-                    onLongPress={() => {
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                    }}
-                    disabled={isMutating || isToggleLocked || item.id.startsWith("temp-")}
-                >
-                    <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
+        <View style={styles.taskTimelineRow}>
+            <TouchableOpacity
+                style={[
+                    styles.checkButton,
+                    item.status && styles.checkButtonDone,
+                    isMutating && styles.checkButtonMuted,
+                ]}
+                onPress={handlePress}
+                disabled={isMutating || item.id.startsWith("temp-")}
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel={item.status ? "Mark habit pending" : "Mark habit finished"}
+            >
+                <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
+                {item.status ? (
                     <Animated.View style={animatedCheckStyle}>
-                        <Ionicons name="checkmark" size={15} color={colors.onAccent} />
+                        <Ionicons name="checkmark" size={19} color={colors.onAccent} />
                     </Animated.View>
-                </TouchableOpacity>
-                <Text
-                    numberOfLines={1}
-                    style={[styles.taskName, item.status && styles.taskNameDone]}
+                ) : null}
+            </TouchableOpacity>
+
+            <View style={[styles.taskCard, item.status && styles.taskDone]}>
+                <View style={styles.taskIconBox}>
+                    <Ionicons
+                        name={iconName}
+                        size={24}
+                        color={item.status ? colors.textMuted : colors.textSecondary}
+                    />
+                </View>
+
+                <View style={styles.taskCopy}>
+                    <Text
+                        numberOfLines={2}
+                        style={[styles.taskName, item.status && styles.taskNameDone]}
+                    >
+                        {item.title}
+                    </Text>
+                    <View style={styles.taskStatusRow}>
+                        <Ionicons
+                            name={item.status ? "checkmark" : "time-outline"}
+                            size={13}
+                            color={item.status ? colors.textMuted : colors.accent}
+                        />
+                        <Text style={[styles.taskStatusText, item.status && styles.taskStatusTextDone]}>
+                            {statusLabel}
+                        </Text>
+                    </View>
+                </View>
+
+                <TouchableOpacity
+                    style={styles.taskMoreButton}
+                    onPress={() => onDelete(item.id, item.title)}
+                    disabled={isMutating}
+                    activeOpacity={0.72}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete habit"
+                    hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                 >
-                    {item.title}
-                </Text>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={styles.taskTag}>{item.status ? "DONE" : "ACTIVE"}</Text>
-                <TouchableOpacity onPress={() => onDelete(item.id, item.title)} disabled={isMutating}>
-                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                    <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
             </View>
         </View>
     );
 });
+
+function TaskRowSkeleton() {
+    return (
+        <SkeletonPulse style={styles.skeletonRow}>
+            <SkeletonBlock style={styles.skeletonCheck} radius={19} />
+            <View style={styles.skeletonCard}>
+                <SkeletonBlock style={styles.skeletonIconBox} radius={12} />
+                <View style={styles.skeletonCopy}>
+                    <SkeletonBlock style={styles.skeletonLineWide} />
+                    <SkeletonBlock style={styles.skeletonLineNarrow} />
+                </View>
+            </View>
+        </SkeletonPulse>
+    );
+}
 
 export default function TaskScreen() {
     const navigation = useNavigation<NavigationProp>();
@@ -117,39 +272,80 @@ export default function TaskScreen() {
     const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
+    const today = useMemo(() => new Date(), []);
 
+    const [selectedDate, setSelectedDate] = useState(today);
+    const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
-    const [showModal, setShowModal] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
     const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
+    const pendingToggleIdsRef = React.useRef<Set<string>>(new Set());
+    const [pendingToggleIds, setPendingToggleIds] = useState<Set<string>>(() => new Set());
+
     const categoriesQuery = useCategoriesQuery();
-    const tasksQuery = useTasksQuery(selectedCategoryId);
+    const currentDateKey = useMemo(() => getLocalDateKey(today), [today]);
+    const selectedDateKey = useMemo(() => getLocalDateKey(selectedDate), [selectedDate]);
+    const tasksQuery = useTasksQuery(selectedCategoryId, selectedDateKey, currentDateKey);
     const addTaskMutation = useAddTaskMutation();
     const updateTaskMutation = useUpdateTaskMutation();
     const deleteTaskMutation = useDeleteTaskMutation();
-    const { isPending: isTaskTogglePending, runAction: runTaskToggleAction } = useButtonLock();
     const categories = useMemo(function () {
-        return (categoriesQuery.data?.categories ?? []).map(function (cat: Category, index: number) {
-            return {
-                ...cat,
-                color: colors.accent,
-                short: cat.title.substring(0, 2).toUpperCase(),
-            };
-        });
+        return categoriesQuery.data?.categories ?? [];
     }, [categoriesQuery.data?.categories]);
     const tasks = tasksQuery.data?.tasks ?? [];
+    const selectedCategory = categories.find((category: Category) => category.id === selectedCategoryId);
+    const completedCount = tasks.filter((task) => task.status).length;
+    const progressPercent = tasks.length > 0
+        ? Math.round((completedCount / tasks.length) * 100)
+        : 0;
     const loadingCategories = categoriesQuery.isLoading;
     const loadingTasks = tasksQuery.isLoading;
+    const weekDays = useMemo(
+        () => getWeekDays(selectedDate, today),
+        [selectedDate, today]
+    );
+    const headerTitle = getHeaderTitle(selectedDate, today);
+    const headerDate = getHeaderDate(selectedDate);
+    const canCreateTask = Boolean(token && selectedCategoryId);
+
+    const visibleTasks = useMemo(() => {
+        if (taskFilter === "active") {
+            return tasks.filter((task) => !task.status);
+        }
+
+        if (taskFilter === "finished") {
+            return tasks.filter((task) => task.status);
+        }
+
+        return tasks;
+    }, [taskFilter, tasks]);
 
     useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
     useRefreshOnFocus(tasksQuery.refetch, Boolean(token && selectedCategoryId));
 
     useEffect(() => {
-        if (!selectedCategoryId && categories.length > 0) {
+        if (selectedCategoryId && categories.some((category) => category.id === selectedCategoryId)) {
+            return;
+        }
+
+        if (categories.length > 0) {
             setSelectedCategoryId(categories[0].id);
         }
     }, [categories, selectedCategoryId]);
+
+    const setTaskTogglePending = useCallback((taskId: string, isPending: boolean) => {
+        const nextPendingToggleIds = new Set(pendingToggleIdsRef.current);
+
+        if (isPending) {
+            nextPendingToggleIds.add(taskId);
+        } else {
+            nextPendingToggleIds.delete(taskId);
+        }
+
+        pendingToggleIdsRef.current = nextPendingToggleIds;
+        setPendingToggleIds(nextPendingToggleIds);
+    }, []);
 
     const handleCreateTask = async (title: string, description: string) => {
         if (!title.trim() || !selectedCategoryId || !token) return;
@@ -164,62 +360,77 @@ export default function TaskScreen() {
                 categoryId: selectedCategoryId,
             });
             if (response.success) {
-                setToastMsg(`Task "${title}" created!`);
+                setToastMsg(`Habit "${title}" created.`);
             } else {
-                setToastMsg(response.message || "Failed to create task");
+                setToastMsg(response.message || "Failed to create habit");
             }
         } catch (error) {
-            setToastMsg("Failed to create task");
+            setToastMsg("Failed to create habit");
         } finally {
             setMutatingTaskId(null);
         }
     };
 
-    const handleToggleTask = (taskId: string, currentStatus: boolean) => {
+    const handleToggleTask = (taskToToggle: Task) => {
         if (!token || !selectedCategoryId) return;
 
-        if (taskId.startsWith("temp-")) {
-            setToastMsg("Please wait for task sync");
+        if (taskToToggle.id.startsWith("temp-")) {
+            setToastMsg("Please wait for habit sync");
             return;
         }
 
-        void runTaskToggleAction(async () => {
-            const nextStatus = !currentStatus;
-            const tasksQueryKey = queryKeys.tasks.byCategory(selectedCategoryId);
-            const previousTasks = queryClient.getQueryData<TasksResponse>(tasksQueryKey);
+        if (pendingToggleIdsRef.current.has(taskToToggle.id)) {
+            return;
+        }
 
-            setMutatingTaskId(taskId);
-            if (previousTasks) {
-                queryClient.setQueryData<TasksResponse>(tasksQueryKey, {
-                    ...previousTasks,
-                    tasks: previousTasks.tasks.map((task) =>
-                        task.id === taskId
-                            ? { ...task, status: nextStatus }
-                            : task
-                    ),
-                });
-            }
+        const nextStatus = !taskToToggle.status;
+        const tasksQueryKey = queryKeys.tasks.byCategory(selectedCategoryId, selectedDateKey);
 
+        setTaskTogglePending(taskToToggle.id, true);
+        void queryClient.cancelQueries({ queryKey: tasksQueryKey });
+        queryClient.setQueryData<TasksResponse>(
+            tasksQueryKey,
+            (currentData) => updateTaskInResponse(
+                currentData,
+                taskToToggle.id,
+                (task) => ({ ...task, status: nextStatus })
+            )
+        );
+
+        void (async () => {
             try {
                 const response = await updateTaskMutation.mutateAsync({
-                    taskId,
+                    taskId: taskToToggle.id,
                     status: nextStatus,
+                    date: selectedDateKey,
+                    currentDate: currentDateKey,
                 });
+
                 if (!response.success) {
-                    if (previousTasks) {
-                        queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
-                    }
-                    setToastMsg(response.message || "Failed to update task");
+                    queryClient.setQueryData<TasksResponse>(
+                        tasksQueryKey,
+                        (currentData) => updateTaskInResponse(
+                            currentData,
+                            taskToToggle.id,
+                            () => taskToToggle
+                        )
+                    );
+                    setToastMsg(response.message || "Failed to update habit");
                 }
             } catch (error) {
-                if (previousTasks) {
-                    queryClient.setQueryData<TasksResponse>(tasksQueryKey, previousTasks);
-                }
-                setToastMsg("Failed to update task");
+                queryClient.setQueryData<TasksResponse>(
+                    tasksQueryKey,
+                    (currentData) => updateTaskInResponse(
+                        currentData,
+                        taskToToggle.id,
+                        () => taskToToggle
+                    )
+                );
+                setToastMsg("Failed to update habit");
             } finally {
-                setMutatingTaskId(null);
+                setTaskTogglePending(taskToToggle.id, false);
             }
-        });
+        })();
     };
 
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
@@ -237,124 +448,252 @@ export default function TaskScreen() {
             if (!taskToDelete.id.startsWith("temp-")) {
                 const response = await deleteTaskMutation.mutateAsync(taskToDelete.id);
                 if (!response.success) {
-                    setToastMsg(response.message || "Failed to delete task");
+                    setToastMsg(response.message || "Failed to delete habit");
                     return;
                 }
             }
 
-            setToastMsg(`Task "${taskToDelete.title}" deleted.`);
+            setToastMsg(`Habit "${taskToDelete.title}" deleted.`);
         } catch (error) {
-            setToastMsg("Failed to delete task");
+            setToastMsg("Failed to delete habit");
         } finally {
             setPendingDelete(null);
             setMutatingTaskId(null);
         }
     };
 
-    const selectedCategory = categories.find(c => c.id === selectedCategoryId);
-    const completedCount = tasks.filter(t => t.status).length;
+
+ 
+
+    const renderCreateButton = (openCreateModal: () => void) => {
+        const handleOpenCreate = () => {
+            if (!canCreateTask) {
+                setToastMsg("No task category available yet.");
+                return;
+            }
+
+            openCreateModal();
+        };
+
+        return (
+            <TouchableOpacity
+                style={styles.createHabitButton}
+                onPress={handleOpenCreate}
+                activeOpacity={0.86}
+                accessibilityRole="button"
+                accessibilityLabel="Create a new habit"
+            >
+                <Text style={styles.createHabitButtonText}>Create a New Habit</Text>
+            </TouchableOpacity>
+        );
+    };
+
+    const renderListHeader = (openCreateModal: () => void) => {
+        const handleOpenCreate = () => {
+            if (!canCreateTask) {
+                setToastMsg("No task category available yet.");
+                return;
+            }
+
+            openCreateModal();
+        };
+
+        return (
+            <View style={styles.listHeader}>
+                <View style={styles.topHeader}>
+                    <View style={styles.headerLeft}>
+                        {categoryIdFromRoute ? (
+                            <TouchableOpacity
+                                style={styles.backButton}
+                                onPress={() => navigation.goBack()}
+                                activeOpacity={0.74}
+                                accessibilityRole="button"
+                                accessibilityLabel="Go back"
+                            >
+                                <Ionicons name="chevron-back" size={22} color={colors.text} />
+                            </TouchableOpacity>
+                        ) : null}
+
+                        <View>
+                            <Text style={styles.headerTitle}>{headerTitle}</Text>
+                            <Text style={styles.headerDate}>{headerDate}</Text>
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        style={styles.headerAddButton}
+                        onPress={handleOpenCreate}
+                        activeOpacity={0.82}
+                        accessibilityRole="button"
+                        accessibilityLabel="Create a new habit"
+                    >
+                        <Ionicons name="add" size={28} color={colors.onAccent} />
+                    </TouchableOpacity>
+                </View>
+
+                <View style={styles.weekPanel}>
+                    {weekDays.map((day) => (
+                        <TouchableOpacity
+                            key={day.key}
+                            style={styles.weekDay}
+                            onPress={() => setSelectedDate(day.date)}
+                            activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${day.label} ${day.dateNumber}`}
+                        >
+                            <Text style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}>
+                                {day.label}
+                            </Text>
+                            <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
+                                <Text style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}>
+                                    {day.dateNumber}
+                                </Text>
+                            </View>
+                            <View style={[styles.weekIndicator, day.isSelected && styles.weekIndicatorSelected]} />
+                        </TouchableOpacity>
+                    ))}
+                </View>
+
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.filterRail}
+                >
+                    {FILTER_OPTIONS.map((option) => {
+                        const selected = taskFilter === option.key;
+
+                        return (
+                            <TouchableOpacity
+                                key={option.key}
+                                style={[styles.filterChip, selected && styles.filterChipActive]}
+                                onPress={() => setTaskFilter(option.key)}
+                                activeOpacity={0.82}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${option.label} habits`}
+                            >
+                                {option.key !== "all" ? (
+                                    <Ionicons
+                                        name={option.icon}
+                                        size={16}
+                                        color={selected ? colors.onAccent : colors.textMuted}
+                                    />
+                                ) : null}
+                                <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>
+                                    {option.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
+
+                <View style={styles.sectionHeaderRow}>
+                    <View>
+                        <Text style={styles.sectionTitle}>
+                            {taskFilter === "finished" ? "FINISHED" : taskFilter === "active" ? "ACTIVE" : "ANYTIME"}
+                        </Text>
+                        {selectedCategory ? (
+                            <Text style={styles.sectionSubtitle} numberOfLines={1}>
+                                {selectedCategory.title}
+                            </Text>
+                        ) : null}
+                    </View>
+                    <Text style={styles.sectionCount}>{completedCount}/{tasks.length}</Text>
+                </View>
+            </View>
+        );
+    };
+
+    const renderEmptyState = () => {
+        if (tasksQuery.isError) {
+            return (
+                <View style={styles.emptyState}>
+                    <View style={styles.emptyIconWrap}>
+                        <Ionicons name="cloud-offline-outline" size={28} color={colors.textMuted} />
+                    </View>
+                    <Text style={styles.emptyStateTitle}>Couldn't load habits</Text>
+                    <Text style={styles.emptyStateSubtitle}>
+                        Reopen this screen to try again.
+                    </Text>
+                </View>
+            );
+        }
+
+        if (loadingTasks) {
+            return (
+                <View>
+                    {[0, 1, 2, 3].map((key) => (
+                        <TaskRowSkeleton key={`task-skeleton-${key}`} />
+                    ))}
+                </View>
+            );
+        }
+
+        const emptyCopy = taskFilter === "finished"
+            ? { title: "Nothing finished yet", subtitle: "Check off a habit and it'll show up here." }
+            : taskFilter === "active"
+                ? { title: "All caught up", subtitle: "No active habits left for this day." }
+                : { title: "No habits here yet", subtitle: "Create your first habit to start building a routine." };
+
+        return (
+            <View style={styles.emptyState}>
+                <View style={styles.emptyIconWrap}>
+                    <Ionicons name="leaf-outline" size={28} color={colors.accent} />
+                </View>
+                <Text style={styles.emptyStateTitle}>{emptyCopy.title}</Text>
+                <Text style={styles.emptyStateSubtitle}>{emptyCopy.subtitle}</Text>
+            </View>
+        );
+    };
 
     if (loadingCategories) {
         return (
-            <View style={[styles.container, { alignItems: "center", justifyContent: "center" }]}>
+            <SafeAreaView style={[styles.container, styles.centered]}>
                 <ActivityIndicator color={colors.accent} />
-            </View>
+            </SafeAreaView>
         );
     }
 
     return (
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            {/* Header */}
-            {categoryIdFromRoute && (
-                <View style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    paddingHorizontal: 16,
-                    paddingVertical: 12,
-                    backgroundColor: colors.card,
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.border,
-                }}>
-                    <TouchableOpacity
-                        onPress={() => navigation.goBack()}
-                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
-                    >
-                        <Ionicons name="arrow-back" size={20} color={colors.text} />
-                    </TouchableOpacity>
-                    <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
-                        {selectedCategory?.title} Tasks
-                    </Text>
-                </View>
-            )}
 
-            {/* Category Tabs */}
-            <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 8, textTransform: "uppercase" }}>
-                    Categories
-                </Text>
-            </View>
             <CreateActionCard
-                title="Add Tasks"
-                description="Create and Manage your Tasks."
-                iconName="view-grid-plus-outline"
-                buttonText="Create Task"
-                eyebrow="Tasks Tools"
-                helperText="Workout, diet, habits"
+                title="Create a New Habit"
+                description={`Add it to ${selectedCategory?.title ?? "today"}.`}
+                iconName="plus-circle-outline"
+                buttonText="Create Habit"
+                eyebrow="Task Log"
+                helperText="Daily habit"
+                modalTitle="Create a New Habit"
+                titleLabel="Habit"
+                titlePlaceholder="Drink 8 cups of water"
+                descriptionLabel="Notes"
+                descriptionPlaceholder="Optional details"
+                submitText="Create"
                 accentColor={colors.accent}
                 onCreate={handleCreateTask}
+                renderTrigger={(openCreateModal) => (
+                    <FlatList
+                        data={loadingTasks || tasksQuery.isError ? [] : visibleTasks}
+                        keyExtractor={(item) => item.id}
+                        style={styles.logList}
+                        contentContainerStyle={styles.taskList}
+                        ListHeaderComponent={renderListHeader(openCreateModal)}
+                        ListEmptyComponent={renderEmptyState}
+                        ListFooterComponent={renderCreateButton(openCreateModal)}
+                        showsVerticalScrollIndicator={false}
+                        extraData={`${taskFilter}-${pendingToggleIds.size}-${mutatingTaskId ?? ""}`}
+                        renderItem={({ item }) => (
+                            <TaskRow
+                                item={item}
+                                isMutating={mutatingTaskId === item.id || pendingToggleIds.has(item.id)}
+                                onDelete={handleDeleteTask}
+                                onToggle={handleToggleTask}
+                            />
+                        )}
+                    />
+                )}
             />
-
-            {/* Stats */}
-            <View style={styles.statsRow}>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>TOTAL</Text>
-                    <Text style={styles.statValue}>{tasks.length}</Text>
-                </View>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>DONE</Text>
-                    <Text style={styles.statValue}>{completedCount}</Text>
-                </View>
-            </View>
-
-            {/* Tasks List */}
-            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginHorizontal: 16, marginBottom: 8, textTransform: "uppercase" }}>
-                {selectedCategory?.title} Tasks
-            </Text>
-
-            {tasksQuery.isError ? (
-                <Text style={{ color: colors.danger, marginHorizontal: 16, marginTop: 20 }}>
-                    Could not load tasks. Pull back here or reopen the screen to retry.
-                </Text>
-            ) : loadingTasks ? (
-                <ActivityIndicator color={colors.accent} style={{ marginTop: 20 }} />
-            ) : (
-                <FlatList
-                    data={tasks}
-                    keyExtractor={item => item.id}
-                    contentContainerStyle={styles.taskList}
-                    removeClippedSubviews
-                    getItemLayout={(_, index) => ({
-                        length: 64,
-                        offset: 64 * index,
-                        index,
-                    })}
-                    ListEmptyComponent={
-                        <Text style={{ color: colors.textSecondary, textAlign: "center", paddingVertical: 28 }}>
-                            No tasks yet
-                        </Text>
-                    }
-                    renderItem={({ item }) => (
-                        <TaskRow
-                            item={item}
-                            isMutating={mutatingTaskId === item.id}
-                            isToggleLocked={isTaskTogglePending}
-                            onDelete={handleDeleteTask}
-                            onToggle={handleToggleTask}
-                        />
-                    )}
-                />
-            )}
 
             <Modal
                 visible={!!pendingDelete}
@@ -362,129 +701,31 @@ export default function TaskScreen() {
                 animationType="fade"
                 onRequestClose={() => setPendingDelete(null)}
             >
-                <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
-                    <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Task</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                <View style={styles.deleteBackdrop}>
+                    <View style={styles.deleteDialog}>
+                        <Text style={styles.deleteTitle}>Delete Habit</Text>
+                        <Text style={styles.deleteMessage}>
                             Delete "{pendingDelete?.title}"?
                         </Text>
-                        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                        <View style={styles.deleteActions}>
                             <TouchableOpacity
                                 onPress={() => setPendingDelete(null)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
+                                style={styles.deleteCancelButton}
+                                activeOpacity={0.76}
                             >
-                                <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                <Text style={styles.deleteCancelText}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDeleteTask}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
+                                style={styles.deleteConfirmButton}
+                                activeOpacity={0.76}
                             >
-                                <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
+                                <Text style={styles.deleteConfirmText}>Delete</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
                 </View>
             </Modal>
-            {/* Category Detail Modal */}
-            <Modal
-                visible={showModal}
-                transparent={false}
-                animationType="slide"
-                onRequestClose={() => setShowModal(false)}
-            >
-                <SafeAreaView style={{ flex: 1, backgroundColor: colors.card }}>
-                    <View style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        paddingHorizontal: 16,
-                        paddingVertical: 12,
-                        backgroundColor: colors.card,
-                        borderBottomWidth: 1,
-                        borderBottomColor: colors.border,
-                    }}>
-                        <View>
-                            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
-                                Category Tasks
-                            </Text>
-                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 4 }}>
-                                {selectedCategory?.title}
-                            </Text>
-                        </View>
-                        <TouchableOpacity
-                            onPress={() => setShowModal(false)}
-                            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
-                        >
-                            <Ionicons name="close" size={24} color={colors.text} />
-                        </TouchableOpacity>
-                    </View>
-
-                    <View style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 12 }}>
-                        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: "600", marginBottom: 12, textTransform: "uppercase" }}>
-                            {tasks.length} tasks
-                        </Text>
-
-                        {tasks.length === 0 ? (
-                            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                                <Text style={{ color: colors.textSecondary, fontSize: 16 }}>No tasks yet</Text>
-                            </View>
-                        ) : (
-                            <FlatList
-                                data={tasks}
-                                keyExtractor={item => item.id}
-                                renderItem={({ item }) => (
-                                    <View style={{
-                                        flexDirection: "row",
-                                        alignItems: "center",
-                                        backgroundColor: colors.card,
-                                        marginBottom: 10,
-                                        padding: 12,
-                                        borderRadius: 8,
-                                        borderLeftWidth: 3,
-                                        borderLeftColor: selectedCategory?.color,
-                                    }}>
-                                        <TouchableOpacity
-                                            onPress={() => handleToggleTask(item.id, item.status)}
-                                            disabled={
-                                                mutatingTaskId === item.id ||
-                                                isTaskTogglePending ||
-                                                item.id.startsWith("temp-")
-                                            }
-                                            style={{
-                                                width: 24,
-                                                height: 24,
-                                                borderRadius: 6,
-                                                borderWidth: 2,
-                                                borderColor: item.status ? selectedCategory?.color : colors.textSecondary,
-                                                backgroundColor: item.status ? selectedCategory?.color : "transparent",
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                            }}
-                                        >
-                                            {item.status && <Ionicons name="checkmark" size={14} color={colors.onAccent} />}
-                                        </TouchableOpacity>
-
-                                        <Text style={{
-                                            color: item.status ? colors.textSecondary : colors.text,
-                                            fontSize: 14,
-                                            fontWeight: "600",
-                                            marginLeft: 12,
-                                            flex: 1,
-                                            textDecorationLine: item.status ? "line-through" : "none",
-                                        }}>
-                                            {item.title}
-                                        </Text>
-
-                                        <TouchableOpacity onPress={() => handleDeleteTask(item.id, item.title)} disabled={mutatingTaskId === item.id}>
-                                            <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                                        </TouchableOpacity>
-                                    </View>
-                                )}
-                            />
-                        )}
-                    </View>
-                </SafeAreaView>
-            </Modal>
-        </View>
+        </SafeAreaView>
     );
 }
