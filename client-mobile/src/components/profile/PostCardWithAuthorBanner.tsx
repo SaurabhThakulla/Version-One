@@ -161,9 +161,7 @@ export default function PostCardWithAuthorBanner({
                         size={19}
                         color={saveIconColor}
                     />
-                    <Text style={[styles.saveButtonText, isSaved && styles.saveButtonTextActive]}>
-                        {isSaved ? "Saved" : "Save"}
-                    </Text>
+                   
                 </TouchableOpacity>
             </View>
         </View>
