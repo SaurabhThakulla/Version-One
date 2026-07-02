@@ -691,6 +691,7 @@ export const createMembershipOrder = async (
             priceMinor: plan.priceMinor,
             currency: plan.currency,
             durationDays: plan.durationDays,
+            paddlePriceId: plan.paddlePriceId,
         },
         idempotencyKey,
         successUrl: options.successUrl,
@@ -1054,7 +1055,7 @@ export const creditPaddleCoinPackPurchase = async (input: {
     coinPackId: string;
     coins: number;
     amountMinor: number;
-    currency: "USD";
+    currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
 }) => {
@@ -1120,6 +1121,8 @@ export const creditPaddleCoinPackPurchase = async (input: {
                     .update(paddleCoinOrders)
                     .set({
                         status: "paid",
+                        amountMinor: input.amountMinor,
+                        currency: input.currency,
                         paidAt: new Date(),
                         updatedAt: new Date(),
                     })
@@ -1201,6 +1204,8 @@ export const creditPaddleCoinPackPurchase = async (input: {
             .update(paddleCoinOrders)
             .set({
                 status: "paid",
+                amountMinor: input.amountMinor,
+                currency: input.currency,
                 providerTransactionId: input.providerTransactionId,
                 paidAt: new Date(),
                 updatedAt: new Date(),

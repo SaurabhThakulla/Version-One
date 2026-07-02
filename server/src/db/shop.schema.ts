@@ -68,6 +68,7 @@ export const membershipPlans = pgTable(
         title: text("title").notNull(),
         priceMinor: integer("price_minor").notNull(),
         currency: text("currency").notNull().default("INR"),
+        paddlePriceId: text("paddle_price_id"),
         priceCoins: integer("price_coins").notNull().default(0),
         durationDays: integer("duration_days").notNull(),
         benefits: jsonb("benefits").$type<string[]>().notNull(),
@@ -158,7 +159,7 @@ export const paddleCoinOrders = pgTable(
         index("paddle_coin_orders_user_created_idx").on(table.userId, table.createdAt),
         check("paddle_coin_orders_coins_positive", sql`${table.coins} > 0`),
         check("paddle_coin_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
-        check("paddle_coin_orders_currency_valid", sql`${table.currency} = 'USD'`),
+        check("paddle_coin_orders_currency_valid", sql`${table.currency} ~ '^[A-Z]{3}$'`),
     ]
 );
 

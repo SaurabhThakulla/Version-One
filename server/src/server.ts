@@ -39,6 +39,7 @@ import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
 import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
+import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
@@ -188,6 +189,13 @@ app.get("/", (req, res) => {
 // Sentry Express error handler Ã¢â‚¬â€ must be registered AFTER all routes.
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
+
+void (async () => {
+    await ensurePaddleCoinSchema();
+    await validatePaddlePriceIdsOnStartup();
+})().catch((error) => {
+    console.error("Paddle startup checks failed", error);
+});
 
 app.listen(process.env.PORT || 5000, () => {
 });

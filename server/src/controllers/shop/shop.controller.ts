@@ -330,9 +330,11 @@ shopRouter.post(
 
 export const handlePaddleWebhook = async (req: Request, res: Response) => {
     try {
-        const rawBody = Buffer.isBuffer(req.body)
-            ? req.body
-            : Buffer.from(JSON.stringify(req.body ?? {}));
+        if (!Buffer.isBuffer(req.body)) {
+            throw new PaddleServiceError("Paddle webhook raw body was not captured", 500);
+        }
+
+        const rawBody = req.body;
         const signature = req.headers["paddle-signature"];
         const coinPayment = await parsePaddleCoinPackPayment(rawBody, signature);
 
