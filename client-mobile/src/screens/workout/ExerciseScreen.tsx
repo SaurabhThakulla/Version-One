@@ -390,7 +390,16 @@ export default function WorkoutLogScreen() {
 
     useEffect(() => {
         const unsubscribe = navigation.addListener("beforeRemove", (event: any) => {
-            if (isReadOnly || !activeSessionId || pendingEndSession || isFinishingSession) {
+            // discardInFlightRef guards the re-entrant goBack() fired from
+            // confirmDiscardWorkout: the workout is already being discarded, so
+            // skip the guard instead of re-prompting with the end-session modal.
+            if (
+                isReadOnly ||
+                !activeSessionId ||
+                pendingEndSession ||
+                isFinishingSession ||
+                discardInFlightRef.current
+            ) {
                 return;
             }
 
