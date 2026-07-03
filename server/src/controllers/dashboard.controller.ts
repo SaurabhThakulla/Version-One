@@ -54,7 +54,7 @@ function computeWorkoutStreak(sessions: WorkoutSessionDateRow[]) {
 
     const today = toUtcDayNumber(new Date());
 
-    if (latestWorkoutDay < today - (WORKOUT_FREE_DAYS_PER_WEEK + 1)) {
+    if (latestWorkoutDay < today - WORKOUT_FREE_DAYS_PER_WEEK) {
         return 0;
     }
 

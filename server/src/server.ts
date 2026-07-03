@@ -26,7 +26,7 @@ import {
 } from "./controllers/notification.controller.js";
 import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
-import { requireAdmin, requirePremiumOrAdmin } from "./middleware/role.middleware.js";
+import { requireAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
@@ -133,9 +133,9 @@ app.get("/food/diary/search", foodSearchRateLimiter);
 app.post("/food/diary/add-selected", foodDiaryRateLimiter);
 app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
 app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
-// AI meal scan: premium & admin members only, capped per day (see meal-scan.service).
+// AI meal scan: all authenticated users are capped per day by role (see meal-scan.service).
 // Shared read/write limiters already ran via the "/food" mount above.
-app.use("/food/meal-scan", requirePremiumOrAdmin, mealScanRateLimiter);
+app.use("/food/meal-scan", mealScanRateLimiter);
 app.use("/food", mealScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);

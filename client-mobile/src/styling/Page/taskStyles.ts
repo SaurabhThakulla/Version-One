@@ -18,20 +18,21 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskList: {
-        paddingHorizontal: spacing.lg,
-        paddingBottom: 108,
+        paddingHorizontal: 14,
+        paddingBottom: 92,
     },
 
     listHeader: {
-        paddingTop: spacing.sm,
-        paddingBottom: 6,
+        paddingTop: 4,
+        paddingBottom: 4,
     },
 
     topHeader: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        marginBottom: spacing.lg,
+        marginBottom: 10,
+        gap: 10,
     },
 
     headerLeft: {
@@ -43,9 +44,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     backButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 12,
+        width: 34,
+        height: 34,
+        borderRadius: 11,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.homeCardSurface,
@@ -54,8 +55,8 @@ export const styles = createThemedStyles((colors) => ({
     headerTitle: {
         color: colors.text,
         fontFamily: fonts.display,
-        fontSize: 28,
-        lineHeight: 32,
+        fontSize: 23,
+        lineHeight: 27,
         fontWeight: "900",
         textTransform: "uppercase",
     },
@@ -63,15 +64,44 @@ export const styles = createThemedStyles((colors) => ({
     headerDate: {
         color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 16,
-        lineHeight: 20,
-        marginTop: 4,
+        fontSize: 12,
+        lineHeight: 16,
+        marginTop: 2,
+    },
+
+    topActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
+    headerDatePill: {
+        maxWidth: 112,
+        height: 36,
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    headerDatePillText: {
+        flexShrink: 1,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 12,
+        lineHeight: 15,
+        fontWeight: "800",
     },
 
     headerAddButton: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
+        width: 42,
+        height: 42,
+        borderRadius: 21,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.accentSecondary,
@@ -83,27 +113,34 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     weekPanel: {
-        minHeight: 126,
-        marginHorizontal: -spacing.lg,
-        paddingHorizontal: spacing.md,
-        paddingTop: 16,
-        paddingBottom: 12,
-        borderRadius: 26,
+        minHeight: 82,
+        marginHorizontal: -14,
+        paddingVertical: 8,
+        borderRadius: 18,
         backgroundColor: colors.homeCardSurface,
-        flexDirection: "row",
-        justifyContent: "space-between",
+    },
+
+    weekStripContent: {
+        paddingHorizontal: 10,
+        gap: 8,
     },
 
     weekDay: {
-        flex: 1,
-        minWidth: 0,
+        width: 50,
+        minHeight: 64,
+        borderRadius: 15,
         alignItems: "center",
+        justifyContent: "center",
+    },
+
+    weekDaySelected: {
+        backgroundColor: colors.surfaceMuted,
     },
 
     weekLabel: {
         color: colors.textMuted,
         fontFamily: fonts.bodyStrong,
-        fontSize: 10,
+        fontSize: 9,
         fontWeight: "800",
         textTransform: "uppercase",
     },
@@ -113,10 +150,10 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     weekDateBubble: {
-        width: 40,
-        height: 40,
-        marginTop: 14,
-        borderRadius: 20,
+        width: 34,
+        height: 34,
+        marginTop: 8,
+        borderRadius: 17,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -128,8 +165,8 @@ export const styles = createThemedStyles((colors) => ({
     weekDate: {
         color: colors.textMuted,
         fontFamily: fonts.heading,
-        fontSize: 19,
-        lineHeight: 23,
+        fontSize: 16,
+        lineHeight: 20,
         fontWeight: "900",
     },
 
@@ -139,27 +176,27 @@ export const styles = createThemedStyles((colors) => ({
 
     weekIndicator: {
         width: 0,
-        height: 7,
-        marginTop: 7,
+        height: 5,
+        marginTop: 5,
         borderRadius: 999,
     },
 
     weekIndicatorSelected: {
-        width: 28,
+        width: 22,
         backgroundColor: colors.accentSecondary,
     },
 
     filterRail: {
-        paddingTop: spacing.lg,
-        paddingBottom: spacing.md,
-        gap: 10,
+        paddingTop: 12,
+        paddingBottom: 9,
+        gap: 8,
     },
 
     filterChip: {
-        minWidth: 112,
-        height: 50,
-        paddingHorizontal: spacing.lg,
-        borderRadius: 25,
+        minWidth: 92,
+        height: 40,
+        paddingHorizontal: 13,
+        borderRadius: 18,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -174,7 +211,7 @@ export const styles = createThemedStyles((colors) => ({
     filterChipText: {
         color: colors.textMuted,
         fontFamily: fonts.heading,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: "900",
         textTransform: "uppercase",
     },
@@ -184,18 +221,18 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     sectionHeaderRow: {
-        minHeight: 38,
+        minHeight: 32,
         flexDirection: "row",
         alignItems: "flex-end",
         justifyContent: "space-between",
-        paddingBottom: spacing.sm,
+        paddingBottom: 6,
     },
 
     sectionTitle: {
         color: colors.textMuted,
         fontFamily: fonts.heading,
-        fontSize: 15,
-        lineHeight: 19,
+        fontSize: 13,
+        lineHeight: 17,
         fontWeight: "900",
         textTransform: "uppercase",
     },
@@ -215,17 +252,17 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskTimelineRow: {
-        minHeight: 88,
+        minHeight: 72,
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        marginBottom: 10,
+        gap: 8,
+        marginBottom: 8,
     },
 
     checkButton: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
+        width: 32,
+        height: 32,
+        borderRadius: 16,
         borderWidth: 2,
         borderColor: colors.accentSecondary,
         alignItems: "center",
@@ -249,14 +286,14 @@ export const styles = createThemedStyles((colors) => ({
 
     taskCard: {
         flex: 1,
-        minHeight: 78,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        borderRadius: 20,
+        minHeight: 64,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderRadius: 16,
         backgroundColor: colors.homeCardSurface,
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
+        gap: 8,
         shadowColor: "#000000",
         shadowOpacity: 0.12,
         shadowRadius: 8,
@@ -269,8 +306,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskIconBox: {
-        width: 38,
-        height: 38,
+        width: 32,
+        height: 32,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -283,8 +320,8 @@ export const styles = createThemedStyles((colors) => ({
     taskName: {
         color: colors.textSecondary,
         fontFamily: fonts.heading,
-        fontSize: 17,
-        lineHeight: 22,
+        fontSize: 15,
+        lineHeight: 19,
         fontWeight: "900",
     },
 
@@ -293,17 +330,17 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskStatusRow: {
-        marginTop: 5,
+        marginTop: 4,
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: 5,
     },
 
     taskStatusText: {
         color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 13,
-        lineHeight: 16,
+        fontSize: 12,
+        lineHeight: 15,
     },
 
     taskStatusTextDone: {
@@ -311,18 +348,18 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskMoreButton: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
     },
 
     createHabitButton: {
-        minHeight: 58,
+        minHeight: 48,
         marginTop: spacing.sm,
-        marginHorizontal: 38,
-        borderRadius: 20,
+        marginHorizontal: 24,
+        borderRadius: 16,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.homeCardSurface,
@@ -336,8 +373,8 @@ export const styles = createThemedStyles((colors) => ({
     createHabitButtonText: {
         color: colors.textSecondary,
         fontFamily: fonts.heading,
-        fontSize: 16,
-        lineHeight: 20,
+        fontSize: 14,
+        lineHeight: 18,
         fontWeight: "900",
         textAlign: "center",
         textTransform: "uppercase",
@@ -425,24 +462,24 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     skeletonRow: {
-        minHeight: 88,
+        minHeight: 72,
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        marginBottom: 10,
+        gap: 8,
+        marginBottom: 8,
     },
 
     skeletonCheck: {
-        width: 38,
-        height: 38,
+        width: 32,
+        height: 32,
     },
 
     skeletonCard: {
         flex: 1,
-        minHeight: 78,
-        borderRadius: 20,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
+        minHeight: 64,
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
         backgroundColor: colors.homeCardSurface,
         flexDirection: "row",
         alignItems: "center",
@@ -450,8 +487,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     skeletonIconBox: {
-        width: 38,
-        height: 38,
+        width: 32,
+        height: 32,
     },
 
     skeletonCopy: {
@@ -495,6 +532,155 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         lineHeight: 18,
         textAlign: "center",
+    },
+
+    calendarBackdrop: {
+        flex: 1,
+        justifyContent: "center",
+        padding: 18,
+        backgroundColor: colors.overlay,
+    },
+
+    calendarCard: {
+        borderRadius: 20,
+        padding: 16,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    calendarHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+    },
+
+    calendarEyebrow: {
+        color: colors.textTertiary,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 10,
+        lineHeight: 13,
+        fontWeight: "800",
+        textTransform: "uppercase",
+    },
+
+    calendarTitle: {
+        marginTop: 3,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 19,
+        lineHeight: 25,
+        fontWeight: "900",
+    },
+
+    calendarCloseButton: {
+        width: 34,
+        height: 34,
+        borderRadius: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    calendarControls: {
+        marginTop: 16,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+    },
+
+    calendarNavButton: {
+        width: 38,
+        height: 34,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    calendarTodayButton: {
+        minHeight: 34,
+        borderRadius: 12,
+        paddingHorizontal: 18,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+
+    calendarTodayText: {
+        color: colors.accent,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 12,
+        lineHeight: 15,
+        fontWeight: "800",
+    },
+
+    calendarWeekdayRow: {
+        marginTop: 16,
+        flexDirection: "row",
+    },
+
+    calendarWeekdayText: {
+        width: "14.285%",
+        color: colors.textTertiary,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 11,
+        lineHeight: 15,
+        textAlign: "center",
+    },
+
+    calendarGrid: {
+        marginTop: 8,
+        flexDirection: "row",
+        flexWrap: "wrap",
+    },
+
+    calendarDay: {
+        width: "14.285%",
+        height: 40,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: "transparent",
+    },
+
+    calendarDayMuted: {
+        opacity: 0.42,
+    },
+
+    calendarDayToday: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
+    calendarDaySelected: {
+        backgroundColor: colors.accentSecondary,
+        borderColor: colors.accentSecondary,
+    },
+
+    calendarDayText: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 13,
+        lineHeight: 17,
+        fontWeight: "800",
+    },
+
+    calendarDayMutedText: {
+        color: colors.textMuted,
+    },
+
+    calendarDaySelectedText: {
+        color: colors.onAccent,
     },
 
     deleteBackdrop: {

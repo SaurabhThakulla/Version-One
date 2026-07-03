@@ -152,7 +152,7 @@ const getErrorMessage = (error: unknown) => {
         }
 
         if (error.response.status === 403) {
-            return "Meal scan is a premium feature. Upgrade to analyse meal photos.";
+            return "Meal scan is not available for this account right now.";
         }
 
         return error.response.data?.message ?? "Could not analyse this meal. Please try again.";

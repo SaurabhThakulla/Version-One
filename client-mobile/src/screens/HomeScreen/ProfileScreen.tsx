@@ -38,10 +38,10 @@ import type {
 } from "../../api/profile";
 import { getMyVotedPosts } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
-import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
+import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
-import { useWorkoutCatalogQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useDeleteAccountMutation,
@@ -307,6 +307,9 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
 ];
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+const clampRecoveryScore = (value: number) => Math.max(30, Math.min(100, Math.round(value)));
+const RECOVERY_LOOKBACK_DAYS = 7;
+const RECOVERY_LOOKBACK_MS = RECOVERY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 
 function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
     const seenLabels = new Set<string>();
@@ -390,6 +393,83 @@ function percentOfTarget(value: number, target: number) {
     }
 
     return Math.round(clampPercent((value / target) * 100));
+}
+
+function getWorkoutCompletedAt(session: CompletedWorkoutSession) {
+    const value = session.finishedAt ?? session.startedAt;
+    const date = value ? new Date(value) : null;
+
+    if (!date || Number.isNaN(date.getTime())) {
+        return null;
+    }
+
+    return date;
+}
+
+function calculateTargetCloseness(value: number, target: number) {
+    if (target <= 0) {
+        return 60;
+    }
+
+    const ratio = value / target;
+    return clampPercent(100 - Math.abs(ratio - 1) * 125);
+}
+
+function calculateFoodRecoveryScore(
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const caloriesConsumed = nutritionSummary?.caloriesConsumed
+        ?? meals.reduce((sum, meal) => sum + meal.calories, 0);
+    const proteinGrams = nutritionSummary?.proteinGrams
+        ?? meals.reduce((sum, meal) => sum + meal.proteinGrams, 0);
+    const calorieGoal = nutritionSummary?.calorieGoal ?? 0;
+    const proteinGoal = nutritionSummary?.proteinGoal ?? 0;
+    const fiberScore = percentOfTarget(
+        sumNutrientValue(meals, "macro", "fiber"),
+        NUTRIENT_TARGETS.fiber
+    );
+
+    const calorieScore = calculateTargetCloseness(caloriesConsumed, calorieGoal);
+    const proteinScore = proteinGoal > 0
+        ? clampPercent((proteinGrams / proteinGoal) * 100)
+        : 60;
+
+    return clampRecoveryScore(
+        calorieScore * 0.4
+        + proteinScore * 0.45
+        + fiberScore * 0.15
+    );
+}
+
+function calculateProfileRecoveryScore(
+    sessions: CompletedWorkoutSession[],
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const now = Date.now();
+    const recentSessions = sessions.filter((session) => {
+        const completedAt = getWorkoutCompletedAt(session);
+        const ageMs = completedAt ? now - completedAt.getTime() : Number.POSITIVE_INFINITY;
+        return ageMs >= 0 && ageMs <= RECOVERY_LOOKBACK_MS;
+    });
+    const latestWorkoutDate = recentSessions
+        .map(getWorkoutCompletedAt)
+        .filter((date): date is Date => Boolean(date))
+        .sort((left, right) => right.getTime() - left.getTime())[0] ?? null;
+    const recoveryHours = latestWorkoutDate
+        ? (now - latestWorkoutDate.getTime()) / 3600000
+        : 72;
+    const recentVolume = recentSessions.reduce(
+        (sum, session) => sum + Number(session.totalVolume || 0),
+        0
+    );
+    const workoutRecoveryScore = clampRecoveryScore(
+        48 + Math.min(recoveryHours, 72) * 1.2 - recentVolume / 2200
+    );
+    const foodRecoveryScore = calculateFoodRecoveryScore(nutritionSummary, meals);
+
+    return clampRecoveryScore(workoutRecoveryScore * 0.65 + foodRecoveryScore * 0.35);
 }
 
 function buildDietDetailMetrics(
@@ -524,6 +604,14 @@ function getChartPoint(index: number, total: number, radius: number, center: num
         x: center + radius * Math.cos(angle),
         y: center + radius * Math.sin(angle),
     };
+}
+
+function getChartLabelText(label: string) {
+    if (label.trim().toLowerCase() === "cholesterol") {
+        return "Chol.";
+    }
+
+    return label;
 }
 
 function getChartLabelPlacement(
@@ -681,13 +769,14 @@ export function DetailChartCard({
                     })}
                     {graphMetrics.map((metric, index) => {
                         const edge = getChartPoint(index, total, radius, center);
+                        const chartLabel = getChartLabelText(metric.label);
                         const label = getChartLabelPlacement(
                             index,
                             total,
                             labelRadius,
                             center,
                             size,
-                            metric.label,
+                            chartLabel,
                             labelFontSize
                         );
                         const metricKey = getMetricRenderKey(metric, index);
@@ -703,7 +792,7 @@ export function DetailChartCard({
                                     fontWeight="500"
                                     textAnchor={label.textAnchor}
                                 >
-                                    {metric.label}
+                                    {chartLabel}
                                 </SvgText>
                             </React.Fragment>
                         );
@@ -855,6 +944,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const profileQuery = useProfileQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
+    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(isHydrated && token));
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
@@ -899,6 +989,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(foodDiaryQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(nutritionSummaryQuery.refetch, Boolean(isHydrated && token));
 
@@ -911,6 +1002,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 profileQuery.refetch(),
                 workoutSplitsQuery.refetch(),
                 workoutCatalogQuery.refetch(),
+                workoutHistoryQuery.refetch(),
                 foodDiaryQuery.refetch(),
                 nutritionSummaryQuery.refetch(),
             ]);
@@ -924,6 +1016,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         refreshing,
         token,
         workoutCatalogQuery,
+        workoutHistoryQuery,
         workoutSplitsQuery,
     ]);
 
@@ -1339,9 +1432,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
     const weeklyActivitySeries = buildWeeklyActivitySeries(profile?.weeklyActivity);
     const values = weeklyActivitySeries.values;
-    const weeklyTotal = values.reduce((sum, value) => sum + value, 0);
     const currentStreakDays = profile?.currentStreak ?? 0;
-    const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
+    const recoveryScore = calculateProfileRecoveryScore(
+        workoutHistoryQuery.data?.sessions ?? [],
+        nutritionSummaryQuery.data,
+        foodDiaryQuery.data?.meals ?? []
+    );
     const isFreemiumUser = profile?.role === "freemium";
     const fallbackExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
@@ -1481,7 +1577,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <View style={styles.miniTrack}>
                             <View style={[styles.miniFill, { width: `${recoveryScore}%` as any }]} />
                         </View>
-                        <Text style={styles.subText}>based on weekly activity</Text>
+                        <Text style={styles.subText}>workout + food recovery</Text>
                     </View>
                     <View style={styles.miniCard}>
                         <Text style={styles.cardLabel}>Daily Streak</Text>

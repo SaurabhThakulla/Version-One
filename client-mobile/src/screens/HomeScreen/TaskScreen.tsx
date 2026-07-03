@@ -61,6 +61,15 @@ type WeekDay = {
     isSelected: boolean;
 };
 
+type CalendarDay = {
+    dateKey: string;
+    dayNumber: number;
+    date: Date;
+    isCurrentMonth: boolean;
+    isToday: boolean;
+    isSelected: boolean;
+};
+
 type TaskRowProps = {
     item: Task;
     isMutating: boolean;
@@ -75,16 +84,18 @@ const FILTER_OPTIONS: FilterOption[] = [
 ];
 
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+const CALENDAR_WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const DATE_STRIP_SIDE_DAYS = 14;
 
 const isSameDate = (left: Date, right: Date) => getLocalDateKey(left) === getLocalDateKey(right);
 
 const getWeekDays = (selectedDate: Date, today: Date): WeekDay[] => {
     const start = new Date(selectedDate);
     start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - start.getDay());
+    start.setDate(start.getDate() - DATE_STRIP_SIDE_DAYS);
 
-    return Array.from({ length: 7 }, (_, index) => {
+    return Array.from({ length: DATE_STRIP_SIDE_DAYS * 2 + 1 }, (_, index) => {
         const date = new Date(start);
         date.setDate(start.getDate() + index);
 
@@ -108,6 +119,47 @@ const getHeaderTitle = (selectedDate: Date, today: Date) => {
 };
 
 const getHeaderDate = (date: Date) => `${MONTH_LABELS[date.getMonth()]} ${date.getDate()}`;
+
+const getDatePillLabel = (selectedDate: Date, today: Date) => {
+    if (isSameDate(selectedDate, today)) {
+        return "Today";
+    }
+
+    return `${MONTH_LABELS[selectedDate.getMonth()]} ${selectedDate.getDate()}`;
+};
+
+const formatCalendarMonthLabel = (date: Date) =>
+    date.toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+    });
+
+const shiftMonth = (date: Date, numberOfMonths: number) =>
+    new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
+
+const getCalendarDays = (
+    visibleMonth: Date,
+    selectedDate: Date,
+    today: Date
+): CalendarDay[] => {
+    const monthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
+    const gridStart = new Date(monthStart);
+    gridStart.setDate(monthStart.getDate() - monthStart.getDay());
+
+    return Array.from({ length: 42 }, (_, index) => {
+        const date = new Date(gridStart);
+        date.setDate(gridStart.getDate() + index);
+
+        return {
+            dateKey: getLocalDateKey(date),
+            dayNumber: date.getDate(),
+            date,
+            isCurrentMonth: date.getMonth() === visibleMonth.getMonth(),
+            isToday: isSameDate(date, today),
+            isSelected: isSameDate(date, selectedDate),
+        };
+    });
+};
 
 const getTaskIconName = (task: Task): IoniconName => {
     const value = `${task.title} ${task.description ?? ""}`.toLowerCase();
@@ -275,6 +327,10 @@ export default function TaskScreen() {
     const today = useMemo(() => new Date(), []);
 
     const [selectedDate, setSelectedDate] = useState(today);
+    const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(
+        () => new Date(today.getFullYear(), today.getMonth(), 1)
+    );
+    const [isCalendarVisible, setIsCalendarVisible] = useState(false);
     const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -307,6 +363,11 @@ export default function TaskScreen() {
     );
     const headerTitle = getHeaderTitle(selectedDate, today);
     const headerDate = getHeaderDate(selectedDate);
+    const datePillLabel = getDatePillLabel(selectedDate, today);
+    const calendarDays = useMemo(
+        () => getCalendarDays(visibleCalendarMonth, selectedDate, today),
+        [selectedDate, today, visibleCalendarMonth]
+    );
     const canCreateTask = Boolean(token && selectedCategoryId);
 
     const visibleTasks = useMemo(() => {
@@ -437,6 +498,25 @@ export default function TaskScreen() {
         setPendingDelete({ id: taskId, title: taskTitle });
     };
 
+    const handleOpenCalendar = () => {
+        setVisibleCalendarMonth(
+            new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+        );
+        setIsCalendarVisible(true);
+    };
+
+    const handleSelectCalendarDate = (date: Date) => {
+        setSelectedDate(date);
+        setVisibleCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+        setIsCalendarVisible(false);
+    };
+
+    const handleJumpToToday = () => {
+        setSelectedDate(today);
+        setVisibleCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+        setIsCalendarVisible(false);
+    };
+
     const confirmDeleteTask = async () => {
         if (!token || !pendingDelete) return;
 
@@ -520,38 +600,63 @@ export default function TaskScreen() {
                         </View>
                     </View>
 
-                    <TouchableOpacity
-                        style={styles.headerAddButton}
-                        onPress={handleOpenCreate}
-                        activeOpacity={0.82}
-                        accessibilityRole="button"
-                        accessibilityLabel="Create a new habit"
-                    >
-                        <Ionicons name="add" size={28} color={colors.onAccent} />
-                    </TouchableOpacity>
+                    <View style={styles.topActions}>
+                        <TouchableOpacity
+                            style={styles.headerDatePill}
+                            onPress={handleOpenCalendar}
+                            activeOpacity={0.84}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open task calendar"
+                        >
+                            <Ionicons name="calendar-outline" size={14} color={colors.accent} />
+                            <Text style={styles.headerDatePillText} numberOfLines={1}>
+                                {datePillLabel}
+                            </Text>
+                            <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={styles.headerAddButton}
+                            onPress={handleOpenCreate}
+                            activeOpacity={0.82}
+                            accessibilityRole="button"
+                            accessibilityLabel="Create a new habit"
+                        >
+                            <Ionicons name="add" size={24} color={colors.onAccent} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <View style={styles.weekPanel}>
-                    {weekDays.map((day) => (
-                        <TouchableOpacity
-                            key={day.key}
-                            style={styles.weekDay}
-                            onPress={() => setSelectedDate(day.date)}
-                            activeOpacity={0.8}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${day.label} ${day.dateNumber}`}
-                        >
-                            <Text style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}>
-                                {day.label}
-                            </Text>
-                            <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
-                                <Text style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}>
-                                    {day.dateNumber}
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.weekStripContent}
+                    >
+                        {weekDays.map((day) => (
+                            <TouchableOpacity
+                                key={day.key}
+                                style={[
+                                    styles.weekDay,
+                                    day.isSelected && styles.weekDaySelected,
+                                ]}
+                                onPress={() => setSelectedDate(day.date)}
+                                activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${day.label} ${day.dateNumber}`}
+                            >
+                                <Text style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}>
+                                    {day.label}
                                 </Text>
-                            </View>
-                            <View style={[styles.weekIndicator, day.isSelected && styles.weekIndicatorSelected]} />
-                        </TouchableOpacity>
-                    ))}
+                                <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
+                                    <Text style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}>
+                                        {day.dateNumber}
+                                    </Text>
+                                </View>
+                                <View style={[styles.weekIndicator, day.isSelected && styles.weekIndicatorSelected]} />
+                            </TouchableOpacity>
+                        ))}
+                    </ScrollView>
                 </View>
 
                 <ScrollView
@@ -694,6 +799,104 @@ export default function TaskScreen() {
                     />
                 )}
             />
+
+            <Modal
+                visible={isCalendarVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setIsCalendarVisible(false)}
+            >
+                <View style={styles.calendarBackdrop}>
+                    <View style={styles.calendarCard}>
+                        <View style={styles.calendarHeader}>
+                            <View>
+                                <Text style={styles.calendarEyebrow}>Task calendar</Text>
+                                <Text style={styles.calendarTitle}>
+                                    {formatCalendarMonthLabel(visibleCalendarMonth)}
+                                </Text>
+                            </View>
+
+                            <TouchableOpacity
+                                style={styles.calendarCloseButton}
+                                onPress={() => setIsCalendarVisible(false)}
+                                activeOpacity={0.78}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close task calendar"
+                            >
+                                <Ionicons name="close" size={19} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.calendarControls}>
+                            <TouchableOpacity
+                                style={styles.calendarNavButton}
+                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                                activeOpacity={0.78}
+                                accessibilityRole="button"
+                                accessibilityLabel="Previous month"
+                            >
+                                <Ionicons name="chevron-back" size={18} color={colors.text} />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.calendarTodayButton}
+                                onPress={handleJumpToToday}
+                                activeOpacity={0.82}
+                                accessibilityRole="button"
+                                accessibilityLabel="Go to today"
+                            >
+                                <Text style={styles.calendarTodayText}>Today</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.calendarNavButton}
+                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                                activeOpacity={0.78}
+                                accessibilityRole="button"
+                                accessibilityLabel="Next month"
+                            >
+                                <Ionicons name="chevron-forward" size={18} color={colors.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.calendarWeekdayRow}>
+                            {CALENDAR_WEEKDAY_LABELS.map((weekday) => (
+                                <Text key={weekday} style={styles.calendarWeekdayText}>
+                                    {weekday}
+                                </Text>
+                            ))}
+                        </View>
+
+                        <View style={styles.calendarGrid}>
+                            {calendarDays.map((day) => (
+                                <TouchableOpacity
+                                    key={day.dateKey}
+                                    style={[
+                                        styles.calendarDay,
+                                        !day.isCurrentMonth && styles.calendarDayMuted,
+                                        day.isToday && styles.calendarDayToday,
+                                        day.isSelected && styles.calendarDaySelected,
+                                    ]}
+                                    onPress={() => handleSelectCalendarDate(day.date)}
+                                    activeOpacity={0.82}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Open tasks for ${day.dateKey}`}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.calendarDayText,
+                                            !day.isCurrentMonth && styles.calendarDayMutedText,
+                                            day.isSelected && styles.calendarDaySelectedText,
+                                        ]}
+                                    >
+                                        {day.dayNumber}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             <Modal
                 visible={!!pendingDelete}

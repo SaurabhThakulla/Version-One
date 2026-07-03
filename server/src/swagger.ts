@@ -25,7 +25,7 @@
         { name: "Food", description: "Food database management" },
         { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
         { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
-        { name: "Meal Scan", description: "AI meal photo analysis for premium and admin users" },
+        { name: "Meal Scan", description: "AI meal photo analysis with role-based daily limits" },
         { name: "Shop", description: "Coins, ad rewards and memberships" },
         { name: "Notifications", description: "Push notification device management" },
         { name: "Admin", description: "Admin-only dashboard and moderation endpoints" },
@@ -2135,7 +2135,7 @@
             post: {
                 tags: ["Meal Scan"],
                 summary: "Scan a meal photo",
-                description: "Premium and admin users can submit a base64 image for AI nutrition analysis. The daily scan limit is enforced server-side.",
+                description: "Authenticated users can submit a base64 image for AI nutrition analysis. The role-based daily scan limit is enforced server-side.",
                 requestBody: {
                     required: true,
                     content: {

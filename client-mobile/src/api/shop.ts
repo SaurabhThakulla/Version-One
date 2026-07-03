@@ -32,6 +32,16 @@ export type CoinPass = {
     monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
 };
 
+export type XpRewardStatus = "locked" | "claimable" | "claimed";
+
+export type XpReward = {
+    id: string;
+    level: number;
+    rewardCoins: number;
+    status: XpRewardStatus;
+    claimedAt: string | null;
+};
+
 export type Shop = {
     userRole: UserRole;
     wallet: {
@@ -44,6 +54,10 @@ export type Shop = {
         remainingToday: number;
         resetAt: string;
         verificationMode: AdRewardVerificationMode;
+    };
+    xpRewards: {
+        currentLevel: number;
+        rewards: XpReward[];
     };
     coinPasses: CoinPass[];
     banners: ShopBanner[];
@@ -106,6 +120,20 @@ export const createAdRewardSession = async (
     const response = await api.post(
         "/shop/rewards/ads/session",
         {},
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+export const claimXpReward = async (
+    token: string,
+    level: number,
+    idempotencyKey: string
+): Promise<ShopMutationResponse> => {
+    const response = await api.post(
+        `/shop/rewards/xp/${level}/claim`,
+        { idempotencyKey },
         { headers: { Authorization: `Bearer ${token}` } }
     );
 

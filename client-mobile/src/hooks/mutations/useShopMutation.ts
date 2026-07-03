@@ -4,6 +4,7 @@ import axios from "axios";
 import {
     buyProfileFrame,
     claimAdReward,
+    claimXpReward,
     createAdRewardSession,
     ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
@@ -66,6 +67,23 @@ export function useCreateAdRewardSessionMutation() {
 
     return useMutation({
         mutationFn: () => createAdRewardSession(requireToken(token)),
+        retry: retryTransientFailure,
+    });
+}
+
+export function useClaimXpRewardMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({
+            level,
+            idempotencyKey,
+        }: {
+            level: number;
+            idempotencyKey: string;
+        }) => claimXpReward(requireToken(token), level, idempotencyKey),
+        onSuccess: (response) => updateShopCache(queryClient, response),
         retry: retryTransientFailure,
     });
 }

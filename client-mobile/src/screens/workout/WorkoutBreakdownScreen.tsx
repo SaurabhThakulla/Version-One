@@ -148,7 +148,7 @@ const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe)
     });
 };
 
-const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
+const calculateStreakStatus = (sessions: CompletedWorkoutSession[]) => {
     // Workout streaks are daily, but up to two rest days preserve each 7-day streak window.
     const workoutDays = Array.from(
         new Set(
@@ -159,12 +159,15 @@ const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
 
     const latestWorkoutDay = workoutDays[0];
 
-    if (latestWorkoutDay === undefined) return 0;
+    if (latestWorkoutDay === undefined) {
+        return { streak: 0, restDaysRemaining: 0 };
+    }
 
     const today = getDayNumber(new Date());
+    const restDaysUsedSinceLatestWorkout = Math.max(0, today - latestWorkoutDay);
 
-    if (latestWorkoutDay < today - (WORKOUT_FREE_DAYS_PER_WEEK + 1)) {
-        return 0;
+    if (restDaysUsedSinceLatestWorkout > WORKOUT_FREE_DAYS_PER_WEEK) {
+        return { streak: 0, restDaysRemaining: 0 };
     }
 
     const workoutDaySet = new Set(workoutDays);
@@ -191,7 +194,13 @@ const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
         }
     }
 
-    return streakDays;
+    return {
+        streak: streakDays,
+        restDaysRemaining: Math.max(
+            0,
+            WORKOUT_FREE_DAYS_PER_WEEK - restDaysUsedSinceLatestWorkout
+        ),
+    };
 };
 
 function ProgressRing({ progress, count }: { progress: number; count: number }) {
@@ -572,6 +581,7 @@ export default function WorkoutBreakdownScreen() {
         const lastDate = sessions[0] ? getCompletedAt(sessions[0]) : null;
         const recoveryHours = lastDate ? (Date.now() - lastDate.getTime()) / 3600000 : 72;
         const recoveryScore = Math.max(30, Math.min(100, Math.round(48 + recoveryHours * 1.2 - totalVolume / 2200)));
+        const streakStatus = calculateStreakStatus(sessions);
 
         return {
             buckets,
@@ -582,7 +592,8 @@ export default function WorkoutBreakdownScreen() {
             totalVolume,
             muscles,
             records,
-            streak: calculateStreak(sessions),
+            streak: streakStatus.streak,
+            restDaysRemaining: streakStatus.restDaysRemaining,
             recoveryScore,
             consistency: Math.min(1, visibleSessions.length / goals[timeframe]),
         };
@@ -743,6 +754,11 @@ export default function WorkoutBreakdownScreen() {
                                 <Ionicons name="heart-outline" size={20} color={colors.accent} />
                                 <Text style={styles.miniStatValue}>{analytics.recoveryScore}%</Text>
                                 <Text style={styles.miniStatLabel}>Recovery Score</Text>
+                            </View>
+                            <View style={styles.miniStatCard}>
+                                <Ionicons name="pause-circle-outline" size={20} color={colors.warning} />
+                                <Text style={styles.miniStatValue}>{analytics.restDaysRemaining}</Text>
+                                <Text style={styles.miniStatLabel}>Rest Days Left</Text>
                             </View>
                         </View>
 

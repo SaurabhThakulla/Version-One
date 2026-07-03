@@ -45,10 +45,10 @@ const dark = {
 
 const light = {
     background: "#F3F7FC",
-    card: "#FFFFFF",
-    elevated: "#FFFFFF",
-    surface: "#FFFFFF",
-    surfaceMuted: "#EAF1F8",
+    card: "#F8FAFC",
+    elevated: "#EEF2F7",
+    surface: "#F1F5F9",
+    surfaceMuted: "#D8DEE7",
     border: "#D6E1ED",
     borderStrong: "#BCCCDD",
     text: "#000000",

@@ -17,12 +17,14 @@ import type {
     CoinPass,
     ProfileShopItem,
     ShopBanner,
+    XpReward,
 } from "../../api/shop";
 import TopToast from "../../components/TopToast";
 import RewardedAdButton from "../../components/ads/RewardedAdButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import {
     useClaimAdRewardMutation,
+    useClaimXpRewardMutation,
     useCreateAdRewardSessionMutation,
     useBuyProfileFrameMutation,
     usePurchaseMembershipMutation,
@@ -114,18 +116,94 @@ function CoinIcon({ size = 24 }: { size?: number }) {
     );
 }
 
-function EmptyXpRewards() {
+function XpRewardCard({
+    reward,
+    currentLevel,
+    pending,
+    disabled,
+    onClaim,
+}: {
+    reward: XpReward;
+    currentLevel: number;
+    pending: boolean;
+    disabled: boolean;
+    onClaim: () => void;
+}) {
+    const isClaimed = reward.status === "claimed";
+    const isClaimable = reward.status === "claimable";
+    const levelsLeft = Math.max(reward.level - currentLevel, 0);
+
     return (
-        <View style={styles.emptyRewardCard}>
-            <View style={styles.emptyRewardIcon}>
-                <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
+        <View style={styles.xpRewardCard}>
+            <View style={styles.xpRewardTopRow}>
+                <View style={styles.xpRewardIcon}>
+                    <Ionicons
+                        name={isClaimed ? "checkmark" : "sparkles-outline"}
+                        size={22}
+                        color={isClaimed ? colors.success : colors.accent}
+                    />
+                </View>
+                <View style={styles.xpRewardCoinPill}>
+                    <CoinIcon size={17} />
+                    <Text style={styles.xpRewardCoinText}>
+                        {formatCoins(reward.rewardCoins)}
+                    </Text>
+                </View>
             </View>
-            <View style={styles.emptyRewardCopy}>
-                <Text style={styles.emptyRewardTitle}>No XP rewards yet</Text>
-                <Text style={styles.emptyRewardText}>
-                    New XP rewards will show here when they are ready.
+
+            <View style={styles.xpRewardCopy}>
+                <Text style={styles.xpRewardTitle}>Level {reward.level}</Text>
+                <Text style={styles.xpRewardSubtitle}>
+                    {isClaimed
+                        ? "Reward collected"
+                        : isClaimable
+                          ? "Ready to collect"
+                          : `${levelsLeft} level${levelsLeft === 1 ? "" : "s"} left`}
                 </Text>
             </View>
+
+            <TouchableOpacity
+                activeOpacity={0.86}
+                style={[
+                    styles.coinButton,
+                    isClaimed && styles.coinButtonOwned,
+                    ((!isClaimable && !isClaimed) || disabled || pending) &&
+                        styles.buttonDisabled,
+                ]}
+                onPress={onClaim}
+                disabled={!isClaimable || isClaimed || disabled || pending}
+            >
+                {isClaimed ? (
+                    <Ionicons
+                        name="checkmark-circle"
+                        size={18}
+                        color={colors.success}
+                    />
+                ) : isClaimable ? (
+                    <CoinIcon size={18} />
+                ) : (
+                    <Ionicons
+                        name="lock-closed-outline"
+                        size={18}
+                        color={colors.textTertiary}
+                    />
+                )}
+                <Text
+                    style={[
+                        styles.coinButtonText,
+                        isClaimed && styles.coinButtonOwnedText,
+                        !isClaimed && !isClaimable && styles.xpLockedButtonText,
+                    ]}
+                >
+                    {pending
+                        ? "..."
+                        : isClaimed
+                          ? "Claimed"
+                          : isClaimable
+                            ? "Claim"
+                            : `Lvl ${reward.level}`}
+                </Text>
+            </TouchableOpacity>
         </View>
     );
 }
@@ -262,12 +340,14 @@ export default function ShopScreen() {
     );
     const [pendingBannerId, setPendingBannerId] = useState<string | null>(null);
     const [pendingFrameId, setPendingFrameId] = useState<string | null>(null);
+    const [pendingXpRewardId, setPendingXpRewardId] = useState<string | null>(null);
     const [purchaseConfirmation, setPurchaseConfirmation] =
         useState<PurchaseConfirmation | null>(null);
     const [rewardProcessing, setRewardProcessing] = useState(false);
     const shopQuery = useShopQuery();
     const profileFramesQuery = useProfileFramesQuery();
     const claimAdMutation = useClaimAdRewardMutation();
+    const claimXpRewardMutation = useClaimXpRewardMutation();
     const createAdSessionMutation = useCreateAdRewardSessionMutation();
     const purchaseBannerMutation = usePurchaseBannerMutation();
     const buyProfileFrameMutation = useBuyProfileFrameMutation();
@@ -275,6 +355,9 @@ export default function ShopScreen() {
     const shop = shopQuery.data?.shop;
     const coinPasses = Array.isArray(shop?.coinPasses)
         ? shop.coinPasses
+        : [];
+    const xpRewards = Array.isArray(shop?.xpRewards?.rewards)
+        ? shop.xpRewards.rewards
         : [];
     const profileFrames = profileFramesQuery.data?.frames ?? [];
 
@@ -383,6 +466,34 @@ export default function ShopScreen() {
             setToastMsg(getErrorMessage(error, "Failed to purchase frame."));
         } finally {
             setPendingFrameId(null);
+        }
+    };
+
+    const executeClaimXpReward = async (reward: XpReward) => {
+        if (claimXpRewardMutation.isPending) return;
+
+        if (reward.status === "claimed") {
+            setToastMsg("You already collected this XP reward.");
+            return;
+        }
+
+        if (reward.status !== "claimable") {
+            setToastMsg(`Reach level ${reward.level} to collect this reward.`);
+            return;
+        }
+
+        setPendingXpRewardId(reward.id);
+
+        try {
+            const response = await claimXpRewardMutation.mutateAsync({
+                level: reward.level,
+                idempotencyKey: createIdempotencyKey(`xp-reward:${reward.id}`),
+            });
+            setToastMsg(response.message);
+        } catch (error) {
+            setToastMsg(getErrorMessage(error, "Failed to claim XP reward."));
+        } finally {
+            setPendingXpRewardId(null);
         }
     };
 
@@ -653,10 +764,31 @@ export default function ShopScreen() {
                         <View style={styles.sectionHeader}>
                             <Text style={styles.sectionTitle}>XP Rewards</Text>
                             <Text style={styles.sectionSubtitle}>
-                                XP rewards will appear here later.
+                                Collect bonus coins when your profile reaches new
+                                levels.
                             </Text>
                         </View>
-                        <EmptyXpRewards />
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.horizontalShelfContent}
+                            style={styles.horizontalShelf}
+                        >
+                            {xpRewards.map((reward) => (
+                                <View key={reward.id} style={styles.horizontalRewardItem}>
+                                    <XpRewardCard
+                                        reward={reward}
+                                        currentLevel={shop.xpRewards.currentLevel}
+                                        pending={pendingXpRewardId === reward.id}
+                                        disabled={
+                                            claimXpRewardMutation.isPending &&
+                                            pendingXpRewardId !== reward.id
+                                        }
+                                        onClaim={() => void executeClaimXpReward(reward)}
+                                    />
+                                </View>
+                            ))}
+                        </ScrollView>
                     </>
                 ) : null}
             </SmoothScrollView>

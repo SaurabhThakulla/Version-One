@@ -18,7 +18,8 @@ pids
 .env
 .env.*
 !.env.example
-
+prod.env
+!.prod.env
 # build output
 dist/
 build/

@@ -95,8 +95,12 @@ const PADDLE_API_BASE =
         : "https://sandbox-api.paddle.com";
 const PAID_TRANSACTION_STATUSES = new Set(["paid", "completed"]);
 const PADDLE_PRICE_ID_PATTERN = /^pri_[A-Za-z0-9]+$/;
+const PADDLE_CLIENT_TOKEN_PATTERN = /^(test|live)_[A-Za-z0-9]{27}$/;
 
 let cachedPaddleApiKey:
+    | { env: typeof PADDLE_ENV; rawValue: string | undefined; normalized: string }
+    | undefined;
+let cachedPaddleClientToken:
     | { env: typeof PADDLE_ENV; rawValue: string | undefined; normalized: string }
     | undefined;
 
@@ -165,6 +169,67 @@ const getPaddleApiKey = () => {
     return normalized;
 };
 
+const normalizePaddleClientToken = (value: string | undefined) => {
+    let normalized = value?.trim() ?? "";
+    if (!normalized) return "";
+
+    normalized = normalized
+        .replace(/^PADDLE_CLIENT_TOKEN\s*=\s*/i, "")
+        .replace(/^NEXT_PUBLIC_PADDLE_CLIENT_TOKEN\s*=\s*/i, "")
+        .trim()
+        .replace(/^["'`]+|["'`]+$/g, "")
+        .trim();
+
+    if (/^pdl_(live|sdbx)_apikey_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to the secret Paddle API key. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (/^pdl_ntfset_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to the Paddle webhook secret. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (/^pri_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to a Paddle price id. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (!PADDLE_CLIENT_TOKEN_PATTERN.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN must look like test_... for sandbox or live_... for live.",
+            503
+        );
+    }
+
+    const expectedPrefix = PADDLE_ENV === "live" ? "live_" : "test_";
+    if (!normalized.startsWith(expectedPrefix)) {
+        throw new PaddleServiceError(
+            `PADDLE_CLIENT_TOKEN must be a ${PADDLE_ENV} client-side token.`,
+            503
+        );
+    }
+
+    return normalized;
+};
+
+const getPaddleClientToken = () => {
+    const rawValue = process.env.PADDLE_CLIENT_TOKEN || process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
+    if (cachedPaddleClientToken?.env === PADDLE_ENV && cachedPaddleClientToken.rawValue === rawValue) {
+        return cachedPaddleClientToken.normalized;
+    }
+
+    const normalized = normalizePaddleClientToken(rawValue);
+    cachedPaddleClientToken = { env: PADDLE_ENV, rawValue, normalized };
+    return normalized;
+};
+
 const getFrontendUrl = () =>
     process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit";
 
@@ -177,6 +242,33 @@ const getDefaultCancelUrl = () =>
     `${getFrontendUrl().replace(/\/$/, "")}/payment/cancelled`;
 
 const getPaddleCheckoutUrl = () => process.env.PADDLE_CHECKOUT_URL?.trim();
+
+const withPaddleClientParams = (url: string, clientToken: string) => {
+    const parsed = new URL(url);
+    parsed.searchParams.set("client_token", clientToken);
+    parsed.searchParams.set("paddle_client_token", clientToken);
+    parsed.searchParams.set("paddle_env", PADDLE_ENV);
+    parsed.searchParams.set("environment", PADDLE_ENV);
+    return parsed.toString();
+};
+
+const resolveCheckoutUrl = (
+    configuredCheckoutUrl: string | undefined,
+    paddleCheckoutUrl: string | undefined,
+    buildConfiguredUrl: (url: string) => string
+) => {
+    if (!configuredCheckoutUrl) {
+        return paddleCheckoutUrl;
+    }
+
+    const configuredUrl = buildConfiguredUrl(configuredCheckoutUrl);
+    const clientToken = getPaddleClientToken();
+    if (!clientToken) {
+        return configuredUrl;
+    }
+
+    return withPaddleClientParams(configuredUrl, clientToken);
+};
 
 const readAllowedReturnOrigins = () => {
     const origins = new Set<string>();
@@ -877,9 +969,11 @@ export const createPaddleCoinPackCheckout = async ({
         throw new PaddleServiceError("Paddle did not return a transaction id", 502);
     }
 
-    const checkoutUrl = configuredCheckoutUrl
-        ? withTransactionParams(configuredCheckoutUrl, transactionId, pack)
-        : paddleCheckoutUrl;
+    const checkoutUrl = resolveCheckoutUrl(
+        configuredCheckoutUrl,
+        paddleCheckoutUrl,
+        (url) => withTransactionParams(url, transactionId, pack)
+    );
     if (!checkoutUrl) {
         throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
     }
@@ -1010,9 +1104,11 @@ export const createPaddleMembershipCheckout = async ({
     }
 
     const configuredCheckoutUrl = getPaddleCheckoutUrl();
-    const checkoutUrl = configuredCheckoutUrl
-        ? withMembershipTransactionParams(configuredCheckoutUrl, transactionId, plan)
-        : paddleCheckoutUrl;
+    const checkoutUrl = resolveCheckoutUrl(
+        configuredCheckoutUrl,
+        paddleCheckoutUrl,
+        (url) => withMembershipTransactionParams(url, transactionId, plan)
+    );
     if (!checkoutUrl) {
         throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
     }

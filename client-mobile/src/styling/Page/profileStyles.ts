@@ -565,7 +565,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     settingsFeedItem: {
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: "transparent",
     },
 
     settingsFeedActions: {
@@ -578,7 +578,7 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 14,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.card,
     },
 
     emptyText: {
@@ -1599,7 +1599,7 @@ export const styles = createThemedStyles((colors) => ({
         paddingVertical: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.borderSoft,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.card,
     },
 
     settingsActionIcon: {
@@ -1636,7 +1636,7 @@ export const styles = createThemedStyles((colors) => ({
 
     logoutAction: {
         borderBottomColor: colors.borderSoft,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.card,
     },
 
     logoutActionIcon: {

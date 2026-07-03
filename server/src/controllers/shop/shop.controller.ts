@@ -4,6 +4,7 @@ import { z, ZodError } from "zod";
 
 import {
     claimAdReward,
+    claimXpReward,
     createMembershipOrder,
     creditPaddleMembershipPurchase,
     creditPaddleCoinPackPurchase,
@@ -43,6 +44,7 @@ import {
 export const shopRouter = express.Router();
 
 const profileShopItemIdSchema = z.string().uuid();
+const xpRewardLevelSchema = z.coerce.number().int().positive();
 const paddleTransactionIdSchema = z
     .string()
     .trim()
@@ -157,6 +159,23 @@ shopRouter.post(
         }
     }
 );
+
+shopRouter.post("/rewards/xp/:level/claim", async (req: Request, res: Response) => {
+    try {
+        const level = xpRewardLevelSchema.parse(req.params.level);
+        const { idempotencyKey } = shopIdempotencySchema.parse(req.body);
+        const shop = await claimXpReward(req.userId!.id, level, idempotencyKey);
+        const reward = shop.xpRewards.rewards.find((item) => item.level === level);
+
+        return res.status(200).json({
+            success: true,
+            message: `You collected ${reward?.rewardCoins ?? 0} coins.`,
+            shop,
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to claim XP reward");
+    }
+});
 
 export const handleAdmobSsvCallback = async (
     req: Request,
