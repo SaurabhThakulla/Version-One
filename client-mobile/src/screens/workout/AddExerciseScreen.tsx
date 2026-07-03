@@ -22,10 +22,12 @@ import {
 } from "../../hooks/mutations/useWorkoutMutation";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useDebounce } from "../../hooks/useDebounce";
+import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useWorkoutCatalogQuery,
     useWorkoutSplitQuery,
 } from "../../hooks/queries/useWorkoutQuery";
+import { useAuthStore } from "../../store/authStore";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 
 // The catalog endpoint returns every exercise at once, so we render it in
@@ -101,6 +103,7 @@ export default function AddExerciseScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
     const params = route.params as RouteParams;
+    const token = useAuthStore((state) => state.accessToken);
     const catalogQuery = useWorkoutCatalogQuery();
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
@@ -111,6 +114,9 @@ export default function AddExerciseScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isAdding, setIsAdding] = useState(false);
     const [detailExercise, setDetailExercise] = useState<WorkoutCatalogExercise | null>(null);
+
+    useRefreshOnFocus(catalogQuery.refetch, Boolean(token));
+    useRefreshOnFocus(splitQuery.refetch, Boolean(token && params.splitId));
 
     const catalogExercises = catalogQuery.data?.exercises ?? [];
     const split = splitQuery.data?.split ?? null;
