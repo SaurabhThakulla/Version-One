@@ -2147,6 +2147,12 @@
                                     image: { type: "string", description: "Base64 image payload, optionally as a data URL" },
                                     mimeType: { type: "string", maxLength: 100, example: "image/jpeg" },
                                     imageUrl: { type: "string", format: "uri", maxLength: 2048 },
+                                    userHint: {
+                                        type: "string",
+                                        maxLength: 500,
+                                        description: "Optional user context to clarify ingredients, quantity, serving size, or preparation",
+                                        example: "2 rotis, dal, paneer, homemade",
+                                    },
                                 },
                             },
                         },

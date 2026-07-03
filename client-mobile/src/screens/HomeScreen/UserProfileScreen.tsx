@@ -26,6 +26,20 @@ type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+function mapDetailsByTimeframe(detailsByTimeframe?: PublicProfile["dietDetailsByTimeframe"]) {
+    if (!detailsByTimeframe) {
+        return undefined;
+    }
+
+    return {
+        "Last week": detailsByTimeframe.last_week,
+        "Last month": detailsByTimeframe.last_month,
+        "Last 3 months": detailsByTimeframe.last_3_months,
+        "Last year": detailsByTimeframe.last_year,
+        Lifetime: detailsByTimeframe.lifetime,
+    };
+}
+
 function getInitials(name: string) {
     return (
         name
@@ -169,7 +183,9 @@ export default function UserProfileScreen() {
     const xpForNext = profile.xpForNextLevel ?? 0;
     const xpPercent = xpForNext > 0 ? Math.min(100, ((profile.xp ?? 0) / xpForNext) * 100) : 0;
     const exerciseDetail = profile.exerciseDetail;
+    const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile.exerciseDetailsByTimeframe);
     const dietDetail = profile.dietDetail;
+    const dietTimeframeMetrics = mapDetailsByTimeframe(profile.dietDetailsByTimeframe);
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
     const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
     const lockedDetailSubtitle = isTargetNotPremium
@@ -240,6 +256,7 @@ export default function UserProfileScreen() {
                                     fill={colors.accentSoft}
                                     metrics={exerciseDetail.metrics}
                                     expandedMetrics={exerciseDetail.expandedMetrics}
+                                    timeframeMetrics={exerciseTimeframeMetrics}
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
@@ -255,6 +272,7 @@ export default function UserProfileScreen() {
                                     fill={colors.accentSoft}
                                     metrics={dietDetail.metrics}
                                     expandedMetrics={dietDetail.expandedMetrics}
+                                    timeframeMetrics={dietTimeframeMetrics}
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}

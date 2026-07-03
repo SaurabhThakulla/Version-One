@@ -32,6 +32,15 @@ export type ProfileDetailMetrics = {
     expandedMetrics: ProfileMetric[];
 };
 
+export type ProfileDetailTimeframe =
+    | "last_week"
+    | "last_month"
+    | "last_3_months"
+    | "last_year"
+    | "lifetime";
+
+export type ProfileDetailMetricsByTimeframe = Record<ProfileDetailTimeframe, ProfileDetailMetrics>;
+
 export type Profile = {
     id: string;
     username: string;
@@ -49,6 +58,10 @@ export type Profile = {
     longestStreak: number;
     weeklyActivity: WeeklyDay[];
     posts: ProfilePost[];
+    exerciseDetail?: ProfileDetailMetrics;
+    exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
+    dietDetail?: ProfileDetailMetrics;
+    dietDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
 };
 
 export type ProfileResponse = { success: boolean; profile: Profile };
@@ -81,7 +94,9 @@ export type PublicProfile = {
     // premium features so a freemium user can't unlock them via the own-profile path.
     viewerIsPremium?: boolean;
     exerciseDetail?: ProfileDetailMetrics;
+    exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
     dietDetail?: ProfileDetailMetrics;
+    dietDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
 };
 
 export type PublicProfileResponse = { success: boolean; profile: PublicProfile };
@@ -128,6 +143,7 @@ export type ProfileCustomizationResponse = {
 
 export const getProfile = async (token: string): Promise<ProfileResponse> => {
     const response = await api.get("/profile/me", {
+        params: { date: getLocalDateKey() },
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

@@ -45,8 +45,8 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     style={styles.notificationButton}
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
-                    <Ionicons name="cart-outline" size={18} color={colors.accent} />
-                    <Text style={styles.shopText}>Shop</Text>
+                    <Ionicons name="gift-outline" size={18} color={colors.accent} />
+                    <Text style={styles.shopText}>Rewards</Text>
                 </TouchableOpacity>
             </View>
         </View>

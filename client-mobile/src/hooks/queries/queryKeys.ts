@@ -7,7 +7,7 @@ export const queryKeys = {
     },
     categories: ["categories"] as const,
     hydration: ["hydration"] as const,
-    profile: ["profile"] as const,
+    profile: ["profile", "detail-timeframes-v3"] as const,
     posts: ["posts"] as const,
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,

@@ -5,7 +5,6 @@ import {
     buyProfileFrame,
     claimAdReward,
     createAdRewardSession,
-    createMembershipOrder,
     ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
     purchaseBanner,
@@ -84,20 +83,6 @@ export function usePurchaseBannerMutation() {
             idempotencyKey: string;
         }) => purchaseBanner(requireToken(token), bannerId, idempotencyKey),
         onSuccess: (response) => updateShopCache(queryClient, response),
-    });
-}
-
-export function useCreateMembershipOrderMutation() {
-    const token = useAuthStore((state) => state.accessToken);
-
-    return useMutation({
-        mutationFn: ({
-            planId,
-            idempotencyKey,
-        }: {
-            planId: string;
-            idempotencyKey: string;
-        }) => createMembershipOrder(requireToken(token), planId, idempotencyKey),
     });
 }
 

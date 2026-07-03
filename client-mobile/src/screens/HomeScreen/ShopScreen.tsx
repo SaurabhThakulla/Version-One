@@ -4,11 +4,10 @@ import React, { useState } from "react";
 import {
     ActivityIndicator,
     Image,
-    Linking,
     Modal,
+    ScrollView,
     Text,
     TouchableOpacity,
-    useWindowDimensions,
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,7 +15,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type {
     AdRewardVerificationMode,
     CoinPass,
-    MembershipPlan,
     ProfileShopItem,
     ShopBanner,
 } from "../../api/shop";
@@ -26,7 +24,6 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import {
     useClaimAdRewardMutation,
     useCreateAdRewardSessionMutation,
-    useCreateMembershipOrderMutation,
     useBuyProfileFrameMutation,
     usePurchaseMembershipMutation,
     usePurchaseBannerMutation,
@@ -35,32 +32,13 @@ import { useProfileFramesQuery, useShopQuery } from "../../hooks/queries/useShop
 import { styles } from "../../styling/Page/shopStyles";
 import { colors } from "../../styling/theme";
 
-type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 type PurchaseConfirmation =
-    | { type: "membership"; plan: MembershipPlan }
     | { type: "coin-pass"; pass: CoinPass }
     | { type: "banner"; banner: ShopBanner }
     | { type: "frame"; frame: ProfileShopItem };
 
-const premiumBenefits: { icon: IoniconName; label: string }[] = [
-    { icon: "ban-outline", label: "Ad-free" },
-    { icon: "analytics-outline", label: "Analytics" },
-    { icon: "calendar-outline", label: "Challenges" },
-    { icon: "headset-outline", label: "Support" },
-    { icon: "gift-outline", label: "More perks" },
-];
-
 const formatCoins = (coins: number | null | undefined) =>
     Number.isFinite(coins) ? Number(coins).toLocaleString() : "0";
-
-const formatMembershipPrice = (plan: MembershipPlan) => {
-    const priceMinor = Number.isFinite(plan.priceMinor) ? plan.priceMinor : 0;
-    const amount = priceMinor / 100;
-
-    return plan.currency === "INR"
-        ? `\u20B9${amount.toLocaleString("en-IN")}`
-        : `${plan.currency} ${amount.toLocaleString()}`;
-};
 
 const formatDuration = (days: number) =>
     days === 1 ? "1 day" : days === 365 ? "1 year" : `${days} days`;
@@ -90,15 +68,6 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 };
 
 function getPurchaseConfirmationCopy(confirmation: PurchaseConfirmation) {
-    if (confirmation.type === "membership") {
-        return {
-            title: "Confirm membership",
-            itemName: confirmation.plan.title,
-            costLabel: formatMembershipPrice(confirmation.plan),
-            detail: `Premium access for ${formatDuration(confirmation.plan.durationDays)}.`,
-        };
-    }
-
     if (confirmation.type === "coin-pass") {
         return {
             title: "Confirm coin purchase",
@@ -145,131 +114,18 @@ function CoinIcon({ size = 24 }: { size?: number }) {
     );
 }
 
-function PlanCard({
-    plan,
-    fullWidth,
-    pending,
-    active,
-    checkoutEnabled,
-    onChoose,
-}: {
-    plan: MembershipPlan;
-    fullWidth: boolean;
-    pending: boolean;
-    active: boolean;
-    checkoutEnabled: boolean;
-    onChoose: () => void;
-}) {
-    const monthlyLimit = plan.monthlyPurchaseLimit;
-    const isMonthlyLimitBlocked = Boolean(monthlyLimit && !monthlyLimit.allowed);
-    const resetLabel = monthlyLimit ? formatResetDate(monthlyLimit.resetAt) : "";
-    const monthlyLimitTitle = (() => {
-        if (!monthlyLimit) return null;
-        if (monthlyLimit.status === "pending") return "Checkout started this month";
-        if (monthlyLimit.status === "purchased") return "Used this month";
-        return "Available this month";
-    })();
-    const monthlyLimitSubtitle = monthlyLimit
-        ? monthlyLimit.allowed
-            ? `One purchase before ${resetLabel}`
-            : `Can buy again on ${resetLabel}`
-        : null;
-
+function EmptyXpRewards() {
     return (
-        <View style={[styles.planCard, fullWidth && styles.planCardFull]}>
-            {plan.badge ? (
-                <View style={styles.popularBadge}>
-                    <Text style={styles.popularBadgeText}>{plan.badge}</Text>
-                </View>
-            ) : null}
-
-            <Text style={styles.planTitle}>{plan.title}</Text>
-            <View style={styles.priceRow}>
-                <Text style={styles.planPrice}>{formatMembershipPrice(plan)}</Text>
-                <View style={styles.durationPill}>
-                    <Text style={styles.durationText}>
-                        {formatDuration(plan.durationDays)}
-                    </Text>
-                </View>
+        <View style={styles.emptyRewardCard}>
+            <View style={styles.emptyRewardIcon}>
+                <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
             </View>
-
-            {monthlyLimit && monthlyLimitTitle ? (
-                <View
-                    style={[
-                        styles.planStatusBox,
-                        monthlyLimit.allowed
-                            ? styles.planStatusBoxAvailable
-                            : styles.planStatusBoxLocked,
-                    ]}
-                >
-                    <Ionicons
-                        name={
-                            monthlyLimit.allowed
-                                ? "checkmark-circle-outline"
-                                : monthlyLimit.status === "pending"
-                                  ? "time-outline"
-                                  : "lock-closed-outline"
-                        }
-                        size={16}
-                        color={monthlyLimit.allowed ? colors.success : colors.warning}
-                    />
-                    <View style={styles.planStatusCopy}>
-                        <Text
-                            style={[
-                                styles.planStatusTitle,
-                                monthlyLimit.allowed
-                                    ? styles.planStatusTitleAvailable
-                                    : styles.planStatusTitleLocked,
-                            ]}
-                        >
-                            {monthlyLimitTitle}
-                        </Text>
-                        <Text style={styles.planStatusSubtitle}>
-                            {monthlyLimitSubtitle}
-                        </Text>
-                    </View>
-                </View>
-            ) : null}
-
-            <View style={styles.planDivider} />
-
-            <View style={styles.benefitList}>
-                {(Array.isArray(plan.benefits) ? plan.benefits : []).map((benefit) => (
-                    <View key={benefit} style={styles.benefitRow}>
-                        <Ionicons
-                            name="checkmark"
-                            size={16}
-                            color={colors.accent}
-                        />
-                        <Text style={styles.benefitText}>{benefit}</Text>
-                    </View>
-                ))}
-            </View>
-
-            <TouchableOpacity
-                activeOpacity={0.86}
-                style={[
-                    styles.chooseButton,
-                    (pending || active || !checkoutEnabled || isMonthlyLimitBlocked) &&
-                        styles.buttonDisabled,
-                ]}
-                onPress={onChoose}
-                disabled={pending || active || !checkoutEnabled || isMonthlyLimitBlocked}
-            >
-                <Text style={styles.chooseButtonText}>
-                    {active
-                        ? "Current plan"
-                        : !checkoutEnabled
-                          ? "Checkout coming soon"
-                        : isMonthlyLimitBlocked
-                          ? monthlyLimit?.status === "pending"
-                              ? "Checkout already started"
-                              : "Available next month"
-                        : pending
-                          ? "Creating order..."
-                          : `Choose ${plan.title.replace(" Membership", "")}`}
+            <View style={styles.emptyRewardCopy}>
+                <Text style={styles.emptyRewardTitle}>No XP rewards yet</Text>
+                <Text style={styles.emptyRewardText}>
+                    New XP rewards will show here when they are ready.
                 </Text>
-            </TouchableOpacity>
+            </View>
         </View>
     );
 }
@@ -400,9 +256,7 @@ function ProfileCustomizationRow({
 }
 
 export default function ShopScreen() {
-    const { width } = useWindowDimensions();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [pendingPlanId, setPendingPlanId] = useState<string | null>(null);
     const [pendingCoinPassId, setPendingCoinPassId] = useState<string | null>(
         null
     );
@@ -417,10 +271,7 @@ export default function ShopScreen() {
     const createAdSessionMutation = useCreateAdRewardSessionMutation();
     const purchaseBannerMutation = usePurchaseBannerMutation();
     const buyProfileFrameMutation = useBuyProfileFrameMutation();
-    const createOrderMutation = useCreateMembershipOrderMutation();
     const purchaseMembershipMutation = usePurchaseMembershipMutation();
-    const compactPlans = width < 680;
-    const showMembershipSection = false;
     const shop = shopQuery.data?.shop;
     const coinPasses = Array.isArray(shop?.coinPasses)
         ? shop.coinPasses
@@ -476,25 +327,6 @@ export default function ShopScreen() {
             setRewardProcessing(false);
         }
     }
-
-    const executeChoosePlan = async (plan: MembershipPlan) => {
-        if (createOrderMutation.isPending) return;
-        setPendingPlanId(plan.id);
-
-        try {
-            const response = await createOrderMutation.mutateAsync({
-                planId: plan.id,
-                idempotencyKey: createIdempotencyKey(`membership:${plan.id}`),
-            });
-            setToastMsg(response.message);
-        } catch (error) {
-            setToastMsg(
-                getErrorMessage(error, "Failed to create membership order.")
-            );
-        } finally {
-            setPendingPlanId(null);
-        }
-    };
 
     const executeBuyCoinPass = async (pass: CoinPass) => {
         if (purchaseMembershipMutation.isPending) return;
@@ -560,7 +392,6 @@ export default function ShopScreen() {
 
     const closePurchaseConfirmation = () => {
         if (
-            createOrderMutation.isPending ||
             purchaseMembershipMutation.isPending ||
             purchaseBannerMutation.isPending ||
             buyProfileFrameMutation.isPending
@@ -577,11 +408,6 @@ export default function ShopScreen() {
         const confirmation = purchaseConfirmation;
         setPurchaseConfirmation(null);
 
-        if (confirmation.type === "membership") {
-            await executeChoosePlan(confirmation.plan);
-            return;
-        }
-
         if (confirmation.type === "coin-pass") {
             await executeBuyCoinPass(confirmation.pass);
             return;
@@ -593,12 +419,6 @@ export default function ShopScreen() {
         }
 
         await executeBuyFrame(confirmation.frame);
-    };
-
-    const handleVisitWebsite = () => {
-        void Linking.openURL("https://dashboard.aurax.fit/login").catch(() => {
-            setToastMsg("Could not open the website.");
-        });
     };
 
     const purchaseConfirmationCopy = purchaseConfirmation
@@ -616,7 +436,7 @@ export default function ShopScreen() {
                 <View style={styles.header}>
                     <View style={styles.headerCopy}>
                         <Text style={styles.eyebrow}>Aura Rewards</Text>
-                        <Text style={styles.title}>Shop</Text>
+                        <Text style={styles.title}>Rewards</Text>
                         <Text style={styles.subtitle}>
                             Earn coins, unlock premium features, and grow your best
                             self.
@@ -634,47 +454,20 @@ export default function ShopScreen() {
                     </View>
                 </View>
 
-                <TouchableOpacity
-                    activeOpacity={0.86}
-                    style={styles.websiteNotice}
-                    onPress={handleVisitWebsite}
-                >
-                    <View style={styles.websiteNoticeIcon}>
-                        <Ionicons
-                            name="globe-outline"
-                            size={22}
-                            color={colors.accent}
-                        />
-                    </View>
-                    <View style={styles.websiteNoticeCopy}>
-                        <Text style={styles.websiteNoticeTitle}>
-                            Visit our website
-                        </Text>
-                        <Text style={styles.websiteNoticeText}>
-                            Open dashboard.aurax.fit/login for a better view.
-                        </Text>
-                    </View>
-                    <Ionicons
-                        name="chevron-forward"
-                        size={20}
-                        color={colors.textTertiary}
-                    />
-                </TouchableOpacity>
-
                 {shopQuery.isLoading ? (
                     <View style={styles.stateCard}>
                         <ActivityIndicator color={colors.accent} />
-                        <Text style={styles.stateText}>Loading your shop...</Text>
+                        <Text style={styles.stateText}>Loading your rewards...</Text>
                     </View>
                 ) : null}
 
                 {shopQuery.isError ? (
                     <View style={styles.stateCard}>
-                        <Text style={styles.stateTitle}>Shop unavailable</Text>
+                        <Text style={styles.stateTitle}>Rewards unavailable</Text>
                         <Text style={styles.stateText}>
                             {getErrorMessage(
                                 shopQuery.error,
-                                "Could not load the shop."
+                                "Could not load rewards."
                             )}
                         </Text>
                         <TouchableOpacity
@@ -690,203 +483,180 @@ export default function ShopScreen() {
                 {shop ? (
                     <>
                         <View style={styles.adCard}>
-                                <View style={styles.adIconWrap}>
-                                    <Ionicons
-                                        name="play"
-                                        size={30}
-                                        color={colors.accent}
-                                    />
-                                </View>
-
-                                <View style={styles.adCopy}>
-                                    <Text style={styles.adTitle}>Watch Ads</Text>
-                                    <Text style={styles.adSubtitle}>
-                                        Watch a short rewarded ad and earn{" "}
-                                        {shop.adReward.rewardCoins} coins.
-                                    </Text>
-                                    <Text style={styles.adMeta}>
-                                        {shop.adReward.watchedToday} /{" "}
-                                        {shop.adReward.dailyLimit} ads watched today
-                                    </Text>
-                                </View>
-
-                                <RewardedAdButton
-                                    rewardCoins={shop.adReward.rewardCoins}
-                                    disabled={
-                                        claimAdMutation.isPending ||
-                                        rewardProcessing ||
-                                        shop.adReward.remainingToday <= 0
-                                    }
-                                    createRewardSession={() =>
-                                        createAdSessionMutation.mutateAsync()
-                                    }
-                                    onRewardEarned={handleRewardEarned}
-                                    onMessage={setToastMsg}
+                            <View style={styles.adIconWrap}>
+                                <Ionicons
+                                    name="play"
+                                    size={30}
+                                    color={colors.accent}
                                 />
+                            </View>
+
+                            <View style={styles.adCopy}>
+                                <Text style={styles.adTitle}>Watch Ads</Text>
+                                <Text style={styles.adSubtitle}>
+                                    Watch a short rewarded ad and earn{" "}
+                                    {shop.adReward.rewardCoins} coins.
+                                </Text>
+                                <Text style={styles.adMeta}>
+                                    {shop.adReward.watchedToday} /{" "}
+                                    {shop.adReward.dailyLimit} ads watched today
+                                </Text>
+                            </View>
+
+                            <RewardedAdButton
+                                rewardCoins={shop.adReward.rewardCoins}
+                                disabled={
+                                    claimAdMutation.isPending ||
+                                    rewardProcessing ||
+                                    shop.adReward.remainingToday <= 0
+                                }
+                                createRewardSession={() =>
+                                    createAdSessionMutation.mutateAsync()
+                                }
+                                onRewardEarned={handleRewardEarned}
+                                onMessage={setToastMsg}
+                            />
                         </View>
 
-                        {showMembershipSection ? (
-                            <>
-                                <View style={styles.sectionHeader}>
-                                    <Text style={styles.sectionTitle}>Membership</Text>
-                                    <Text style={styles.sectionSubtitle}>
-                                        {shop.cashCheckoutEnabled
-                                            ? "Unlock premium features and maximize your progress."
-                                            : "Cash checkout is coming soon. Prices are shown for reference."}
-                                    </Text>
-                                </View>
-
-                                <View style={styles.planGrid}>
-                                    {shop.membershipPlans.map((plan) => (
-                                        <PlanCard
-                                            key={plan.id}
-                                            plan={plan}
-                                            fullWidth={compactPlans}
-                                            pending={pendingPlanId === plan.id}
-                                            active={
-                                                shop.activeSubscription?.planId ===
-                                                plan.id
-                                            }
-                                            checkoutEnabled={Boolean(
-                                                shop.cashCheckoutEnabled
-                                            )}
-                                            onChoose={() =>
-                                                openPurchaseConfirmation({
-                                                    type: "membership",
-                                                    plan,
-                                                })
-                                            }
-                                        />
-                                    ))}
-                                </View>
-                            </>
-                        ) : null}
                         <View style={styles.sectionHeader}>
-                            <Text style={styles.sectionTitle}>Coin Purchases</Text>
+                            <Text style={styles.sectionTitle}>Coin Purchase</Text>
                             <Text style={styles.sectionSubtitle}>
-                                Spend earned coins on premium passes and profile frames.
+                                Spend earned coins on passes, banners, and profile
+                                items.
                             </Text>
                         </View>
 
-                        <View style={styles.bannerList}>
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.horizontalShelfContent}
+                            style={styles.horizontalShelf}
+                        >
                             {coinPasses.map((pass) => (
-                                <CoinPassRow
-                                    key={pass.id}
-                                    pass={pass}
-                                    pending={pendingCoinPassId === pass.id}
-                                    disabled={
-                                        purchaseMembershipMutation.isPending &&
-                                        pendingCoinPassId !== pass.id
-                                    }
-                                    onBuy={() =>
-                                        openPurchaseConfirmation({
-                                            type: "coin-pass",
-                                            pass,
-                                        })
-                                    }
-                                />
+                                <View key={pass.id} style={styles.horizontalSpendItem}>
+                                    <CoinPassRow
+                                        pass={pass}
+                                        pending={pendingCoinPassId === pass.id}
+                                        disabled={
+                                            purchaseMembershipMutation.isPending &&
+                                            pendingCoinPassId !== pass.id
+                                        }
+                                        onBuy={() =>
+                                            openPurchaseConfirmation({
+                                                type: "coin-pass",
+                                                pass,
+                                            })
+                                        }
+                                    />
+                                </View>
                             ))}
 
                             {shop.banners.map((banner) => (
-                                <View key={banner.id} style={styles.bannerCard}>
-                                    <View style={styles.bannerPreview}>
-                                        {banner.imageUrl ? (
-                                            <Image
-                                                source={{ uri: banner.imageUrl }}
-                                                resizeMode="cover"
-                                                style={styles.bannerPreviewImage}
-                                            />
-                                        ) : (
-                                            <Ionicons
-                                                name="ribbon-outline"
-                                                size={24}
-                                                color={colors.accent}
-                                            />
-                                        )}
-                                    </View>
-                                    <View style={styles.bannerCopy}>
-                                        <Text style={styles.bannerTitle}>
-                                            {banner.title}
-                                        </Text>
-                                        <Text style={styles.bannerSubtitle}>
-                                            {banner.subtitle}
-                                        </Text>
-                                    </View>
-                                    <TouchableOpacity
-                                        activeOpacity={0.86}
-                                        style={[
-                                            styles.coinButton,
-                                            banner.owned && styles.coinButtonOwned,
-                                            pendingBannerId === banner.id &&
-                                                styles.buttonDisabled,
-                                            purchaseBannerMutation.isPending &&
-                                                pendingBannerId !== banner.id &&
-                                                styles.buttonDisabled,
-                                        ]}
-                                        onPress={() =>
-                                            openPurchaseConfirmation({
-                                                type: "banner",
-                                                banner,
-                                            })
-                                        }
-                                        disabled={
-                                            banner.owned ||
-                                            pendingBannerId === banner.id ||
-                                            (purchaseBannerMutation.isPending &&
-                                                pendingBannerId !== banner.id)
-                                        }
-                                    >
-                                        {banner.owned ? (
-                                            <Ionicons
-                                                name="checkmark-circle"
-                                                size={18}
-                                                color={colors.success}
-                                            />
-                                        ) : (
-                                            <CoinIcon size={18} />
-                                        )}
-                                        <Text
+                                <View key={banner.id} style={styles.horizontalSpendItem}>
+                                    <View style={styles.bannerCard}>
+                                        <View style={styles.bannerPreview}>
+                                            {banner.imageUrl ? (
+                                                <Image
+                                                    source={{ uri: banner.imageUrl }}
+                                                    resizeMode="cover"
+                                                    style={styles.bannerPreviewImage}
+                                                />
+                                            ) : (
+                                                <Ionicons
+                                                    name="ribbon-outline"
+                                                    size={24}
+                                                    color={colors.accent}
+                                                />
+                                            )}
+                                        </View>
+                                        <View style={styles.bannerCopy}>
+                                            <Text style={styles.bannerTitle}>
+                                                {banner.title}
+                                            </Text>
+                                            <Text style={styles.bannerSubtitle}>
+                                                {banner.subtitle}
+                                            </Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            activeOpacity={0.86}
                                             style={[
-                                                styles.coinButtonText,
-                                                banner.owned &&
-                                                    styles.coinButtonOwnedText,
+                                                styles.coinButton,
+                                                banner.owned && styles.coinButtonOwned,
+                                                pendingBannerId === banner.id &&
+                                                    styles.buttonDisabled,
+                                                purchaseBannerMutation.isPending &&
+                                                    pendingBannerId !== banner.id &&
+                                                    styles.buttonDisabled,
                                             ]}
+                                            onPress={() =>
+                                                openPurchaseConfirmation({
+                                                    type: "banner",
+                                                    banner,
+                                                })
+                                            }
+                                            disabled={
+                                                banner.owned ||
+                                                pendingBannerId === banner.id ||
+                                                (purchaseBannerMutation.isPending &&
+                                                    pendingBannerId !== banner.id)
+                                            }
                                         >
-                                            {pendingBannerId === banner.id
-                                                ? "..."
-                                                : banner.owned
-                                                  ? "Owned"
-                                                  : formatCoins(
-                                                        banner.priceCoins
-                                                    )}
-                                        </Text>
-                                    </TouchableOpacity>
+                                            {banner.owned ? (
+                                                <Ionicons
+                                                    name="checkmark-circle"
+                                                    size={18}
+                                                    color={colors.success}
+                                                />
+                                            ) : (
+                                                <CoinIcon size={18} />
+                                            )}
+                                            <Text
+                                                style={[
+                                                    styles.coinButtonText,
+                                                    banner.owned &&
+                                                        styles.coinButtonOwnedText,
+                                                ]}
+                                            >
+                                                {pendingBannerId === banner.id
+                                                    ? "..."
+                                                    : banner.owned
+                                                      ? "Owned"
+                                                      : formatCoins(
+                                                            banner.priceCoins
+                                                        )}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
                                 </View>
                             ))}
 
-                            {profileFrames.length > 0 ? (
-                                <View style={styles.inlineListHeader}>
-                                    <Text style={styles.inlineListTitle}>Profile Frames</Text>
-                                </View>
-                            ) : null}
                             {profileFrames.map((frame) => (
-                                <ProfileCustomizationRow
-                                    key={frame.id}
-                                    item={frame}
-                                    pending={pendingFrameId === frame.id}
-                                    disabled={
-                                        buyProfileFrameMutation.isPending &&
-                                        pendingFrameId !== frame.id
-                                    }
-                                    onBuy={() =>
-                                        openPurchaseConfirmation({
-                                            type: "frame",
-                                            frame,
-                                        })
-                                    }
-                                />
+                                <View key={frame.id} style={styles.horizontalSpendItem}>
+                                    <ProfileCustomizationRow
+                                        item={frame}
+                                        pending={pendingFrameId === frame.id}
+                                        disabled={
+                                            buyProfileFrameMutation.isPending &&
+                                            pendingFrameId !== frame.id
+                                        }
+                                        onBuy={() =>
+                                            openPurchaseConfirmation({
+                                                type: "frame",
+                                                frame,
+                                            })
+                                        }
+                                    />
+                                </View>
                             ))}
+                        </ScrollView>
+
+                        <View style={styles.sectionHeader}>
+                            <Text style={styles.sectionTitle}>XP Rewards</Text>
+                            <Text style={styles.sectionSubtitle}>
+                                XP rewards will appear here later.
+                            </Text>
                         </View>
+                        <EmptyXpRewards />
                     </>
                 ) : null}
             </SmoothScrollView>

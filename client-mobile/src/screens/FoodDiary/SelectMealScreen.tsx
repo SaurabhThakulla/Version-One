@@ -436,6 +436,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     (current) => addMealToNutritionSummary(current, offlineMeal, diaryDate)
                 );
                 void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
                 setToastMsg("Food saved offline. We'll sync it when you're back online.");
                 navigation.popTo("DiaryScreen");
             } catch (error) {

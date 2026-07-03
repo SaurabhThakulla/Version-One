@@ -30,7 +30,12 @@ import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
-import type { Profile, ProfileImagePayload } from "../../api/profile";
+import type {
+    Profile,
+    ProfileDetailMetricsByTimeframe,
+    ProfileDetailTimeframe,
+    ProfileImagePayload,
+} from "../../api/profile";
 import { getMyVotedPosts } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
@@ -66,7 +71,7 @@ export type ProfileMetric = {
     value: number;
 };
 
-type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year";
+type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
 
 type DetailChartCardProps = {
     title: string;
@@ -75,6 +80,7 @@ type DetailChartCardProps = {
     fill: string;
     metrics: ProfileMetric[];
     expandedMetrics: ProfileMetric[];
+    timeframeMetrics?: Partial<Record<DetailTimeframe, DetailChartMetrics>>;
     isExpanded: boolean;
     onToggleExpanded: () => void;
     isFreemium?: boolean;
@@ -92,11 +98,20 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 type ActivityPanel = "menu" | "posts" | "votes";
 
-const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
-    "Last week",
-    "Last month",
-    "Last 3 months",
-    "Last year",
+type DetailChartMetrics = {
+    metrics: ProfileMetric[];
+    expandedMetrics: ProfileMetric[];
+};
+
+const DETAIL_TIMEFRAME_OPTIONS: Array<{
+    label: DetailTimeframe;
+    key: ProfileDetailTimeframe;
+}> = [
+    { label: "Last week", key: "last_week" },
+    { label: "Last month", key: "last_month" },
+    { label: "Last 3 months", key: "last_3_months" },
+    { label: "Last year", key: "last_year" },
+    { label: "Lifetime", key: "lifetime" },
 ];
 
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
@@ -418,6 +433,26 @@ function buildDietDetailMetrics(
     };
 }
 
+function mapDetailsByTimeframe(
+    detailsByTimeframe?: ProfileDetailMetricsByTimeframe
+): Partial<Record<DetailTimeframe, DetailChartMetrics>> | undefined {
+    if (!detailsByTimeframe) {
+        return undefined;
+    }
+
+    return DETAIL_TIMEFRAME_OPTIONS.reduce<Partial<Record<DetailTimeframe, DetailChartMetrics>>>(
+        (acc, option) => {
+            const metrics = detailsByTimeframe[option.key];
+            if (metrics) {
+                acc[option.label] = metrics;
+            }
+
+            return acc;
+        },
+        {}
+    );
+}
+
 function buildExerciseDetailMetrics(
     splits: WorkoutSplit[],
     catalogExercises: WorkoutCatalogExercise[]
@@ -545,6 +580,7 @@ export function DetailChartCard({
     fill,
     metrics,
     expandedMetrics,
+    timeframeMetrics,
     isExpanded,
     onToggleExpanded,
     isFreemium = false,
@@ -558,11 +594,17 @@ export function DetailChartCard({
     const radius = isExpanded ? 82 : 92;
     const labelRadius = isExpanded ? 104 : 112;
     const labelFontSize = isExpanded ? 9 : 12;
+    const [selectedTimeframe, setSelectedTimeframe] =
+        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
+    const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
+    const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
+    const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
+    const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
     const visibleTileMetrics = isExpanded
         ? showOnlyExpandedMetricsWhenExpanded
-            ? expandedMetrics
-            : getUniqueMetricsByLabel([...metrics, ...expandedMetrics])
-        : metrics;
+            ? activeExpandedMetrics
+            : getUniqueMetricsByLabel([...activeMetrics, ...activeExpandedMetrics])
+        : activeMetrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
     const maxGraphValue = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
@@ -581,10 +623,6 @@ export function DetailChartCard({
             return `${point.x},${point.y}`;
         })
         .join(" ");
-    const [selectedTimeframe, setSelectedTimeframe] =
-        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
-    const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
-
     useEffect(() => {
         if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
             setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
@@ -689,7 +727,7 @@ export function DetailChartCard({
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !isFreemium && isExpanded }}
                     accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
-                    accessibilityHint={isFreemium ? "Opens the Shop screen to view premium pass options." : undefined}
+                    accessibilityHint={isFreemium ? "Opens Rewards to view premium pass options." : undefined}
                     activeOpacity={0.82}
                     style={styles.moreDetailsButton}
                     onPress={() => {
@@ -739,7 +777,7 @@ export function DetailChartCard({
                     <View style={styles.timeframeSheet}>
                         <View style={styles.timeframeHandle} />
                         <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
-                        {DETAIL_TIMEFRAMES.map((timeframe) => {
+                        {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
                             const isSelected = timeframe === selectedTimeframe;
                             const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
 
@@ -748,7 +786,7 @@ export function DetailChartCard({
                                     key={timeframe}
                                     accessibilityRole="button"
                                     accessibilityLabel={isPremiumOnly ? `${timeframe}, Premium only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens the Shop screen to view premium pass options." : undefined}
+                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view premium pass options." : undefined}
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
@@ -1306,14 +1344,18 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const weeklyStreak = Math.floor(currentStreakDays / 7);
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
     const isFreemiumUser = profile?.role === "freemium";
-    const exerciseDetail = buildExerciseDetailMetrics(
+    const fallbackExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []
     );
-    const dietDetail = buildDietDetailMetrics(
+    const exerciseDetail = profile?.exerciseDetail ?? fallbackExerciseDetail;
+    const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile?.exerciseDetailsByTimeframe);
+    const fallbackDietDetail = buildDietDetailMetrics(
         nutritionSummaryQuery.data,
         foodDiaryQuery.data?.meals ?? []
     );
+    const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
+    const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -1456,6 +1498,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     fill={colors.accentSoft}
                     metrics={exerciseDetail.metrics}
                     expandedMetrics={exerciseDetail.expandedMetrics}
+                    timeframeMetrics={exerciseTimeframeMetrics}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}
@@ -1471,6 +1514,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     fill={colors.accentSoft}
                     metrics={dietDetail.metrics}
                     expandedMetrics={dietDetail.expandedMetrics}
+                    timeframeMetrics={dietTimeframeMetrics}
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}

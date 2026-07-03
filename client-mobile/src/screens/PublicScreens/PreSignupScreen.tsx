@@ -14,14 +14,13 @@ import { colors, createThemedStyles, fonts, radii } from "../../styling/theme";
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-type StepKey = "intro" | "scan" | "goal" | "age" | "sex" | "height" | "weight" | "activity" | "review" | "premium" | "ready";
+type StepKey = "intro" | "scan" | "goal" | "age" | "sex" | "height" | "weight" | "activity" | "review" | "ready";
 type GoalKey = "lose" | "muscle" | "healthy" | "stronger" | "tracking";
 type SexKey = "male" | "female" | "other";
 type ActivityKey = "sedentary" | "light" | "active" | "very";
-type PlanKey = "weekly" | "monthly" | "yearly";
 type IconName = keyof typeof Ionicons.glyphMap;
 
-const steps: StepKey[] = ["intro", "scan", "goal", "age", "sex", "height", "weight", "activity", "review", "premium", "ready"];
+const steps: StepKey[] = ["intro", "scan", "goal", "age", "sex", "height", "weight", "activity", "review", "ready"];
 const goals: Array<{ key: GoalKey; title: string; icon: IconName }> = [
     { key: "lose", title: "Lose weight", icon: "flame-outline" },
     { key: "muscle", title: "Build muscle", icon: "barbell-outline" },
@@ -40,24 +39,10 @@ const sexOptions: Array<{ key: SexKey; title: string; subtitle: string; icon: Ic
     { key: "female", title: "Female", subtitle: "Uses female calorie equations", icon: "female-outline" },
     { key: "other", title: "Prefer not to say", subtitle: "Uses a balanced estimate", icon: "person-outline" },
 ];
-const plans: Array<{ key: PlanKey; title: string; price: string; cadence: string; badge?: string }> = [
-    { key: "weekly", title: "Weekly", price: "Rs 39", cadence: "per week" },
-    { key: "monthly", title: "Monthly", price: "Rs 99", cadence: "per month", badge: "POPULAR" },
-    { key: "yearly", title: "Yearly", price: "Rs 899", cadence: "per year", badge: "VALUE" },
-];
-const features: Array<{ label: string; free: boolean; premium: boolean; icon: IconName }> = [
-    { label: "Daily food logging", free: true, premium: true, icon: "restaurant-outline" },
-    { label: "Barcode scanner", free: false, premium: true, icon: "barcode-outline" },
-    { label: "AI meal scan", free: false, premium: true, icon: "scan-outline" },
-    { label: "Smart nutrition insights", free: false, premium: true, icon: "stats-chart-outline" },
-    { label: "Workout plans & streak tools", free: false, premium: true, icon: "barbell-outline" },
-    { label: "Progress analytics", free: false, premium: true, icon: "trending-up-outline" },
-];
-
-function AuraFixLogo({ dark = false }: { dark?: boolean }) {
+function AuraFixLogo() {
     return (
         <View style={styles.logoRow}>
-            <Text style={[styles.logoText, dark && styles.logoTextDark]}>Aura</Text>
+            <Text style={styles.logoText}>Aura</Text>
             <Text style={styles.logoAccent}>Fix</Text>
         </View>
     );
@@ -146,7 +131,6 @@ export default function PreSignupScreen() {
     const [activity, setActivity] = useState<ActivityKey>("active");
     const [rating, setRating] = useState(4);
     const [reviewText, setReviewText] = useState("");
-    const [plan, setPlan] = useState<PlanKey>("monthly");
     const fadeAnim = useRef(new Animated.Value(1)).current;
     const slideAnim = useRef(new Animated.Value(0)).current;
     const currentStep = steps[stepIndex];
@@ -500,39 +484,6 @@ export default function PreSignupScreen() {
         </View>
     );
 
-    const renderPremiumStep = () => (
-        <View style={[styles.screenBlock, styles.premiumScreen]}>
-            <Text style={[styles.paywallTitle, styles.centerText]}>Unlock better fitness results with <Text style={styles.paywallAccent}>AuraFix Premium</Text></Text>
-            <Text style={[styles.paywallSubtitle, styles.centerText]}>Smarter nutrition, workouts, and progress tracking in one place.</Text>
-            <View style={styles.compareCard}>
-                <View style={styles.compareHeader}><View style={styles.compareFeatureColumn} /><Text style={styles.compareTitle}>FREE</Text><Text style={[styles.compareTitle, styles.comparePremium]}>PREMIUM</Text></View>
-                {features.map((feature) => (
-                    <View key={feature.label} style={styles.featureRow}>
-                        <View style={styles.featureLabelRow}><View style={styles.featureIcon}><Ionicons name={feature.icon} size={20} color="#2563EB" /></View><Text style={styles.featureText}>{feature.label}</Text></View>
-                        <FeatureMark enabled={feature.free} />
-                        <FeatureMark enabled={feature.premium} premium />
-                    </View>
-                ))}
-            </View>
-            <Text style={styles.choosePlanText}>Choose your plan</Text>
-            <View style={styles.planRow}>
-                {plans.map((option) => {
-                    const selected = plan === option.key;
-                    return (
-                        <TouchableOpacity key={option.key} style={[styles.planCard, selected && styles.planSelected]} onPress={() => setPlan(option.key)} activeOpacity={0.86}>
-                            {option.badge ? <Text style={styles.planBadge}>{option.badge}</Text> : null}
-                            <Text style={[styles.planTitle, selected && styles.planTextSelected]}>{option.title}</Text>
-                            <Text style={[styles.planPrice, selected && styles.planTextSelected]}>{option.price}</Text>
-                            <Text style={styles.planCadence}>{option.cadence}</Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-            <Text style={styles.termsText}>Secured with Google Play. Auto-renewable billing. Cancel anytime.</Text>
-        </View>
-    );
-
-
     const renderReadyStep = () => {
         const goalLabel = selectedGoals
             .map((goalKey) => goals.find((item) => item.key === goalKey)?.title)
@@ -574,34 +525,32 @@ export default function PreSignupScreen() {
         if (currentStep === "weight") return renderWeightStep();
         if (currentStep === "activity") return renderActivityStep();
         if (currentStep === "review") return renderReviewStep();
-        if (currentStep === "premium") return renderPremiumStep();
         return renderReadyStep();
     };
 
-    const isPremium = currentStep === "premium";
     const isReady = currentStep === "ready";
     const ctaLabel = currentStep === "review" ? "Submit review" : currentStep === "ready" ? "Enter AuraFix" : "Continue";
 
     return (
-        <SafeAreaView style={[styles.container, isPremium && styles.premiumContainer, isReady && styles.readyContainer]}>
-            <StatusBar barStyle={isPremium ? "dark-content" : "light-content"} backgroundColor={isPremium ? "#F7F5F0" : "#000000"} />
+        <SafeAreaView style={[styles.container, isReady && styles.readyContainer]}>
+            <StatusBar barStyle="light-content" backgroundColor="#000000" />
             <View style={styles.topBar}>
                 <TouchableOpacity style={[styles.backButton, stepIndex === 0 && styles.hiddenButton]} disabled={stepIndex === 0} onPress={goBack}>
-                    <Ionicons name="chevron-back" size={22} color={isPremium ? "#111827" : colors.text} />
+                    <Ionicons name="chevron-back" size={22} color={colors.text} />
                 </TouchableOpacity>
-                <AuraFixLogo dark={isPremium} />
-                {currentStep === "review" || currentStep === "premium" ? (
+                <AuraFixLogo />
+                {currentStep === "review" ? (
                     <TouchableOpacity style={styles.skipButton} onPress={skipCurrent}>
-                        <Text style={[styles.skipText, isPremium && styles.skipTextDark]}>{currentStep === "review" ? "Later" : "Skip"}</Text>
+                        <Text style={styles.skipText}>Later</Text>
                     </TouchableOpacity>
                 ) : <View style={styles.skipPlaceholder} />}
             </View>
             <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false} keyboardShouldPersistTaps="handled">
                 <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>{renderStep()}</Animated.View>
             </ScrollView>
-            <View style={[styles.bottomBar, isPremium && styles.premiumBottomBar]}>
+            <View style={styles.bottomBar}>
                 <ProgressDots index={stepIndex} />
-                <TouchableOpacity activeOpacity={0.9} style={[styles.ctaButton, isPremium && styles.premiumCtaButton]} onPress={goNext}>
+                <TouchableOpacity activeOpacity={0.9} style={styles.ctaButton} onPress={goNext}>
                     <Text style={styles.ctaText}>{ctaLabel}</Text><Ionicons name="arrow-forward" size={24} color="#04111F" />
                 </TouchableOpacity>
                 {currentStep === "review" ? <TouchableOpacity onPress={skipCurrent} style={styles.laterButton}><Text style={styles.laterText}>Maybe later</Text></TouchableOpacity> : null}
@@ -632,27 +581,20 @@ function PlanRow({ icon, label, value }: { icon: IconName; label: string; value:
         </View>
     );
 }
-function FeatureMark({ enabled, premium }: { enabled: boolean; premium?: boolean }) {
-    return <View style={[styles.featureMark, premium && styles.featureMarkPremium]}>{enabled ? <Ionicons name="checkmark-circle" size={25} color={premium ? "#22C55E" : "#2563EB"} /> : <Text style={styles.featureDash}>-</Text>}</View>;
-}
 const styles = createThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: "#000000" },
-    premiumContainer: { backgroundColor: "#F7F5F0" },
     readyContainer: { backgroundColor: "#000000" },
     topBar: { minHeight: 54, paddingHorizontal: 18, paddingTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     backButton: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
     hiddenButton: { opacity: 0 },
     logoRow: { flexDirection: "row", alignItems: "center" },
     logoText: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 22, letterSpacing: 0 },
-    logoTextDark: { color: "#111827" },
     logoAccent: { color: colors.accent, fontFamily: fonts.display, fontSize: 22, letterSpacing: 0 },
     skipButton: { minWidth: 54, alignItems: "flex-end", paddingVertical: 8 },
     skipPlaceholder: { width: 54 },
     skipText: { color: "rgba(255,255,255,0.78)", fontFamily: fonts.labelStrong, fontSize: 13 },
-    skipTextDark: { color: "#111827" },
     scrollContent: { paddingHorizontal: 18, paddingBottom: 10 },
     screenBlock: { paddingTop: 10 },
-    premiumScreen: { paddingTop: 6 },
     eyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, letterSpacing: 2.2, marginBottom: 8 },
     title: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 24, lineHeight: 30, letterSpacing: 0, marginBottom: 8 },
     subtitle: { color: "rgba(255,255,255,0.70)", fontFamily: fonts.body, fontSize: 13, lineHeight: 19, marginBottom: 16 },
@@ -741,38 +683,11 @@ const styles = createThemedStyles((colors) => ({
     reviewInput: { flex: 1, minHeight: 70, color: colors.text, fontFamily: fonts.body, fontSize: 13, textAlignVertical: "top" },
     quickCard: { marginTop: 12, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", minHeight: 56, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
     quickText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
-    paywallTitle: { color: "#111827", fontFamily: fonts.display, fontSize: 20, lineHeight: 26, letterSpacing: 0, marginBottom: 8 },
-    paywallAccent: { color: "#2563EB" },
-    paywallSubtitle: { color: "#6B7280", fontFamily: fonts.body, fontSize: 13, lineHeight: 19, marginBottom: 14 },
-    compareCard: { borderRadius: 18, backgroundColor: "#FFFFFF", padding: 10, shadowColor: "#111827", shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
-    compareHeader: { flexDirection: "row", alignItems: "center", paddingBottom: 8 },
-    compareFeatureColumn: { flex: 1 },
-    compareTitle: { width: 64, textAlign: "center", color: "#111827", fontFamily: fonts.display, fontSize: 11, letterSpacing: 1 },
-    comparePremium: { color: "#2563EB" },
-    featureRow: { minHeight: 40, flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
-    featureLabelRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-    featureIcon: { width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(37,99,235,0.10)" },
-    featureText: { flex: 1, color: "#111827", fontFamily: fonts.labelStrong, fontSize: 12 },
-    featureMark: { width: 64, alignItems: "center" },
-    featureMarkPremium: { backgroundColor: "rgba(37,99,235,0.05)", alignSelf: "stretch", justifyContent: "center" },
-    featureDash: { color: "#9CA3AF", fontFamily: fonts.display, fontSize: 20 },
-    choosePlanText: { marginTop: 16, marginBottom: 10, textAlign: "center", color: "#111827", fontFamily: fonts.display, fontSize: 15 },
-    planRow: { flexDirection: "row", gap: 9 },
-    planCard: { flex: 1, minHeight: 104, borderRadius: 15, borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", paddingHorizontal: 8, shadowColor: "#111827", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-    planSelected: { borderColor: "#2563EB", borderWidth: 2, backgroundColor: "#EEF6FF" },
-    planBadge: { position: "absolute", top: -10, borderRadius: radii.pill, overflow: "hidden", backgroundColor: "#2563EB", color: "#FFFFFF", fontFamily: fonts.labelStrong, fontSize: 9, paddingHorizontal: 8, paddingVertical: 4 },
-    planTitle: { color: "#111827", fontFamily: fonts.labelStrong, fontSize: 12 },
-    planTextSelected: { color: "#2563EB" },
-    planPrice: { marginTop: 5, color: "#111827", fontFamily: fonts.display, fontSize: 20 },
-    planCadence: { color: "#6B7280", fontFamily: fonts.body, fontSize: 10 },
-    termsText: { marginTop: 12, textAlign: "center", color: "#6B7280", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
     bottomBar: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 12, backgroundColor: "#000000" },
-    premiumBottomBar: { backgroundColor: "#F7F5F0" },
     dotsRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, marginBottom: 12 },
     dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.34)" },
     dotActive: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
     ctaButton: { minHeight: 52, borderRadius: 14, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
-    premiumCtaButton: { backgroundColor: "#2563EB" },
     ctaText: { color: "#04111F", fontFamily: fonts.display, fontSize: 15 },
     laterButton: { alignItems: "center", paddingTop: 12, paddingBottom: 2 },
     laterText: { color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 13 },

@@ -8,6 +8,7 @@ import {
     StatusBar,
     StyleSheet,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
@@ -40,6 +41,10 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, "MealScanScreen">;
 type MealType = FoodDiaryMeal["mealType"];
+type PendingScanImage = {
+    base64: string;
+    mimeType: string;
+};
 
 const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
     { key: "breakfast", label: "Breakfast" },
@@ -172,6 +177,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [result, setResult] = useState<MealScanResult | null>(null);
     const [usage, setUsage] = useState<MealScanUsage | null>(null);
+    const [pendingScanImage, setPendingScanImage] = useState<PendingScanImage | null>(null);
+    const [aiHint, setAiHint] = useState("");
     // Meal is known up-front when launched from a meal context; otherwise the user
     // picks it on the result sheet before logging.
     const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
@@ -184,6 +191,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
         setErrorMessage(null);
         setResult(null);
         setUsage(null);
+        setPendingScanImage(null);
+        setAiHint("");
         setSelectedMeal(mealType ?? null);
         setIsAdding(false);
         setAddError(null);
@@ -191,7 +200,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
     // Sends a base64 image to the AI scan endpoint and holds the parsed result.
     const runScan = useCallback(
-        async (base64: string, mimeType: string) => {
+        async (base64: string, mimeType: string, userHint?: string) => {
             if (!token) {
                 lockRef.current = false;
                 setIsWorking(false);
@@ -204,7 +213,12 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setErrorMessage(null);
 
             try {
-                const response = await scanMeal(token, { image: base64, mimeType });
+                const trimmedHint = userHint?.trim() ?? "";
+                const response = await scanMeal(token, {
+                    image: base64,
+                    mimeType,
+                    ...(trimmedHint ? { userHint: trimmedHint } : {}),
+                });
                 setResult(response.data.result);
                 setUsage(response.data.usage);
             } catch (error) {
@@ -215,6 +229,32 @@ export default function MealScanScreen({ navigation, route }: Props) {
             }
         },
         [token]
+    );
+
+    const holdPreparedImageForHint = useCallback((base64: string, mimeType: string) => {
+        setAiHint("");
+        setPendingScanImage({ base64, mimeType });
+        setIsWorking(false);
+    }, []);
+
+    const handleCloseHintPrompt = useCallback(() => {
+        setPendingScanImage(null);
+        setAiHint("");
+        lockRef.current = false;
+    }, []);
+
+    const handleRunPendingScan = useCallback(
+        async (shouldUseHint: boolean) => {
+            if (!pendingScanImage) {
+                return;
+            }
+
+            const scanImage = pendingScanImage;
+            const hint = shouldUseHint ? aiHint : "";
+            setPendingScanImage(null);
+            await runScan(scanImage.base64, scanImage.mimeType, hint);
+        },
+        [aiHint, pendingScanImage, runScan]
     );
 
     const handleCapture = useCallback(async () => {
@@ -235,13 +275,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
             setWorkingLabel("Preparing photo…");
             const base64 = await compressForScan(photo.uri, photo.width);
-            await runScan(base64, "image/jpeg");
+            holdPreparedImageForHint(base64, "image/jpeg");
         } catch (error) {
             lockRef.current = false;
             setIsWorking(false);
             setErrorMessage("Could not capture the photo. Please try again.");
         }
-    }, [runScan]);
+    }, [holdPreparedImageForHint]);
 
     const handlePickFromLibrary = useCallback(async () => {
         if (lockRef.current) {
@@ -274,12 +314,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setWorkingLabel("Preparing photo…");
             setIsWorking(true);
             const base64 = await compressForScan(asset.uri, asset.width);
-            await runScan(base64, "image/jpeg");
+            holdPreparedImageForHint(base64, "image/jpeg");
         } catch (error) {
             lockRef.current = false;
+            setIsWorking(false);
             setErrorMessage("Could not open your photo library. Please try again.");
         }
-    }, [runScan]);
+    }, [holdPreparedImageForHint]);
 
     // Logs each detected item as its own diary entry under the chosen meal, then
     // returns to wherever the user came from (the diary query refreshes on its own).
@@ -437,27 +478,29 @@ export default function MealScanScreen({ navigation, route }: Props) {
             </View>
 
             {!isWorking && !errorMessage && !showResult ? (
-                <View style={styles.controls}>
-                    <TouchableOpacity
-                        style={styles.libraryButton}
-                        activeOpacity={0.88}
-                        onPress={() => void handlePickFromLibrary()}
-                    >
-                        <ImageIcon color={colors.text} size={20} />
-                    </TouchableOpacity>
+                <View style={styles.capturePanel}>
+                    <View style={styles.controls}>
+                        <TouchableOpacity
+                            style={styles.libraryButton}
+                            activeOpacity={0.88}
+                            onPress={() => void handlePickFromLibrary()}
+                        >
+                            <ImageIcon color={colors.text} size={20} />
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Capture meal photo"
-                        style={styles.shutterButton}
-                        activeOpacity={0.85}
-                        onPress={() => void handleCapture()}
-                    >
-                        <View style={styles.shutterInner} />
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Capture meal photo"
+                            style={styles.shutterButton}
+                            activeOpacity={0.85}
+                            onPress={() => void handleCapture()}
+                        >
+                            <View style={styles.shutterInner} />
+                        </TouchableOpacity>
 
-                    {/* Spacer to keep the shutter centred opposite the library button. */}
-                    <View style={styles.controlSpacer} />
+                        {/* Spacer to keep the shutter centred opposite the library button. */}
+                        <View style={styles.controlSpacer} />
+                    </View>
                 </View>
             ) : (
                 <View style={styles.footer}>
@@ -468,6 +511,48 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </Text>
                 </View>
             )}
+
+            <Modal
+                visible={pendingScanImage !== null}
+                transparent
+                animationType="slide"
+                onRequestClose={handleCloseHintPrompt}
+            >
+                <View style={styles.sheetBackdrop}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseHintPrompt} />
+                    <View style={styles.sheet}>
+                        <View style={styles.sheetHandle} />
+                        <Text style={styles.sheetEyebrow}>Optional context</Text>
+                        <Text style={styles.sheetTitle}>Add a note for AI?</Text>
+                        <TextInput
+                            value={aiHint}
+                            onChangeText={setAiHint}
+                            placeholder="2 rotis, dal, paneer, homemade..."
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.aiHintInput}
+                            multiline
+                            maxLength={500}
+                            textAlignVertical="top"
+                        />
+                        <View style={styles.hintActionRow}>
+                            <TouchableOpacity
+                                style={styles.hintSkipButton}
+                                activeOpacity={0.88}
+                                onPress={() => void handleRunPendingScan(false)}
+                            >
+                                <Text style={styles.hintSkipButtonText}>Skip</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.primaryButton, styles.hintPrimaryButton]}
+                                activeOpacity={0.88}
+                                onPress={() => void handleRunPendingScan(true)}
+                            >
+                                <Text style={styles.primaryButtonText}>Analyse</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             <Modal
                 visible={showResult}
@@ -804,8 +889,49 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
+        paddingTop: spacing.md,
+    },
+    capturePanel: {
         paddingHorizontal: spacing.xxl,
-        paddingVertical: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.lg,
+    },
+    aiHintInput: {
+        minHeight: 54,
+        maxHeight: 96,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        color: colors.text,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        ...type.body,
+    },
+    hintActionRow: {
+        flexDirection: "row",
+        gap: spacing.md,
+        marginTop: spacing.sm,
+    },
+    hintSkipButton: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surface,
+    },
+    hintSkipButtonText: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.button,
+    },
+    hintPrimaryButton: {
+        flex: 1,
+        marginTop: 0,
+        paddingHorizontal: spacing.lg,
     },
     libraryButton: {
         width: 52,

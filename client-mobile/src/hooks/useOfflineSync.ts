@@ -151,6 +151,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             }
 
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });

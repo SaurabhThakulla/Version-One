@@ -1301,7 +1301,7 @@ export default function SettingsScreen() {
                                     onImagePicked={handleAvatarPicked}
                                     onError={setToastMsg}
                                 />
-                                {/* Banner uploading is web/admin-only (Shop Banners in
+                                {/* Banner uploading is web/admin-only (Rewards banners in
                                     the dashboard); the app only equips purchased banners. */}
                             </View>
 
@@ -1426,7 +1426,7 @@ export default function SettingsScreen() {
                                     <View style={styles.catalogEmptyState}>
                                         <Ionicons name="images-outline" size={18} color={colors.textSecondary} />
                                         <Text style={styles.catalogEmptyText}>
-                                            No owned banners yet. Unlock one in the shop to activate it here.
+                                            No owned banners yet. Unlock one in Rewards to activate it here.
                                         </Text>
                                     </View>
                                 ) : null}
@@ -1533,7 +1533,7 @@ export default function SettingsScreen() {
                                     <View style={styles.catalogEmptyState}>
                                         <Ionicons name="scan-outline" size={18} color={colors.textSecondary} />
                                         <Text style={styles.catalogEmptyText}>
-                                            No owned frames yet. Unlock one in the shop to activate it here.
+                                            No owned frames yet. Unlock one in Rewards to activate it here.
                                         </Text>
                                     </View>
                                 ) : null}
