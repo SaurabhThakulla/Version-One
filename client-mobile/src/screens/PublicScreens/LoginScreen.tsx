@@ -6,7 +6,6 @@ import {
     StatusBar,
 } from "react-native";
 import { useState, useEffect } from "react";
-import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -156,20 +155,10 @@ export default function LoginScreen() {
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={() => setToastMsg("Facebook sign-in coming soon!")}
-                            >
-                                <FontAwesome name="facebook" size={22} color="#1877F2" />
-                                <Text style={styles.socialLabel}>Facebook</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={() => setToastMsg("Enter your email and password above to log in.")}
-                            >
-                                <Ionicons name="mail-outline" size={24} color={colors.text} />
-                                <Text style={styles.socialLabel}>Email</Text>
-                            </TouchableOpacity>
+                            {/*
+                              Facebook and round Email auth placeholders are hidden
+                              until those flows are real.
+                            */}
                         </View>
 
                         <Text style={styles.termsText}>
