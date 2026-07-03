@@ -130,7 +130,7 @@ export function ProfilePostsListSkeleton({
 
 const styles = createThemedStyles((colors) => ({
     postsCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,

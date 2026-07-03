@@ -44,6 +44,9 @@ type PersonalRecord = {
 
 const TIMEFRAMES: Timeframe[] = ["Today", "Weekly", "Monthly", "Yearly"];
 const CACHE_PREFIX = "aura_completed_workouts";
+const WORKOUT_FREE_DAYS_PER_WEEK = 2;
+const DAYS_PER_WEEK = 7;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const formatCompact = (value: number) => {
@@ -65,6 +68,9 @@ const getCompletedAt = (session: CompletedWorkoutSession) =>
 
 const getStartOfDay = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const getDayNumber = (date: Date) =>
+    Math.floor(getStartOfDay(date).getTime() / MS_PER_DAY);
 
 const getStartOfWeek = (date: Date) => {
     const d = getStartOfDay(date);
@@ -143,29 +149,49 @@ const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe)
 };
 
 const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
-    // Group sessions by week start (Monday) and deduplicate
-    const weekKeys = Array.from(
+    // Workout streaks are daily, but up to two rest days preserve each 7-day streak window.
+    const workoutDays = Array.from(
         new Set(
-            sessions.map((session) => getStartOfWeek(getCompletedAt(session)).toISOString().slice(0, 10))
+            sessions.map((session) => getDayNumber(getCompletedAt(session)))
         )
     )
-        .sort()
-        .reverse();
+        .sort((left, right) => right - left);
 
-    if (weekKeys.length === 0) return 0;
+    const latestWorkoutDay = workoutDays[0];
 
-    let streak = 1;
-    let previous = new Date(weekKeys[0] as string);
+    if (latestWorkoutDay === undefined) return 0;
 
-    for (let i = 1; i < weekKeys.length; i += 1) {
-        const current = new Date(weekKeys[i] as string);
-        const gapDays = Math.round((previous.getTime() - current.getTime()) / 86400000);
-        if (gapDays !== 7) break; // require consecutive weeks
-        streak += 1;
-        previous = current;
+    const today = getDayNumber(new Date());
+
+    if (latestWorkoutDay < today - (WORKOUT_FREE_DAYS_PER_WEEK + 1)) {
+        return 0;
     }
 
-    return streak;
+    const workoutDaySet = new Set(workoutDays);
+    const earliestWorkoutDay = workoutDays[workoutDays.length - 1] as number;
+    let streakDays = 0;
+    let daysInWindow = 0;
+    let freeDaysUsed = 0;
+
+    for (let day = latestWorkoutDay; day >= earliestWorkoutDay; day -= 1) {
+        if (!workoutDaySet.has(day)) {
+            freeDaysUsed += 1;
+
+            if (freeDaysUsed > WORKOUT_FREE_DAYS_PER_WEEK) {
+                break;
+            }
+        }
+
+        streakDays += 1;
+        daysInWindow += 1;
+
+        if (daysInWindow === DAYS_PER_WEEK) {
+            daysInWindow = 0;
+            freeDaysUsed = 0;
+        }
+    }
+
+    return streakDays;
 };
 
 function ProgressRing({ progress, count }: { progress: number; count: number }) {
@@ -711,7 +737,7 @@ export default function WorkoutBreakdownScreen() {
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="flame-outline" size={20} color={colors.danger} />
                                 <Text style={styles.miniStatValue}>{analytics.streak}</Text>
-                                <Text style={styles.miniStatLabel}>Weekly Workout Streak</Text>
+                                <Text style={styles.miniStatLabel}>Daily Workout Streak</Text>
                             </View>
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="heart-outline" size={20} color={colors.accent} />

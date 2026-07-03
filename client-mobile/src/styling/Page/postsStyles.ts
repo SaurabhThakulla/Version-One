@@ -287,7 +287,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     postCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: radii.card,

@@ -4,10 +4,10 @@ import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
 const dark = {
     // True-black dark surfaces; accents stay blue below.
     background: "#000000",
-    card: "#000000",
-    elevated: "#000000",
-    surface: "#000000",
-    surfaceMuted: "#000000",
+    card: "#111214",
+    elevated: "#17191C",
+    surface: "#141518",
+    surfaceMuted: "#24262A",
     border: "#2C2C30",
     borderStrong: "#3C3C42",
     text: "#FFFFFF",
@@ -26,7 +26,7 @@ const dark = {
     accentStrong: "rgba(29, 78, 216, 0.26)",
     accentBorder: "#1E3A8A",
     homeCardBorder: "#00008B",
-    homeCardSurface: "#1F2937",
+    homeCardSurface: "#1d1e20",
     success: "#80D65F",
     successSoft: "rgba(128, 214, 95, 0.10)",
     successBorder: "rgba(128, 214, 95, 0.32)",

@@ -210,7 +210,7 @@ const styles = createThemedStyles((colors) => ({
         borderTopWidth: 1,
         borderBottomWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
     },
     header: {
         minHeight: 68,

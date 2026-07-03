@@ -395,7 +395,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     heroCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -463,7 +463,7 @@ const styles = createThemedStyles((colors) => ({
     },
     statCard: {
         width: "48%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -484,7 +484,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     sectionCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -496,7 +496,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.accentBorder,
@@ -650,7 +650,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     privateCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,

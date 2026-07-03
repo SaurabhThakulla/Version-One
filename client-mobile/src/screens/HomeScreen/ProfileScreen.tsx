@@ -1341,7 +1341,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const values = weeklyActivitySeries.values;
     const weeklyTotal = values.reduce((sum, value) => sum + value, 0);
     const currentStreakDays = profile?.currentStreak ?? 0;
-    const weeklyStreak = Math.floor(currentStreakDays / 7);
     const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
     const isFreemiumUser = profile?.role === "freemium";
     const fallbackExerciseDetail = buildExerciseDetailMetrics(
@@ -1485,9 +1484,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.subText}>based on weekly activity</Text>
                     </View>
                     <View style={styles.miniCard}>
-                        <Text style={styles.cardLabel}>Weekly Streak</Text>
-                        <Text style={styles.cardValue}>{weeklyStreak}</Text>
-                        <Text style={styles.subText}>complete weeks, not days</Text>
+                        <Text style={styles.cardLabel}>Daily Streak</Text>
+                        <Text style={styles.cardValue}>{currentStreakDays}</Text>
+                        <Text style={styles.subText}>days in a row</Text>
                     </View>
                 </View>
 

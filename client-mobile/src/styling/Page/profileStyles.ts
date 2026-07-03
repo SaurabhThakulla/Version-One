@@ -16,7 +16,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     heroCard: {
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -178,7 +178,7 @@ export const styles = createThemedStyles((colors) => ({
 
     miniCard: {
         width: "48%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -220,7 +220,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     detailCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -330,7 +330,7 @@ export const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderBottomWidth: 0,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
     },
 
     timeframeHandle: {
@@ -457,7 +457,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     chartCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -531,7 +531,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     postsCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -565,7 +565,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     settingsFeedItem: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
 
     settingsFeedActions: {
@@ -578,7 +578,7 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 14,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
 
     emptyText: {
@@ -727,7 +727,7 @@ export const styles = createThemedStyles((colors) => ({
         width: "100%",
         maxWidth: 520,
         alignSelf: "center",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 20,
         borderWidth: 1,
         borderColor: colors.border,
@@ -738,7 +738,7 @@ export const styles = createThemedStyles((colors) => ({
         width: "100%",
         maxWidth: 420,
         alignSelf: "center",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 20,
         borderWidth: 1,
         borderColor: colors.border,
@@ -747,7 +747,7 @@ export const styles = createThemedStyles((colors) => ({
 
     editProfileCard: {
         maxHeight: "90%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
@@ -778,7 +778,7 @@ export const styles = createThemedStyles((colors) => ({
     settingsDetailCard: {
         width: "100%",
         maxHeight: "86%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -996,7 +996,7 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
         paddingHorizontal: 9,
         paddingVertical: 7,
     },
@@ -1599,7 +1599,7 @@ export const styles = createThemedStyles((colors) => ({
         paddingVertical: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.borderSoft,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
 
     settingsActionIcon: {
@@ -1636,7 +1636,7 @@ export const styles = createThemedStyles((colors) => ({
 
     logoutAction: {
         borderBottomColor: colors.borderSoft,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
 
     logoutActionIcon: {

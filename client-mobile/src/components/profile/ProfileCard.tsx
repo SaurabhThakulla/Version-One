@@ -86,7 +86,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         marginBottom: 12,
     },
     bannerTopRow: {
@@ -117,7 +117,7 @@ const styles = createThemedStyles((colors) => ({
     avatarLift: {
         padding: 3,
         borderRadius: 999,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
     identityCopy: {
         flex: 1,
