@@ -86,7 +86,6 @@ type DetailChartCardProps = {
     isFreemium?: boolean;
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
-    normalizeGraphShape?: boolean;
     hideDetailsButton?: boolean;
 };
 
@@ -674,7 +673,6 @@ export function DetailChartCard({
     isFreemium = false,
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
-    normalizeGraphShape = false,
     hideDetailsButton = false,
 }: DetailChartCardProps) {
     const size = 300;
@@ -695,19 +693,9 @@ export function DetailChartCard({
         : activeMetrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
-    const maxGraphValue = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
-    const graphShapeValues = graphMetrics.map((metric) => {
-        const value = clampPercent(metric.value);
-
-        if (!normalizeGraphShape || maxGraphValue <= 0) {
-            return value;
-        }
-
-        return (value / maxGraphValue) * 100;
-    });
     const shapePoints = graphMetrics
-        .map((_, index) => {
-            const point = getChartPoint(index, total, radius * (graphShapeValues[index] / 100), center);
+        .map((metric, index) => {
+            const point = getChartPoint(index, total, radius * (clampPercent(metric.value) / 100), center);
             return `${point.x},${point.y}`;
         })
         .join(" ");
@@ -1599,7 +1587,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     isFreemium={isFreemiumUser}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
-                    normalizeGraphShape
                 />
 
                 <DetailChartCard

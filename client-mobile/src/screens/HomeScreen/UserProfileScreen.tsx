@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
     Text,
     TouchableOpacity,
@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
@@ -98,28 +98,37 @@ export default function UserProfileScreen() {
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const hasLoadedProfileRef = useRef(false);
 
-    const fetchProfile = useCallback(async () => {
-        if (!token) return;
+    const fetchProfile = useCallback(async (showLoading = !hasLoadedProfileRef.current) => {
+        if (!token) {
+            setLoading(false);
+            return;
+        }
         try {
-            setLoading(true);
+            if (showLoading) {
+                setLoading(true);
+            }
             setError(false);
             const response = await getUserProfile(token, userId);
             if (response.success) {
+                hasLoadedProfileRef.current = true;
                 setProfile(response.profile);
             } else {
-                setError(true);
+                setError(!hasLoadedProfileRef.current);
             }
         } catch {
-            setError(true);
+            setError(!hasLoadedProfileRef.current);
         } finally {
             setLoading(false);
         }
     }, [token, userId]);
 
-    useEffect(() => {
-        void fetchProfile();
-    }, [fetchProfile]);
+    useFocusEffect(
+        useCallback(() => {
+            void fetchProfile();
+        }, [fetchProfile])
+    );
 
     const displayName = profile?.username ?? initialUsername ?? "User";
 
@@ -262,7 +271,6 @@ export default function UserProfileScreen() {
                                     isFreemium={!profile.viewerIsPremium}
                                     onUpgradePress={() => setToastMsg("This User Dont have premium access.")}
                                     showOnlyExpandedMetricsWhenExpanded
-                                    normalizeGraphShape
                                 />
 
                                 <DetailChartCard
