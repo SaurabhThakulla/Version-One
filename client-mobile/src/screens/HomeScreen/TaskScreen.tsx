@@ -82,7 +82,41 @@ const FILTER_OPTIONS: FilterOption[] = [
     { key: "active", label: "Active", icon: "sunny-outline" },
     { key: "finished", label: "Finished", icon: "checkmark-done-outline" },
 ];
+type IconRule = {
+    keywords: string[];
+    icon: IoniconName; // not string
+};
 
+const ICON_RULES: IconRule[] = [
+    { keywords: ["water", "drink", "hydration"], icon: "water-outline" },
+    { keywords: ["swim", "pool"], icon: "water-outline" },
+    { keywords: ["workout", "exercise", "gym"], icon: "barbell-outline" },
+    { keywords: ["meal", "food", "diet", "protein"], icon: "restaurant-outline" },
+    { keywords: ["walk", "step", "run"], icon: "footsteps-outline" },
+    { keywords: ["sleep", "bed"], icon: "moon-outline" },
+    { keywords: ["read", "study"], icon: "book-outline" },
+    { keywords: ["weight", "scale", "bmi"], icon: "scale-outline" },
+    { keywords: ["heart", "cardio", "pulse"], icon: "heart-outline" },
+    { keywords: ["yoga", "stretch", "flexibility"], icon: "body-outline" },
+    { keywords: ["meditation", "mindfulness", "breath"], icon: "leaf-outline" },
+    { keywords: ["streak", "goal", "target"], icon: "flag-outline" },
+    { keywords: ["xp", "level", "achievement", "badge"], icon: "trophy-outline" },
+    { keywords: ["coin", "reward", "points"], icon: "wallet-outline" },
+    { keywords: ["subscription", "membership", "payment"], icon: "card-outline" },
+    { keywords: ["calendar", "schedule", "plan"], icon: "calendar-outline" },
+    { keywords: ["notification", "reminder", "alert"], icon: "notifications-outline" },
+    { keywords: ["friend", "community", "social"], icon: "people-outline" },
+    { keywords: ["chat", "message", "comment"], icon: "chatbubble-outline" },
+    { keywords: ["profile", "account", "user"], icon: "person-outline" },
+    { keywords: ["setting", "config", "preference"], icon: "settings-outline" },
+    { keywords: ["scan", "camera", "photo"], icon: "camera-outline" },
+    { keywords: ["chart", "progress", "stats", "analytics"], icon: "bar-chart-outline" },
+    { keywords: ["timer", "time", "duration"], icon: "time-outline" },
+    { keywords: ["fire", "calorie", "burn"], icon: "flame-outline" },
+    { keywords: ["trek", "trekking", "hike", "hiking"], icon: "trail-sign-outline" },
+    { keywords: ["guitar", "music", "practice", "instrument"], icon: "musical-notes-outline" },
+    { keywords: ["bike", "cycle", "cycling"], icon: "bicycle-outline" },
+];
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 const CALENDAR_WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -161,36 +195,19 @@ const getCalendarDays = (
     });
 };
 
+const DEFAULT_TASK_ICON: IoniconName = "checkmark-done-outline";
+
 const getTaskIconName = (task: Task): IoniconName => {
     const value = `${task.title} ${task.description ?? ""}`.toLowerCase();
 
-    if (value.includes("water") || value.includes("drink") || value.includes("hydration")) {
-        return "water-outline";
+    for (const rule of ICON_RULES) {
+        if (rule.keywords.some((keyword) => value.includes(keyword))) {
+            return rule.icon;
+        }
     }
 
-    if (value.includes("workout") || value.includes("exercise") || value.includes("gym")) {
-        return "barbell-outline";
-    }
-
-    if (value.includes("meal") || value.includes("food") || value.includes("diet") || value.includes("protein")) {
-        return "restaurant-outline";
-    }
-
-    if (value.includes("walk") || value.includes("step") || value.includes("run")) {
-        return "footsteps-outline";
-    }
-
-    if (value.includes("sleep") || value.includes("bed")) {
-        return "moon-outline";
-    }
-
-    if (value.includes("read") || value.includes("study")) {
-        return "book-outline";
-    }
-
-    return "checkmark-done-outline";
+    return DEFAULT_TASK_ICON;
 };
-
 const updateTaskInResponse = (
     data: TasksResponse | undefined,
     taskId: string,
