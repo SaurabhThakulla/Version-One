@@ -188,6 +188,17 @@ export const mapOpenFoodFactsProduct = (
         brandname: product.brands?.trim() || null,
         foodCategory: mapFoodCategory(product.categories_tags?.length ? product.categories_tags : product.categories),
         nutrients,
+        nutritionSource: {
+            provider: "open_food_facts",
+            status: "trusted_source_synced",
+            sourceId: barcode,
+            sourceUrl: `https://world.openfoodfacts.org/product/${barcode}`,
+            checkedAt: new Date().toISOString(),
+            importedAt: new Date().toISOString(),
+            notes: [
+                "Available nutrients were imported from Open Food Facts per 100 g.",
+            ],
+        },
         servingSize: 100,
         servingUnit: "g",
         servingOptions,

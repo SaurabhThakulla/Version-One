@@ -21,6 +21,8 @@ type WorkoutSessionDateRow = {
 };
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const WORKOUT_FREE_DAYS_PER_WEEK = 2;
+const DAYS_PER_WEEK = 7;
 
 function readCount(rows: CountRow[]) {
     return Number(rows[0]?.count ?? 0);
@@ -35,6 +37,7 @@ function toUtcDayNumber(date: Date) {
 }
 
 function computeWorkoutStreak(sessions: WorkoutSessionDateRow[]) {
+    // Workout streaks are daily, but up to two rest days preserve each 7-day streak window.
     const workoutDays = Array.from(
         new Set(
             sessions
@@ -51,23 +54,35 @@ function computeWorkoutStreak(sessions: WorkoutSessionDateRow[]) {
 
     const today = toUtcDayNumber(new Date());
 
-    if (latestWorkoutDay < today - 1) {
+    if (latestWorkoutDay < today - WORKOUT_FREE_DAYS_PER_WEEK) {
         return 0;
     }
 
-    let streak = 1;
-    let expectedPreviousDay = latestWorkoutDay - 1;
+    const workoutDaySet = new Set(workoutDays);
+    const earliestWorkoutDay = workoutDays[workoutDays.length - 1] as number;
+    let streakDays = 0;
+    let daysInWindow = 0;
+    let freeDaysUsed = 0;
 
-    for (const day of workoutDays.slice(1)) {
-        if (day === expectedPreviousDay) {
-            streak += 1;
-            expectedPreviousDay -= 1;
-        } else if (day < expectedPreviousDay) {
-            break;
+    for (let day = latestWorkoutDay; day >= earliestWorkoutDay; day -= 1) {
+        if (!workoutDaySet.has(day)) {
+            freeDaysUsed += 1;
+
+            if (freeDaysUsed > WORKOUT_FREE_DAYS_PER_WEEK) {
+                break;
+            }
+        }
+
+        streakDays += 1;
+        daysInWindow += 1;
+
+        if (daysInWindow === DAYS_PER_WEEK) {
+            daysInWindow = 0;
+            freeDaysUsed = 0;
         }
     }
 
-    return streak;
+    return streakDays;
 }
 
 async function getAdminStats() {

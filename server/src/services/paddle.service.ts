@@ -33,6 +33,7 @@ type MembershipCheckoutPlan = {
     priceMinor: number;
     currency: string;
     durationDays: number;
+    paddlePriceId?: string | null;
 };
 
 type CreatePaddleMembershipCheckoutInput = {
@@ -48,7 +49,7 @@ export type PaddleCoinPackPayment = {
     coinPackId: string;
     coins: number;
     amountMinor: number;
-    currency: "USD";
+    currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
 };
@@ -57,6 +58,8 @@ export type PaddleMembershipPayment = {
     userId: string;
     planId: string;
     durationDays: number;
+    amountMinor: number;
+    currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
 };
@@ -65,6 +68,12 @@ type PaddleTransactionPayload = {
     data?: {
         id?: string;
         status?: string;
+        currency_code?: string;
+        details?: {
+            totals?: {
+                grand_total?: string | number | null;
+            } | null;
+        } | null;
         custom_data?: Record<string, unknown>;
     };
     error?: { code?: string; detail?: string; message?: string; type?: string };
@@ -85,8 +94,13 @@ const PADDLE_API_BASE =
         ? "https://api.paddle.com"
         : "https://sandbox-api.paddle.com";
 const PAID_TRANSACTION_STATUSES = new Set(["paid", "completed"]);
+const PADDLE_PRICE_ID_PATTERN = /^pri_[A-Za-z0-9]+$/;
+const PADDLE_CLIENT_TOKEN_PATTERN = /^(test|live)_[A-Za-z0-9]{27}$/;
 
 let cachedPaddleApiKey:
+    | { env: typeof PADDLE_ENV; rawValue: string | undefined; normalized: string }
+    | undefined;
+let cachedPaddleClientToken:
     | { env: typeof PADDLE_ENV; rawValue: string | undefined; normalized: string }
     | undefined;
 
@@ -155,6 +169,67 @@ const getPaddleApiKey = () => {
     return normalized;
 };
 
+const normalizePaddleClientToken = (value: string | undefined) => {
+    let normalized = value?.trim() ?? "";
+    if (!normalized) return "";
+
+    normalized = normalized
+        .replace(/^PADDLE_CLIENT_TOKEN\s*=\s*/i, "")
+        .replace(/^NEXT_PUBLIC_PADDLE_CLIENT_TOKEN\s*=\s*/i, "")
+        .trim()
+        .replace(/^["'`]+|["'`]+$/g, "")
+        .trim();
+
+    if (/^pdl_(live|sdbx)_apikey_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to the secret Paddle API key. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (/^pdl_ntfset_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to the Paddle webhook secret. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (/^pri_/i.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN is set to a Paddle price id. Use a Paddle client-side token instead.",
+            503
+        );
+    }
+
+    if (!PADDLE_CLIENT_TOKEN_PATTERN.test(normalized)) {
+        throw new PaddleServiceError(
+            "PADDLE_CLIENT_TOKEN must look like test_... for sandbox or live_... for live.",
+            503
+        );
+    }
+
+    const expectedPrefix = PADDLE_ENV === "live" ? "live_" : "test_";
+    if (!normalized.startsWith(expectedPrefix)) {
+        throw new PaddleServiceError(
+            `PADDLE_CLIENT_TOKEN must be a ${PADDLE_ENV} client-side token.`,
+            503
+        );
+    }
+
+    return normalized;
+};
+
+const getPaddleClientToken = () => {
+    const rawValue = process.env.PADDLE_CLIENT_TOKEN || process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
+    if (cachedPaddleClientToken?.env === PADDLE_ENV && cachedPaddleClientToken.rawValue === rawValue) {
+        return cachedPaddleClientToken.normalized;
+    }
+
+    const normalized = normalizePaddleClientToken(rawValue);
+    cachedPaddleClientToken = { env: PADDLE_ENV, rawValue, normalized };
+    return normalized;
+};
+
 const getFrontendUrl = () =>
     process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit";
 
@@ -167,6 +242,33 @@ const getDefaultCancelUrl = () =>
     `${getFrontendUrl().replace(/\/$/, "")}/payment/cancelled`;
 
 const getPaddleCheckoutUrl = () => process.env.PADDLE_CHECKOUT_URL?.trim();
+
+const withPaddleClientParams = (url: string, clientToken: string) => {
+    const parsed = new URL(url);
+    parsed.searchParams.set("client_token", clientToken);
+    parsed.searchParams.set("paddle_client_token", clientToken);
+    parsed.searchParams.set("paddle_env", PADDLE_ENV);
+    parsed.searchParams.set("environment", PADDLE_ENV);
+    return parsed.toString();
+};
+
+const resolveCheckoutUrl = (
+    configuredCheckoutUrl: string | undefined,
+    paddleCheckoutUrl: string | undefined,
+    buildConfiguredUrl: (url: string) => string
+) => {
+    if (!configuredCheckoutUrl) {
+        return paddleCheckoutUrl;
+    }
+
+    const configuredUrl = buildConfiguredUrl(configuredCheckoutUrl);
+    const clientToken = getPaddleClientToken();
+    if (!clientToken) {
+        return configuredUrl;
+    }
+
+    return withPaddleClientParams(configuredUrl, clientToken);
+};
 
 const readAllowedReturnOrigins = () => {
     const origins = new Set<string>();
@@ -224,20 +326,32 @@ const withTransactionParams = (
     return parsed.toString();
 };
 
-const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
+const getMembershipFallbackPriceEnvName = (
+    plan: Pick<MembershipCheckoutPlan, "id" | "durationDays">
+) => {
     if (plan.id === "yearly" || plan.durationDays >= 360) {
-        return process.env.PADDLE_YEARLY_PRICE_ID?.trim() || "";
+        return "PADDLE_YEARLY_PRICE_ID";
     }
 
     if (plan.id === "monthly" || (plan.durationDays >= 28 && plan.durationDays <= 31)) {
-        return process.env.PADDLE_MONTHLY_PRICE_ID?.trim() || "";
+        return "PADDLE_MONTHLY_PRICE_ID";
     }
 
     if (plan.id === "weekly" || plan.id === "weekly-membership" || plan.durationDays === 7) {
-        return process.env.PADDLE_WEEKLY_PRICE_ID?.trim() || "";
+        return "PADDLE_WEEKLY_PRICE_ID";
     }
 
     return "";
+};
+
+const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
+    const configuredPriceId = plan.paddlePriceId?.trim();
+    if (configuredPriceId) {
+        return configuredPriceId;
+    }
+
+    const envName = getMembershipFallbackPriceEnvName(plan);
+    return envName ? process.env[envName]?.trim() || "" : "";
 };
 
 const withMembershipCheckoutParams = (url: string, plan: MembershipCheckoutPlan) => {
@@ -257,6 +371,36 @@ const withMembershipTransactionParams = (
     parsed.searchParams.set("_ptxn", transactionId);
     parsed.searchParams.set("transaction_id", transactionId);
     return parsed.toString();
+};
+
+const parsePaddleAmountMinor = (value: unknown) => {
+    if (typeof value === "number") {
+        return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+    }
+
+    if (typeof value !== "string") {
+        return undefined;
+    }
+
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+        return undefined;
+    }
+
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
+};
+
+const normalizeCurrencyCode = (value: string | null | undefined) => {
+    const normalized = value?.trim().toUpperCase();
+    return normalized && /^[A-Z]{3}$/.test(normalized) ? normalized : undefined;
+};
+
+const normalizeMembershipCurrency = (value: string | null | undefined) => {
+    const normalized = value?.trim().toUpperCase();
+    return normalized && (normalized === "COIN" || /^[A-Z]{3}$/.test(normalized))
+        ? normalized
+        : undefined;
 };
 
 const getInternalCoinPacks = (): InternalCoinPack[] => [
@@ -314,10 +458,153 @@ const getCoinPack = (coinPackId: string) => {
     return pack;
 };
 
+type PaddlePriceValidationTarget = {
+    kind: "coin_pack" | "membership";
+    id: string;
+    title: string;
+    priceId: string;
+    source: string;
+};
+
+const getCoinPackPriceEnvName = (coinPackId: string) =>
+    `PADDLE_PRICE_${coinPackId.toUpperCase()}`;
+
+export const validatePaddlePriceIdsOnStartup = async () => {
+    if (
+        process.env.PAYMENT_CHECKOUT_ENABLED !== "true" ||
+        process.env.PADDLE_DEMO_MODE === "true"
+    ) {
+        return;
+    }
+
+    const coinPackTargets: PaddlePriceValidationTarget[] = getInternalCoinPacks().map((pack) => ({
+        kind: "coin_pack",
+        id: pack.id,
+        title: pack.title,
+        priceId: pack.paddlePriceId,
+        source: getCoinPackPriceEnvName(pack.id),
+    }));
+    const activePlans = await db
+        .select({
+            id: membershipPlans.id,
+            title: membershipPlans.title,
+            priceMinor: membershipPlans.priceMinor,
+            currency: membershipPlans.currency,
+            durationDays: membershipPlans.durationDays,
+            paddlePriceId: membershipPlans.paddlePriceId,
+        })
+        .from(membershipPlans)
+        .where(eq(membershipPlans.active, true));
+
+    const membershipTargets: PaddlePriceValidationTarget[] = activePlans.map((plan) => ({
+        kind: "membership",
+        id: plan.id,
+        title: plan.title,
+        priceId: getMembershipPriceId(plan),
+        source: plan.paddlePriceId?.trim()
+            ? "membership_plans.paddle_price_id"
+            : getMembershipFallbackPriceEnvName(plan) || "unconfigured",
+    }));
+    const targets = [...coinPackTargets, ...membershipTargets];
+    const validTargets: PaddlePriceValidationTarget[] = [];
+
+    for (const target of targets) {
+        if (!target.priceId) {
+            console.warn("Paddle price id is missing", {
+                mode: PADDLE_ENV,
+                kind: target.kind,
+                id: target.id,
+                title: target.title,
+                source: target.source,
+            });
+            continue;
+        }
+
+        if (!PADDLE_PRICE_ID_PATTERN.test(target.priceId)) {
+            console.warn("Paddle price id is malformed", {
+                mode: PADDLE_ENV,
+                kind: target.kind,
+                id: target.id,
+                title: target.title,
+                source: target.source,
+                priceId: target.priceId,
+            });
+            continue;
+        }
+
+        validTargets.push(target);
+    }
+
+    if (validTargets.length === 0) {
+        return;
+    }
+
+    if (process.env.PADDLE_VALIDATE_PRICE_IDS_ON_STARTUP !== "true") {
+        return;
+    }
+
+    let apiKey = "";
+    try {
+        apiKey = getPaddleApiKey();
+    } catch (error) {
+        console.warn("Paddle price id validation skipped: invalid API key", {
+            mode: PADDLE_ENV,
+            error: error instanceof Error ? error.message : String(error),
+        });
+        return;
+    }
+
+    if (!apiKey) {
+        console.warn("Paddle price id validation skipped: PADDLE_API_KEY is not configured", {
+            mode: PADDLE_ENV,
+        });
+        return;
+    }
+
+    await Promise.all(
+        validTargets.map(async (target) => {
+            try {
+                const response = await fetch(
+                    `${PADDLE_API_BASE}/prices/${encodeURIComponent(target.priceId)}`,
+                    { headers: { Authorization: `Bearer ${apiKey}` } }
+                );
+                const payload = (await response.json().catch(() => null)) as {
+                    error?: { code?: string; detail?: string; message?: string; type?: string };
+                } | null;
+
+                if (!response.ok) {
+                    console.warn("Paddle price id validation failed", {
+                        mode: PADDLE_ENV,
+                        kind: target.kind,
+                        id: target.id,
+                        title: target.title,
+                        source: target.source,
+                        priceId: target.priceId,
+                        status: response.status,
+                        error: payload?.error,
+                    });
+                }
+            } catch (error) {
+                console.warn("Paddle price id validation request failed", {
+                    mode: PADDLE_ENV,
+                    kind: target.kind,
+                    id: target.id,
+                    title: target.title,
+                    source: target.source,
+                    priceId: target.priceId,
+                    error: error instanceof Error ? error.message : String(error),
+                });
+            }
+        })
+    );
+};
+
 const buildCoinPackPaymentFromTransaction = (
     providerTransactionId: string,
     customData: Record<string, unknown>,
-    order?: typeof paddleCoinOrders.$inferSelect
+    order?: typeof paddleCoinOrders.$inferSelect,
+    currencyCode?: string | null,
+    amountMinor?: number
 ): PaddleCoinPackPayment => {
     const userId = typeof customData.userId === "string" ? customData.userId : order?.userId;
     const coinPackId = typeof customData.coinPackId === "string" ? customData.coinPackId : order?.coinPackId;
@@ -329,12 +616,16 @@ const buildCoinPackPaymentFromTransaction = (
     }
 
     const pack = getCoinPack(coinPackId);
+    const paidAmountMinor = amountMinor ?? order?.amountMinor ?? pack.priceMinor;
+    const paidCurrency =
+        normalizeCurrencyCode(currencyCode) ?? normalizeCurrencyCode(order?.currency) ?? pack.currency;
+
     return {
         userId,
         coinPackId: pack.id,
         coins: pack.coins,
-        amountMinor: pack.priceMinor,
-        currency: pack.currency,
+        amountMinor: paidAmountMinor,
+        currency: paidCurrency,
         providerTransactionId,
         idempotencyKey,
     };
@@ -344,7 +635,9 @@ const buildMembershipPaymentFromTransaction = (
     providerTransactionId: string,
     customData: Record<string, unknown>,
     order: typeof membershipOrders.$inferSelect,
-    plan: typeof membershipPlans.$inferSelect
+    plan: typeof membershipPlans.$inferSelect,
+    currencyCode?: string | null,
+    amountMinor?: number
 ): PaddleMembershipPayment => {
     const userId = typeof customData.userId === "string" ? customData.userId : order.userId;
     const planId = typeof customData.planId === "string" ? customData.planId : order.planId;
@@ -359,10 +652,19 @@ const buildMembershipPaymentFromTransaction = (
         throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
     }
 
+    const paidAmountMinor = amountMinor ?? order.amountMinor ?? plan.priceMinor;
+    const paidCurrency =
+        normalizeMembershipCurrency(currencyCode) ??
+        normalizeMembershipCurrency(order.currency) ??
+        normalizeMembershipCurrency(plan.currency) ??
+        plan.currency;
+
     return {
         userId,
         planId,
         durationDays,
+        amountMinor: paidAmountMinor,
+        currency: paidCurrency,
         providerTransactionId,
         idempotencyKey,
     };
@@ -412,6 +714,12 @@ type PaddleWebhookEvent = {
     data?: {
         id?: string;
         status?: string;
+        currency_code?: string;
+        details?: {
+            totals?: {
+                grand_total?: string | number | null;
+            } | null;
+        } | null;
         custom_data?: Record<string, unknown>;
     };
 };
@@ -617,6 +925,13 @@ export const createPaddleCoinPackCheckout = async ({
         },
     };
 
+    console.info("Paddle coin pack checkout: sending price id", {
+        mode: PADDLE_ENV,
+        userId,
+        coinPackId: pack.id,
+        priceId: pack.paddlePriceId,
+    });
+
     const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions`, {
         method: "POST",
         headers: {
@@ -654,9 +969,11 @@ export const createPaddleCoinPackCheckout = async ({
         throw new PaddleServiceError("Paddle did not return a transaction id", 502);
     }
 
-    const checkoutUrl = configuredCheckoutUrl
-        ? withTransactionParams(configuredCheckoutUrl, transactionId, pack)
-        : paddleCheckoutUrl;
+    const checkoutUrl = resolveCheckoutUrl(
+        configuredCheckoutUrl,
+        paddleCheckoutUrl,
+        (url) => withTransactionParams(url, transactionId, pack)
+    );
     if (!checkoutUrl) {
         throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
     }
@@ -706,6 +1023,8 @@ export const createPaddleMembershipCheckout = async ({
                 userId,
                 planId: plan.id,
                 durationDays: plan.durationDays,
+                amountMinor: plan.priceMinor,
+                currency: plan.currency,
                 providerTransactionId: transactionId,
                 idempotencyKey,
             } satisfies PaddleMembershipPayment,
@@ -725,6 +1044,13 @@ export const createPaddleMembershipCheckout = async ({
     if (!priceId) {
         throw new PaddleServiceError("Paddle price id is not configured for this membership plan", 503);
     }
+
+    console.info("Paddle membership checkout: sending price id", {
+        mode: PADDLE_ENV,
+        userId,
+        planId: plan.id,
+        priceId,
+    });
 
     const body: Record<string, unknown> = {
         items: [{ price_id: priceId, quantity: 1 }],
@@ -778,9 +1104,11 @@ export const createPaddleMembershipCheckout = async ({
     }
 
     const configuredCheckoutUrl = getPaddleCheckoutUrl();
-    const checkoutUrl = configuredCheckoutUrl
-        ? withMembershipTransactionParams(configuredCheckoutUrl, transactionId, plan)
-        : paddleCheckoutUrl;
+    const checkoutUrl = resolveCheckoutUrl(
+        configuredCheckoutUrl,
+        paddleCheckoutUrl,
+        (url) => withMembershipTransactionParams(url, transactionId, plan)
+    );
     if (!checkoutUrl) {
         throw new PaddleServiceError("Paddle did not return a checkout URL", 502);
     }
@@ -815,7 +1143,9 @@ export const parsePaddleCoinPackPayment = async (
     return buildCoinPackPaymentFromTransaction(
         providerTransactionId,
         customData,
-        order
+        order,
+        event.data?.currency_code,
+        parsePaddleAmountMinor(event.data?.details?.totals?.grand_total)
     );
 };
 
@@ -842,13 +1172,34 @@ export const parsePaddleMembershipPayment = async (
         throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
     }
 
-    return {
-        userId,
-        planId,
-        durationDays,
+    const [order] = await db
+        .select()
+        .from(membershipOrders)
+        .where(eq(membershipOrders.providerOrderId, providerTransactionId))
+        .limit(1);
+
+    if (!order) {
+        throw new PaddleServiceError("Membership order was not found for this Paddle transaction", 404);
+    }
+
+    const [plan] = await db
+        .select()
+        .from(membershipPlans)
+        .where(eq(membershipPlans.id, order.planId))
+        .limit(1);
+
+    if (!plan) {
+        throw new PaddleServiceError("Membership plan not found", 404);
+    }
+
+    return buildMembershipPaymentFromTransaction(
         providerTransactionId,
-        idempotencyKey,
-    };
+        customData,
+        order,
+        plan,
+        event.data?.currency_code,
+        parsePaddleAmountMinor(event.data?.details?.totals?.grand_total)
+    );
 };
 
 export const syncPaddleCoinPackTransaction = async (
@@ -871,7 +1222,9 @@ export const syncPaddleCoinPackTransaction = async (
             buildCoinPackPaymentFromTransaction(
                 transaction.id!,
                 transaction.custom_data ?? {},
-                order
+                order,
+                transaction.currency_code,
+                parsePaddleAmountMinor(transaction.details?.totals?.grand_total)
             ),
         notFoundMessage: "Coin order was not found for this Paddle transaction",
         logMessage: "Paddle transaction sync failed",
@@ -911,7 +1264,9 @@ export const syncPaddleMembershipTransaction = async (
                 transaction.id!,
                 transaction.custom_data ?? {},
                 order,
-                plan
+                plan,
+                transaction.currency_code,
+                parsePaddleAmountMinor(transaction.details?.totals?.grand_total)
             ),
         notFoundMessage: "Membership order was not found for this Paddle transaction",
         logMessage: "Paddle membership transaction sync failed",

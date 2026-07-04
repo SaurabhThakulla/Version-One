@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, ilike, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { insertFoodSchema, updateFoodSchema } from "../../utils/food.validation.js";
 import { FoodStorage, foodServingOptions } from "../../db/food.schema.js";
@@ -62,6 +62,19 @@ const serializeFoodWithCreator = (
             username: creator.username,
         }
         : null,
+});
+
+const buildManualNutritionSource = (provider: "admin_estimate" | "user_entered") => ({
+    provider,
+    status: provider === "admin_estimate"
+        ? "needs_source_check" as const
+        : "user_entered_needs_verification" as const,
+    checkedAt: new Date().toISOString(),
+    notes: [
+        provider === "admin_estimate"
+            ? "Food was entered manually by an admin and still needs an external nutrient citation."
+            : "Food was entered by a user and needs external verification before it should be treated as trusted.",
+    ],
 });
 
 const findDuplicateFood = async (
@@ -145,6 +158,7 @@ foodRouter.post("/add-food-data", async (req: Request, res: Response) => {
                     createdBy: userId,
                     visibility: parsed.visibility,
                     nutrients: parsed.nutrients,
+                    nutritionSource: buildManualNutritionSource(isAdmin ? "admin_estimate" : "user_entered"),
                     servingUnit: parsed.servingUnit,
                     servingSize: parsed.servingSize.toString(),
                 })
@@ -222,7 +236,8 @@ foodRouter.get("/", async (req: Request, res: Response) => {
             eq(FoodStorage.createdBy, userId),
             and(
                 eq(FoodStorage.visibility, "public"),
-                eq(FoodStorage.verification, "verified")
+                eq(FoodStorage.verification, "verified"),
+                sql`${FoodStorage.nutritionSource}->>'status' = 'trusted_source_synced'`
             )
         );
         const filters = [
@@ -314,7 +329,8 @@ foodRouter.get("/:foodId", async (req: Request<FoodParams>, res: Response) => {
                     eq(FoodStorage.createdBy, userId),
                     and(
                         eq(FoodStorage.visibility, "public"),
-                        eq(FoodStorage.verification, "verified")
+                        eq(FoodStorage.verification, "verified"),
+                        sql`${FoodStorage.nutritionSource}->>'status' = 'trusted_source_synced'`
                     )
                 )
             ))
@@ -385,7 +401,10 @@ foodRouter.put("/:foodId", async (req: Request<FoodParams>, res: Response) => {
         if (parsed.barcode !== undefined) updates.barcode = parsed.barcode;
         if (parsed.foodCategory !== undefined) updates.foodCategory = parsed.foodCategory;
         if (parsed.visibility !== undefined) updates.visibility = parsed.visibility;
-        if (parsed.nutrients !== undefined) updates.nutrients = parsed.nutrients;
+        if (parsed.nutrients !== undefined) {
+            updates.nutrients = parsed.nutrients;
+            updates.nutritionSource = buildManualNutritionSource(isAdmin ? "admin_estimate" : "user_entered");
+        }
         if (parsed.servingUnit !== undefined) updates.servingUnit = parsed.servingUnit;
         if (parsed.servingSize !== undefined) updates.servingSize = parsed.servingSize.toString();
         if (!isAdmin) updates.verification = "pending";

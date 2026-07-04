@@ -4,8 +4,8 @@ import axios from "axios";
 import {
     buyProfileFrame,
     claimAdReward,
+    claimXpReward,
     createAdRewardSession,
-    createMembershipOrder,
     ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
     purchaseBanner,
@@ -71,6 +71,23 @@ export function useCreateAdRewardSessionMutation() {
     });
 }
 
+export function useClaimXpRewardMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({
+            level,
+            idempotencyKey,
+        }: {
+            level: number;
+            idempotencyKey: string;
+        }) => claimXpReward(requireToken(token), level, idempotencyKey),
+        onSuccess: (response) => updateShopCache(queryClient, response),
+        retry: retryTransientFailure,
+    });
+}
+
 export function usePurchaseBannerMutation() {
     const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
@@ -84,20 +101,6 @@ export function usePurchaseBannerMutation() {
             idempotencyKey: string;
         }) => purchaseBanner(requireToken(token), bannerId, idempotencyKey),
         onSuccess: (response) => updateShopCache(queryClient, response),
-    });
-}
-
-export function useCreateMembershipOrderMutation() {
-    const token = useAuthStore((state) => state.accessToken);
-
-    return useMutation({
-        mutationFn: ({
-            planId,
-            idempotencyKey,
-        }: {
-            planId: string;
-            idempotencyKey: string;
-        }) => createMembershipOrder(requireToken(token), planId, idempotencyKey),
     });
 }
 

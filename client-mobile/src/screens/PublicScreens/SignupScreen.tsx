@@ -6,7 +6,6 @@ import {
     StatusBar,
 } from "react-native";
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -65,7 +64,7 @@ export default function SignupScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax Fitness</Text>
+                        <Text style={styles.appName}>Aurax.Fit</Text>
                     </View>
                 </View>
 
@@ -111,14 +110,10 @@ export default function SignupScreen() {
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.socialCircle}>
-                                <FontAwesome name="facebook" size={22} color="#1877F2" />
-                                <Text style={styles.socialLabel}>Facebook</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={styles.socialCircle}>
-                                <Ionicons name="mail-outline" size={24} color={colors.text} />
-                                <Text style={styles.socialLabel}>Email</Text>
-                            </TouchableOpacity>
+                            {/*
+                              Facebook and round Email signup placeholders are hidden
+                              until those flows are real.
+                            */}
                         </View>
 
                         <Text style={styles.termsText}>

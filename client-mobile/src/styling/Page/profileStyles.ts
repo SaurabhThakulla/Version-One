@@ -16,7 +16,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     heroCard: {
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -124,7 +124,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     badgeText: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "600",
@@ -151,7 +151,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpValue: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
@@ -178,7 +178,7 @@ export const styles = createThemedStyles((colors) => ({
 
     miniCard: {
         width: "48%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -220,7 +220,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     detailCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -330,7 +330,7 @@ export const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderBottomWidth: 0,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
     },
 
     timeframeHandle: {
@@ -432,8 +432,10 @@ export const styles = createThemedStyles((colors) => ({
 
     metricValue: {
         marginTop: 4,
-        fontSize: 16,
-        fontWeight: "900",
+        color: colors.textSecondary,
+        fontSize: 14,
+        fontWeight: "700",
+        textTransform: "uppercase",
     },
 
     moreDetailsButton: {
@@ -450,14 +452,14 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     moreDetailsButtonText: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
         fontWeight: "800",
     },
 
     chartCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -531,7 +533,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     postsCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -565,7 +567,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     settingsFeedItem: {
-        backgroundColor: colors.card,
+        backgroundColor: "transparent",
     },
 
     settingsFeedActions: {
@@ -724,7 +726,21 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editModalCard: {
-        backgroundColor: colors.card,
+        width: "100%",
+        maxWidth: 520,
+        alignSelf: "center",
+        backgroundColor: colors.homeCardSurface,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 18,
+    },
+
+    confirmModalCard: {
+        width: "100%",
+        maxWidth: 420,
+        alignSelf: "center",
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 20,
         borderWidth: 1,
         borderColor: colors.border,
@@ -733,7 +749,7 @@ export const styles = createThemedStyles((colors) => ({
 
     editProfileCard: {
         maxHeight: "90%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
@@ -764,7 +780,7 @@ export const styles = createThemedStyles((colors) => ({
     settingsDetailCard: {
         width: "100%",
         maxHeight: "86%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -982,7 +998,7 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
         paddingHorizontal: 9,
         paddingVertical: 7,
     },
@@ -1004,9 +1020,10 @@ export const styles = createThemedStyles((colors) => ({
 
     editModalTitle: {
         color: colors.text,
+        fontFamily: fonts.heading,
         fontSize: 18,
         fontWeight: "800",
-        marginBottom: 14,
+        marginBottom: 10,
     },
 
     editFieldLabel: {
@@ -1439,6 +1456,7 @@ export const styles = createThemedStyles((colors) => ({
 
     deleteConfirmText: {
         color: colors.textSecondary,
+        fontFamily: fonts.body,
         fontSize: 13,
         lineHeight: 20,
         marginBottom: 12,
@@ -1446,24 +1464,31 @@ export const styles = createThemedStyles((colors) => ({
 
     deleteConfirmTitle: {
         color: colors.text,
+        fontFamily: fonts.labelStrong,
         fontSize: 14,
         fontWeight: "800",
         backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
         borderRadius: 12,
         paddingHorizontal: 12,
         paddingVertical: 10,
-        marginBottom: 14,
     },
 
     confirmDeleteButton: {
-        borderRadius: 12,
+        flex: 1,
+        minHeight: 50,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 14,
         backgroundColor: colors.danger,
         paddingHorizontal: 16,
-        paddingVertical: 10,
     },
 
     confirmDeleteText: {
         color: colors.onDanger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
         fontWeight: "800",
     },
 

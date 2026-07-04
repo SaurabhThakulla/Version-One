@@ -6,7 +6,6 @@ import {
     StatusBar,
 } from "react-native";
 import { useState, useEffect } from "react";
-import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -36,15 +35,19 @@ export default function LoginScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const accessToken = useAuthStore((state) => state.accessToken);
+    const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
     useEffect(() => {
         if (accessToken) {
-            navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+            navigation.reset({
+                index: 0,
+                routes: [{ name: pendingSignupOnboarding ? "PreSignup" : "Main" }],
+            });
         }
-    }, [accessToken]);
+    }, [accessToken, navigation, pendingSignupOnboarding]);
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
@@ -65,6 +68,7 @@ export default function LoginScreen() {
                 accessToken: nextAccessToken,
                 refreshToken: response.refreshToken ?? null,
                 user: response.user ?? null,
+                onboardingCompleted: response.onboardingCompleted ?? true,
             });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)
@@ -94,7 +98,7 @@ export default function LoginScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax Fitness</Text>
+                        <Text style={styles.appName}>Aurax.Fit</Text>
                     </View>
                 </View>
 
@@ -156,20 +160,10 @@ export default function LoginScreen() {
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={() => setToastMsg("Facebook sign-in coming soon!")}
-                            >
-                                <FontAwesome name="facebook" size={22} color="#1877F2" />
-                                <Text style={styles.socialLabel}>Facebook</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={() => setToastMsg("Enter your email and password above to log in.")}
-                            >
-                                <Ionicons name="mail-outline" size={24} color={colors.text} />
-                                <Text style={styles.socialLabel}>Email</Text>
-                            </TouchableOpacity>
+                            {/*
+                              Facebook and round Email auth placeholders are hidden
+                              until those flows are real.
+                            */}
                         </View>
 
                         <Text style={styles.termsText}>

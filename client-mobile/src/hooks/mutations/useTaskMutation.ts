@@ -46,8 +46,19 @@ export function useUpdateTaskMutation() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: { taskId: string; status: boolean }) {
-            return updateTask(requireToken(token), payload.taskId, payload.status);
+        mutationFn: function (payload: {
+            taskId: string;
+            status: boolean;
+            date?: string;
+            currentDate?: string;
+        }) {
+            return updateTask(
+                requireToken(token),
+                payload.taskId,
+                payload.status,
+                payload.date,
+                payload.currentDate
+            );
         },
         onSuccess: function () {
             invalidateTaskData(queryClient);

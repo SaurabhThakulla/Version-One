@@ -7,14 +7,14 @@ export const queryKeys = {
     },
     categories: ["categories"] as const,
     hydration: ["hydration"] as const,
-    profile: ["profile"] as const,
+    profile: ["profile", "detail-timeframes-v3"] as const,
     posts: ["posts"] as const,
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
-        byCategory: function (categoryId?: string | null) {
-            return ["tasks", "category", categoryId ?? "none"] as const;
+        byCategory: function (categoryId?: string | null, date?: string | null) {
+            return ["tasks", "category", categoryId ?? "none", date ?? "today"] as const;
         },
         summary: ["tasks", "summary"] as const,
     },

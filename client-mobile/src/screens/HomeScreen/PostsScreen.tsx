@@ -26,24 +26,36 @@ import CreateActionCard, { type CreateActionImage } from "../../components/ui/Cr
 import NativeAdCard from "../../components/ads/NativeAdCard";
 import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
-import PostCardWithAuthorBanner, {
-    PostCardSkeleton,
-} from "../../components/profile/PostCardWithAuthorBanner";
-import { addPost, getPosts, POST_TAGS, votePost, type Post, type PostsResponse } from "../../api/posts";
+import { PostCardSkeleton } from "../../components/profile/PostCardWithAuthorBanner";
+import SavablePostCard from "../../components/profile/SavablePostCard";
+import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
+import {
+    addPost,
+    getPosts,
+    getStreakStories,
+    POST_TAGS,
+    votePost,
+    type Post,
+    type PostsResponse,
+    type StreakStoriesResponse,
+    type StreakStory,
+} from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
+import { useSavedPostsStore } from "../../store/savedPostsStore";
 import { colors } from "../../styling/theme";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import { useButtonLock } from "../../hooks/useButtonLock";
 import { useDebounce } from "../../hooks/useDebounce";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import type { RootStackParamList } from "../../types/types";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-const ACTIVE_VOTE_COLOR = "#38BDF8";
-const INACTIVE_VOTE_COLOR = "#FFFFFF";
-
 type PostsInfiniteData = InfiniteData<PostsResponse, string | null>;
+type StreakStoriesInfiniteData = InfiniteData<StreakStoriesResponse, string | null>;
+
+const STORY_CARD_WIDTH = 82;
+
+const getInitials = (username: string) => username.substring(0, 1).toUpperCase();
 
 const createOptimisticPostsPage = (post: Post): PostsResponse => ({
     success: true,
@@ -122,34 +134,94 @@ function VoteControl({
     onPress: () => void;
 }) {
     const scale = React.useRef(new Animated.Value(isVoted ? 1.08 : 1)).current;
+    const rotate = React.useRef(new Animated.Value(0)).current;
+    const glow = React.useRef(new Animated.Value(0)).current;
+    const burst = React.useRef(new Animated.Value(0)).current;
+    const hasMounted = React.useRef(false);
 
     useEffect(() => {
-        if (isVoted) {
-            scale.setValue(0.92);
-            Animated.sequence([
-                Animated.timing(scale, {
-                    toValue: 1.28,
-                    duration: 130,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                }),
-                Animated.spring(scale, {
-                    toValue: 1.08,
-                    friction: 4,
-                    tension: 120,
-                    useNativeDriver: true,
-                }),
-            ]).start();
+        if (!hasMounted.current) {
+            hasMounted.current = true;
+            scale.setValue(isVoted ? 1.08 : 1);
             return;
         }
 
-        Animated.timing(scale, {
-            toValue: 1,
-            duration: 120,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
-        }).start();
-    }, [isVoted, scale]);
+        scale.stopAnimation();
+        rotate.stopAnimation();
+        glow.stopAnimation();
+        burst.stopAnimation();
+
+        rotate.setValue(0);
+        glow.setValue(0);
+        burst.setValue(0);
+        scale.setValue(isVoted ? 0.84 : 1.16);
+
+        Animated.parallel([
+            Animated.sequence([
+                Animated.spring(scale, {
+                    toValue: isVoted ? 1.26 : 0.92,
+                    friction: 4,
+                    tension: 150,
+                    useNativeDriver: true,
+                }),
+                Animated.spring(scale, {
+                    toValue: isVoted ? 1.08 : 1,
+                    friction: 5,
+                    tension: 115,
+                    useNativeDriver: true,
+                }),
+            ]),
+            Animated.sequence([
+                Animated.timing(rotate, {
+                    toValue: isVoted ? 1 : -1,
+                    duration: 110,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: true,
+                }),
+                Animated.spring(rotate, {
+                    toValue: 0,
+                    friction: 5,
+                    tension: 130,
+                    useNativeDriver: true,
+                }),
+            ]),
+            Animated.timing(glow, {
+                toValue: 1,
+                duration: isVoted ? 460 : 340,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+            Animated.timing(burst, {
+                toValue: 1,
+                duration: isVoted ? 520 : 360,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: true,
+            }),
+        ]).start();
+    }, [burst, glow, isVoted, rotate, scale]);
+
+    const animatedRotation = rotate.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: ["-13deg", "0deg", "13deg"],
+    });
+    const glowOpacity = glow.interpolate({
+        inputRange: [0, 0.16, 1],
+        outputRange: [0, isVoted ? 0.34 : 0.2, 0],
+    });
+    const glowScale = glow.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.72, isVoted ? 1.75 : 1.35],
+    });
+    const burstOpacity = burst.interpolate({
+        inputRange: [0, 0.12, 0.78, 1],
+        outputRange: [0, 1, 1, 0],
+    });
+    const burstScale = burst.interpolate({
+        inputRange: [0, 0.2, 1],
+        outputRange: [0.3, 1, 0.68],
+    });
+    const particleDirection = isVoted ? -1 : 1;
+    const particleColor = isVoted ? colors.accent : colors.textMuted;
 
     return (
         <TouchableOpacity
@@ -157,13 +229,54 @@ function VoteControl({
             onPress={onPress}
             disabled={disabled}
             activeOpacity={0.78}
+            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
         >
+            <Animated.View
+                pointerEvents="none"
+                style={[
+                    styles.voteGlow,
+                    {
+                        backgroundColor: isVoted ? colors.accent : colors.textMuted,
+                        opacity: glowOpacity,
+                        transform: [{ scale: glowScale }],
+                    },
+                ]}
+            />
+            {[0, 1, 2].map((particle) => {
+                const translateX = burst.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, particle === 0 ? -13 : particle === 1 ? 0 : 13],
+                });
+                const translateY = burst.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, particleDirection * (particle === 1 ? 18 : 13)],
+                });
+
+                return (
+                    <Animated.View
+                        key={particle}
+                        pointerEvents="none"
+                        style={[
+                            styles.voteParticle,
+                            {
+                                backgroundColor: particleColor,
+                                opacity: burstOpacity,
+                                transform: [
+                                    { translateX },
+                                    { translateY },
+                                    { scale: burstScale },
+                                ],
+                            },
+                        ]}
+                    />
+                );
+            })}
             <Animated.Text
                 style={[
                     styles.voteInfinityMark,
                     {
-                        color: isVoted ? ACTIVE_VOTE_COLOR : INACTIVE_VOTE_COLOR,
-                        transform: [{ scale }],
+                        color: isVoted ? colors.accent : colors.textSecondary,
+                        transform: [{ scale }, { rotate: animatedRotation }],
                     },
                 ]}
             >
@@ -173,15 +286,53 @@ function VoteControl({
     );
 }
 
+const StreakStoryCard = React.memo(function StreakStoryCard({
+    story,
+    onPress,
+}: {
+    story: StreakStory;
+    onPress: (story: StreakStory) => void;
+}) {
+    return (
+        <TouchableOpacity
+            activeOpacity={0.84}
+            style={styles.storyCard}
+            onPress={() => onPress(story)}
+        >
+            <View style={styles.storyAvatarRing}>
+                <AvatarWithFrame
+                    avatarUrl={story.avatarUrl}
+                    frame={story.activeFrame}
+                    initials={getInitials(story.username)}
+                    size={54}
+                />
+            </View>
+            <Text style={styles.storyName} numberOfLines={1}>
+                {story.username}
+            </Text>
+            <View style={styles.storyStreakPill}>
+                <Ionicons name="flame" size={11} color={colors.warning} />
+                <Text style={styles.storyStreakText}>{story.currentStreak}</Text>
+            </View>
+        </TouchableOpacity>
+    );
+});
+
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
     const queryClient = useQueryClient();
-    const [votingPostId, setVotingPostId] = useState<string | null>(null);
+    const pendingVoteIdsRef = React.useRef<Set<string>>(new Set());
+    const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
+    const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
     const { isFreeUser } = useAdEligibility();
-    const { isPending: isVotePending, runAction: runVoteAction } = useButtonLock();
+
+    useEffect(() => {
+        void hydrateSavedPosts(user?.id ?? null);
+    }, [hydrateSavedPosts, user?.id]);
     const [searchQuery, setSearchQuery] = useState("");
     const {
         data: postsData,
@@ -211,9 +362,39 @@ export default function FeedScreen() {
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     });
 
+    const {
+        data: streakStoriesData,
+        fetchNextPage: fetchNextStreakStoriesPage,
+        hasNextPage: hasNextStreakStoriesPage,
+        isFetchingNextPage: isFetchingNextStreakStoriesPage,
+        isLoading: isStreakStoriesLoading,
+    } = useInfiniteQuery<
+        StreakStoriesResponse,
+        Error,
+        StreakStoriesInfiniteData,
+        readonly ["posts", "streak-stories", string],
+        string | null
+    >({
+        queryKey: ["posts", "streak-stories", storySeed] as const,
+        enabled: Boolean(token),
+        initialPageParam: null,
+        queryFn: ({ pageParam }) => {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getStreakStories(token, pageParam, storySeed);
+        },
+        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    });
+
     const fetchedPosts = useMemo(
         () => postsData?.pages.flatMap((page) => page.posts) ?? [],
         [postsData]
+    );
+    const streakStories = useMemo(
+        () => streakStoriesData?.pages.flatMap((page) => page.stories) ?? [],
+        [streakStoriesData]
     );
 
     // Keep the input instant, but defer the list filtering to a debounced
@@ -235,6 +416,7 @@ export default function FeedScreen() {
     const handleRefresh = useCallback(async () => {
         if (!token) return;
 
+        setStorySeed(`${Date.now()}-${Math.random()}`);
         await refetch();
     }, [refetch, token]);
 
@@ -314,10 +496,6 @@ export default function FeedScreen() {
         }
     };
 
-    const getInitials = (username: string) => {
-        return username.substring(0, 1).toUpperCase();
-    };
-
     const openProfile = (post: Post) => {
         if (!post.userId || post.id.startsWith("temp-")) return;
         navigation.navigate("UserProfile", {
@@ -326,7 +504,69 @@ export default function FeedScreen() {
         });
     };
 
-    const handleVote = (postId: string) => {
+    const openStoryProfile = useCallback((story: StreakStory) => {
+        navigation.navigate("UserProfile", {
+            userId: story.userId,
+            username: story.username,
+        });
+    }, [navigation]);
+
+    const handleStreakStoriesEndReached = useCallback(() => {
+        if (!hasNextStreakStoriesPage || isFetchingNextStreakStoriesPage || isStreakStoriesLoading) {
+            return;
+        }
+
+        void fetchNextStreakStoriesPage();
+    }, [
+        fetchNextStreakStoriesPage,
+        hasNextStreakStoriesPage,
+        isFetchingNextStreakStoriesPage,
+        isStreakStoriesLoading,
+    ]);
+
+    const renderStreakStory = useCallback(
+        ({ item }: ListRenderItemInfo<StreakStory>) => (
+            <StreakStoryCard story={item} onPress={openStoryProfile} />
+        ),
+        [openStoryProfile]
+    );
+
+    const renderStreakStoriesFooter = useCallback(
+        () => (
+            isFetchingNextStreakStoriesPage ? (
+                <View style={styles.storyLoadingCard}>
+                    <ActivityIndicator size="small" color={colors.accent} />
+                </View>
+            ) : null
+        ),
+        [isFetchingNextStreakStoriesPage]
+    );
+
+    const getStreakStoryLayout = useCallback(
+        (_: ArrayLike<StreakStory> | null | undefined, index: number) => ({
+            length: STORY_CARD_WIDTH,
+            offset: STORY_CARD_WIDTH * index,
+            index,
+        }),
+        []
+    );
+
+    const setVotePending = useCallback((postId: string, isPending: boolean) => {
+        const nextPendingVoteIds = new Set(pendingVoteIdsRef.current);
+
+        if (isPending) {
+            nextPendingVoteIds.add(postId);
+        } else {
+            nextPendingVoteIds.delete(postId);
+        }
+
+        pendingVoteIdsRef.current = nextPendingVoteIds;
+        setPendingVoteIds(nextPendingVoteIds);
+    }, []);
+
+    const handleVote = (postToVote: Post) => {
+        const postId = postToVote.id;
+
         if (!token) {
             setToastMsg("You must be logged in to vote");
             return;
@@ -337,29 +577,31 @@ export default function FeedScreen() {
             return;
         }
 
-        if (isVotePending || votingPostId === postId) {
+        if (pendingVoteIdsRef.current.has(postId)) {
             return;
         }
 
-        void runVoteAction(async () => {
-            const previousPostsData = queryClient.getQueryData<PostsInfiniteData>(queryKeys.posts);
+        setVotePending(postId, true);
 
-            await queryClient.cancelQueries({ queryKey: queryKeys.posts });
-            setVotingPostId(postId);
-            queryClient.setQueryData<PostsInfiniteData>(
-                queryKeys.posts,
-                (currentData) => updatePostInPages(currentData, postId, (post) => ({
-                    ...post,
-                    userVoted: !post.userVoted,
-                    votes: post.userVoted ? post.votes - 1 : post.votes + 1,
-                }))
-            );
+        void queryClient.cancelQueries({ queryKey: queryKeys.posts });
+        queryClient.setQueryData<PostsInfiniteData>(
+            queryKeys.posts,
+            (currentData) => updatePostInPages(currentData, postId, (post) => ({
+                ...post,
+                userVoted: !post.userVoted,
+                votes: Math.max(post.votes + (post.userVoted ? -1 : 1), 0),
+            }))
+        );
 
+        void (async () => {
             try {
                 const response = await votePost(token, postId);
 
                 if (!response.success) {
-                    queryClient.setQueryData(queryKeys.posts, previousPostsData);
+                    queryClient.setQueryData<PostsInfiniteData>(
+                        queryKeys.posts,
+                        (currentData) => updatePostInPages(currentData, postId, () => postToVote)
+                    );
                     setToastMsg(response.message || "Failed to vote");
                     return;
                 }
@@ -385,13 +627,16 @@ export default function FeedScreen() {
                     );
                 }
             } catch (error) {
-                queryClient.setQueryData(queryKeys.posts, previousPostsData);
+                queryClient.setQueryData<PostsInfiniteData>(
+                    queryKeys.posts,
+                    (currentData) => updatePostInPages(currentData, postId, () => postToVote)
+                );
                 const message = error instanceof Error ? error.message : "Failed to vote";
                 setToastMsg(message);
             } finally {
-                setVotingPostId(null);
+                setVotePending(postId, false);
             }
-        });
+        })();
     };
 
     const isInitialLoading = isLoading && fetchedPosts.length === 0;
@@ -425,24 +670,65 @@ export default function FeedScreen() {
                 </View>
             </View>
 
-            <View style={styles.createActionWrap}>
-                <CreateActionCard
-                    title="Add Post"
-                    description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
-                    iconName="message-plus-outline"
-                    variant="post"
-                    avatarLabel={getInitials(user?.username ?? "You")}
-                    composerPlaceholder="Share something with the community..."
-                    buttonText="Create Post"
-                    eyebrow="Community Post"
-                    helperText="Photos, progress, questions"
-                    titleLabel="Tag"
-                    titleOptions={POST_TAGS}
-                    descriptionLabel="What's on your mind?"
-                    accentColor={colors.accent}
-                    onCreate={handleCreatePost}
-                    enableImageAttachment={true}
-                />
+            <View style={styles.storiesSection}>
+                <View style={styles.storiesHeader}>
+                    <View>
+                        <Text style={styles.sectionTitle}>Streaks</Text>
+                    </View>
+                    <CreateActionCard
+                        title="Add Post"
+                        description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
+                        iconName="message-plus-outline"
+                        variant="post"
+                        avatarLabel={getInitials(user?.username ?? "You")}
+                        composerPlaceholder="Share something with the community..."
+                        buttonText="Create Post"
+                        eyebrow="Community Post"
+                        helperText="Photos, progress, questions"
+                        titleLabel="Tag"
+                        titleOptions={POST_TAGS}
+                        descriptionLabel="What's on your mind?"
+                        accentColor={colors.accent}
+                        onCreate={handleCreatePost}
+                        enableImageAttachment={true}
+                        renderTrigger={(openModal) => (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Create post"
+                                activeOpacity={0.84}
+                                style={styles.smallPostButton}
+                                onPress={openModal}
+                            >
+                                <Ionicons name="add" size={18} color={colors.text} />
+                                <Text style={styles.smallPostButtonText}>Post</Text>
+                            </TouchableOpacity>
+                        )}
+                    />
+                </View>
+                {isStreakStoriesLoading && streakStories.length === 0 ? (
+                    <View style={styles.storiesSkeletonRow}>
+                        {[0, 1, 2, 3, 4].map((item) => (
+                            <View key={`story-skeleton-${item}`} style={styles.storySkeleton} />
+                        ))}
+                    </View>
+                ) : streakStories.length > 0 ? (
+                    <FlatList
+                        horizontal
+                        data={streakStories}
+                        keyExtractor={(story) => story.userId}
+                        renderItem={renderStreakStory}
+                        ListFooterComponent={renderStreakStoriesFooter}
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.storiesRail}
+                        onEndReached={handleStreakStoriesEndReached}
+                        onEndReachedThreshold={0.65}
+                        getItemLayout={getStreakStoryLayout}
+                        initialNumToRender={5}
+                        maxToRenderPerBatch={5}
+                        windowSize={3}
+                        removeClippedSubviews
+                    />
+                ) : null}
             </View>
 
             <View style={styles.sectionHeader}>
@@ -461,15 +747,18 @@ export default function FeedScreen() {
 
         return (
             <View style={styles.feedItem}>
-                <PostCardWithAuthorBanner
+                <SavablePostCard
                     post={item}
                     initials={getInitials(item.username)}
                     onAuthorPress={() => openProfile(item)}
+                    onToggleSaved={(saved) =>
+                        setToastMsg(saved ? "Saved to your collection" : "Removed from saved")
+                    }
                     voteControl={
                         <VoteControl
                             isVoted={item.userVoted}
-                            disabled={isVotePending || votingPostId === item.id}
-                            onPress={() => handleVote(item.id)}
+                            disabled={pendingVoteIds.has(item.id)}
+                            onPress={() => handleVote(item)}
                         />
                     }
                 />

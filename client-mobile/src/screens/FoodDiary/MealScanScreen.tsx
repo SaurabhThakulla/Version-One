@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Image,
     Linking,
     Modal,
     Pressable,
@@ -8,7 +9,9 @@ import {
     StatusBar,
     StyleSheet,
     Text,
+    TextInput,
     TouchableOpacity,
+    type DimensionValue,
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,7 +20,20 @@ import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import axios from "axios";
-import { ArrowLeft, Camera, ImageIcon, RefreshCw, Sparkles } from "lucide-react-native";
+import {
+    ArrowLeft,
+    Camera,
+    Droplet,
+    Drumstick,
+    Flame,
+    HeartPulse,
+    ImageIcon,
+    MoreHorizontal,
+    Pencil,
+    RefreshCw,
+    Sparkles,
+    Wheat,
+} from "lucide-react-native";
 
 import { FoodDiaryMeal } from "../../api/foodDiary";
 import {
@@ -35,11 +51,17 @@ import {
     fonts,
     radii,
     spacing,
+    textRenderingFix,
     type,
 } from "../../styling/theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "MealScanScreen">;
 type MealType = FoodDiaryMeal["mealType"];
+type PendingScanImage = {
+    base64: string;
+    mimeType: string;
+    uri: string;
+};
 
 const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
     { key: "breakfast", label: "Breakfast" },
@@ -51,9 +73,57 @@ const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
 const getTodayKey = getLocalDateKey;
 
 const round = (value: number) => Math.round(value);
-const formatKcal = (value: number) => `${round(value).toLocaleString()} kcal`;
+const formatCalorieValue = (value: number) => round(value).toLocaleString();
 const formatGram = (value: number) => `${round(value)}g`;
-const formatMg = (value: number) => `${round(value)}mg`;
+
+const clamp = (value: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, value));
+
+const getMealLabel = (meal: MealType | null | undefined) =>
+    MEAL_OPTIONS.find((option) => option.key === meal)?.label ?? "Meal";
+
+const getFoodItems = (result: MealScanResult) =>
+    result.items.filter(
+        (item) =>
+            item.calories > 0 || item.protein > 0 || item.carbs > 0 || item.fat > 0
+    );
+
+const getMealResultTitle = (result: MealScanResult) => {
+    const names = getFoodItems(result)
+        .map((item) => item.name.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+
+    if (names.length === 0) return "No food detected";
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return `${names[0]} with ${names[1]}`;
+
+    return `${names[0]} with ${names[1]} & ${names[2]}`;
+};
+
+const getHealthScore = (totals: MealScanResult["totals"]) => {
+    if (totals.calories <= 0) return 0;
+
+    const calories = Math.max(1, totals.calories);
+    const proteinRatio = (totals.protein * 4) / calories;
+    const carbRatio = (totals.carbs * 4) / calories;
+    const fatRatio = (totals.fat * 9) / calories;
+    let score = 7;
+
+    if (proteinRatio >= 0.18) score += 1;
+    if (carbRatio >= 0.25 && carbRatio <= 0.65 && fatRatio >= 0.15 && fatRatio <= 0.45) score += 1;
+    if (calories > 900) score -= 1;
+    if (totals.saturatedFat !== undefined && totals.saturatedFat > 18) score -= 1;
+    if (totals.transFat !== undefined && totals.transFat > 0) score -= 1;
+
+    return clamp(score, 1, 10);
+};
+
+const TAG_POSITIONS = [
+    { top: 94, left: 22 },
+    { top: 156, right: 18 },
+    { bottom: 48, left: -10 },
+] as const;
 
 const getNextLocalMidnight = () => {
     const resetDate = new Date();
@@ -109,10 +179,7 @@ const getUsageLabel = (usage: MealScanUsage | null) => {
 // A scan only counts as usable food when at least one item carries macros; the
 // backend returns a single zeroed "unknown" item when no food is recognised.
 const hasFood = (result: MealScanResult) =>
-    result.items.some(
-        (item) =>
-            item.calories > 0 || item.protein > 0 || item.carbs > 0 || item.fat > 0
-    );
+    getFoodItems(result).length > 0;
 
 // Meal photos are downscaled + recompressed before upload. A full-resolution
 // base64 image is several MB, which slows the upload and can blow past the
@@ -147,7 +214,7 @@ const getErrorMessage = (error: unknown) => {
         }
 
         if (error.response.status === 403) {
-            return "Meal scan is a premium feature. Upgrade to analyse meal photos.";
+            return "Meal scan is not available for this account right now.";
         }
 
         return error.response.data?.message ?? "Could not analyse this meal. Please try again.";
@@ -171,7 +238,10 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [workingLabel, setWorkingLabel] = useState("Analysing your meal…");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [result, setResult] = useState<MealScanResult | null>(null);
+    const [resultImageUri, setResultImageUri] = useState<string | null>(null);
     const [usage, setUsage] = useState<MealScanUsage | null>(null);
+    const [pendingScanImage, setPendingScanImage] = useState<PendingScanImage | null>(null);
+    const [aiHint, setAiHint] = useState("");
     // Meal is known up-front when launched from a meal context; otherwise the user
     // picks it on the result sheet before logging.
     const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
@@ -183,7 +253,10 @@ export default function MealScanScreen({ navigation, route }: Props) {
         setIsWorking(false);
         setErrorMessage(null);
         setResult(null);
+        setResultImageUri(null);
         setUsage(null);
+        setPendingScanImage(null);
+        setAiHint("");
         setSelectedMeal(mealType ?? null);
         setIsAdding(false);
         setAddError(null);
@@ -191,7 +264,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
     // Sends a base64 image to the AI scan endpoint and holds the parsed result.
     const runScan = useCallback(
-        async (base64: string, mimeType: string) => {
+        async (base64: string, mimeType: string, imageUri: string, userHint?: string) => {
             if (!token) {
                 lockRef.current = false;
                 setIsWorking(false);
@@ -204,7 +277,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setErrorMessage(null);
 
             try {
-                const response = await scanMeal(token, { image: base64, mimeType });
+                const trimmedHint = userHint?.trim() ?? "";
+                const response = await scanMeal(token, {
+                    image: base64,
+                    mimeType,
+                    ...(trimmedHint ? { userHint: trimmedHint } : {}),
+                });
+                setResultImageUri(imageUri);
                 setResult(response.data.result);
                 setUsage(response.data.usage);
             } catch (error) {
@@ -215,6 +294,32 @@ export default function MealScanScreen({ navigation, route }: Props) {
             }
         },
         [token]
+    );
+
+    const holdPreparedImageForHint = useCallback((base64: string, mimeType: string, uri: string) => {
+        setAiHint("");
+        setPendingScanImage({ base64, mimeType, uri });
+        setIsWorking(false);
+    }, []);
+
+    const handleCloseHintPrompt = useCallback(() => {
+        setPendingScanImage(null);
+        setAiHint("");
+        lockRef.current = false;
+    }, []);
+
+    const handleRunPendingScan = useCallback(
+        async (shouldUseHint: boolean) => {
+            if (!pendingScanImage) {
+                return;
+            }
+
+            const scanImage = pendingScanImage;
+            const hint = shouldUseHint ? aiHint : "";
+            setPendingScanImage(null);
+            await runScan(scanImage.base64, scanImage.mimeType, scanImage.uri, hint);
+        },
+        [aiHint, pendingScanImage, runScan]
     );
 
     const handleCapture = useCallback(async () => {
@@ -235,13 +340,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
             setWorkingLabel("Preparing photo…");
             const base64 = await compressForScan(photo.uri, photo.width);
-            await runScan(base64, "image/jpeg");
+            holdPreparedImageForHint(base64, "image/jpeg", photo.uri);
         } catch (error) {
             lockRef.current = false;
             setIsWorking(false);
             setErrorMessage("Could not capture the photo. Please try again.");
         }
-    }, [runScan]);
+    }, [holdPreparedImageForHint]);
 
     const handlePickFromLibrary = useCallback(async () => {
         if (lockRef.current) {
@@ -274,12 +379,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setWorkingLabel("Preparing photo…");
             setIsWorking(true);
             const base64 = await compressForScan(asset.uri, asset.width);
-            await runScan(base64, "image/jpeg");
+            holdPreparedImageForHint(base64, "image/jpeg", asset.uri);
         } catch (error) {
             lockRef.current = false;
+            setIsWorking(false);
             setErrorMessage("Could not open your photo library. Please try again.");
         }
-    }, [runScan]);
+    }, [holdPreparedImageForHint]);
 
     // Logs each detected item as its own diary entry under the chosen meal, then
     // returns to wherever the user came from (the diary query refreshes on its own).
@@ -288,10 +394,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
             return;
         }
 
-        const foodItems = result.items.filter(
-            (item) =>
-                item.calories > 0 || item.protein > 0 || item.carbs > 0 || item.fat > 0
-        );
+        const foodItems = getFoodItems(result);
         if (foodItems.length === 0) {
             return;
         }
@@ -340,6 +443,243 @@ export default function MealScanScreen({ navigation, route }: Props) {
         </View>
     );
 
+    if (result) {
+        const resultHasFood = hasFood(result);
+        const foodItems = getFoodItems(result);
+        const healthScore = getHealthScore(result.totals);
+        const healthProgress = `${healthScore * 10}%` as DimensionValue;
+        const resultMealLabel = getMealLabel(selectedMeal ?? mealType);
+        const macroTiles = [
+            {
+                key: "calories",
+                label: "Calories",
+                value: formatCalorieValue(result.totals.calories),
+                Icon: Flame,
+                tint: colors.text,
+                soft: colors.surface,
+            },
+            {
+                key: "carbs",
+                label: "Carbs",
+                value: formatGram(result.totals.carbs),
+                Icon: Wheat,
+                tint: colors.warning,
+                soft: colors.warningSoft,
+            },
+            {
+                key: "protein",
+                label: "Protein",
+                value: formatGram(result.totals.protein),
+                Icon: Drumstick,
+                tint: colors.danger,
+                soft: colors.dangerSoft,
+            },
+            {
+                key: "fat",
+                label: "Fats",
+                value: formatGram(result.totals.fat),
+                Icon: Droplet,
+                tint: colors.accentSecondary,
+                soft: colors.accentSoft,
+            },
+        ];
+
+        return (
+            <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
+                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <ScrollView
+                    style={styles.resultScroll}
+                    contentContainerStyle={styles.resultScrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <View style={styles.resultHero}>
+                        {resultImageUri ? (
+                            <Image
+                                source={{ uri: resultImageUri }}
+                                style={styles.resultHeroImage}
+                                resizeMode="cover"
+                            />
+                        ) : (
+                            <View style={styles.resultHeroFallback}>
+                                <Camera color="#FFFFFF" size={38} strokeWidth={1.8} />
+                            </View>
+                        )}
+                        <View style={styles.resultHeroShade} />
+
+                        <View style={styles.resultHeroTopBar}>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Go back"
+                                hitSlop={8}
+                                style={styles.resultIconButton}
+                                activeOpacity={0.82}
+                                onPress={() => navigation.goBack()}
+                            >
+                                <ArrowLeft color="#FFFFFF" size={20} />
+                            </TouchableOpacity>
+                            <Text style={styles.resultHeroTitle}>Nutrition</Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Scan again"
+                                hitSlop={8}
+                                style={styles.resultIconButton}
+                                activeOpacity={0.82}
+                                onPress={resetScanner}
+                            >
+                                <MoreHorizontal color="#FFFFFF" size={22} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {resultHasFood ? (
+                            foodItems.slice(0, 3).map((item, index) => (
+                                <View
+                                    key={`${item.name}-${index}`}
+                                    style={[styles.resultFoodTag, TAG_POSITIONS[index]]}
+                                >
+                                    <Text style={styles.resultFoodTagName} numberOfLines={1}>
+                                        {item.name}
+                                    </Text>
+                                    <Text style={styles.resultFoodTagValue}>
+                                        {formatCalorieValue(item.calories)}
+                                    </Text>
+                                </View>
+                            ))
+                        ) : null}
+                    </View>
+
+                    <View style={styles.resultPanel}>
+                        <View style={styles.resultMealHeader}>
+                            <View style={styles.resultTitleBlock}>
+                                <Text style={styles.resultMealType}>{resultMealLabel}</Text>
+                                <Text style={styles.resultMealTitle} numberOfLines={2}>
+                                    {getMealResultTitle(result)}
+                                </Text>
+                            </View>
+                        </View>
+
+                        {usage ? (
+                            <Text style={styles.resultEstimateText}>
+                                AI estimate{getUsageLabel(usage)}
+                            </Text>
+                        ) : null}
+
+                        {resultHasFood ? (
+                            <>
+                                <View style={styles.resultMacroGrid}>
+                                    {macroTiles.map((tile) => {
+                                        const Icon = tile.Icon;
+
+                                        return (
+                                            <View key={tile.key} style={styles.resultMacroCard}>
+                                                <View style={[styles.resultMacroIcon, { backgroundColor: tile.soft }]}>
+                                                    <Icon color={tile.tint} size={18} strokeWidth={2.2} />
+                                                </View>
+                                                <View style={styles.resultMacroCopy}>
+                                                    <Text style={styles.resultMacroLabel}>{tile.label}</Text>
+                                                    <Text style={styles.resultMacroValue}>{tile.value}</Text>
+                                                </View>
+                                                <Pencil color={colors.textMuted} size={13} strokeWidth={2} />
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+
+                                <View style={styles.healthCard}>
+                                    <View style={styles.healthTopRow}>
+                                        <View style={styles.healthTitleRow}>
+                                            <View style={styles.healthIcon}>
+                                                <HeartPulse color={colors.danger} size={18} strokeWidth={2.2} />
+                                            </View>
+                                            <Text style={styles.healthTitle}>Health score</Text>
+                                        </View>
+                                        <Text style={styles.healthScore}>{healthScore}/10</Text>
+                                    </View>
+                                    <View style={styles.healthTrack}>
+                                        <View style={[styles.healthFill, { width: healthProgress }]} />
+                                    </View>
+                                </View>
+
+                                {result.notes?.trim() ? (
+                                    <Text style={styles.resultNotes}>{result.notes}</Text>
+                                ) : null}
+
+                                {!mealType ? (
+                                    <>
+                                        <Text style={styles.mealPrompt}>Add to which meal?</Text>
+                                        <View style={styles.mealGrid}>
+                                            {MEAL_OPTIONS.map((meal) => {
+                                                const isSelected = selectedMeal === meal.key;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={meal.key}
+                                                        style={[
+                                                            styles.mealButton,
+                                                            isSelected && styles.mealButtonSelected,
+                                                        ]}
+                                                        activeOpacity={0.88}
+                                                        onPress={() => setSelectedMeal(meal.key)}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                styles.mealButtonText,
+                                                                isSelected && styles.mealButtonTextSelected,
+                                                            ]}
+                                                        >
+                                                            {meal.label}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </View>
+                                    </>
+                                ) : null}
+
+                                {addError ? <Text style={styles.addErrorText}>{addError}</Text> : null}
+                            </>
+                        ) : (
+                            <View style={styles.resultEmptyCard}>
+                                <Text style={styles.resultEmptyTitle}>Try another photo</Text>
+                                <Text style={styles.resultEmptyText}>
+                                    {result.notes?.trim()
+                                        ? result.notes
+                                        : "We couldn't recognise food in this scan. Use brighter light and keep the full plate in frame."}
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+                </ScrollView>
+
+                <View style={styles.resultActionBar}>
+                    <TouchableOpacity
+                        style={styles.resultFixButton}
+                        activeOpacity={0.88}
+                        onPress={resetScanner}
+                    >
+                        <Sparkles color={colors.text} size={17} strokeWidth={2.2} />
+                        <Text style={styles.resultFixButtonText}>Fix Results</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[
+                            styles.resultDoneButton,
+                            (!resultHasFood || !selectedMeal || isAdding) && styles.disabledButton,
+                        ]}
+                        activeOpacity={0.9}
+                        disabled={!resultHasFood || !selectedMeal || isAdding}
+                        onPress={() => void handleAddToDiary()}
+                    >
+                        {isAdding ? (
+                            <ActivityIndicator color={colors.background} />
+                        ) : (
+                            <Text style={styles.resultDoneButtonText}>
+                                {selectedMeal ? "Done" : "Choose meal"}
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     // Permission still resolving on first mount.
     if (!permission) {
         return (
@@ -365,7 +705,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
                     <Text style={styles.stateText}>
-                        AURA needs your camera to photograph meals and estimate their nutrition.
+                        Aurax.Fit needs your camera to photograph meals and estimate their nutrition.
                     </Text>
                     <TouchableOpacity
                         style={styles.primaryButton}
@@ -394,8 +734,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
             </SafeAreaView>
         );
     }
-
-    const showResult = result !== null;
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
@@ -436,28 +774,30 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 ) : null}
             </View>
 
-            {!isWorking && !errorMessage && !showResult ? (
-                <View style={styles.controls}>
-                    <TouchableOpacity
-                        style={styles.libraryButton}
-                        activeOpacity={0.88}
-                        onPress={() => void handlePickFromLibrary()}
-                    >
-                        <ImageIcon color={colors.text} size={20} />
-                    </TouchableOpacity>
+            {!isWorking && !errorMessage ? (
+                <View style={styles.capturePanel}>
+                    <View style={styles.controls}>
+                        <TouchableOpacity
+                            style={styles.libraryButton}
+                            activeOpacity={0.88}
+                            onPress={() => void handlePickFromLibrary()}
+                        >
+                            <ImageIcon color={colors.text} size={20} />
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Capture meal photo"
-                        style={styles.shutterButton}
-                        activeOpacity={0.85}
-                        onPress={() => void handleCapture()}
-                    >
-                        <View style={styles.shutterInner} />
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Capture meal photo"
+                            style={styles.shutterButton}
+                            activeOpacity={0.85}
+                            onPress={() => void handleCapture()}
+                        >
+                            <View style={styles.shutterInner} />
+                        </TouchableOpacity>
 
-                    {/* Spacer to keep the shutter centred opposite the library button. */}
-                    <View style={styles.controlSpacer} />
+                        {/* Spacer to keep the shutter centred opposite the library button. */}
+                        <View style={styles.controlSpacer} />
+                    </View>
                 </View>
             ) : (
                 <View style={styles.footer}>
@@ -470,193 +810,43 @@ export default function MealScanScreen({ navigation, route }: Props) {
             )}
 
             <Modal
-                visible={showResult}
+                visible={pendingScanImage !== null}
                 transparent
                 animationType="slide"
-                onRequestClose={resetScanner}
+                onRequestClose={handleCloseHintPrompt}
             >
                 <View style={styles.sheetBackdrop}>
-                    <Pressable style={StyleSheet.absoluteFill} onPress={resetScanner} />
+                    <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseHintPrompt} />
                     <View style={styles.sheet}>
                         <View style={styles.sheetHandle} />
-                        <Text style={styles.sheetEyebrow}>
-                            AI estimate{getUsageLabel(usage)}
-                        </Text>
-                        <Text style={styles.sheetTitle}>
-                            {result && hasFood(result) ? "Detected in your meal" : "No food detected"}
-                        </Text>
-
-                        {result && !hasFood(result) ? (
-                            <Text style={styles.notesText}>
-                                {result.notes?.trim()
-                                    ? result.notes
-                                    : "We couldn't recognise any food. Try a clearer, well-lit photo."}
-                            </Text>
-                        ) : null}
-
-                        {result && hasFood(result) ? (
-                            <>
-                                <ScrollView
-                                    style={styles.itemsScroll}
-                                    contentContainerStyle={styles.itemsContent}
-                                    showsVerticalScrollIndicator={false}
-                                >
-                                    {result.items.map((item, index) => (
-                                        <View key={`${item.name}-${index}`} style={styles.itemRow}>
-                                            <View style={styles.itemInfo}>
-                                                <Text style={styles.itemName} numberOfLines={1}>
-                                                    {item.name}
-                                                </Text>
-                                                {item.quantity ? (
-                                                    <Text style={styles.itemQuantity}>{item.quantity}</Text>
-                                                ) : null}
-                                                <View style={styles.itemMacroGrid}>
-                                                    <View style={styles.itemMacroPill}>
-                                                        <Text style={styles.itemMacroLabel}>P</Text>
-                                                        <Text style={styles.itemMacroValue}>{formatGram(item.protein)}</Text>
-                                                    </View>
-                                                    <View style={styles.itemMacroPill}>
-                                                        <Text style={styles.itemMacroLabel}>C</Text>
-                                                        <Text style={styles.itemMacroValue}>{formatGram(item.carbs)}</Text>
-                                                    </View>
-                                                    <View style={styles.itemMacroPill}>
-                                                        <Text style={styles.itemMacroLabel}>F</Text>
-                                                        <Text style={styles.itemMacroValue}>{formatGram(item.fat)}</Text>
-                                                    </View>
-                                                    {item.saturatedFat !== undefined ? (
-                                                        <View style={styles.itemMacroPill}>
-                                                            <Text style={styles.itemMacroLabel}>Sat</Text>
-                                                            <Text style={styles.itemMacroValue}>{formatGram(item.saturatedFat)}</Text>
-                                                        </View>
-                                                    ) : null}
-                                                    {item.transFat !== undefined ? (
-                                                        <View style={styles.itemMacroPill}>
-                                                            <Text style={styles.itemMacroLabel}>Trans</Text>
-                                                            <Text style={styles.itemMacroValue}>{formatGram(item.transFat)}</Text>
-                                                        </View>
-                                                    ) : null}
-                                                    {item.cholesterol !== undefined ? (
-                                                        <View style={styles.itemMacroPill}>
-                                                            <Text style={styles.itemMacroLabel}>Chol</Text>
-                                                            <Text style={styles.itemMacroValue}>{formatMg(item.cholesterol)}</Text>
-                                                        </View>
-                                                    ) : null}
-                                                </View>
-                                            </View>
-                                            <Text style={styles.itemCalories}>
-                                                {formatKcal(item.calories)}
-                                            </Text>
-                                        </View>
-                                    ))}
-                                </ScrollView>
-
-                                {result.notes?.trim() ? (
-                                    <Text style={styles.notesText}>{result.notes}</Text>
-                                ) : null}
-
-                                <View style={styles.totalCard}>
-                                    <View>
-                                        <Text style={styles.totalsLabel}>Estimated total</Text>
-                                        <Text style={styles.totalCalories}>{formatKcal(result.totals.calories)}</Text>
-                                    </View>
-                                    <View style={styles.totalMacroGrid}>
-                                        <View style={styles.totalMacroPill}>
-                                            <Text style={styles.macroLabel}>Protein</Text>
-                                            <Text style={styles.macroValue}>{formatGram(result.totals.protein)}</Text>
-                                        </View>
-                                        <View style={styles.totalMacroPill}>
-                                            <Text style={styles.macroLabel}>Carbs</Text>
-                                            <Text style={styles.macroValue}>{formatGram(result.totals.carbs)}</Text>
-                                        </View>
-                                        <View style={styles.totalMacroPill}>
-                                            <Text style={styles.macroLabel}>Fat</Text>
-                                            <Text style={styles.macroValue}>{formatGram(result.totals.fat)}</Text>
-                                        </View>
-                                        {result.totals.saturatedFat !== undefined ? (
-                                            <View style={styles.totalMacroPill}>
-                                                <Text style={styles.macroLabel}>Sat fat</Text>
-                                                <Text style={styles.macroValue}>{formatGram(result.totals.saturatedFat)}</Text>
-                                            </View>
-                                        ) : null}
-                                        {result.totals.transFat !== undefined ? (
-                                            <View style={styles.totalMacroPill}>
-                                                <Text style={styles.macroLabel}>Trans</Text>
-                                                <Text style={styles.macroValue}>{formatGram(result.totals.transFat)}</Text>
-                                            </View>
-                                        ) : null}
-                                        {result.totals.cholesterol !== undefined ? (
-                                            <View style={styles.totalMacroPill}>
-                                                <Text style={styles.macroLabel}>Chol.</Text>
-                                                <Text style={styles.macroValue}>{formatMg(result.totals.cholesterol)}</Text>
-                                            </View>
-                                        ) : null}
-                                    </View>
-                                </View>
-
-                                {!mealType ? (
-                                    <>
-                                        <Text style={styles.mealPrompt}>Add to which meal?</Text>
-                                        <View style={styles.mealGrid}>
-                                            {MEAL_OPTIONS.map((meal) => {
-                                                const isSelected = selectedMeal === meal.key;
-                                                return (
-                                                    <TouchableOpacity
-                                                        key={meal.key}
-                                                        style={[
-                                                            styles.mealButton,
-                                                            isSelected && styles.mealButtonSelected,
-                                                        ]}
-                                                        activeOpacity={0.88}
-                                                        onPress={() => setSelectedMeal(meal.key)}
-                                                    >
-                                                        <Text
-                                                            style={[
-                                                                styles.mealButtonText,
-                                                                isSelected && styles.mealButtonTextSelected,
-                                                            ]}
-                                                        >
-                                                            {meal.label}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                );
-                                            })}
-                                        </View>
-                                    </>
-                                ) : null}
-
-                                {addError ? <Text style={styles.addErrorText}>{addError}</Text> : null}
-
-                                <TouchableOpacity
-                                    style={[
-                                        styles.primaryButton,
-                                        styles.sheetPrimaryButton,
-                                        (!selectedMeal || isAdding) && styles.disabledButton,
-                                    ]}
-                                    activeOpacity={0.88}
-                                    disabled={!selectedMeal || isAdding}
-                                    onPress={() => void handleAddToDiary()}
-                                >
-                                    {isAdding ? (
-                                        <ActivityIndicator color={colors.onAccent} />
-                                    ) : (
-                                        <Text style={styles.primaryButtonText}>
-                                            {selectedMeal
-                                                ? `Add to ${MEAL_OPTIONS.find((m) => m.key === selectedMeal)?.label}`
-                                                : "Choose a meal"}
-                                        </Text>
-                                    )}
-                                </TouchableOpacity>
-                            </>
-                        ) : null}
-
-                        <TouchableOpacity
-                            style={styles.sheetCancel}
-                            activeOpacity={0.88}
-                            onPress={resetScanner}
-                        >
-                            <RefreshCw color={colors.textMuted} size={15} />
-                            <Text style={styles.sheetCancelText}>Scan again</Text>
-                        </TouchableOpacity>
+                        <Text style={styles.sheetEyebrow}>Optional context</Text>
+                        <Text style={styles.sheetTitle}>Add a note for AI?</Text>
+                        <TextInput
+                            value={aiHint}
+                            onChangeText={setAiHint}
+                            placeholder="2 rotis, dal, paneer, homemade..."
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.aiHintInput}
+                            multiline
+                            maxLength={500}
+                            textAlignVertical="top"
+                        />
+                        <View style={styles.hintActionRow}>
+                            <TouchableOpacity
+                                style={styles.hintSkipButton}
+                                activeOpacity={0.88}
+                                onPress={() => void handleRunPendingScan(false)}
+                            >
+                                <Text style={styles.hintSkipButtonText}>Skip</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.primaryButton, styles.hintPrimaryButton]}
+                                activeOpacity={0.88}
+                                onPress={() => void handleRunPendingScan(true)}
+                            >
+                                <Text style={styles.primaryButtonText}>Analyse</Text>
+                            </TouchableOpacity>
+                        </View>
                     </View>
                 </View>
             </Modal>
@@ -668,6 +858,298 @@ const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
+    },
+    resultContainer: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    resultScroll: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    resultScrollContent: {
+        paddingBottom: 132,
+    },
+    resultHero: {
+        height: 338,
+        position: "relative",
+        overflow: "hidden",
+        backgroundColor: "#050505",
+    },
+    resultHeroImage: {
+        ...StyleSheet.absoluteFillObject,
+        width: "100%",
+        height: "100%",
+    },
+    resultHeroFallback: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surfaceMuted,
+    },
+    resultHeroShade: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: "rgba(0, 0, 0, 0.22)",
+    },
+    resultHeroTopBar: {
+        position: "absolute",
+        top: spacing.md,
+        left: 0,
+        right: 0,
+        zIndex: 4,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: spacing.lg,
+    },
+    resultIconButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(255, 255, 255, 0.22)",
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.28)",
+    },
+    resultHeroTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        lineHeight: 23,
+        color: "#FFFFFF",
+        textAlign: "center",
+        ...textRenderingFix,
+    },
+    resultFoodTag: {
+        position: "absolute",
+        zIndex: 3,
+        width: 132,
+        minHeight: 64,
+        justifyContent: "center",
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        borderRadius: radii.input,
+        backgroundColor: colors.card,
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.18,
+        shadowRadius: 16,
+        elevation: 6,
+    },
+    resultFoodTagName: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        lineHeight: 19,
+        color: colors.text,
+        textAlign: "center",
+        ...textRenderingFix,
+    },
+    resultFoodTagValue: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 16,
+        lineHeight: 20,
+        color: colors.text,
+        textAlign: "center",
+        ...textRenderingFix,
+    },
+    resultPanel: {
+        marginTop: -28,
+        paddingHorizontal: spacing.xl,
+        paddingTop: spacing.xl,
+        paddingBottom: spacing.xxl,
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        backgroundColor: colors.card,
+        borderTopWidth: 1,
+        borderColor: colors.border,
+        gap: spacing.md,
+    },
+    resultMealHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+    },
+    resultTitleBlock: {
+        flex: 1,
+        minWidth: 0,
+    },
+    resultMealType: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        lineHeight: 16,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    resultMealTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 20,
+        lineHeight: 24,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    resultEstimateText: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    resultMacroGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: spacing.md,
+    },
+    resultMacroCard: {
+        flexGrow: 1,
+        flexBasis: "47%",
+        minHeight: 76,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    resultMacroIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    resultMacroCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    resultMacroLabel: {
+        fontFamily: fonts.label,
+        fontSize: 13,
+        lineHeight: 17,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    resultMacroValue: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 16,
+        lineHeight: 21,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    healthCard: {
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.md,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    healthTopRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
+    },
+    healthTitleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        flex: 1,
+    },
+    healthIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.dangerSoft,
+    },
+    healthTitle: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+    },
+    healthScore: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+    },
+    healthTrack: {
+        height: 5,
+        borderRadius: 3,
+        overflow: "hidden",
+        backgroundColor: colors.border,
+    },
+    healthFill: {
+        height: 5,
+        borderRadius: 3,
+        backgroundColor: colors.success,
+    },
+    resultNotes: {
+        ...type.caption,
+        color: colors.textMuted,
+        lineHeight: 17,
+    },
+    resultEmptyCard: {
+        gap: spacing.xs,
+        padding: spacing.lg,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    resultEmptyTitle: {
+        ...type.heading,
+        color: colors.text,
+    },
+    resultEmptyText: {
+        ...type.body,
+        color: colors.textMuted,
+    },
+    resultActionBar: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.lg,
+        borderTopWidth: 1,
+        borderTopColor: colors.borderSoft,
+        backgroundColor: colors.card,
+    },
+    resultFixButton: {
+        flex: 0.95,
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        borderRadius: 27,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.card,
+    },
+    resultFixButtonText: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.button,
+    },
+    resultDoneButton: {
+        flex: 1.1,
+        minHeight: 54,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 27,
+        backgroundColor: colors.text,
+    },
+    resultDoneButtonText: {
+        ...type.body,
+        color: colors.background,
+        fontFamily: fonts.button,
     },
     header: {
         flexDirection: "row",
@@ -804,8 +1286,49 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
+        paddingTop: spacing.md,
+    },
+    capturePanel: {
         paddingHorizontal: spacing.xxl,
-        paddingVertical: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.lg,
+    },
+    aiHintInput: {
+        minHeight: 54,
+        maxHeight: 96,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        color: colors.text,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        ...type.body,
+    },
+    hintActionRow: {
+        flexDirection: "row",
+        gap: spacing.md,
+        marginTop: spacing.sm,
+    },
+    hintSkipButton: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surface,
+    },
+    hintSkipButtonText: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.button,
+    },
+    hintPrimaryButton: {
+        flex: 1,
+        marginTop: 0,
+        paddingHorizontal: spacing.lg,
     },
     libraryButton: {
         width: 52,
@@ -877,137 +1400,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.text,
         marginBottom: spacing.xs,
     },
-    itemsScroll: {
-        maxHeight: 220,
-    },
-    itemsContent: {
-        gap: spacing.sm,
-    },
-    itemRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: spacing.md,
-        paddingVertical: spacing.sm,
-        paddingHorizontal: spacing.md,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    itemInfo: {
-        flex: 1,
-        gap: 2,
-    },
-    itemName: {
-        ...type.body,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-    },
-    itemQuantity: {
-        ...type.caption,
-        color: colors.textTertiary,
-    },
-    itemCalories: {
-        ...type.body,
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        minWidth: 76,
-        textAlign: "right",
-    },
-    itemMacroGrid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.xs,
-        marginTop: spacing.xs,
-    },
-    itemMacroPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 3,
-        paddingHorizontal: spacing.sm,
-        paddingVertical: 4,
-        borderRadius: radii.pill,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    itemMacroLabel: {
-        ...type.caption,
-        color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
-    },
-    itemMacroValue: {
-        ...type.caption,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-    },
-    totalCard: {
-        gap: spacing.md,
-        padding: spacing.md,
-        borderRadius: radii.card,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        marginTop: spacing.xs,
-    },
-    totalCalories: {
-        ...type.heading,
-        color: colors.text,
-    },
-    totalMacroGrid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.sm,
-    },
-    totalMacroPill: {
-        flexGrow: 1,
-        flexBasis: "30%",
-        minHeight: 58,
-        justifyContent: "center",
-        padding: spacing.sm,
-        borderRadius: radii.card,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    macroLabel: {
-        ...type.caption,
-        color: colors.textMuted,
-    },
-    macroValue: {
-        ...type.body,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-    },
-    notesText: {
-        ...type.caption,
-        color: colors.textMuted,
-        lineHeight: 17,
-    },
-    totalsRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: spacing.md,
-        paddingVertical: spacing.sm,
-        paddingHorizontal: spacing.md,
-        borderRadius: radii.card,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        marginTop: spacing.xs,
-    },
-    totalsLabel: {
-        ...type.label,
-        color: colors.text,
-    },
-    totalsValue: {
-        ...type.caption,
-        color: colors.text,
-        flexShrink: 1,
-        textAlign: "right",
-    },
     mealPrompt: {
         ...type.label,
         color: colors.textMuted,
@@ -1041,9 +1433,6 @@ const styles = createThemedStyles((colors) => ({
     mealButtonTextSelected: {
         color: colors.accent,
     },
-    sheetPrimaryButton: {
-        minHeight: 52,
-    },
     disabledButton: {
         opacity: 0.6,
     },
@@ -1051,17 +1440,5 @@ const styles = createThemedStyles((colors) => ({
         ...type.caption,
         color: colors.danger,
         marginTop: spacing.xs,
-    },
-    sheetCancel: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.sm,
-        minHeight: 44,
-        marginTop: spacing.xs,
-    },
-    sheetCancelText: {
-        ...type.body,
-        color: colors.textMuted,
     },
 }));

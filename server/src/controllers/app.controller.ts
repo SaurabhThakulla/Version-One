@@ -47,7 +47,7 @@ export const getStartupSync = async (req: Request, res: Response) => {
         const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
 
         const [profile, hydration, nutritionSummary, taskSummary] = await Promise.all([
-            getOwnProfilePayload(userId),
+            getOwnProfilePayload(userId, today),
             getTodayHydration(userId, today),
             getNutritionSummaryPayload(userId, today),
             getTaskSummary(userId),

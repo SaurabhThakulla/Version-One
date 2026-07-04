@@ -7,29 +7,43 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {}
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
-      "env": {}
+      "environment": "preview"
     },
     "production-apk": {
       "autoIncrement": true,
       "android": {
         "buildType": "apk"
       },
-      "env": {},
       "environment": "production"
+    },
+    "test-ads-apk": {
+      "autoIncrement": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_ADS": "true",
+        "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-3940256099942544~3347511713",
+        "EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID": "ca-app-pub-3940256099942544/6300978111",
+        "EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID": "ca-app-pub-3940256099942544/1033173712",
+        "EXPO_PUBLIC_ADMOB_REWARDED_AD_UNIT_ID": "ca-app-pub-3940256099942544/5224354917",
+        "EXPO_PUBLIC_ADMOB_NATIVE_AD_UNIT_ID": "ca-app-pub-3940256099942544/2247696110"
+      }
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       },
-      "env": {},
       "environment": "production"
     }
   },

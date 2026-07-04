@@ -44,6 +44,9 @@ type PersonalRecord = {
 
 const TIMEFRAMES: Timeframe[] = ["Today", "Weekly", "Monthly", "Yearly"];
 const CACHE_PREFIX = "aura_completed_workouts";
+const WORKOUT_FREE_DAYS_PER_WEEK = 2;
+const DAYS_PER_WEEK = 7;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const formatCompact = (value: number) => {
@@ -66,6 +69,9 @@ const getCompletedAt = (session: CompletedWorkoutSession) =>
 const getStartOfDay = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
+const getDayNumber = (date: Date) =>
+    Math.floor(getStartOfDay(date).getTime() / MS_PER_DAY);
+
 const getStartOfWeek = (date: Date) => {
     const d = getStartOfDay(date);
     const day = d.getDay();
@@ -76,6 +82,20 @@ const getStartOfWeek = (date: Date) => {
 
 const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
     const now = new Date();
+
+    if (timeframe === "Today") {
+        const from = getStartOfDay(now);
+        const to = new Date(from);
+        to.setDate(from.getDate() + 1);
+
+        return [{
+            label: "Today",
+            sessions: sessions.filter((session) => {
+                const date = getCompletedAt(session);
+                return date >= from && date < to;
+            }),
+        }];
+    }
 
     if (timeframe === "Weekly") {
         const start = getStartOfDay(now);
@@ -128,30 +148,59 @@ const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe)
     });
 };
 
-const calculateStreak = (sessions: CompletedWorkoutSession[]) => {
-    // Group sessions by week start (Monday) and deduplicate
-    const weekKeys = Array.from(
+const calculateStreakStatus = (sessions: CompletedWorkoutSession[]) => {
+    // Workout streaks are daily, but up to two rest days preserve each 7-day streak window.
+    const workoutDays = Array.from(
         new Set(
-            sessions.map((session) => getStartOfWeek(getCompletedAt(session)).toISOString().slice(0, 10))
+            sessions.map((session) => getDayNumber(getCompletedAt(session)))
         )
     )
-        .sort()
-        .reverse();
+        .sort((left, right) => right - left);
 
-    if (weekKeys.length === 0) return 0;
+    const latestWorkoutDay = workoutDays[0];
 
-    let streak = 1;
-    let previous = new Date(weekKeys[0] as string);
-
-    for (let i = 1; i < weekKeys.length; i += 1) {
-        const current = new Date(weekKeys[i] as string);
-        const gapDays = Math.round((previous.getTime() - current.getTime()) / 86400000);
-        if (gapDays !== 7) break; // require consecutive weeks
-        streak += 1;
-        previous = current;
+    if (latestWorkoutDay === undefined) {
+        return { streak: 0, restDaysRemaining: 0 };
     }
 
-    return streak;
+    const today = getDayNumber(new Date());
+    const restDaysUsedSinceLatestWorkout = Math.max(0, today - latestWorkoutDay);
+
+    if (restDaysUsedSinceLatestWorkout > WORKOUT_FREE_DAYS_PER_WEEK) {
+        return { streak: 0, restDaysRemaining: 0 };
+    }
+
+    const workoutDaySet = new Set(workoutDays);
+    const earliestWorkoutDay = workoutDays[workoutDays.length - 1] as number;
+    let streakDays = 0;
+    let daysInWindow = 0;
+    let freeDaysUsed = 0;
+
+    for (let day = latestWorkoutDay; day >= earliestWorkoutDay; day -= 1) {
+        if (!workoutDaySet.has(day)) {
+            freeDaysUsed += 1;
+
+            if (freeDaysUsed > WORKOUT_FREE_DAYS_PER_WEEK) {
+                break;
+            }
+        }
+
+        streakDays += 1;
+        daysInWindow += 1;
+
+        if (daysInWindow === DAYS_PER_WEEK) {
+            daysInWindow = 0;
+            freeDaysUsed = 0;
+        }
+    }
+
+    return {
+        streak: streakDays,
+        restDaysRemaining: Math.max(
+            0,
+            WORKOUT_FREE_DAYS_PER_WEEK - restDaysUsedSinceLatestWorkout
+        ),
+    };
 };
 
 function ProgressRing({ progress, count }: { progress: number; count: number }) {
@@ -532,6 +581,7 @@ export default function WorkoutBreakdownScreen() {
         const lastDate = sessions[0] ? getCompletedAt(sessions[0]) : null;
         const recoveryHours = lastDate ? (Date.now() - lastDate.getTime()) / 3600000 : 72;
         const recoveryScore = Math.max(30, Math.min(100, Math.round(48 + recoveryHours * 1.2 - totalVolume / 2200)));
+        const streakStatus = calculateStreakStatus(sessions);
 
         return {
             buckets,
@@ -542,7 +592,8 @@ export default function WorkoutBreakdownScreen() {
             totalVolume,
             muscles,
             records,
-            streak: calculateStreak(sessions),
+            streak: streakStatus.streak,
+            restDaysRemaining: streakStatus.restDaysRemaining,
             recoveryScore,
             consistency: Math.min(1, visibleSessions.length / goals[timeframe]),
         };
@@ -555,7 +606,7 @@ export default function WorkoutBreakdownScreen() {
 
         await Share.share({
             message: [
-                `AURA workout: ${snapshot.title}`,
+                `Aurax.Fit workout: ${snapshot.title}`,
                 `${formatDuration(latest.durationMinutes)} | ${latest.caloriesBurned} kcal`,
                 `${formatCompact(latest.totalVolume)} kg total volume`,
             ].join("\n"),
@@ -697,12 +748,17 @@ export default function WorkoutBreakdownScreen() {
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="flame-outline" size={20} color={colors.danger} />
                                 <Text style={styles.miniStatValue}>{analytics.streak}</Text>
-                                <Text style={styles.miniStatLabel}>Weekly Workout Streak</Text>
+                                <Text style={styles.miniStatLabel}>Daily Workout Streak</Text>
                             </View>
                             <View style={styles.miniStatCard}>
                                 <Ionicons name="heart-outline" size={20} color={colors.accent} />
                                 <Text style={styles.miniStatValue}>{analytics.recoveryScore}%</Text>
                                 <Text style={styles.miniStatLabel}>Recovery Score</Text>
+                            </View>
+                            <View style={styles.miniStatCard}>
+                                <Ionicons name="pause-circle-outline" size={20} color={colors.warning} />
+                                <Text style={styles.miniStatValue}>{analytics.restDaysRemaining}</Text>
+                                <Text style={styles.miniStatLabel}>Rest Days Left</Text>
                             </View>
                         </View>
 

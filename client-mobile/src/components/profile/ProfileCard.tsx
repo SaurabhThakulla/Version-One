@@ -86,7 +86,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         marginBottom: 12,
     },
     bannerTopRow: {
@@ -109,18 +109,19 @@ const styles = createThemedStyles((colors) => ({
     },
     identityRow: {
         flexDirection: "row",
-        alignItems: "flex-end",
+        alignItems: "flex-start",
         gap: 13,
-        marginTop: -30,
+        marginTop: -8,
         marginLeft: 15,
     },
     avatarLift: {
         padding: 3,
         borderRadius: 999,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
     identityCopy: {
         flex: 1,
+        marginTop: 8,
         paddingBottom: 2,
     },
     nameRow: {

@@ -7,14 +7,19 @@ import { db } from "../../db/index.js";
 import { waterHydration } from "../../db/hydration.schema.js";
 import { hydrationGoalSchema, hydrationUpdateSchema } from "../../utils/hydration.zod.js";
 import { getTodayKey, resolveDateKey } from "../../utils/date.js";
+import { claimMutation, readClientMutationId } from "../../utils/idempotency.js";
 
 export const hydrationRouter = express.Router();
 
 const WATER_STEP_ML = 200;
 const INCREMENT_ACTIONS = new Set(["increment", "increase", "add"]);
 
-const getLatestHydrationGoal = async (userId: string, beforeDate: string) => {
-    const [latestHydration] = await db
+const getLatestHydrationGoal = async (
+    userId: string,
+    beforeDate: string,
+    executor: typeof db = db
+) => {
+    const [latestHydration] = await executor
         .select({ goalMl: waterHydration.goalMl })
         .from(waterHydration)
         .where(and(eq(waterHydration.userId, userId), lt(waterHydration.entryDate, beforeDate)))
@@ -40,8 +45,12 @@ export const toHydrationPayload = (hydration: typeof waterHydration.$inferSelect
     };
 };
 
-export const getTodayHydration = async (userId: string, entryDate: string = getTodayKey()) => {
-    const existingHydration = await db
+export const getTodayHydration = async (
+    userId: string,
+    entryDate: string = getTodayKey(),
+    executor: typeof db = db
+) => {
+    const existingHydration = await executor
         .select()
         .from(waterHydration)
         .where(and(eq(waterHydration.userId, userId), eq(waterHydration.entryDate, entryDate)));
@@ -50,9 +59,9 @@ export const getTodayHydration = async (userId: string, entryDate: string = getT
         return existingHydration[0];
     }
 
-    const goalMl = await getLatestHydrationGoal(userId, entryDate);
+    const goalMl = await getLatestHydrationGoal(userId, entryDate, executor);
 
-    const [createdHydration] = await db
+    const [createdHydration] = await executor
         .insert(waterHydration)
         .values({
             userId,
@@ -67,7 +76,7 @@ export const getTodayHydration = async (userId: string, entryDate: string = getT
         return createdHydration;
     }
 
-    const hydration = await db
+    const hydration = await executor
         .select()
         .from(waterHydration)
         .where(and(eq(waterHydration.userId, userId), eq(waterHydration.entryDate, entryDate)));
@@ -75,11 +84,16 @@ export const getTodayHydration = async (userId: string, entryDate: string = getT
     return hydration[0]!;
 };
 
-const updateWaterIntake = async (userId: string, action: string, entryDate: string) => {
-    const hydration = await getTodayHydration(userId, entryDate);
+const updateWaterIntake = async (
+    userId: string,
+    action: string,
+    entryDate: string,
+    executor: typeof db = db
+) => {
+    const hydration = await getTodayHydration(userId, entryDate, executor);
     const isIncrement = INCREMENT_ACTIONS.has(action);
 
-    const [updatedHydration] = await db
+    const [updatedHydration] = await executor
         .update(waterHydration)
         .set({
             intakeMl: isIncrement
@@ -93,10 +107,15 @@ const updateWaterIntake = async (userId: string, action: string, entryDate: stri
     return updatedHydration!;
 };
 
-const setWaterGoal = async (userId: string, goalMl: number, entryDate: string) => {
-    const hydration = await getTodayHydration(userId, entryDate);
+const setWaterGoal = async (
+    userId: string,
+    goalMl: number,
+    entryDate: string,
+    executor: typeof db = db
+) => {
+    const hydration = await getTodayHydration(userId, entryDate, executor);
 
-    const [updatedHydration] = await db
+    const [updatedHydration] = await executor
         .update(waterHydration)
         .set({
             goalMl,
@@ -133,7 +152,18 @@ hydrationRouter.put("/update", async (req: Request, res: Response) => {
         const userId = req.userId!.id;
         const payload = hydrationUpdateSchema.parse(req.body);
         const entryDate = resolveDateKey(req.body?.date);
-        const hydration = await updateWaterIntake(userId, payload.action, entryDate);
+        const clientMutationId = readClientMutationId(req.body);
+
+        const hydration = await db.transaction(async (tx) => {
+            const executor = tx as unknown as typeof db;
+            const isNew = await claimMutation(executor, userId, clientMutationId);
+
+            // Already applied (replayed offline write): return the current state
+            // without mutating it again.
+            return isNew
+                ? updateWaterIntake(userId, payload.action, entryDate, executor)
+                : getTodayHydration(userId, entryDate, executor);
+        });
 
         return res.status(200).json({
             success: true,
@@ -161,7 +191,18 @@ hydrationRouter.put("/goal", async (req: Request, res: Response) => {
         const userId = req.userId!.id;
         const payload = hydrationGoalSchema.parse(req.body);
         const entryDate = resolveDateKey(req.body?.date);
-        const hydration = await setWaterGoal(userId, payload.goalMl, entryDate);
+        const clientMutationId = readClientMutationId(req.body);
+
+        const hydration = await db.transaction(async (tx) => {
+            const executor = tx as unknown as typeof db;
+            const isNew = await claimMutation(executor, userId, clientMutationId);
+
+            // Setting a goal is idempotent by value, but guarding it keeps the
+            // processed-mutation ledger complete and avoids a redundant write.
+            return isNew
+                ? setWaterGoal(userId, payload.goalMl, entryDate, executor)
+                : getTodayHydration(userId, entryDate, executor);
+        });
 
         return res.status(200).json({
             success: true,

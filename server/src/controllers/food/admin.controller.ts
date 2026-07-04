@@ -56,6 +56,14 @@ const adminMacroSchema = z.object({
 
 const adminMicroSchema = z.object({
     cholesterol: z.coerce.number().min(0).optional(),
+    sodium: z.coerce.number().min(0).optional(),
+    potassium: z.coerce.number().min(0).optional(),
+    calcium: z.coerce.number().min(0).optional(),
+    iron: z.coerce.number().min(0).optional(),
+    vitaminA: z.coerce.number().min(0).optional(),
+    vitaminC: z.coerce.number().min(0).optional(),
+    vitaminD: z.coerce.number().min(0).optional(),
+    vitaminB12: z.coerce.number().min(0).optional(),
 }).refine((micro) => Object.keys(micro).length > 0, {
     message: "At least one micro value is required",
 });
@@ -82,6 +90,8 @@ const foodListQuerySchema = z.object({
     q: z.string().trim().max(100).optional(),
     verification: z.enum(["verified", "rejected", "pending"]).optional(),
     limit: z.coerce.number().int().positive().max(200).default(100),
+    page: z.coerce.number().int().positive().optional(),
+    offset: z.coerce.number().int().min(0).optional(),
 });
 
 const isAdminUser = async (userId: string) => {
@@ -93,6 +103,15 @@ const isAdminUser = async (userId: string) => {
 
     return user?.role === "admin";
 };
+
+const buildAdminEditedNutritionSource = () => ({
+    provider: "admin_estimate" as const,
+    status: "needs_source_check" as const,
+    checkedAt: new Date().toISOString(),
+    notes: [
+        "Nutrition was manually edited by an admin and needs an external nutrient citation before it should be treated as trusted.",
+    ],
+});
 
 type AdminFoodRow = {
     food: typeof FoodStorage.$inferSelect;
@@ -288,6 +307,13 @@ adminFoodRouter.get("/", async (req: Request, res: Response) => {
             query.q ? ilike(FoodStorage.name, `%${query.q}%`) : undefined,
             query.verification ? eq(FoodStorage.verification, query.verification) : undefined,
         ].filter((filter) => filter !== undefined);
+        const whereClause = filters.length > 0 ? and(...filters) : undefined;
+        const offset = query.offset ?? ((query.page ?? 1) - 1) * query.limit;
+        const [countRow] = await db
+            .select({ total: sql<number>`count(*)::int` })
+            .from(FoodStorage)
+            .where(whereClause);
+        const total = Number(countRow?.total) || 0;
         const foods = await db
             .select({
                 food: FoodStorage,
@@ -299,14 +325,22 @@ adminFoodRouter.get("/", async (req: Request, res: Response) => {
             })
             .from(FoodStorage)
             .leftJoin(users, eq(FoodStorage.createdBy, users.id))
-            .where(and(...filters))
+            .where(whereClause)
             .orderBy(desc(FoodStorage.createdAt))
+            .offset(offset)
             .limit(query.limit);
 
         return res.status(200).json({
             success: true,
             message: "Fetched foods",
             foods: await withSubmitterApprovedFoodCounts(foods),
+            pagination: {
+                limit: query.limit,
+                offset,
+                page: Math.floor(offset / query.limit) + 1,
+                total,
+            },
+            total,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -388,8 +422,17 @@ adminFoodRouter.patch("/:foodId", async (req: Request<FoodParams>, res: Response
                     micro: {
                         ...existingMicro,
                         cholesterol: nextMicro?.cholesterol ?? existingMicro.cholesterol,
+                        sodium: nextMicro?.sodium ?? existingMicro.sodium,
+                        potassium: nextMicro?.potassium ?? existingMicro.potassium,
+                        calcium: nextMicro?.calcium ?? existingMicro.calcium,
+                        iron: nextMicro?.iron ?? existingMicro.iron,
+                        vitaminA: nextMicro?.vitaminA ?? existingMicro.vitaminA,
+                        vitaminC: nextMicro?.vitaminC ?? existingMicro.vitaminC,
+                        vitaminD: nextMicro?.vitaminD ?? existingMicro.vitaminD,
+                        vitaminB12: nextMicro?.vitaminB12 ?? existingMicro.vitaminB12,
                     },
                 };
+                updates.nutritionSource = buildAdminEditedNutritionSource();
             }
 
             const [updated] = await tx

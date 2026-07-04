@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
     Text,
     TouchableOpacity,
@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
@@ -26,6 +26,20 @@ type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+function mapDetailsByTimeframe(detailsByTimeframe?: PublicProfile["dietDetailsByTimeframe"]) {
+    if (!detailsByTimeframe) {
+        return undefined;
+    }
+
+    return {
+        "Last week": detailsByTimeframe.last_week,
+        "Last month": detailsByTimeframe.last_month,
+        "Last 3 months": detailsByTimeframe.last_3_months,
+        "Last year": detailsByTimeframe.last_year,
+        Lifetime: detailsByTimeframe.lifetime,
+    };
+}
+
 function getInitials(name: string) {
     return (
         name
@@ -41,10 +55,12 @@ function LockedDetailCard({
     title,
     subtitle,
     onUpgradePress,
+    showAction = true,
 }: {
     title: string;
     subtitle: string;
-    onUpgradePress: () => void;
+    onUpgradePress?: () => void;
+    showAction?: boolean;
 }) {
     return (
         <View style={styles.lockedDetailCard}>
@@ -55,15 +71,17 @@ function LockedDetailCard({
                 <Text style={styles.lockedDetailTitle}>{title}</Text>
                 <Text style={styles.lockedDetailSubtitle}>{subtitle}</Text>
             </View>
-            <TouchableOpacity
-                activeOpacity={0.84}
-                accessibilityRole="button"
-                accessibilityLabel={`Unlock ${title}`}
-                style={styles.lockedDetailButton}
-                onPress={onUpgradePress}
-            >
-                <Text style={styles.lockedDetailButtonText}>Premium</Text>
-            </TouchableOpacity>
+            {showAction ? (
+                <TouchableOpacity
+                    activeOpacity={0.84}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unlock ${title}`}
+                    style={styles.lockedDetailButton}
+                    onPress={onUpgradePress}
+                >
+                    <Text style={styles.lockedDetailButtonText}>Premium</Text>
+                </TouchableOpacity>
+            ) : null}
         </View>
     );
 }
@@ -80,28 +98,37 @@ export default function UserProfileScreen() {
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const hasLoadedProfileRef = useRef(false);
 
-    const fetchProfile = useCallback(async () => {
-        if (!token) return;
+    const fetchProfile = useCallback(async (showLoading = !hasLoadedProfileRef.current) => {
+        if (!token) {
+            setLoading(false);
+            return;
+        }
         try {
-            setLoading(true);
+            if (showLoading) {
+                setLoading(true);
+            }
             setError(false);
             const response = await getUserProfile(token, userId);
             if (response.success) {
+                hasLoadedProfileRef.current = true;
                 setProfile(response.profile);
             } else {
-                setError(true);
+                setError(!hasLoadedProfileRef.current);
             }
         } catch {
-            setError(true);
+            setError(!hasLoadedProfileRef.current);
         } finally {
             setLoading(false);
         }
     }, [token, userId]);
 
-    useEffect(() => {
-        void fetchProfile();
-    }, [fetchProfile]);
+    useFocusEffect(
+        useCallback(() => {
+            void fetchProfile();
+        }, [fetchProfile])
+    );
 
     const displayName = profile?.username ?? initialUsername ?? "User";
 
@@ -165,8 +192,14 @@ export default function UserProfileScreen() {
     const xpForNext = profile.xpForNextLevel ?? 0;
     const xpPercent = xpForNext > 0 ? Math.min(100, ((profile.xp ?? 0) / xpForNext) * 100) : 0;
     const exerciseDetail = profile.exerciseDetail;
+    const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile.exerciseDetailsByTimeframe);
     const dietDetail = profile.dietDetail;
+    const dietTimeframeMetrics = mapDetailsByTimeframe(profile.dietDetailsByTimeframe);
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
+    const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
+    const lockedDetailSubtitle = isTargetNotPremium
+        ? "This user doesn't have premium."
+        : "Premium members can view another profile's detailed balance.";
     const handleUpgradePress = () => {
         navigation.navigate("Main", { initialTab: "Shop" });
     };
@@ -232,12 +265,12 @@ export default function UserProfileScreen() {
                                     fill={colors.accentSoft}
                                     metrics={exerciseDetail.metrics}
                                     expandedMetrics={exerciseDetail.expandedMetrics}
+                                    timeframeMetrics={exerciseTimeframeMetrics}
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
                                     onUpgradePress={() => setToastMsg("This User Dont have premium access.")}
                                     showOnlyExpandedMetricsWhenExpanded
-                                    normalizeGraphShape
                                 />
 
                                 <DetailChartCard
@@ -247,6 +280,7 @@ export default function UserProfileScreen() {
                                     fill={colors.accentSoft}
                                     metrics={dietDetail.metrics}
                                     expandedMetrics={dietDetail.expandedMetrics}
+                                    timeframeMetrics={dietTimeframeMetrics}
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
@@ -257,13 +291,15 @@ export default function UserProfileScreen() {
                             <>
                                 <LockedDetailCard
                                     title="Exercise Detail"
-                                    subtitle="Premium members can view another profile's muscle focus balance."
+                                    subtitle={lockedDetailSubtitle}
                                     onUpgradePress={handleUpgradePress}
+                                    showAction={!isTargetNotPremium}
                                 />
                                 <LockedDetailCard
                                     title="Diet Detail"
-                                    subtitle="Premium members can view another profile's nutrition balance."
+                                    subtitle={lockedDetailSubtitle}
                                     onUpgradePress={handleUpgradePress}
+                                    showAction={!isTargetNotPremium}
                                 />
                             </>
                         )}
@@ -367,7 +403,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     heroCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -435,7 +471,7 @@ const styles = createThemedStyles((colors) => ({
     },
     statCard: {
         width: "48%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -456,7 +492,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     sectionCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -468,7 +504,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.accentBorder,
@@ -622,7 +658,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     privateCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,

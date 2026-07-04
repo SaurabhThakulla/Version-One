@@ -25,8 +25,33 @@ const PADDLE_COIN_SCHEMA_STATEMENTS = [
         "updated_at" timestamp DEFAULT now() NOT NULL,
         CONSTRAINT "paddle_coin_orders_coins_positive" CHECK ("coins" > 0),
         CONSTRAINT "paddle_coin_orders_amount_nonnegative" CHECK ("amount_minor" >= 0),
-        CONSTRAINT "paddle_coin_orders_currency_valid" CHECK ("currency" = 'USD')
+        CONSTRAINT "paddle_coin_orders_currency_valid" CHECK ("currency" ~ '^[A-Z]{3}$')
     )`,
+    `ALTER TABLE "membership_plans" ADD COLUMN IF NOT EXISTS "paddle_price_id" text`,
+    `ALTER TABLE "membership_plans" DROP CONSTRAINT IF EXISTS "membership_plans_currency_valid"`,
+    `DO $$ BEGIN
+        ALTER TABLE "membership_plans"
+        ADD CONSTRAINT "membership_plans_currency_valid"
+        CHECK ("currency" = 'COIN' OR "currency" ~ '^[A-Z]{3}$');
+    EXCEPTION
+        WHEN duplicate_object THEN null;
+    END $$`,
+    `ALTER TABLE "membership_orders" DROP CONSTRAINT IF EXISTS "membership_orders_currency_valid"`,
+    `DO $$ BEGIN
+        ALTER TABLE "membership_orders"
+        ADD CONSTRAINT "membership_orders_currency_valid"
+        CHECK ("currency" = 'COIN' OR "currency" ~ '^[A-Z]{3}$');
+    EXCEPTION
+        WHEN duplicate_object THEN null;
+    END $$`,
+    `ALTER TABLE "paddle_coin_orders" DROP CONSTRAINT IF EXISTS "paddle_coin_orders_currency_valid"`,
+    `DO $$ BEGIN
+        ALTER TABLE "paddle_coin_orders"
+        ADD CONSTRAINT "paddle_coin_orders_currency_valid"
+        CHECK ("currency" ~ '^[A-Z]{3}$');
+    EXCEPTION
+        WHEN duplicate_object THEN null;
+    END $$`,
     `DO $$ BEGIN
         ALTER TABLE "paddle_coin_orders"
         ADD CONSTRAINT "paddle_coin_orders_user_id_users_id_fk"

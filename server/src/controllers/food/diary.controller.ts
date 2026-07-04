@@ -22,6 +22,7 @@ import {
     updateFoodDiarySchema,
 } from "../../utils/food.validation.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
+import { claimMutation, readClientMutationId } from "../../utils/idempotency.js";
 import {
     createDiaryValues,
     FoodNotFoundError,
@@ -361,25 +362,36 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const parsed = parseDiaryPayload(req.body);
+        const clientMutationId = readClientMutationId(req.body);
 
         if (parsed.foodId && !await getAccessibleFood(userId, parsed.foodId)) {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
-        await db.insert(foodDiary).values({
-            userId,
-            foodId: parsed.foodId ?? null,
-            mealType: parsed.mealType,
-            diaryDate: parsed.diaryDate,
-            quantity: parsed.quantity.toString(),
-            unit: parsed.unit,
-            servingOptionId: parsed.servingOptionId ?? null,
-            calculatedGrams: parsed.calculatedGrams?.toString() ?? null,
-            calories: parsed.calories.toString(),
-            protein: parsed.protein.toString(),
-            carbs: parsed.carbs.toString(),
-            fat: parsed.fat.toString(),
-            nutrientsSnapshot: parsed.nutrientsSnapshot,
+        await db.transaction(async (tx) => {
+            const executor = tx as unknown as typeof db;
+            const isNew = await claimMutation(executor, userId, clientMutationId);
+
+            // Skip the insert when this offline log has already been synced.
+            if (!isNew) {
+                return;
+            }
+
+            await tx.insert(foodDiary).values({
+                userId,
+                foodId: parsed.foodId ?? null,
+                mealType: parsed.mealType,
+                diaryDate: parsed.diaryDate,
+                quantity: parsed.quantity.toString(),
+                unit: parsed.unit,
+                servingOptionId: parsed.servingOptionId ?? null,
+                calculatedGrams: parsed.calculatedGrams?.toString() ?? null,
+                calories: parsed.calories.toString(),
+                protein: parsed.protein.toString(),
+                carbs: parsed.carbs.toString(),
+                fat: parsed.fat.toString(),
+                nutrientsSnapshot: parsed.nutrientsSnapshot,
+            });
         });
 
         return res

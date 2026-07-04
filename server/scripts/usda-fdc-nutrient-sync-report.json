@@ -1,0 +1,246 @@
+{
+  "summary": {
+    "mode": "applied",
+    "checked": 8,
+    "syncedOrMatched": 8,
+    "sourceUnavailable": 0,
+    "foodsChanged": 6,
+    "fieldChanges": 21
+  },
+  "foods": [
+    {
+      "foodId": "1ed22a6f-ae42-4979-87ca-1c7c0c77c339",
+      "name": "Bratwurst, chicken, cooked",
+      "brand": null,
+      "fdcId": "172957",
+      "sourceDescription": "Bratwurst, chicken, cooked",
+      "dataType": "SR Legacy",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "micro.cholesterol",
+          "previousValue": null,
+          "sourceValue": 71
+        }
+      ],
+      "sourceMissingFields": [
+        "macro.saturatedFat",
+        "macro.transFat",
+        "micro.vitaminD"
+      ]
+    },
+    {
+      "foodId": "b22f7561-ee84-49c1-8f66-350b662ca7e1",
+      "name": "CHICKPEA",
+      "brand": "Coast to Coast Produce",
+      "fdcId": "1865046",
+      "sourceDescription": "CHICKPEA",
+      "dataType": "Branded",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "macro.saturatedFat",
+          "previousValue": null,
+          "sourceValue": 1
+        }
+      ],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.potassium",
+        "micro.vitaminA",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "4e09ff89-36eb-4f15-a317-f19c95cfad2c",
+      "name": "EGG",
+      "brand": null,
+      "fdcId": "2677671",
+      "sourceDescription": "EGG",
+      "dataType": "Branded",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "macro.calories",
+          "previousValue": 144,
+          "sourceValue": 159
+        },
+        {
+          "field": "macro.protein",
+          "previousValue": 12.2,
+          "sourceValue": 11.36
+        },
+        {
+          "field": "macro.carbs",
+          "previousValue": 1.2,
+          "sourceValue": 2.27
+        },
+        {
+          "field": "macro.fat",
+          "previousValue": 10.3,
+          "sourceValue": 11.36
+        },
+        {
+          "field": "macro.saturatedFat",
+          "previousValue": null,
+          "sourceValue": 0
+        },
+        {
+          "field": "macro.transFat",
+          "previousValue": null,
+          "sourceValue": 0
+        },
+        {
+          "field": "micro.cholesterol",
+          "previousValue": null,
+          "sourceValue": 0
+        }
+      ],
+      "sourceMissingFields": [
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "ea65e2be-60d4-4171-9e61-eedb8422c015",
+      "name": "Egg, whole, cooked, hard-boiled",
+      "brand": null,
+      "fdcId": "173424",
+      "sourceDescription": "Egg, whole, cooked, hard-boiled",
+      "dataType": "SR Legacy",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "macro.saturatedFat",
+          "previousValue": null,
+          "sourceValue": 3.267
+        },
+        {
+          "field": "micro.cholesterol",
+          "previousValue": null,
+          "sourceValue": 373
+        },
+        {
+          "field": "micro.vitaminD",
+          "previousValue": 2.2,
+          "sourceValue": 87
+        }
+      ],
+      "sourceMissingFields": [
+        "macro.transFat"
+      ]
+    },
+    {
+      "foodId": "b8582668-8c40-4699-a689-a6096b5a8aa6",
+      "name": "MUESLI",
+      "brand": "DORSET CEREALS",
+      "fdcId": "474366",
+      "sourceDescription": "MUESLI",
+      "dataType": "Branded",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.saturatedFat",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "7cf1e526-1981-4ec4-80cf-e8f5bf73f8a4",
+      "name": "OATS",
+      "brand": "The Moran Group Incorporated",
+      "fdcId": "2020713",
+      "sourceDescription": "OATS",
+      "dataType": "Branded",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "macro.saturatedFat",
+          "previousValue": null,
+          "sourceValue": 1.25
+        },
+        {
+          "field": "micro.vitaminD",
+          "previousValue": null,
+          "sourceValue": 0
+        }
+      ],
+      "sourceMissingFields": [
+        "micro.potassium",
+        "micro.vitaminA",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "5c3d676d-8d99-4ee5-9378-969a39e9e675",
+      "name": "RICE",
+      "brand": "Windmill Rice Co., LLC",
+      "fdcId": "2077766",
+      "sourceDescription": "RICE",
+      "dataType": "Branded",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "micro.vitaminA",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "623b7667-aa3b-49a7-9d10-cea6473c1057",
+      "name": "Scrambled Egg",
+      "brand": null,
+      "fdcId": "172187",
+      "sourceDescription": "Egg, whole, cooked, scrambled",
+      "dataType": "SR Legacy",
+      "status": "updated_from_source",
+      "changes": [
+        {
+          "field": "macro.protein",
+          "previousValue": 12,
+          "sourceValue": 9.99
+        },
+        {
+          "field": "macro.carbs",
+          "previousValue": 1.6,
+          "sourceValue": 1.61
+        },
+        {
+          "field": "macro.fat",
+          "previousValue": 15,
+          "sourceValue": 10.98
+        },
+        {
+          "field": "macro.saturatedFat",
+          "previousValue": null,
+          "sourceValue": 3.331
+        },
+        {
+          "field": "macro.transFat",
+          "previousValue": null,
+          "sourceValue": 0.624
+        },
+        {
+          "field": "micro.cholesterol",
+          "previousValue": null,
+          "sourceValue": 277
+        },
+        {
+          "field": "micro.vitaminD",
+          "previousValue": 1.8,
+          "sourceValue": 72
+        }
+      ],
+      "sourceMissingFields": []
+    }
+  ]
+}
