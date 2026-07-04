@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AuraFix Server Architecture - Readable Version</title>
+<style>
+  :root{
+    --bg:#050711; --text:#F2F6FF; --muted:#CAD4F2;
+    --entry:#58A6FF; --security:#A371F7; --public:#6EE7B7; --feature:#3FB950;
+    --premium:#F0883E; --admin:#FF5EA8; --data:#2DD4BF; --external:#FACC15; --ops:#FF6B6B;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at 20% 0%,#1b2d5a 0,#08101f 38%,#03050b 100%);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif;overflow:hidden}
+  header{height:92px;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:rgba(5,8,18,.92);border-bottom:1px solid #25385f}
+  h1{margin:0;font-size:28px}.sub{font-size:16px;color:var(--muted);margin-top:6px}
+  button{font-size:16px;background:#101a31;color:white;border:1px solid #3e5b91;border-radius:14px;padding:12px 16px;font-weight:800;cursor:pointer}
+  main{height:calc(100vh - 92px);display:grid;grid-template-columns:360px 1fr 460px}
+  aside,.details{background:rgba(8,13,26,.9);padding:24px;overflow:auto}
+  aside{border-right:1px solid #25385f}.details{border-left:1px solid #25385f}
+  input{width:100%;font-size:17px;background:#0d172d;border:1px solid #3e5b91;color:white;border-radius:15px;padding:15px;margin:15px 0}
+  .small{font-size:15px;color:var(--muted);line-height:1.65}
+  .legend{display:grid;gap:13px;margin-top:20px}.pill{display:flex;align-items:center;gap:11px;font-size:15px}.dot{width:15px;height:15px;border-radius:50%}
+  .canvasWrap{position:relative;overflow:hidden}.canvas{position:absolute;inset:0;width:3900px;height:2450px;transform-origin:0 0}
+  svg{position:absolute;inset:0;width:3900px;height:2450px;pointer-events:none}
+  .group{position:absolute;border:2px dashed #496495;border-radius:36px;background:rgba(88,166,255,.035);pointer-events:none}
+  .group span{position:absolute;top:-21px;left:28px;background:#08101f;color:#e5eeff;padding:8px 16px;border:1px solid #4a6394;border-radius:999px;font-size:18px;font-weight:900}
+  .node{
+    position:absolute;width:360px;min-height:205px;border:3px solid #3b527e;border-radius:28px;
+    background:linear-gradient(180deg,rgba(22,34,66,.99),rgba(10,18,36,.99));
+    box-shadow:0 22px 60px rgba(0,0,0,.45);padding:24px;cursor:pointer;transition:.18s
+  }
+  .node:hover,.node.active{transform:translateY(-5px);box-shadow:0 0 45px rgba(88,166,255,.32),0 22px 60px rgba(0,0,0,.45)}
+  .node h3{font-size:25px;margin:0 0 13px}.node p{font-size:17px;line-height:1.55;color:var(--muted);margin:0}
+  .tag{display:inline-block;margin-top:18px;font-size:15px;font-weight:900;border:1px solid #536da0;border-radius:999px;padding:7px 12px;color:#e9f0ff}
+  .entry{border-color:var(--entry)}.security{border-color:var(--security)}.public{border-color:var(--public)}.feature{border-color:var(--feature)}.premium{border-color:var(--premium)}.admin{border-color:var(--admin)}.data{border-color:var(--data)}.external{border-color:var(--external)}.ops{border-color:var(--ops)}
+  .details h2{font-size:28px;margin:0 0 10px}.details h4{font-size:18px;margin:22px 0 10px}.details p,.details li{font-size:16px;line-height:1.7;color:#d7e1ff}
+  .box{background:#0e1930;border:1px solid #3e5b91;border-radius:16px;padding:14px;margin:10px 0}
+  .route{font-family:Consolas,monospace;font-size:15px;line-height:1.7;color:#eef4ff}
+  .edge{stroke-width:5;fill:none;opacity:.9}.edge.hot{stroke-width:8;filter:drop-shadow(0 0 14px currentColor)}
+  .flowHint{position:absolute;left:24px;bottom:24px;background:rgba(8,13,25,.9);border:1px solid #3e5b91;border-radius:18px;padding:15px 18px;color:#eef4ff;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AuraFix Server Architecture — Large Readable Map</h1><div class="sub">Big boxes, big text, color-coded lines, clickable explanation panel</div></div>
+  <div><button onclick="zoom(.08)">Zoom +</button> <button onclick="zoom(-.08)">Zoom -</button> <button onclick="resetView()">Reset</button></div>
+</header>
+<main>
+<aside>
+  <b style="font-size:20px">Search block</b>
+  <input placeholder="auth, JWT, food, workout, admin..." oninput="filterNodes(this.value)">
+  <div class="small">Click any box to see its routes, purpose and request flow. Drag the canvas to move around. This version is intentionally larger for reading.</div>
+  <div class="legend">
+    <div class="pill"><span class="dot" style="background:var(--entry)"></span> Entry / Client</div>
+    <div class="pill"><span class="dot" style="background:var(--public)"></span> Public Auth</div>
+    <div class="pill"><span class="dot" style="background:var(--security)"></span> Security / JWT</div>
+    <div class="pill"><span class="dot" style="background:var(--feature)"></span> App Feature</div>
+    <div class="pill"><span class="dot" style="background:var(--premium)"></span> Premium / Payment</div>
+    <div class="pill"><span class="dot" style="background:var(--admin)"></span> Admin</div>
+    <div class="pill"><span class="dot" style="background:var(--data)"></span> Database</div>
+  </div>
+</aside>
+<section class="canvasWrap" id="wrap">
+<div class="canvas" id="canvas">
+<svg id="svg">
+<defs>
+<marker id="arrowentry" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#58A6FF"/></marker>
+<marker id="arrowpublic" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#6EE7B7"/></marker>
+<marker id="arrowsecurity" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#A371F7"/></marker>
+<marker id="arrowfeature" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#3FB950"/></marker>
+<marker id="arrowpremium" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#F0883E"/></marker>
+<marker id="arrowadmin" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#FF5EA8"/></marker>
+<marker id="arrowdata" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#2DD4BF"/></marker>
+<marker id="arrowexternal" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#FACC15"/></marker>
+<marker id="arrowops" markerWidth="16" markerHeight="16" refX="14" refY="6" orient="auto"><path d="M0,0 L0,12 L15,6 z" fill="#FF6B6B"/></marker>
+</defs>
+</svg>
+
+<div class="group" style="left:70px;top:100px;width:470px;height:650px"><span>1. Clients</span></div>
+<div class="group" style="left:630px;top:100px;width:560px;height:940px"><span>2. Express Core</span></div>
+<div class="group" style="left:1280px;top:100px;width:560px;height:940px"><span>3. Security Gates</span></div>
+<div class="group" style="left:1930px;top:100px;width:1450px;height:1400px"><span>4. Feature Routers</span></div>
+<div class="group" style="left:630px;top:1130px;width:1210px;height:660px"><span>5. Data Layer</span></div>
+<div class="group" style="left:1930px;top:1590px;width:1450px;height:520px"><span>6. External / Ops</span></div>
+
+<div class="node entry" data-id="app" style="left:120px;top:170px"><h3>Expo APK / Mobile App</h3><p>User opens AuraFix app. It calls login/signup first, then sends Bearer token for protected APIs.</p><span class="tag">Client</span></div>
+<div class="node entry" data-id="dashboard" style="left:120px;top:450px"><h3>Dashboard Web</h3><p>Separate Aura-Dashboard repo. Uses dashboard/admin APIs from this server.</p><span class="tag">Web</span></div>
+
+<div class="node entry" data-id="server" style="left:730px;top:150px"><h3>server.ts</h3><p>Main Express entry. Creates app, mounts all middleware, routes, health, docs, Sentry and starts server.</p><span class="tag">Express Entry</span></div>
+<div class="node entry" data-id="docs" style="left:730px;top:420px"><h3>Swagger + Health</h3><p>/docs shows API docs. /health returns status, uptime and timestamp for deployment check.</p><span class="tag">Docs / Health</span></div>
+<div class="node security" data-id="cors" style="left:730px;top:690px"><h3>CORS + Trust Proxy</h3><p>Allows client requests and supports deployed proxy setup using TRUST_PROXY.</p><span class="tag">Network</span></div>
+<div class="node security" data-id="body" style="left:730px;top:960px"><h3>JSON Body Parsers</h3><p>Normal JSON parser plus 10MB parser for images: meal scan, avatar, banner, posts, admin banners.</p><span class="tag">Parser</span></div>
+
+<div class="node security" data-id="rate" style="left:1380px;top:150px"><h3>Rate Limiters</h3><p>Global limiter plus strict route limiters for auth, food, posts, vote, shop, admin and writes.</p><span class="tag">Anti Spam</span></div>
+<div class="node public" data-id="public" style="left:1380px;top:420px"><h3>Public Routes</h3><p>No JWT needed. Login, signup, OTP, refresh, password reset, OAuth, Paddle webhook and AdMob SSV.</p><span class="tag">No JWT</span></div>
+<div class="node security" data-id="jwt" style="left:1380px;top:690px"><h3>authmiddleware</h3><p>Checks Authorization: Bearer accessToken, verifies JWT, rejects refresh tokens, sets req.userId.</p><span class="tag">JWT Gate</span></div>
+<div class="node security" data-id="role" style="left:1380px;top:960px"><h3>Role Middleware</h3><p>Checks users.role from DB. requireAdmin and requirePremiumOrAdmin protect special routes.</p><span class="tag">RBAC</span></div>
+
+<div class="node public" data-id="auth" style="left:2020px;top:150px"><h3>Auth Controller</h3><p>Signup/login/refresh. Uses Zod validation, OTP, bcrypt password hash/check and JWT issuing.</p><span class="tag">/signup /login</span></div>
+<div class="node feature" data-id="tasks" style="left:2420px;top:150px"><h3>Tasks + Categories</h3><p>User task system: categories, tasks, logs and streak related task data.</p><span class="tag">/tasks</span></div>
+<div class="node feature" data-id="posts" style="left:2820px;top:150px"><h3>Posts + Votes</h3><p>Feed posts, add-post image flow and vote route with vote-specific limiter.</p><span class="tag">/posts</span></div>
+
+<div class="node feature" data-id="workouts" style="left:2020px;top:450px"><h3>Workout Module</h3><p>Sessions, splits, exercises, sets, completed sets and workout history.</p><span class="tag">/workouts</span></div>
+<div class="node feature" data-id="hydration" style="left:2420px;top:450px"><h3>Hydration Module</h3><p>Water logs and hydration summary tracking for the app.</p><span class="tag">/hydration</span></div>
+<div class="node feature" data-id="profile" style="left:2820px;top:450px"><h3>Profile Module</h3><p>Profile, avatar, banner, active frames and owned frame customization.</p><span class="tag">/profile</span></div>
+
+<div class="node feature" data-id="food" style="left:2020px;top:750px"><h3>Food + Diary</h3><p>Food search, add-selected, search-add, diary, nutrition summary, goals and custom meals.</p><span class="tag">/food /foods</span></div>
+<div class="node premium" data-id="meal" style="left:2420px;top:750px"><h3>AI Meal Scan</h3><p>Premium/admin only. Accepts meal image payload and applies meal scan limiter.</p><span class="tag">Premium</span></div>
+<div class="node premium" data-id="shop" style="left:2820px;top:750px"><h3>Shop + Coins</h3><p>Coin economy, purchases, profile frames, Paddle checkout and rewarded ads.</p><span class="tag">/shop</span></div>
+
+<div class="node admin" data-id="admin" style="left:2020px;top:1050px"><h3>Admin APIs</h3><p>Dashboard, user role update, delete user/post, broadcast notification, food admin, banners and frames.</p><span class="tag">Admin Only</span></div>
+<div class="node feature" data-id="notif" style="left:2420px;top:1050px"><h3>Notifications</h3><p>Register/unregister Expo push tokens and broadcast notifications from admin.</p><span class="tag">Push</span></div>
+<div class="node entry" data-id="startup" style="left:2820px;top:1050px"><h3>Startup + Home APIs</h3><p>App bootstrap and home summary endpoints after login.</p><span class="tag">Startup Sync</span></div>
+
+<div class="node data" data-id="controllers" style="left:730px;top:1230px"><h3>Controllers / Routers</h3><p>Request handlers validate input, call services or DB queries and return JSON response.</p><span class="tag">Business Entry</span></div>
+<div class="node data" data-id="services" style="left:1130px;top:1230px"><h3>Services</h3><p>Reusable logic: auth tokens, Paddle schema/payment logic, meal scan rules and domain operations.</p><span class="tag">Logic</span></div>
+<div class="node data" data-id="drizzle" style="left:1530px;top:1230px"><h3>Drizzle ORM</h3><p>Typed DB access using drizzle-orm/node-postgres and pg Pool.</p><span class="tag">ORM</span></div>
+<div class="node data" data-id="schema" style="left:930px;top:1510px"><h3>Schema Files</h3><p>users, posts, votes, categories, tasks, tasklogs, streaks, profiles, workouts, hydration, food and shop.</p><span class="tag">Models</span></div>
+<div class="node data" data-id="postgres" style="left:1330px;top:1510px"><h3>PostgreSQL</h3><p>Main database connected through DATABASE_URL.</p><span class="tag">Database</span></div>
+
+<div class="node external" data-id="paddle" style="left:2020px;top:1680px"><h3>Paddle Webhook</h3><p>Raw body webhook before express.json for signature-safe payment handling.</p><span class="tag">Payment</span></div>
+<div class="node external" data-id="admob" style="left:2420px;top:1680px"><h3>AdMob SSV</h3><p>Rewarded ad server-side verification callback for coin rewards.</p><span class="tag">Ads</span></div>
+<div class="node external" data-id="expo" style="left:2820px;top:1680px"><h3>Expo Push</h3><p>Sends device notifications using stored Expo push tokens.</p><span class="tag">External</span></div>
+<div class="node ops" data-id="sentry" style="left:2420px;top:1960px"><h3>Sentry Error Handler</h3><p>Registered after all routes to capture unhandled Express errors.</p><span class="tag">Monitoring</span></div>
+
+</div>
+<div class="flowHint">Large version: zoom, drag, search, click boxes</div>
+</section>
+<section class="details" id="details"></section>
+</main>
+<script>
+const colors={entry:"#58A6FF",public:"#6EE7B7",security:"#A371F7",feature:"#3FB950",premium:"#F0883E",admin:"#FF5EA8",data:"#2DD4BF",external:"#FACC15",ops:"#FF6B6B"};
+const info={
+app:["Expo APK / Mobile App","User-facing mobile app. It first calls public auth routes, then stores tokens and calls protected API with Authorization Bearer token.","POST /login, POST /signup, GET /home/summary"],
+dashboard:["Dashboard Web","Separate web dashboard repo. It should mainly call dashboard/admin APIs from this server.","GET /dashboard/stats, GET /admin/dashboard"],
+server:["server.ts","Main Express entry file. It wires the whole backend together: CORS, docs, webhooks, rate limiters, parsers, protected routers, admin routers, health and Sentry.","server/src/server.ts"],
+docs:["Swagger + Health","Readable API docs and deployment health check.","/docs, /health"],
+cors:["CORS + Trust Proxy","Handles frontend/mobile access and deployment proxy IP behavior.","TRUST_PROXY + cors"],
+body:["JSON Body Parsers","Parses normal JSON and larger 10MB image payload routes.","meal scan, avatar, banner, add-post"],
+rate:["Rate Limiters","Protects API from spam: auth, login, signup, food, diary, meal scan, posts, votes, shop, admin and writes.","globalRateLimiter + specific limiters"],
+public:["Public Routes","Routes that do not need JWT: account auth and external callbacks.","signup, login, refresh, Paddle webhook, AdMob SSV"],
+jwt:["authmiddleware","Verifies Bearer JWT access token and sets req.userId for all protected routes.","Authorization: Bearer token"],
+role:["Role Middleware","Checks DB role for admin/premium access.","requireAdmin, requirePremiumOrAdmin"],
+auth:["Auth Controller","Signup/login/refresh flow using Zod, OTP, bcrypt and JWT token issuing.","/signup, /login, /auth/refresh"],
+tasks:["Tasks + Categories","Habit/task system with categories, task logs and streak data.","/categories, /tasks"],
+posts:["Posts + Votes","Social feed and voting system. Vote route has its own limiter.","/posts, PUT /posts/vote/:id"],
+workouts:["Workout Module","Workout sessions, splits, exercises, sets and history.","/workouts"],
+hydration:["Hydration Module","Water tracking API.","/hydration"],
+profile:["Profile Module","Avatar, banner, frames and profile customization.","/profile"],
+food:["Food + Diary","Food search, diary, nutrition summary, goals and custom meals.","/food, /foods"],
+meal:["AI Meal Scan","Premium/admin gated meal image analysis route.","/food/meal-scan"],
+shop:["Shop + Coins","Coins, profile frame shop, Paddle checkout and ad rewards.","/shop"],
+admin:["Admin APIs","Admin-only dashboard and management operations.","/admin/*"],
+notif:["Notifications","Expo push token registration and broadcast notification flow.","/notifications/register"],
+startup:["Startup + Home APIs","App startup sync and home summary after auth.","/app/startup-sync, /home/summary"],
+controllers:["Controllers / Routers","Route handler layer. Takes req/res, validates data, calls services/DB, returns JSON.","controllers/*"],
+services:["Services","Reusable business/domain logic layer.","services/*"],
+drizzle:["Drizzle ORM","Typed database query layer using node-postgres Pool.","db/index.ts"],
+schema:["Schema Files","Database table definitions for users, posts, tasks, food, shop, workouts, hydration etc.","db/schema.ts"],
+postgres:["PostgreSQL","Main persistent database using DATABASE_URL.","DATABASE_URL"],
+paddle:["Paddle Webhook","Payment webhook route uses raw body before JSON parsing.","POST /payments/paddle/webhook"],
+admob:["AdMob SSV","Rewarded ad callback for coins.","GET /shop/rewards/ads/ssv"],
+expo:["Expo Push","External push notification delivery service.","expo-server-sdk"],
+sentry:["Sentry Error Handler","Captures unhandled route/server errors after routes.","Sentry.setupExpressErrorHandler(app)"]
+};
+const edges=[
+["app","server","entry"],["dashboard","server","entry"],["server","docs","entry"],["server","cors","entry"],["cors","body","security"],["body","rate","security"],["rate","public","public"],["rate","jwt","security"],["public","auth","public"],["public","paddle","external"],["public","admob","external"],
+["jwt","role","security"],["jwt","tasks","feature"],["jwt","posts","feature"],["jwt","workouts","feature"],["jwt","hydration","feature"],["jwt","profile","feature"],["jwt","food","feature"],["jwt","shop","premium"],["jwt","notif","feature"],["jwt","startup","entry"],["role","meal","premium"],["role","admin","admin"],
+["auth","controllers","data"],["tasks","controllers","data"],["posts","controllers","data"],["workouts","controllers","data"],["hydration","controllers","data"],["profile","controllers","data"],["food","controllers","data"],["meal","controllers","data"],["shop","controllers","data"],["admin","controllers","data"],["notif","controllers","data"],["startup","controllers","data"],
+["controllers","services","data"],["services","drizzle","data"],["controllers","drizzle","data"],["drizzle","schema","data"],["drizzle","postgres","data"],["schema","postgres","data"],["shop","paddle","premium"],["shop","admob","premium"],["notif","expo","external"],["admin","expo","admin"],["server","sentry","ops"]];
+const svg=document.getElementById("svg"),canvas=document.getElementById("canvas"),details=document.getElementById("details");
+let scale=.36,tx=0,ty=0;
+function apply(){canvas.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`}
+function zoom(d){scale=Math.max(.22,Math.min(.9,scale+d));apply()}
+function resetView(){scale=.36;tx=0;ty=0;apply()}
+function center(id){const e=document.querySelector(`[data-id="${id}"]`);return{x:e.offsetLeft+e.offsetWidth/2,y:e.offsetTop+e.offsetHeight/2}}
+function draw(){const defs=svg.querySelector("defs").outerHTML;svg.innerHTML=defs;edges.forEach(([a,b,t])=>{const p=center(a),q=center(b),mid=(p.x+q.x)/2;const path=document.createElementNS("http://www.w3.org/2000/svg","path");path.setAttribute("d",`M${p.x},${p.y} C${mid},${p.y} ${mid},${q.y} ${q.x},${q.y}`);path.setAttribute("class","edge");path.style.stroke=colors[t];path.style.color=colors[t];path.setAttribute("marker-end",`url(#arrow${t})`);path.dataset.a=a;path.dataset.b=b;svg.appendChild(path)})}
+function select(id){document.querySelectorAll(".node").forEach(n=>n.classList.toggle("active",n.dataset.id===id));document.querySelectorAll(".edge").forEach(e=>e.classList.toggle("hot",e.dataset.a===id||e.dataset.b===id));const x=info[id];details.innerHTML=`<h2>${x[0]}</h2><p>${x[1]}</p><h4>Route / code examples</h4><div class="box route">${x[2]}</div><h4>Simple flow</h4><div class="box route">Request → middleware → router/controller → service/Drizzle → PostgreSQL or external service → JSON response</div>`}
+document.querySelectorAll(".node").forEach(n=>n.onclick=()=>select(n.dataset.id));
+function filterNodes(q){q=q.toLowerCase();document.querySelectorAll(".node").forEach(n=>{const id=n.dataset.id;const text=(n.innerText+" "+info[id].join(" ")).toLowerCase();n.style.opacity=!q||text.includes(q)?"1":".12"})}
+let drag=false,sx=0,sy=0;document.getElementById("wrap").addEventListener("pointerdown",e=>{drag=true;sx=e.clientX-tx;sy=e.clientY-ty});window.addEventListener("pointermove",e=>{if(drag){tx=e.clientX-sx;ty=e.clientY-sy;apply()}});window.addEventListener("pointerup",()=>drag=false);
+draw();apply();select("server");
+</script>
+</body>
+</html>
