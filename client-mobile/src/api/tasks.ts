@@ -7,6 +7,8 @@ export type Task = {
     status: boolean;
     categoryId: string;
     userId: string;
+    createdAt?: string;
+    completedAt?: string | null;
 };
 
 export type TaskPayload = {
@@ -26,9 +28,15 @@ export type TaskResponse = {
     message: string;
 };
 
-export const getTasks = async (token: string, categoryId: string): Promise<TasksResponse> => {
+export const getTasks = async (
+    token: string,
+    categoryId: string,
+    date?: string,
+    currentDate?: string
+): Promise<TasksResponse> => {
     const response = await api.get(`/tasks/get-tasks/${categoryId}`, {
         headers: { Authorization: `Bearer ${token}` },
+        params: date ? { date, currentDate } : undefined,
     });
     return response.data;
 };
@@ -40,8 +48,14 @@ export const addTask = async (token: string, data: TaskPayload): Promise<TaskRes
     return response.data;
 };
 
-export const updateTask = async (token: string, taskId: string, status: boolean): Promise<TaskResponse> => {
-    const response = await api.put(`/tasks/update-task/${taskId}`, { status }, {
+export const updateTask = async (
+    token: string,
+    taskId: string,
+    status: boolean,
+    date?: string,
+    currentDate?: string
+): Promise<TaskResponse> => {
+    const response = await api.put(`/tasks/update-task/${taskId}`, { status, date, currentDate }, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

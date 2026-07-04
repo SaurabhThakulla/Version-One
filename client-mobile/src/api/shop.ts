@@ -10,18 +10,6 @@ export type MonthlyPurchaseLimit = {
     usedAt: string | null;
 };
 
-export type MembershipPlan = {
-    id: string;
-    title: string;
-    priceMinor: number;
-    currency: string;
-    priceCoins: number;
-    durationDays: number;
-    benefits: string[];
-    badge: string | null;
-    monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
-};
-
 export type ShopBanner = {
     id: string;
     title: string;
@@ -44,18 +32,18 @@ export type CoinPass = {
     monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
 };
 
-export type ActiveSubscription = {
+export type XpRewardStatus = "locked" | "claimable" | "claimed";
+
+export type XpReward = {
     id: string;
-    planId: string;
-    status: "active";
-    startsAt: string;
-    endsAt: string;
-    autoRenew: boolean;
+    level: number;
+    rewardCoins: number;
+    status: XpRewardStatus;
+    claimedAt: string | null;
 };
 
 export type Shop = {
     userRole: UserRole;
-    cashCheckoutEnabled: boolean;
     wallet: {
         balance: number;
     };
@@ -67,10 +55,12 @@ export type Shop = {
         resetAt: string;
         verificationMode: AdRewardVerificationMode;
     };
-    membershipPlans: MembershipPlan[];
+    xpRewards: {
+        currentLevel: number;
+        rewards: XpReward[];
+    };
     coinPasses: CoinPass[];
     banners: ShopBanner[];
-    activeSubscription: ActiveSubscription | null;
 };
 
 export type AdRewardVerificationMode = "client" | "ssv";
@@ -101,19 +91,6 @@ export type ProfileFramesResponse = {
 
 export type ProfileFrameMutationResponse = ProfileFramesResponse & {
     message: string;
-};
-
-export type MembershipOrderResponse = {
-    success: boolean;
-    message: string;
-    order: {
-        id: string;
-        planId: string;
-        status: "pending" | "paid" | "failed" | "cancelled";
-        amountMinor: number;
-        currency: string;
-        createdAt: string;
-    };
 };
 
 export const getShop = async (token: string): Promise<ShopResponse> => {
@@ -149,6 +126,20 @@ export const createAdRewardSession = async (
     return response.data;
 };
 
+export const claimXpReward = async (
+    token: string,
+    level: number,
+    idempotencyKey: string
+): Promise<ShopMutationResponse> => {
+    const response = await api.post(
+        `/shop/rewards/xp/${level}/claim`,
+        { idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
 export const purchaseBanner = async (
     token: string,
     bannerId: string,
@@ -170,20 +161,6 @@ export const purchaseMembershipWithCoins = async (
 ): Promise<ShopMutationResponse> => {
     const response = await api.post(
         `/shop/memberships/${planId}/purchase`,
-        { idempotencyKey },
-        { headers: { Authorization: `Bearer ${token}` } }
-    );
-
-    return response.data;
-};
-
-export const createMembershipOrder = async (
-    token: string,
-    planId: string,
-    idempotencyKey: string
-): Promise<MembershipOrderResponse> => {
-    const response = await api.post(
-        `/shop/memberships/${planId}/orders`,
         { idempotencyKey },
         { headers: { Authorization: `Bearer ${token}` } }
     );

@@ -54,6 +54,16 @@ export type Nutrients = {
     };
 };
 
+export type NutritionSource = {
+    provider: "open_food_facts" | "usda_fdc" | "ifct" | "admin_estimate" | "user_entered" | "unknown";
+    status: "trusted_source_synced" | "trusted_source_incomplete" | "traceable_needs_compare" | "estimated" | "user_entered_needs_verification" | "needs_source_check" | "source_unavailable";
+    sourceId?: string | undefined;
+    sourceUrl?: string | undefined;
+    checkedAt?: string | undefined;
+    importedAt?: string | undefined;
+    notes?: string[] | undefined;
+};
+
 export type OpenFoodFactsNutriments = Record<string, number | string | undefined>;
 
 export type OpenFoodFactsProduct = {
@@ -87,6 +97,7 @@ export type MappedOpenFoodFactsFood = {
     brandname: string | null;
     foodCategory: FoodCategory;
     nutrients: Nutrients;
+    nutritionSource: NutritionSource;
     servingSize: number;
     servingUnit: ServingUnit;
     servingOptions: FoodServingOption[];
@@ -124,6 +135,7 @@ export type FoodSearchResult = {
     verification: "verified" | "rejected" | "pending";
     isVerified: boolean;
     creator: FoodCreator | null;
+    nutritionSource: NutritionSource | null;
 };
 
 export type SearchAddInput = {

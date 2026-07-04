@@ -1,0 +1,353 @@
+{
+  "summary": {
+    "mode": "applied",
+    "checked": 19,
+    "syncedOrMatched": 15,
+    "sourceUnavailable": 4,
+    "foodsChanged": 0,
+    "fieldChanges": 0
+  },
+  "foods": [
+    {
+      "foodId": "18a885bf-644d-4485-836f-0864a26299a1",
+      "name": "Banana chips",
+      "brand": "suny bites",
+      "barcode": "8718403887518",
+      "sourceName": "Banana chips",
+      "sourceBrand": "suny bites",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "bd49c684-6020-43ea-a665-4874e843b29a",
+      "name": "Banana chips",
+      "brand": "Carrefour BIO, Carrefour",
+      "barcode": "3560071417031",
+      "sourceName": "Banana chips",
+      "sourceBrand": "Carrefour BIO, Carrefour",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "243a5272-c7a4-4819-9aa5-ceacc0859156",
+      "name": "Chilli Chatka 20rs",
+      "brand": "Kurkure",
+      "barcode": "8901491100533",
+      "sourceName": "Chilli Chatka 20rs",
+      "sourceBrand": "Kurkure",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "9bb819e6-d716-4377-b066-da5c98a2459e",
+      "name": "Coconut And Rice Milk",
+      "brand": "Vemondo",
+      "barcode": "4056489346364",
+      "sourceName": "Coconut And Rice Milk",
+      "sourceBrand": "Vemondo",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "d1ea00a8-d147-4f72-ab44-41922233df86",
+      "name": "Country Crisp 4 Baies",
+      "brand": "Jordans",
+      "barcode": "5010477348517",
+      "sourceName": "Country Crisp 4 Baies",
+      "sourceBrand": "Jordans",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "8e4fc6dd-4159-41c8-a1c2-ca196bc70b32",
+      "name": "dried bananas",
+      "brand": "The Foodie Market",
+      "barcode": "4088600544618",
+      "sourceName": "dried bananas",
+      "sourceBrand": "The Foodie Market",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "87933a6d-c61b-40b7-aba0-5f35f2fbe32a",
+      "name": "Gluten Free Chapati",
+      "brand": "Haldiram's",
+      "barcode": "8904063204578",
+      "sourceName": "Gluten Free Chapati",
+      "sourceBrand": "Haldiram's",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "843dc353-37e8-4eb1-a6e5-fa8b9bd89e42",
+      "name": "Granola Chocolat",
+      "brand": "Bjorg",
+      "barcode": "3229820798110",
+      "sourceName": "Granola Chocolat",
+      "sourceBrand": "Bjorg",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "88a58b1f-c374-4c6c-b84b-93addd9caab5",
+      "name": "Mcvities Digestive Cookies 230 G",
+      "brand": "Mcvities",
+      "barcode": "8906033740031",
+      "sourceName": "Mcvities Digestive Cookies 230 G",
+      "sourceBrand": null,
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "14012be0-1f55-470d-bbf8-3c016aff3c7b",
+      "name": "Muesli croustillant tradition",
+      "brand": "Terres et Céréales",
+      "barcode": "3421557501722",
+      "sourceName": "Muesli croustillant tradition",
+      "sourceBrand": "Terres et Céréales",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "c8aa9c7b-57a8-4292-9618-c4d7bfcf122d",
+      "name": "Muesli Superfruits Raisins, cassis, cranberry, myrtille",
+      "brand": "Bjorg",
+      "barcode": "3229820782560",
+      "sourceName": "Muesli Superfruits Raisins, cassis, cranberry, myrtille",
+      "sourceBrand": "Bjorg",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "7a4ee5a0-104c-4fb1-ab79-128389b6db84",
+      "name": "Muesli+",
+      "brand": "Yoga Bar",
+      "barcode": "8904335600336",
+      "sourceName": "Muesli+",
+      "sourceBrand": "Yoga Bar",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "db2a77d4-3b78-4d0c-b866-93332a55888c",
+      "name": "Peanut Butter",
+      "barcode": "8904327600450",
+      "status": "source_unavailable",
+      "error": "Expected JSON but received text/html"
+    },
+    {
+      "foodId": "1c01da0d-066a-4f70-badc-a1a2872ab07c",
+      "name": "Rice crackers sea salt",
+      "brand": "N.A! Nature Addicts",
+      "barcode": "3609200010054",
+      "sourceName": "Rice crackers sea salt",
+      "sourceBrand": "N.A! Nature Addicts",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "81a4cf99-294f-417a-8af8-79ea11642b8a",
+      "name": "Special Muesli 30% fruits & noix",
+      "barcode": "5010477348678",
+      "status": "source_unavailable",
+      "error": "Expected JSON but received text/html"
+    },
+    {
+      "foodId": "780c9c9b-afca-4632-8ccd-f6bd1f28fb48",
+      "name": "Uncooked roti- chapati",
+      "brand": "Roti Fresh Original",
+      "barcode": "0899450002319",
+      "sourceName": "Uncooked roti- chapati",
+      "sourceBrand": "Roti Fresh Original",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "21eab606-5da5-4c9b-88dd-d46557c71989",
+      "name": "Wheat Chapati",
+      "barcode": "8908001588560",
+      "status": "source_unavailable",
+      "error": "Expected JSON but received text/html"
+    },
+    {
+      "foodId": "79dc2ba0-0bac-443d-b694-707fc6b89c36",
+      "name": "Whole Wheat Chapati",
+      "brand": "ammamma's",
+      "barcode": "8906029605344",
+      "sourceName": "Whole Wheat Chapati",
+      "sourceBrand": "ammamma's",
+      "status": "matched_source",
+      "changes": [],
+      "sourceMissingFields": [
+        "macro.fiber",
+        "macro.transFat",
+        "micro.cholesterol",
+        "micro.potassium",
+        "micro.calcium",
+        "micro.iron",
+        "micro.vitaminA",
+        "micro.vitaminC",
+        "micro.vitaminD",
+        "micro.vitaminB12"
+      ]
+    },
+    {
+      "foodId": "94b0db19-6d97-4f52-bae6-22c9a3757941",
+      "name": "Whole Wheat Chapati",
+      "barcode": "8906020580138",
+      "status": "source_unavailable",
+      "error": "Expected JSON but received text/html"
+    }
+  ]
+}

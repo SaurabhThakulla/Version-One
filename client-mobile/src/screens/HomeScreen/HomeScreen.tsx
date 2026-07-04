@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+    Animated,
+    Easing,
     ScrollView,
+    Image,
     StyleProp,
     StyleSheet,
     Text,
@@ -14,23 +17,29 @@ import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAuthStore } from "../../store/authStore";
+import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useHomeSummaryQuery } from "../../hooks/queries/useHomeSummaryQuery";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
+import type { RootStackParamList } from "../../types/types";
+
+const workoutAthleteImage = require("../../../assets/workout-athlete.png");
+const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
 
 const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 const STEP_HISTORY_STORAGE_PREFIX = "aura_steps_";
 
-type NavigationProp = NativeStackNavigationProp<any>;
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const formatLiters = (ml: number) => {
     const liters = ml / 1000;
@@ -120,16 +129,131 @@ function CircularProgress({
     );
 }
 
-function AvocadoIcon() {
+const AnimatedG = Animated.createAnimatedComponent(G);
+
+function HydrationBottle({ progress }: { progress: number }) {
+    const waterLevel = clampPercent(progress);
+    const waterTop = 108 - (waterLevel / 100) * 72;
+    const wave = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const animation = Animated.loop(
+            Animated.timing(wave, {
+                toValue: 1,
+                duration: 2600,
+                easing: Easing.inOut(Easing.sin),
+                useNativeDriver: true,
+            })
+        );
+
+        animation.start();
+        return () => animation.stop();
+    }, [wave]);
+
+    const waveTranslateX = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [-6, 6, -6],
+    });
+    const bubbleTranslateY = wave.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [3, -4, 3],
+    });
+
     return (
-        <View style={styles.avocadoWrap}>
-            <View style={styles.avocadoLeaf} />
-            <View style={styles.avocadoOuter}>
-                <View style={styles.avocadoInner}>
-                    <View style={styles.avocadoPit} />
-                </View>
-            </View>
-        </View>
+        <Svg width={68} height={112} viewBox="0 0 76 124">
+            <Defs>
+                <LinearGradient id="hydration-bottle-glass" x1="20%" y1="0%" x2="82%" y2="100%">
+                    <Stop offset="0%" stopColor={colors.accentSoft} stopOpacity={0.95} />
+                    <Stop offset="58%" stopColor={colors.surface} stopOpacity={0.78} />
+                    <Stop offset="100%" stopColor={colors.card} stopOpacity={0.92} />
+                </LinearGradient>
+                <LinearGradient id="hydration-bottle-water" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor={colors.accent} stopOpacity={0.95} />
+                    <Stop offset="100%" stopColor={colors.accentStrong} stopOpacity={1} />
+                </LinearGradient>
+                <ClipPath id="hydration-bottle-clip">
+                    <Path d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22H25Z" />
+                </ClipPath>
+            </Defs>
+
+            <Rect
+                x={22}
+                y={6}
+                width={32}
+                height={16}
+                rx={6}
+                fill={colors.elevated}
+                stroke={colors.accent}
+                strokeWidth={3}
+            />
+            <Rect
+                x={27}
+                y={20}
+                width={22}
+                height={12}
+                rx={4}
+                fill={colors.elevated}
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+            />
+
+            <Path
+                d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22"
+                fill="url(#hydration-bottle-glass)"
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+            />
+
+            <G clipPath="url(#hydration-bottle-clip)">
+                <Rect x={10} y={waterTop} width={58} height={124 - waterTop} fill="url(#hydration-bottle-water)" />
+                <AnimatedG transform={[{ translateX: waveTranslateX }]}>
+                    <Path
+                        d={`M2 ${waterTop} C14 ${waterTop - 8} 27 ${waterTop + 7} 40 ${waterTop} C52 ${waterTop - 6} 64 ${waterTop + 4} 76 ${waterTop - 2} V124H2Z`}
+                        fill="url(#hydration-bottle-water)"
+                    />
+                    <Path
+                        d={`M2 ${waterTop} C14 ${waterTop - 8} 27 ${waterTop + 7} 40 ${waterTop} C52 ${waterTop - 6} 64 ${waterTop + 4} 76 ${waterTop - 2}`}
+                        fill="none"
+                        stroke={colors.onAccent}
+                        strokeOpacity={0.42}
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                    />
+                </AnimatedG>
+                <Path
+                    d="M25 46C21 54 20 65 20 92"
+                    fill="none"
+                    stroke={colors.borderSoft}
+                    strokeOpacity={0.7}
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                />
+                <AnimatedG transform={[{ translateY: bubbleTranslateY }]}>
+                    <Circle cx={48} cy={88} r={3} fill={colors.card} opacity={0.44} />
+                    <Circle cx={55} cy={72} r={2} fill={colors.card} opacity={0.36} />
+                    <Circle cx={31} cy={96} r={2} fill={colors.card} opacity={0.32} />
+                </AnimatedG>
+            </G>
+
+            <Path
+                d="M57 61H62M57 78H62M57 95H62"
+                fill="none"
+                stroke={colors.accentBorder}
+                strokeWidth={2}
+                strokeLinecap="round"
+            />
+
+            <Path
+                d="M25 22V32C25 36 22 39 19 42C14 47 12 55 12 64V108C12 116 18 120 26 120H50C58 120 64 116 64 108V64C64 55 62 47 57 42C54 39 51 36 51 32V22"
+                fill="none"
+                stroke={colors.accent}
+                strokeWidth={3}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+            />
+        </Svg>
     );
 }
 
@@ -172,6 +296,7 @@ type InfoChipProps = {
     label: string;
     value: string;
     color: string;
+    onPress?: () => void;
 };
 
 
@@ -190,19 +315,42 @@ function InfoChip({
     label,
     value,
     color,
+    onPress,
 }: InfoChipProps) {
-    return (
-        <View style={styles.infoChip}>
+    const content = (
+        <>
             <Ionicons name={icon} size={16} color={color} />
             <View>
                 <Text style={styles.infoChipValue}>{value}</Text>
                 <Text style={styles.infoChipLabel}>{label}</Text>
             </View>
+        </>
+    );
+
+    if (onPress) {
+        return (
+            <TouchableOpacity
+                activeOpacity={0.84}
+                style={styles.infoChip}
+                onPress={onPress}
+            >
+                {content}
+            </TouchableOpacity>
+        );
+    }
+
+    return (
+        <View style={styles.infoChip}>
+            {content}
         </View>
     );
 }
 
-export default function HomeScreen() {
+type HomeScreenProps = {
+    onTabPress?: (tab: "Category") => void;
+};
+
+export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const navigation = useNavigation<NavigationProp>();
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
@@ -213,6 +361,7 @@ export default function HomeScreen() {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
+    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const taskSummary = homeSummaryQuery.data?.tasks;
     const hydration = homeSummaryQuery.data?.hydration ?? null;
     const nutrition = homeSummaryQuery.data?.nutrition;
@@ -222,9 +371,10 @@ export default function HomeScreen() {
     const hydrationLoading = homeSummaryQuery.isLoading && !hydration;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const fullName = user?.username || "User";
+    const isAdmin = user?.role === "admin";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
-    const isCompactLayout = width < 380;
-    const responsiveCardStyle = isCompactLayout ? styles.featureCardFull : undefined;
+    const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
+    const workoutActivityCardWidth = Math.min(Math.max(width * 0.78, 270), 320);
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
@@ -236,12 +386,10 @@ export default function HomeScreen() {
         : calorieGoal > 0
             ? `${formattedCaloriesRemaining} kcal`
             : "Set goal";
-    const nutritionFeatureValue = nutritionLoading
+    const nutritionCardRemainingValue = nutritionLoading || calorieGoal <= 0
         ? "--"
-        : calorieGoal > 0
-            ? formattedCaloriesRemaining
-            : "No goal";
-    const nutritionFeatureLabel = calorieGoal > 0 ? "kcal remaining" : "set calorie goal";
+        : formattedCaloriesRemaining;
+    const nutritionCardRemainingLabel = calorieGoal > 0 ? "remaining calories" : "set calorie goal";
     const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
     const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
     const hydrationGoalText = hydrationLoading
@@ -295,6 +443,12 @@ export default function HomeScreen() {
     };
     const handleNutritionPress = () => {
         navigation.navigate("DiaryScreen");
+    };
+    const handleTaskChipPress = () => {
+        onTabPress?.("Category");
+    };
+    const handleAdminOnboardingPress = () => {
+        navigation.navigate("PreSignup");
     };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
@@ -381,7 +535,7 @@ export default function HomeScreen() {
                 ? "Steps not synced yet"
                 : `${stepValueText} / ${stepGoalText} steps`,
             detail: todaySteps == null
-                ? "Open the step counter once so AURA can read today's steps."
+                ? "Open the step counter once so Aurax.Fit can read today's steps."
                 : stepPercent >= 100
                     ? "Step goal completed for today."
                     : `${formatRoundedNumber(Math.max(stepGoal - todaySteps, 0))} steps left to hit your goal.`,
@@ -434,6 +588,23 @@ export default function HomeScreen() {
                     <Text style={styles.greetingTitle}>
                         Let's crush your goals today
                     </Text>
+
+                    {isAdmin ? (
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            style={styles.adminOnboardingButton}
+                            onPress={handleAdminOnboardingPress}
+                        >
+                            <Ionicons
+                                name="albums-outline"
+                                size={16}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.adminOnboardingButtonText}>
+                                View onboarding
+                            </Text>
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
 
                 <View style={styles.heroCard}>
@@ -468,18 +639,21 @@ export default function HomeScreen() {
                             label="tasks"
                             value={taskLoading ? "-- / --" : `${taskCompleted} / ${taskTotal}`}
                             color={colors.accent}
+                            onPress={handleTaskChipPress}
                         />
                         <InfoChip
                             icon="flame"
                             label="remaining"
                             value={nutritionRemainingValue}
                             color={colors.warning}
+                            onPress={handleNutritionPress}
                         />
                         <InfoChip
                             icon="water"
                             label="water"
                             value={hydrationIntakeText}
                             color={colors.accent}
+                            onPress={handleHydrationPress}
                         />
                     </View>
 
@@ -489,75 +663,117 @@ export default function HomeScreen() {
                 </View>
 
                 <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionHeading}>Plan</Text>
-                    <Text style={styles.sectionHint}>Today</Text>
+                    <Text style={styles.sectionHeading}>Plan & Activity</Text>
+                    <Text style={styles.sectionHint}>Swipe</Text>
                 </View>
 
-                <View style={styles.featureGrid}>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.planActivityRailContent}
+                    style={styles.planActivityRail}
+                >
                     <TouchableOpacity
+                        activeOpacity={0.9}
                         onPress={handleWorkoutPress}
-                        style={[styles.featureCard, styles.workoutFeatureCard, responsiveCardStyle]}
-                        
+                        style={[
+                            styles.featureCard,
+                            styles.planActivitySurface,
+                            styles.workoutFeatureCard,
+                            styles.planActivityRailCard,
+                            { width: workoutActivityCardWidth },
+                        ]}
                     >
-                        <View style={styles.featureBadgeDark}>
-                            <Ionicons name="barbell-outline" size={14} color={colors.inverseText} />
-                            <Text style={styles.featureBadgeDarkText}>Workout</Text>
+                        <View style={styles.workoutFeatureHeader}>
+                            <View style={styles.workoutTopChip}>
+                                <Ionicons name="barbell-outline" size={14} color={colors.text} />
+                                <Text style={styles.workoutTopChipText}>Workout</Text>
+                            </View>
+
                         </View>
 
-                        <View style={styles.workoutFeatureBody}>
-                            <Text style={styles.workoutFeatureSubtitle}>Choose your training focus</Text>
-                            <Ionicons name="barbell-outline" size={54} color={colors.onAccent} />
-                        </View>
+                        <View style={styles.workoutFeatureContent}>
+                            <View style={styles.workoutFeatureCopyBlock}>
+                                <Text style={styles.workoutFeatureTitle}>TODAY'S WORKOUT</Text>
+                                <Text style={styles.workoutFeatureSubtitle}>
+                                    Start your personalized training session and stay on track.
+                                </Text>
 
-                        <ActionButton
-                            title="Start Workout"
-                            variant="dark"
-                            onPress={handleWorkoutPress}
-                            style={styles.featureButton}
-                        />
+                                <View style={styles.workoutPillRow}>
+                                    <View style={styles.workoutPill}>
+                                        <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
+                                        <Text style={styles.workoutPillText}>Strength</Text>
+                                    </View>
+                                    <View style={styles.workoutPill}>
+                                        <Ionicons name="timer-outline" size={12} color={colors.textSecondary} />
+                                        <Text style={styles.workoutPillText}>Recovery</Text>
+                                    </View>
+                                </View>
+
+                                <TouchableOpacity
+                                    activeOpacity={0.86}
+                                    style={styles.workoutStartButton}
+                                    onPress={handleWorkoutPress}
+                                >
+                                    <View style={styles.workoutStartIcon}>
+                                        <Ionicons name="arrow-up-outline" size={16} color={colors.inverseText} />
+                                    </View>
+                                    <Text style={styles.workoutStartButtonText}>Start Workout</Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.workoutIllustration}>
+                                <Image
+                                    source={workoutAthleteImage}
+                                    style={styles.workoutAthleteImage}
+                                    resizeMode="contain"
+                                />
+                            </View>
+                        </View>
                     </TouchableOpacity>
 
                     <TouchableOpacity
+                        activeOpacity={0.88}
+                        style={[
+                            styles.nutritionRemainingCard,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
+                        ]}
                         onPress={handleNutritionPress}
-                        style={[styles.featureCard, styles.nutritionFeatureCard, responsiveCardStyle]}>
-                        <View style={styles.featureBadge}>
-                            <Ionicons name="leaf-outline" size={14} color={colors.accent} />
-                            <Text style={styles.featureBadgeText}>Nutrition</Text>
-                        </View>
-
-                        <View style={styles.nutritionFeatureTop}>
-                            <AvocadoIcon />
-                        </View>
-                        <View style={styles.nutritionFeatureCopy}>
-                            <Text style={styles.nutritionFeatureValue}>{nutritionFeatureValue}</Text>
-                            <Text style={styles.nutritionFeatureLabel}>{nutritionFeatureLabel}</Text>
-                        </View>
-                        <View style={styles.macroStrip}>
-                            <View style={[styles.macroStripPart, styles.macroProtein]} />
-                            <View style={[styles.macroStripPart, styles.macroCarbs]} />
-                            <View style={[styles.macroStripPart, styles.macroFats]} />
-                        </View>
-
-                        <ActionButton
-                            title="Open Diary"
-                            variant="outline"
-                            onPress={handleNutritionPress}
-                            style={styles.featureButton}
+                    >
+                        <View style={styles.nutritionGlow} />
+                        <Image
+                            source={nutritionBowlImage}
+                            style={styles.nutritionBowlImage}
+                            resizeMode="cover"
                         />
+                        <View style={styles.nutritionCardHeader}>
+                            <View style={styles.nutritionIconBox}>
+                                <Ionicons name="nutrition-outline" size={25} color={colors.accent} />
+                            </View>
+                            <Text style={styles.nutritionCardTitle}>Nutrition</Text>
+                        </View>
+                        <View style={styles.nutritionDivider} />
+                        <View style={styles.nutritionRemainingCopy}>
+                            <Text style={styles.nutritionRemainingValue}>
+                                {nutritionCardRemainingValue}
+                            </Text>
+                            <Text style={styles.nutritionRemainingUnit}>{nutritionCardRemainingLabel}</Text>
+                        </View>
+                        <View style={styles.nutritionDiaryButton}>
+                            <View style={styles.nutritionDiaryButtonIcon}>
+                                <Ionicons name="add" size={15} color={colors.inverseText} />
+                            </View>
+                            <Text style={styles.nutritionDiaryButtonText}>Log meal</Text>
+                        </View>
                     </TouchableOpacity>
-                </View>
-
-                <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionHeading}>Activity</Text>
-                    <Text style={styles.sectionHint}>Live</Text>
-                </View>
-
-                <View style={styles.activityGrid}>
                     <TouchableOpacity
                         activeOpacity={0.86}
                         style={[
                             styles.activityCard,
-                            isCompactLayout && styles.activityCardFull,
+                            styles.planActivitySurface,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
                         ]}
                         onPress={handleStepsPress}
                     >
@@ -568,17 +784,28 @@ export default function HomeScreen() {
                             <Text style={styles.activityTitle}>Steps</Text>
                         </View>
 
-                        <View style={styles.stepsMiniWrap}>
-                            <CircularProgress
-                                progress={stepPercent}
-                                size={88}
-                                strokeWidth={3}
-                                progressColor={colors.accent}
-                                trackColor={colors.border}
-                            >
-                                <Text style={styles.stepsValue}>{stepValueText}</Text>
-                                <Text style={styles.stepsGoal}>/ {stepGoalText}</Text>
-                            </CircularProgress>
+                        <View style={styles.stepsVisualRow}>
+                            <View style={styles.stepsRingWrap}>
+                                <CircularProgress
+                                    progress={stepPercent}
+                                    size={78}
+                                    strokeWidth={3}
+                                    progressColor={colors.accent}
+                                    trackColor={colors.border}
+                                >
+                                    <Text style={styles.stepsValue}>{stepValueText}</Text>
+                                    <Text style={styles.stepsGoal}>steps</Text>
+                                </CircularProgress>
+                            </View>
+
+                            <View style={styles.stepsCopy}>
+                                <Text style={styles.stepsCopyLabel}>Today</Text>
+                                <Text style={styles.stepsCopyValue}>{stepValueText}</Text>
+                                <Text style={styles.stepsTargetText}>Goal {stepGoalText}</Text>
+                                <View style={styles.stepsProgressTrack}>
+                                    <View style={[styles.stepsProgressFill, { width: `${stepPercent}%` }]} />
+                                </View>
+                            </View>
                         </View>
 
                         <View style={styles.activityFooter}>
@@ -592,7 +819,9 @@ export default function HomeScreen() {
                         onPress={handleHydrationPress}
                         style={[
                             styles.activityCard,
-                            isCompactLayout && styles.activityCardFull,
+                            styles.planActivitySurface,
+                            styles.planActivityRailCard,
+                            { width: planActivityCardWidth },
                         ]}
                     >
                         <View style={styles.activityHeader}>
@@ -604,11 +833,7 @@ export default function HomeScreen() {
 
                         <View style={styles.waterVisualRow}>
                             <View style={styles.activityBottleWrap}>
-                                <View style={styles.activityBottleNeck} />
-                                <View style={styles.activityBottleShell}>
-                                    <View style={[styles.activityBottleFill, { height: `${hydrationProgress}%` }]} />
-                                    <View style={styles.activityBottleShine} />
-                                </View>
+                                <HydrationBottle progress={hydrationProgress} />
                             </View>
 
                             <View style={styles.waterCopy}>
@@ -625,7 +850,7 @@ export default function HomeScreen() {
                             <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
                         </View>
                     </TouchableOpacity>
-                </View>
+                </ScrollView>
 
                 {isFreeUser ? (
                     <BannerAdCard enabled={isFreeUser} />

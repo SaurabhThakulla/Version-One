@@ -38,7 +38,7 @@ export const styles = createThemedStyles((colors) => ({
     iconWrap: {
         width: 30,
         height: 30,
-        color: colors.accent,
+        color: colors.textSecondary,
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",

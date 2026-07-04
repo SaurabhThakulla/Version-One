@@ -3,7 +3,8 @@ import { Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import type { Post } from "../../api/posts";
-import { colors as themeColors, createThemedStyles, fonts } from "../../styling/theme";
+import { useThemeStore } from "../../store/themeStore";
+import { colors as themeColors, createThemedStyles, fonts, getColors } from "../../styling/theme";
 import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
@@ -18,6 +19,11 @@ type Props = {
     onShare?: () => void;
     onSave?: () => void;
     onMore?: () => void;
+    /**
+     * When provided the save button is controlled by the parent (used by the
+     * saved-posts cache). When omitted it falls back to local toggle state.
+     */
+    isSaved?: boolean;
 };
 
 const formatRelativeTime = (iso: string) => {
@@ -55,11 +61,19 @@ export default function PostCardWithAuthorBanner({
     onAuthorPress,
     onSave,
     onMore,
+    isSaved: isSavedProp,
 }: Props) {
-    const [isSaved, setIsSaved] = useState(false);
+    const [internalSaved, setInternalSaved] = useState(false);
+    const isControlled = isSavedProp !== undefined;
+    const isSaved = isControlled ? isSavedProp : internalSaved;
+    const colorScheme = useThemeStore((state) => state.scheme);
+    const palette = getColors(colorScheme);
+    const saveIconColor = isSaved ? palette.text : palette.textMuted;
     const hasDescription = post.description.trim().length > 0;
     const handleSavePress = () => {
-        setIsSaved((current) => !current);
+        if (!isControlled) {
+            setInternalSaved((current) => !current);
+        }
         onSave?.();
     };
 
@@ -131,27 +145,24 @@ export default function PostCardWithAuthorBanner({
             </View>
 
             <View style={styles.actionBar}>
+                <View style={styles.voteAction}>
+                    {voteControl}
+                </View>
                 <TouchableOpacity
                     style={styles.saveButton}
                     onPress={handleSavePress}
                     activeOpacity={0.72}
                     hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Save post"
+                    accessibilityLabel={isSaved ? "Unsave post" : "Save post"}
                 >
                     <Ionicons
                         name={isSaved ? "bookmark" : "bookmark-outline"}
                         size={19}
-                        color={isSaved ? themeColors.accent : themeColors.textSecondary}
+                        color={saveIconColor}
                     />
-                    <Text style={[styles.saveButtonText, isSaved && styles.saveButtonTextActive]}>
-                        {isSaved ? "Saved" : "Save"}
-                    </Text>
+                   
                 </TouchableOpacity>
-
-                <View style={styles.voteAction}>
-                    {voteControl}
-                </View>
             </View>
         </View>
     );
@@ -199,7 +210,7 @@ const styles = createThemedStyles((colors) => ({
         borderTopWidth: 1,
         borderBottomWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
     },
     header: {
         minHeight: 68,
@@ -316,12 +327,12 @@ const styles = createThemedStyles((colors) => ({
         gap: 6,
     },
     saveButtonText: {
-        color: colors.textSecondary,
+        color: colors.textMuted,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
     },
     saveButtonTextActive: {
-        color: colors.accent,
+        color: colors.text,
     },
     voteAction: {
         minWidth: 42,

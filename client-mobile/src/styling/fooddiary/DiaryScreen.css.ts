@@ -518,6 +518,17 @@ export default createThemedStyles((colors) => {
         lineHeight: 15,
     },
 
+    editFoodButton: {
+        width: 25,
+        height: 25,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: diaryColors.actionBg,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
     deleteFoodButton: {
         width: 25,
         height: 25,
@@ -827,6 +838,14 @@ export default createThemedStyles((colors) => {
         fontSize: 13,
     },
 
+    editFoodPreviewText: {
+        marginTop: 8,
+        color: diaryColors.muted,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 12,
+        lineHeight: 15,
+    },
+
     modalErrorText: {
         marginTop: 11,
         color: colors.danger,
@@ -872,5 +891,22 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.button,
         fontSize: 13,
     },
+
+    removeFoodBtn: {
+        minWidth: 92,
+        borderRadius: 10,
+        paddingHorizontal: 15,
+        paddingVertical: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.danger,
+    },
+
+    removeFoodBtnText: {
+        color: colors.onDanger,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
     };
 });
+

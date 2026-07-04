@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -26,12 +26,20 @@ const readPositiveIntEnv = (name: string, fallback: number) => {
     return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-const AD_REWARD_COINS = readPositiveIntEnv("AD_REWARD_COINS", 10);
+const AD_REWARD_COINS = readPositiveIntEnv("AD_REWARD_COINS", 5);
 const DAILY_AD_LIMIT = readPositiveIntEnv("DAILY_AD_REWARD_LIMIT", 5);
 const MONTHLY_LIMITED_WEEKLY_PLAN_ID = "weekly-membership";
 // The 3-Day Premium pass (the repurposed 'weekly' plan) bought with coins is
 // limited to one purchase per calendar month, resetting on the 1st.
 const MONTHLY_LIMITED_COIN_PASS_ID = "weekly";
+const XP_REWARD_TRANSACTION_TYPE = "admin_adjustment";
+const XP_REWARD_TIERS = [
+    { id: "level-2", level: 2, rewardCoins: 300 },
+    { id: "level-5", level: 5, rewardCoins: 100 },
+    { id: "level-10", level: 10, rewardCoins: 100 },
+    { id: "level-15", level: 15, rewardCoins: 100 },
+    { id: "level-20", level: 20, rewardCoins: 100 },
+] as const;
 
 export class ShopServiceError extends Error {
     constructor(
@@ -48,6 +56,37 @@ const getNextResetAt = () => {
     const resetAt = new Date();
     resetAt.setUTCHours(24, 0, 0, 0);
     return resetAt.toISOString();
+};
+
+const getXpRewardReferenceId = (level: number) => `xp_reward:level-${level}`;
+
+const buildXpRewardState = (
+    currentLevel: number,
+    claimedRows: Array<{ referenceId: string | null; createdAt: Date }>
+) => {
+    const claimedAtByReference = new Map(
+        claimedRows
+            .filter((row) => row.referenceId)
+            .map((row) => [row.referenceId as string, row.createdAt])
+    );
+
+    return {
+        currentLevel,
+        rewards: XP_REWARD_TIERS.map((tier) => {
+            const referenceId = getXpRewardReferenceId(tier.level);
+            const claimedAt = claimedAtByReference.get(referenceId) ?? null;
+
+            return {
+                ...tier,
+                status: claimedAt
+                    ? "claimed"
+                    : currentLevel >= tier.level
+                      ? "claimable"
+                      : "locked",
+                claimedAt: claimedAt?.toISOString() ?? null,
+            };
+        }),
+    };
 };
 
 const getCalendarMonthWindow = (date = new Date()) => {
@@ -93,6 +132,8 @@ export const getShop = async (userId: string) => {
         subscriptions,
         monthlyLimitedOrderRows,
         monthlyCoinPassOrderRows,
+        userRows,
+        xpRewardRows,
     ] = await Promise.all([
             db
                 .select({ balance: userWallets.balance })
@@ -184,11 +225,35 @@ export const getShop = async (userId: string) => {
                 )
                 .orderBy(desc(membershipOrders.createdAt))
                 .limit(1),
+            db
+                .select({ level: users.level })
+                .from(users)
+                .where(eq(users.id, userId))
+                .limit(1),
+            db
+                .select({
+                    referenceId: coinTransactions.referenceId,
+                    createdAt: coinTransactions.createdAt,
+                })
+                .from(coinTransactions)
+                .where(
+                    and(
+                        eq(coinTransactions.userId, userId),
+                        eq(coinTransactions.type, XP_REWARD_TRANSACTION_TYPE),
+                        inArray(
+                            coinTransactions.referenceId,
+                            XP_REWARD_TIERS.map((tier) =>
+                                getXpRewardReferenceId(tier.level)
+                            )
+                        )
+                    )
+                ),
         ]);
 
     const ownedBannerIds = new Set(ownedRows.map((row) => row.bannerId));
     const monthlyLimitedOrder = monthlyLimitedOrderRows[0] ?? null;
     const monthlyCoinPassOrder = monthlyCoinPassOrderRows[0] ?? null;
+    const currentLevel = Math.max(1, Number(userRows[0]?.level ?? 1));
 
     return {
         userRole,
@@ -205,8 +270,9 @@ export const getShop = async (userId: string) => {
             resetAt: getNextResetAt(),
             verificationMode: getAdRewardVerificationMode(),
         },
+        xpRewards: buildXpRewardState(currentLevel, xpRewardRows),
         membershipPlans: planRows
-            .filter((plan) => plan.currency === "INR")
+            .filter((plan) => plan.currency !== "COIN")
             .map((plan) => ({
                 id: plan.id,
                 title: plan.title,
@@ -396,6 +462,122 @@ export const claimAdReward = async (userId: string, idempotencyKey: string) => {
     }
 
     await creditAdReward(userId, idempotencyKey);
+    return getShop(userId);
+};
+
+export const claimXpReward = async (
+    userId: string,
+    level: number,
+    idempotencyKey: string
+) => {
+    const tier = XP_REWARD_TIERS.find((reward) => reward.level === level);
+
+    if (!tier) {
+        throw new ShopServiceError("XP reward not found", 404);
+    }
+
+    const referenceId = getXpRewardReferenceId(tier.level);
+
+    await db.transaction(async (tx) => {
+        const [user] = await tx
+            .select({ id: users.id, level: users.level })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+
+        if (!user) {
+            throw new ShopServiceError("User not found", 404);
+        }
+
+        if (Number(user.level) < tier.level) {
+            throw new ShopServiceError(
+                `Reach level ${tier.level} to collect this reward`,
+                409
+            );
+        }
+
+        await tx
+            .insert(userWallets)
+            .values({ userId })
+            .onConflictDoNothing();
+
+        const [wallet] = await tx
+            .select()
+            .from(userWallets)
+            .where(eq(userWallets.userId, userId))
+            .for("update");
+
+        if (!wallet) {
+            throw new ShopServiceError("Wallet could not be created", 500);
+        }
+
+        const [existingTransaction] = await tx
+            .select({
+                type: coinTransactions.type,
+                referenceId: coinTransactions.referenceId,
+            })
+            .from(coinTransactions)
+            .where(
+                and(
+                    eq(coinTransactions.userId, userId),
+                    eq(coinTransactions.idempotencyKey, idempotencyKey)
+                )
+            )
+            .limit(1);
+
+        if (existingTransaction) {
+            if (
+                existingTransaction.type === XP_REWARD_TRANSACTION_TYPE &&
+                existingTransaction.referenceId === referenceId
+            ) {
+                return;
+            }
+
+            throw new ShopServiceError(
+                "Idempotency key was already used for another shop action",
+                409
+            );
+        }
+
+        const [existingReward] = await tx
+            .select({ id: coinTransactions.id })
+            .from(coinTransactions)
+            .where(
+                and(
+                    eq(coinTransactions.userId, userId),
+                    eq(coinTransactions.type, XP_REWARD_TRANSACTION_TYPE),
+                    eq(coinTransactions.referenceId, referenceId)
+                )
+            )
+            .limit(1);
+
+        if (existingReward) {
+            throw new ShopServiceError("XP reward already claimed", 409);
+        }
+
+        const [updatedWallet] = await tx
+            .update(userWallets)
+            .set({
+                balance: sql`${userWallets.balance} + ${tier.rewardCoins}`,
+                updatedAt: new Date(),
+            })
+            .where(eq(userWallets.userId, userId))
+            .returning({ balance: userWallets.balance });
+
+        if (!updatedWallet) {
+            throw new ShopServiceError("Wallet could not be updated", 500);
+        }
+
+        await tx.insert(coinTransactions).values({
+            userId,
+            type: XP_REWARD_TRANSACTION_TYPE,
+            amount: tier.rewardCoins,
+            balanceAfter: updatedWallet.balance,
+            referenceId,
+            idempotencyKey,
+        });
+    });
+
     return getShop(userId);
 };
 
@@ -600,7 +782,7 @@ export const createMembershipOrder = async (
                 and(
                     eq(membershipPlans.id, planId),
                     eq(membershipPlans.active, true),
-                    eq(membershipPlans.currency, "INR")
+                    sql`${membershipPlans.currency} <> 'COIN'`
                 )
             )
             .limit(1);
@@ -691,6 +873,7 @@ export const createMembershipOrder = async (
             priceMinor: plan.priceMinor,
             currency: plan.currency,
             durationDays: plan.durationDays,
+            paddlePriceId: plan.paddlePriceId,
         },
         idempotencyKey,
         successUrl: options.successUrl,
@@ -741,6 +924,14 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
         }
 
         if (order.status === "paid") {
+            await tx
+                .update(membershipOrders)
+                .set({
+                    amountMinor: input.amountMinor,
+                    currency: input.currency,
+                    updatedAt: new Date(),
+                })
+                .where(eq(membershipOrders.id, order.id));
             return;
         }
 
@@ -773,6 +964,8 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             .update(membershipOrders)
             .set({
                 status: "paid",
+                amountMinor: input.amountMinor,
+                currency: input.currency,
                 provider: "paddle",
                 providerPaymentId: input.providerTransactionId,
                 updatedAt: new Date(),
@@ -1054,7 +1247,7 @@ export const creditPaddleCoinPackPurchase = async (input: {
     coinPackId: string;
     coins: number;
     amountMinor: number;
-    currency: "USD";
+    currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
 }) => {
@@ -1120,6 +1313,8 @@ export const creditPaddleCoinPackPurchase = async (input: {
                     .update(paddleCoinOrders)
                     .set({
                         status: "paid",
+                        amountMinor: input.amountMinor,
+                        currency: input.currency,
                         paidAt: new Date(),
                         updatedAt: new Date(),
                     })
@@ -1201,6 +1396,8 @@ export const creditPaddleCoinPackPurchase = async (input: {
             .update(paddleCoinOrders)
             .set({
                 status: "paid",
+                amountMinor: input.amountMinor,
+                currency: input.currency,
                 providerTransactionId: input.providerTransactionId,
                 paidAt: new Date(),
                 updatedAt: new Date(),

@@ -36,6 +36,20 @@ import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../st
 type Props = NativeStackScreenProps<RootStackParamList, "CreateFoodScreen">;
 
 type MicronutrientKey = keyof FoodDiaryNutrients["micro"];
+type ServingPresetValue =
+    | "100_g"
+    | "1_g"
+    | "1_kg"
+    | "1_oz"
+    | "1_lb"
+    | "100_ml"
+    | "1_cup"
+    | "1_tbsp"
+    | "1_tsp"
+    | "1_piece"
+    | "1_slice"
+    | "1_serving"
+    | "custom";
 
 const UNIT_OPTIONS: Array<FoodDiaryPickerOption<FoodDiaryServingUnit>> = [
     { value: "g", label: "Grams (g)" },
@@ -68,20 +82,46 @@ const CATEGORY_OPTIONS: Array<FoodDiaryPickerOption<FoodDiaryCategory>> = [
     { value: "fast_food", label: "Fast food" },
 ];
 
+const SERVING_PRESETS: Array<{
+    value: ServingPresetValue;
+    label: string;
+    servingSize: string;
+    servingUnit: FoodDiaryServingUnit;
+    gramWeight: string;
+}> = [
+    { value: "100_g", label: "100 g", servingSize: "100", servingUnit: "g", gramWeight: "100" },
+    { value: "1_g", label: "1 g", servingSize: "1", servingUnit: "g", gramWeight: "1" },
+    { value: "1_kg", label: "1 kg", servingSize: "1", servingUnit: "kg", gramWeight: "1000" },
+    { value: "1_oz", label: "1 oz", servingSize: "1", servingUnit: "oz", gramWeight: "28.349523125" },
+    { value: "1_lb", label: "1 lb", servingSize: "1", servingUnit: "lb", gramWeight: "453.59237" },
+    { value: "100_ml", label: "100 ml", servingSize: "100", servingUnit: "ml", gramWeight: "100" },
+    { value: "1_cup", label: "1 cup", servingSize: "1", servingUnit: "cup", gramWeight: "240" },
+    { value: "1_tbsp", label: "1 tbsp", servingSize: "1", servingUnit: "tbsp", gramWeight: "15" },
+    { value: "1_tsp", label: "1 tsp", servingSize: "1", servingUnit: "tsp", gramWeight: "5" },
+    { value: "1_piece", label: "1 piece", servingSize: "1", servingUnit: "piece", gramWeight: "50" },
+    { value: "1_slice", label: "1 slice", servingSize: "1", servingUnit: "slice", gramWeight: "28" },
+    { value: "1_serving", label: "1 serving", servingSize: "1", servingUnit: "serving", gramWeight: "100" },
+    { value: "custom", label: "Custom", servingSize: "1", servingUnit: "serving", gramWeight: "" },
+];
+
+const SERVING_PRESET_OPTIONS: Array<FoodDiaryPickerOption<ServingPresetValue>> = SERVING_PRESETS.map(
+    ({ value, label }) => ({ value, label })
+);
+
 const MICRONUTRIENT_FIELDS: Array<{
     key: MicronutrientKey;
     label: string;
     placeholder: string;
 }> = [
-    { key: "sodium", label: "Sodium (mg)", placeholder: "Optional" },
-    { key: "potassium", label: "Potassium", placeholder: "Optional" },
-    { key: "calcium", label: "Calcium", placeholder: "Optional" },
-    { key: "iron", label: "Iron", placeholder: "Optional" },
-    { key: "vitaminA", label: "Vitamin A", placeholder: "Optional" },
-    { key: "vitaminC", label: "Vitamin C", placeholder: "Optional" },
-    { key: "vitaminD", label: "Vitamin D", placeholder: "Optional" },
-    { key: "vitaminB12", label: "Vitamin B12", placeholder: "Optional" },
-    { key: "cholesterol", label: "Cholesterol (mg)", placeholder: "Optional" },
+    { key: "sodium", label: "Sodium (mg)", placeholder: "0 if none" },
+    { key: "potassium", label: "Potassium", placeholder: "0 if none" },
+    { key: "calcium", label: "Calcium", placeholder: "0 if none" },
+    { key: "iron", label: "Iron", placeholder: "0 if none" },
+    { key: "vitaminA", label: "Vitamin A", placeholder: "0 if none" },
+    { key: "vitaminC", label: "Vitamin C", placeholder: "0 if none" },
+    { key: "vitaminD", label: "Vitamin D", placeholder: "0 if none" },
+    { key: "vitaminB12", label: "Vitamin B12", placeholder: "0 if none" },
+    { key: "cholesterol", label: "Cholesterol (mg)", placeholder: "0 if none" },
 ];
 
 const EMPTY_MICRONUTRIENTS: Record<MicronutrientKey, string> = {
@@ -102,6 +142,8 @@ const MASS_FACTORS: Partial<Record<FoodDiaryServingUnit, number>> = {
     oz: 28.349523125,
     lb: 453.59237,
 };
+
+const getServingLabel = (size: string, unit: FoodDiaryServingUnit) => `${size || "1"} ${unit}`;
 
 const parsePositive = (value: string) => {
     const numberValue = Number(value);
@@ -127,6 +169,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
     const [brandname, setBrandname] = useState("");
     const [barcode, setBarcode] = useState(scannedBarcode ?? "");
     const [category, setCategory] = useState<FoodDiaryCategory>("other");
+    const [servingPreset, setServingPreset] = useState<ServingPresetValue>("100_g");
     const [servingSize, setServingSize] = useState("100");
     const [servingUnit, setServingUnit] = useState<FoodDiaryServingUnit>("g");
     const [servingLabel, setServingLabel] = useState("100 g");
@@ -172,10 +215,51 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
             ? ""
             : String(Number(nextSize) * MASS_FACTORS[unit]!);
 
+        setServingPreset("custom");
         setServingUnit(unit);
         setServingSize(nextSize);
         setGramWeight(nextGramWeight);
-        setServingLabel(`${nextSize} ${unit}`);
+        setServingLabel(getServingLabel(nextSize, unit));
+        setFeedback("");
+    };
+
+    const handleServingPresetChange = (presetValue: ServingPresetValue) => {
+        const preset = SERVING_PRESETS.find((item) => item.value === presetValue);
+        if (!preset) {
+            return;
+        }
+
+        setServingPreset(presetValue);
+        setServingSize(preset.servingSize);
+        setServingUnit(preset.servingUnit);
+        setServingLabel(
+            presetValue === "custom"
+                ? getServingLabel(preset.servingSize, preset.servingUnit)
+                : preset.label
+        );
+        setGramWeight(preset.gramWeight);
+        setFeedback("");
+    };
+
+    const handleServingSizeChange = (value: string) => {
+        const cleanedValue = value.replace(/[^0-9.]/g, "");
+        const massFactor = MASS_FACTORS[servingUnit];
+
+        setServingPreset("custom");
+        setServingSize(cleanedValue);
+        setServingLabel(getServingLabel(cleanedValue, servingUnit));
+        if (massFactor !== undefined) {
+            const parsedValue = Number(cleanedValue);
+            setGramWeight(Number.isFinite(parsedValue) && parsedValue > 0
+                ? String(parsedValue * massFactor)
+                : "");
+        }
+        setFeedback("");
+    };
+
+    const handleGramWeightChange = (value: string) => {
+        setServingPreset("custom");
+        setGramWeight(value.replace(/[^0-9.]/g, ""));
         setFeedback("");
     };
 
@@ -186,16 +270,17 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
         const parsedProtein = parseNonNegative(protein);
         const parsedCarbs = parseNonNegative(carbs);
         const parsedFat = parseNonNegative(fat);
-        const parsedFiber = fiber.trim() ? parseNonNegative(fiber) : undefined;
-        const parsedSugar = sugar.trim() ? parseNonNegative(sugar) : undefined;
-        const parsedSaturatedFat = saturatedFat.trim() ? parseNonNegative(saturatedFat) : undefined;
-        const parsedTransFat = transFat.trim() ? parseNonNegative(transFat) : undefined;
+        const parsedFiber = parseNonNegative(fiber);
+        const parsedSugar = parseNonNegative(sugar);
+        const parsedSaturatedFat = parseNonNegative(saturatedFat);
+        const parsedTransFat = parseNonNegative(transFat);
         const parsedMicronutrients: FoodDiaryNutrients["micro"] = {};
         let hasInvalidMicronutrient = false;
 
         MICRONUTRIENT_FIELDS.forEach((field) => {
             const input = micronutrients[field.key].trim();
             if (!input) {
+                hasInvalidMicronutrient = true;
                 return;
             }
 
@@ -231,7 +316,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
             || parsedTransFat === null
             || hasInvalidMicronutrient
         ) {
-            setFeedback("Enter valid serving and nutrition values.");
+            setFeedback("Enter all nutrition values. Use 0 only when a nutrient is not present.");
             return;
         }
 
@@ -260,10 +345,10 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             protein: parsedProtein,
                             carbs: parsedCarbs,
                             fat: parsedFat,
-                            ...(parsedFiber === undefined ? {} : { fiber: parsedFiber }),
-                            ...(parsedSugar === undefined ? {} : { sugar: parsedSugar }),
-                            ...(parsedSaturatedFat === undefined ? {} : { saturatedFat: parsedSaturatedFat }),
-                            ...(parsedTransFat === undefined ? {} : { transFat: parsedTransFat }),
+                            fiber: parsedFiber,
+                            sugar: parsedSugar,
+                            saturatedFat: parsedSaturatedFat,
+                            transFat: parsedTransFat,
                         },
                         micro: parsedMicronutrients,
                     },
@@ -374,43 +459,37 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                     <View style={styles.card}>
                         <Text style={styles.sectionTitle}>Serving</Text>
                         <FoodDiaryOptionPicker
-                            label="Unit"
+                            label="Food label"
+                            title="Choose a food label"
+                            value={servingPreset}
+                            options={SERVING_PRESET_OPTIONS}
+                            onChange={handleServingPresetChange}
+                        />
+
+                        <FoodDiaryOptionPicker
+                            label="Serving unit"
                             title="Choose a serving unit"
                             value={servingUnit}
                             options={UNIT_OPTIONS}
                             onChange={handleUnitChange}
                         />
 
-                        <View style={styles.twoColumns}>
-                            <View style={styles.column}>
-                                <Text style={styles.label}>Amount</Text>
-                                <TextInput
-                                    value={servingSize}
-                                    onChangeText={setServingSize}
-                                    keyboardType="decimal-pad"
-                                    placeholder="1"
-                                    placeholderTextColor={colors.textMuted}
-                                    style={styles.input}
-                                />
-                            </View>
-                            <View style={styles.column}>
-                                <Text style={styles.label}>Serving label</Text>
-                                <TextInput
-                                    value={servingLabel}
-                                    onChangeText={setServingLabel}
-                                    placeholder="1 slice"
-                                    placeholderTextColor={colors.textMuted}
-                                    style={styles.input}
-                                />
-                            </View>
-                        </View>
+                        <Text style={styles.label}>Amount</Text>
+                        <TextInput
+                            value={servingSize}
+                            onChangeText={handleServingSizeChange}
+                            keyboardType="decimal-pad"
+                            placeholder="1"
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.input}
+                        />
 
                         {MASS_FACTORS[servingUnit] === undefined ? (
                             <>
                                 <Text style={styles.label}>Gram weight for this serving</Text>
                                 <TextInput
                                     value={gramWeight}
-                                    onChangeText={setGramWeight}
+                                    onChangeText={handleGramWeightChange}
                                     keyboardType="decimal-pad"
                                     placeholder="28"
                                     placeholderTextColor={colors.textMuted}

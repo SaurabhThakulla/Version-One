@@ -68,6 +68,7 @@ export const membershipPlans = pgTable(
         title: text("title").notNull(),
         priceMinor: integer("price_minor").notNull(),
         currency: text("currency").notNull().default("INR"),
+        paddlePriceId: text("paddle_price_id"),
         priceCoins: integer("price_coins").notNull().default(0),
         durationDays: integer("duration_days").notNull(),
         benefits: jsonb("benefits").$type<string[]>().notNull(),
@@ -81,7 +82,10 @@ export const membershipPlans = pgTable(
         check("membership_plans_price_minor_nonnegative", sql`${table.priceMinor} >= 0`),
         check("membership_plans_price_coins_nonnegative", sql`${table.priceCoins} >= 0`),
         check("membership_plans_duration_positive", sql`${table.durationDays} > 0`),
-        check("membership_plans_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
+        check(
+            "membership_plans_currency_valid",
+            sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
     ]
 );
 
@@ -158,7 +162,7 @@ export const paddleCoinOrders = pgTable(
         index("paddle_coin_orders_user_created_idx").on(table.userId, table.createdAt),
         check("paddle_coin_orders_coins_positive", sql`${table.coins} > 0`),
         check("paddle_coin_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
-        check("paddle_coin_orders_currency_valid", sql`${table.currency} = 'USD'`),
+        check("paddle_coin_orders_currency_valid", sql`${table.currency} ~ '^[A-Z]{3}$'`),
     ]
 );
 
@@ -238,7 +242,10 @@ export const membershipOrders = pgTable(
         uniqueIndex("membership_orders_provider_order_idx").on(table.providerOrderId),
         index("membership_orders_user_created_idx").on(table.userId, table.createdAt),
         check("membership_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
-        check("membership_orders_currency_valid", sql`${table.currency} in ('INR', 'COIN')`),
+        check(
+            "membership_orders_currency_valid",
+            sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
     ]
 );
 

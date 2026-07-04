@@ -133,25 +133,23 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
 
   // ── Plain message toast — floating banner that auto-dismisses ──
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => dismiss()}>
-      <Animated.View
-        pointerEvents="box-none"
-        style={[
-          styles.bannerWrap,
-          {
-            opacity: progress,
-            transform: [
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-            ],
-          },
-        ]}
-      >
-        <View style={styles.banner}>
-          <View style={styles.bannerAccent} />
-          <Text style={styles.bannerText}>{message}</Text>
-        </View>
-      </Animated.View>
-    </Modal>
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.bannerWrap,
+        {
+          opacity: progress,
+          transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+          ],
+        },
+      ]}
+    >
+      <View style={styles.banner}>
+        <View style={styles.bannerAccent} />
+        <Text style={styles.bannerText}>{message}</Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -244,7 +242,9 @@ const styles = createThemedStyles((colors) => ({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 56,
+    bottom: 150,
+    zIndex: 2147483647,
+    elevation: 24,
     alignItems: "center",
     paddingHorizontal: 16,
   },
@@ -260,10 +260,10 @@ const styles = createThemedStyles((colors) => ({
     paddingVertical: 14,
     paddingHorizontal: 16,
     shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 24,
   },
   bannerAccent: {
     width: 4,

@@ -37,14 +37,26 @@ import { getNavigationTheme } from "./src/styling/navigationTheme";
 import { useThemeStore } from "./src/store/themeStore";
 import {
   addAuraReminderActionListener,
+  refreshAuraEngagementNotifications,
   type AuraReminderAction,
 } from "./src/services/notifications/auraReminderNotification";
 import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
+import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+type OfflineSyncBridgeProps = {
+  onSyncComplete: (syncedCount: number) => void;
+  onSyncStart: (pendingCount: number) => void;
+};
+
+function OfflineSyncBridge({ onSyncComplete, onSyncStart }: OfflineSyncBridgeProps) {
+  useOfflineSync({ onSyncComplete, onSyncStart });
+  return null;
+}
 
 function App() {
   const [soraLoaded] = useSoraFonts({
@@ -62,6 +74,7 @@ function App() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
+  const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const activeWorkoutDraft = useActiveWorkoutDraftStore((state) => state.draft);
   const hydrateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.hydrateWorkoutDraft);
@@ -104,6 +117,22 @@ function App() {
 
     navigationRef.navigate("StepCounterScreen");
   }, [token]);
+
+  const handleOfflineSyncStart = useCallback((pendingCount: number) => {
+    setStatusMsg(
+      pendingCount === 1
+        ? "Syncing 1 offline update..."
+        : `Syncing ${pendingCount} offline updates...`
+    );
+  }, []);
+
+  const handleOfflineSyncComplete = useCallback((syncedCount: number) => {
+    setStatusMsg(
+      syncedCount === 1
+        ? "Offline update synced."
+        : `${syncedCount} offline updates synced.`
+    );
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -175,9 +204,12 @@ function App() {
       return;
     }
 
+    void refreshAuraEngagementNotifications();
+
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         void ensurePushRegistration();
+        void refreshAuraEngagementNotifications();
       }
     });
 
@@ -346,6 +378,10 @@ function App() {
       persistOptions={queryPersistOptions}
     >
       <SafeAreaProvider>
+        <OfflineSyncBridge
+          onSyncComplete={handleOfflineSyncComplete}
+          onSyncStart={handleOfflineSyncStart}
+        />
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}
@@ -360,7 +396,7 @@ function App() {
               setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
             }}
           >
-            <AppNavigator token={token} />
+            <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />
             <ActiveWorkoutBubble
               visible={shouldShowActiveWorkoutBubble}
               onPress={handleContinueWorkout}
@@ -374,3 +410,4 @@ function App() {
 }
 
 export default App;
+

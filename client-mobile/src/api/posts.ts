@@ -61,6 +61,23 @@ export type PostsResponse = {
     hasNextPage: boolean;
 };
 
+export type StreakStory = {
+    userId: string;
+    username: string;
+    role: UserRole | null;
+    currentStreak: number;
+    avatarUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
+};
+
+export type StreakStoriesResponse = {
+    success: boolean;
+    message: string;
+    stories: StreakStory[];
+    nextCursor: string | null;
+    hasNextPage: boolean;
+};
+
 export type PostResponse = {
     success: boolean;
     message: string;
@@ -83,6 +100,22 @@ export const getPosts = async (
     if (cursor) params.append("cursor", cursor);
 
     const response = await api.get(`/posts/get-posts?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getStreakStories = async (
+    token: string,
+    cursor: string | null,
+    seed: string
+): Promise<StreakStoriesResponse> => {
+    const params = new URLSearchParams();
+    params.append("limit", "5");
+    params.append("seed", seed);
+    if (cursor) params.append("cursor", cursor);
+
+    const response = await api.get(`/posts/streak-stories?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

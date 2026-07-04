@@ -1,0 +1,2746 @@
+{
+  "counts": {
+    "totalFoodsWithEitherField": 362,
+    "saturatedFatFieldPresent": 27,
+    "transFatFieldPresent": 361,
+    "saturatedFatGreaterThanZero": 2,
+    "transFatGreaterThanZero": 0
+  },
+  "saturatedFatGreaterThanZero": [
+    {
+      "name": "Chilli Chatka 20rs",
+      "category": "snacks",
+      "source": "open_food_facts",
+      "saturatedFat": 15.8,
+      "transFat": null
+    },
+    {
+      "name": "Guava",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0.3,
+      "transFat": 0
+    }
+  ],
+  "transFatGreaterThanZero": [],
+  "saturatedFatFieldPresent": [
+    {
+      "name": "Black Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Black Tea",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Brown Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Chilli Chatka 20rs",
+      "category": "snacks",
+      "source": "open_food_facts",
+      "saturatedFat": 15.8,
+      "transFat": null
+    },
+    {
+      "name": "Coconut Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Date Syrup",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Guava",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0.3,
+      "transFat": 0
+    },
+    {
+      "name": "Honey",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Jaggery",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Lemon Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Maple Syrup",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Nimbu Pani",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Palm Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "RICE",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rice crackers sea salt",
+      "category": "snacks",
+      "source": "open_food_facts",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rock Candy (Mishri)",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rock Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Salted Lassi",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Soda Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Stevia",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sugar Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sugarcane Juice",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Table Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Water Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Watermelon Seeds",
+      "category": "snacks",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    }
+  ],
+  "transFatFieldPresent": [
+    {
+      "name": "Aam Panna",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Adzuki Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Almond Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Aloo Beans",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Aloo Gobi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Aloo Matar",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Aloo Paratha",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Amaranth (Rajgira)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Amaranth Leaves",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Appam",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Apple",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Apricot",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ash Gourd",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Asparagus",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Avial",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Avocado",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Avocado Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Baingan Bharta",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Baingan Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bajra Roti",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Banana",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Banana Flower",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Banana Shake",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Barley (Jau)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Barnyard Millet (Sanwa)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Basmati Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bay Leaf",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Beetroot",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Beetroot Pariyal",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bengal Gram",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ber (Indian Jujube)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bhatura",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bhel Puri",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bhindi Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bitter Gourd (Karela)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Chickpeas (Kala Chana)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Coffee",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Gram (Whole Urad)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Pepper",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Black Tea",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Black-Eyed Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Black-Eyed Peas (Lobia/Chawli)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Blackberries",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Blended Vegetable Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Blueberry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bok Choy",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Boondi Raita",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Bottle Gourd (Lauki)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Broad Beans",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Broccoli",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Broken Wheat (Dalia)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Brown Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Brown Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Browntop Millet",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Brussels Sprouts",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Buckwheat (Kuttu)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cabbage",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cabbage Poriyal",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cabbage Sabzi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Canola Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Capsicum (Green Bell Pepper)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Capsicum Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cardamom",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Carrot",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Carrot Beans Poriyal",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cauliflower",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Celery",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chana Dal",
+      "category": "grains",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chana Saag",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cherry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chickpeas (Kabuli Chana)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chikoo",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chole Bhature",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Chole Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cinnamon",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cloves",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cluster Beans (Guar)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coconut",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coconut Chutney",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coconut Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coconut Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Coconut Water",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Colocasia (Arbi/Taro Root)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coriander Leaves",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Coriander Powder",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Corn (Sweet Corn)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Corn Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cornmeal",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cottonseed Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Country Crisp 4 Baies",
+      "category": "fruits",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Couscous",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cowpea",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cowpea Beans (Lobia Beans)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cranberry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cranberry Beans (Borlotti)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cucumber",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cucumber Raita",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Cumin Powder",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Curry Leaves",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Curry Powder",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Custard Apple (Sitaphal)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dahi Puri",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dal Tadka",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dalia Khichdi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Date Syrup",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Dhokla",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dosa",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dragon Fruit",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "dried bananas",
+      "category": "fruits",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Drumstick (Moringa Pods)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dry Fava Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dry Green Peas",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dry White Peas",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Dry Yellow Peas",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Elephant Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Falsa",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Fenugreek Leaves (Methi)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Field Beans (Hyacinth Beans/Val)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Fig (Fresh)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Filter Coffee",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Finger Millet (Ragi)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Flaxseed Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Foxtail Millet (Kangni)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "French Beans",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Fresh Orange Juice",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Garam Masala",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Garlic",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ginger",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Gluten Free Chapati",
+      "category": "other",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Grapes",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Grapeseed Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Chili",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Chutney",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Gram (Whole Moong)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Lentils",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Peas",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Green Tea",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Groundnut (Peanut) Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Guava",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0.3,
+      "transFat": 0
+    },
+    {
+      "name": "Hing (Asafoetida)",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Hog Plum (Amra)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Cooked Brown Rice",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Cooked White Rice",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Idli",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Jeera Rice",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Khichdi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Homestyle Lemon Rice",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Honey",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Horse Gram (Kulthi)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Indian Gooseberry (Amla)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ivy Gourd (Tindora/Kovakkai)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Jackfruit",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Jaggery",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Jaljeera",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Jamun (Java Plum)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Jowar Roti",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kadhi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kala Chana Curry",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kale",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Karela Sabzi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Karonda",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Keema Curry",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Khandvi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kidney Beans (Rajma)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kiwi",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Kodo Millet",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lauki Sabzi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Leek",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lemon",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lemon Juice",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lemon Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Lettuce",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lima Beans (Double Beans)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lime Pickle",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Little Millet (Kutki)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lobia Curry",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Longan",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lotus Stem",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Lychee",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Malai Kofta",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mandarin (Kinnow)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mango",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mango Pickle",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mango Shake",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Maple Syrup",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Masala Chai",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Masala Dosa",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Masala Maggi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Masoor Dal",
+      "category": "grains",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mayonnaise",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Methi Paratha",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Millet Flour",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mint Chutney",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mint Leaves",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Missi Roti",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mixed Dal",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mixed Pulses",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mixed Sprouts",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mixed Veg Curry",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Momos Veg",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Moon Dal",
+      "category": "grains",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Moong Dal (Split Yellow)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Moong Dal Khichdi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Moth Beans (Matki)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mulberry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mushroom",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mushroom Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Muskmelon",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mustard Leaves (Sarson)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mustard Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Mustard Sauce",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Navy Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Nimbu Pani",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "OATS",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Okra (Lady Finger/Bhindi)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Olive Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Omelette",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Onion",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Orange",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Palm Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Palm Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Pani Puri",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Papaya",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Parboiled Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Parsley",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Passion Fruit",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pav Bhaji",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Peach",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Peanut Chutney",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pear",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pearl Millet (Bajra)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Peas Pulao",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Persimmon",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Phulka",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pickle",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pigeon Pea (Toor/Arhar)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pineapple",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pinto Beans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Plain Paratha",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Plain Rasam",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Plum",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Poha",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pointed Gourd (Parwal)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pomegranate",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pomelo",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Poori",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Potato",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Prawn Curry",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Proso Millet (Cheena)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Protein Shake",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Puffed Rice (Murmura)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Pumpkin",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Puttu",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Quinoa",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Radish",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ragi Dosa",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ragi Mudde",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Raita",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rajma Masala",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rambutan",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Raspberry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rava Upma",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Raw Banana (Plantain)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Raw Papaya",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Red Banana",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Red Bell Pepper",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Red Chili Powder",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Red Lentil (Whole Masoor)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Red Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Refined Wheat Flour (Maida)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "RICE",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rice Bran Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rice crackers sea salt",
+      "category": "snacks",
+      "source": "open_food_facts",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rice Flour",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Ridge Gourd (Turai)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Roasted Chana",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rock Candy (Mishri)",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rock Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Rolled Oats",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Rye",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Safflower Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Salted Lassi",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sambar",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sambar Rice",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sarson Ka Saag",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sattu Drink",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Semolina (Sooji/Rava)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sesame Oil (Til Oil)",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sev Puri",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Snake Gourd",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Soda Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sorghum (Jowar)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Soy Sauce",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Soybean Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Soybeans",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Spinach",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Split Black Gram With Skin",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Split Chickpeas",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Split Green Gram",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sponge Gourd",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Spring Onion",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Star Fruit (Kamrakh)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Steel-Cut Oats",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Stevia",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Strawberry",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sugar",
+      "category": "sweets",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sugar Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sugarcane Juice",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Sunflower Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sweet Lassi",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sweet Lime (Mosambi)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Sweet Potato",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Table Salt",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Tamarind",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tamarind Chutney",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tandoori Roti",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tea",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Thandai",
+      "category": "beverages",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Thepla",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tinda Sabzi",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tomato",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Tomato Ketchup",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Toor Dal",
+      "category": "grains",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Turmeric Powder",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Turnip",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Uncooked roti- chapati",
+      "category": "other",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Undhiyu",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Urad Dal (Split Black Gram)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Uttapam",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Veg Biryani",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Veg Korma",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Veg Sandwich",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Vegetable Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Vegetable Pulao",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Vegetable Stew",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Vegetable Upma",
+      "category": "other",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Velvet Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Vinegar",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Walnut Oil",
+      "category": "other",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Water",
+      "category": "beverages",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Water Apple",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Watermelon",
+      "category": "fruits",
+      "source": "user",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Watermelon Seeds",
+      "category": "snacks",
+      "source": "admin",
+      "saturatedFat": 0,
+      "transFat": 0
+    },
+    {
+      "name": "Wheat",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Wheat Chapati",
+      "category": "grains",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "White Peas (Dried)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "White Rice",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "White Urad Dal (Skinless)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Whole Black Gram (Sabut Urad)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Whole Green Moong",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Whole Wheat Chapati",
+      "category": "grains",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Whole Wheat Chapati",
+      "category": "grains",
+      "source": "open_food_facts",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Whole Wheat Flour (Atta)",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Wood Apple (Bael)",
+      "category": "fruits",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Yam (Suran/Elephant Foot Yam)",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Yellow Bell Pepper",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Yellow Peas",
+      "category": "grains",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    },
+    {
+      "name": "Zucchini",
+      "category": "vegetables",
+      "source": "admin",
+      "saturatedFat": null,
+      "transFat": 0
+    }
+  ]
+}

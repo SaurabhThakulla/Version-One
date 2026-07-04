@@ -26,7 +26,9 @@ export const styles = createThemedStyles((colors) => ({
     statCard: {
         flex: 1,
         minWidth: 0,
-        backgroundColor: colors.card,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         padding: 12,
@@ -37,6 +39,7 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textTertiary,
         fontSize: 10,
         marginBottom: 6,
+        textAlign: "center",
     },
 
     statValue: {
@@ -45,6 +48,7 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 28,
         lineHeight: 28,
         marginBottom: 4,
+        textAlign: "center",
     },
 
     statNote: {
@@ -52,6 +56,7 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.body,
         fontSize: 9,
         lineHeight: 14,
+        textAlign: "center",
     },
 
     actionCard: {
@@ -79,7 +84,7 @@ export const styles = createThemedStyles((colors) => ({
 
     categoryCard: {
         width: "100%",
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: radii.card,
@@ -91,6 +96,10 @@ export const styles = createThemedStyles((colors) => ({
     categoryCardWrap: {
         position: "relative",
         marginHorizontal: -18,
+    },
+
+    categoryCardWrapActive: {
+        zIndex: 20,
     },
 
     backgroundGlowTop: {
@@ -155,6 +164,7 @@ export const styles = createThemedStyles((colors) => ({
 
     categoryContent: {
         flex: 1,
+        paddingRight: 36,
     },
 
     categoryTitle: {
@@ -206,5 +216,144 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 10,
+    },
+
+    categoryMenuButton: {
+        position: "absolute",
+        top: 12,
+        right: 12,
+        zIndex: 12,
+        width: 34,
+        height: 34,
+        borderRadius: radii.input,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    categoryMenu: {
+        position: "absolute",
+        top: 48,
+        right: 12,
+        zIndex: 14,
+        width: 136,
+        borderRadius: radii.input,
+        overflow: "hidden",
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
+    },
+
+    categoryMenuItem: {
+        minHeight: 42,
+        paddingHorizontal: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+    },
+
+    categoryMenuDivider: {
+        height: 1,
+        backgroundColor: colors.border,
+    },
+
+    categoryMenuText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
+
+    categoryMenuDangerText: {
+        color: colors.danger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
+
+    modalRoot: {
+        flex: 1,
+        backgroundColor: colors.overlay,
+        justifyContent: "center",
+        padding: 20,
+    },
+
+    modalCard: {
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.homeCardSurface,
+        padding: 18,
+    },
+
+    modalTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        fontWeight: "800",
+        marginBottom: 8,
+    },
+
+    modalText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 18,
+        marginBottom: 14,
+    },
+
+    editInput: {
+        minHeight: 48,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.background,
+        color: colors.text,
+        paddingHorizontal: 13,
+        fontFamily: fonts.body,
+        fontSize: 14,
+    },
+
+    modalActions: {
+        marginTop: 16,
+        flexDirection: "row",
+        justifyContent: "flex-end",
+        gap: 10,
+    },
+
+    modalCancelButton: {
+        minHeight: 42,
+        paddingHorizontal: 14,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    modalCancelText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
+
+    modalPrimaryButton: {
+        minHeight: 42,
+        paddingHorizontal: 16,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+
+    modalPrimaryText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
+
+    actionDisabled: {
+        opacity: 0.55,
     },
 }));

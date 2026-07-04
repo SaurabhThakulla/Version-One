@@ -106,8 +106,114 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 15,
     },
 
-    createActionWrap: {
+    storiesSection: {
         marginTop: 18,
+        marginHorizontal: -18,
+    },
+
+    storiesHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 18,
+        marginBottom: 12,
+    },
+
+    smallPostButton: {
+        height: 34,
+        paddingHorizontal: 12,
+        borderRadius: 999,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    smallPostButtonText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
+    storiesHint: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    storiesRail: {
+        paddingHorizontal: 18,
+    },
+
+    storyCard: {
+        width: 70,
+        alignItems: "center",
+        gap: 6,
+        marginRight: 12,
+    },
+
+    storyAvatarRing: {
+        width: 62,
+        height: 62,
+        borderRadius: 31,
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 2,
+        borderColor: colors.accent,
+        backgroundColor: colors.card,
+    },
+
+    storyName: {
+        width: "100%",
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        textAlign: "center",
+    },
+
+    storyStreakPill: {
+        minWidth: 38,
+        height: 20,
+        paddingHorizontal: 7,
+        borderRadius: 999,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 3,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    storyStreakText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+    },
+
+    storiesSkeletonRow: {
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: 18,
+    },
+
+    storySkeleton: {
+        width: 70,
+        height: 96,
+        borderRadius: 12,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    storyLoadingCard: {
+        width: 48,
+        height: 96,
+        alignItems: "center",
+        justifyContent: "center",
     },
 
     sectionHeader: {
@@ -181,7 +287,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     postCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: radii.card,
@@ -226,6 +332,22 @@ export const styles = createThemedStyles((colors) => ({
         height: 30,
         alignItems: "center",
         justifyContent: "center",
+        position: "relative",
+        overflow: "visible",
+    },
+
+    voteGlow: {
+        position: "absolute",
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+    },
+
+    voteParticle: {
+        position: "absolute",
+        width: 5,
+        height: 5,
+        borderRadius: 999,
     },
 
     voteInfinityMark: {

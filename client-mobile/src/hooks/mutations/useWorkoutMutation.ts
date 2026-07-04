@@ -9,6 +9,7 @@ import {
     deleteWorkoutSplit,
     finishWorkoutSession,
     startWorkoutSession,
+    updateWorkoutExercise,
     updateWorkoutSet,
 } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
@@ -96,6 +97,34 @@ export function useCreateWorkoutExerciseMutation() {
             orderIndex?: number;
         }) {
             return createWorkoutExercise(requireToken(token), payload.splitId, {
+                exerciseCatalogId: payload.exerciseCatalogId,
+                title: payload.title,
+                targetMuscle: payload.targetMuscle,
+                orderIndex: payload.orderIndex,
+            });
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
+        },
+    });
+}
+
+export function useUpdateWorkoutExerciseMutation() {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: {
+            splitId: string;
+            exerciseId: string;
+            exerciseCatalogId?: string | null;
+            title?: string;
+            targetMuscle?: string;
+            orderIndex?: number;
+        }) {
+            return updateWorkoutExercise(requireToken(token), payload.exerciseId, {
                 exerciseCatalogId: payload.exerciseCatalogId,
                 title: payload.title,
                 targetMuscle: payload.targetMuscle,

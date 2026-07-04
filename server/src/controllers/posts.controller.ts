@@ -3,7 +3,7 @@ import express from "express"
 import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
-import { posts, users, postVotes, userProfile, profileFrames } from "../db/schema.js";
+import { posts, users, postVotes, userProfile, profileFrames, streaks } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
@@ -18,6 +18,12 @@ type PostParams = {
 type GetPostsQuery = {
     limit?: string
     cursor?: string
+}
+
+type GetStreakStoriesQuery = {
+    limit?: string
+    cursor?: string
+    seed?: string
 }
 
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
@@ -182,6 +188,80 @@ PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
         return res.status(500).json({
             success: false,
             message: "Failed to fetch voted posts",
+        });
+    }
+});
+
+PostsRouter.get("/streak-stories", async (req: Request<Record<string, never>, unknown, unknown, GetStreakStoriesQuery>, res: Response) => {
+    try {
+        const parsedLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : Number.NaN;
+        const limit = Math.min(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 5, 20);
+        const parsedCursor = req.query.cursor ? Number.parseInt(req.query.cursor, 10) : Number.NaN;
+        const offset = Number.isFinite(parsedCursor) && parsedCursor > 0 ? parsedCursor : 0;
+        const seed = typeof req.query.seed === "string" && req.query.seed.trim()
+            ? req.query.seed.trim().slice(0, 80)
+            : new Date().toISOString();
+        const streakSummary = db
+            .select({
+                userId: streaks.userId,
+                currentStreak: sql<number>`MAX(${streaks.currentStreak})::int`.as("current_streak"),
+            })
+            .from(streaks)
+            .groupBy(streaks.userId)
+            .as("streak_summary");
+
+        const storyRows = await db
+            .select({
+                userId: users.id,
+                username: users.username,
+                role: users.role,
+                currentStreak: streakSummary.currentStreak,
+                avatarUrl: userProfile.avatarUrl,
+                frameId: profileFrames.id,
+                frameName: profileFrames.name,
+                frameImageUrl: profileFrames.imageUrl,
+                framePriceCoins: profileFrames.priceCoins,
+            })
+            .from(users)
+            .innerJoin(streakSummary, eq(users.id, streakSummary.userId))
+            .leftJoin(userProfile, eq(users.id, userProfile.userId))
+            .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
+            .where(sql`${streakSummary.currentStreak} > 0`)
+            .orderBy(sql`md5(${users.id}::text || ${seed})`)
+            .offset(offset)
+            .limit(limit + 1);
+
+        const hasNextPage = storyRows.length > limit;
+        const pageRows = hasNextPage ? storyRows.slice(0, limit) : storyRows;
+        const stories = pageRows.map((story) => ({
+            userId: story.userId,
+            username: story.username,
+            role: story.role,
+            currentStreak: story.currentStreak,
+            avatarUrl: story.avatarUrl,
+            activeFrame:
+                story.frameId && story.frameName && story.frameImageUrl
+                    ? {
+                        id: story.frameId,
+                        name: story.frameName,
+                        imageUrl: story.frameImageUrl,
+                        priceCoins: story.framePriceCoins ?? 0,
+                    }
+                    : null,
+        }));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched streak stories",
+            stories,
+            nextCursor: hasNextPage ? String(offset + limit) : null,
+            hasNextPage,
+        });
+    } catch (error) {
+        console.error("Failed to fetch streak stories:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch streak stories",
         });
     }
 });

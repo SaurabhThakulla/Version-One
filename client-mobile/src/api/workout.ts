@@ -177,6 +177,19 @@ export const createWorkoutExercise = async (
     return response.data;
 };
 
+export const updateWorkoutExercise = async (
+    token: string,
+    exerciseId: string,
+    payload: { exerciseCatalogId?: string | null; title?: string; targetMuscle?: string; orderIndex?: number }
+): Promise<{ success: boolean; message: string; exercise?: WorkoutExercise }> => {
+    const response = await api.put(
+        `/workouts/exercises/${exerciseId}`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
 export const createWorkoutSet = async (
     token: string,
     exerciseId: string,

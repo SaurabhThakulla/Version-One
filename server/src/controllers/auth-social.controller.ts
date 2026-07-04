@@ -10,7 +10,7 @@ import { issueAuthTokens } from "../services/auth-token.service.js";
 const googleClient = new OAuth2Client();
 
 type GoogleProfile = { sub: string; email: string; name: string | undefined };
-type AppUser = { id: string; username: string; email: string; role: string };
+type AppUser = { id: string; username: string; email: string; role: string; onboardingCompleted: boolean };
 
 // Find-or-create the app user for a verified Google profile, then return the
 // public user shape. Shared by the POST token endpoint and the browser code flow.
@@ -40,7 +40,7 @@ async function upsertGoogleUser({ sub: googleId, email, name }: GoogleProfile): 
 
     await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
 
-    return { id: user.id, username: user.username, email: user.email, role: user.role };
+    return { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
 }
 
 async function getGoogleUserInfo(idToken?: string, accessToken?: string): Promise<{ sub: string; email: string; name: string | undefined } | null> {
@@ -91,6 +91,7 @@ export const googleLogin = async (req: Request, res: Response) => {
             success: true,
             ...authTokens,
             user,
+            onboardingCompleted: user.onboardingCompleted,
             message: "Login successful",
         });
     } catch (error) {
@@ -323,13 +324,14 @@ export const facebookLogin = async (req: Request, res: Response) => {
         }
 
         await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
-        const responseUser = { id: user.id, username: user.username, email: user.email, role: user.role };
+        const responseUser = { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
         const authTokens = issueAuthTokens(responseUser);
 
         return res.status(200).json({
             success: true,
             ...authTokens,
             user: responseUser,
+            onboardingCompleted: user.onboardingCompleted,
             message: "Login successful",
         });
     } catch (error) {

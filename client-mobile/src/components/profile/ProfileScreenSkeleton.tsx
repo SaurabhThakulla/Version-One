@@ -156,7 +156,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         marginBottom: 12,
     },
     banner: {
@@ -166,6 +166,7 @@ const styles = createThemedStyles((colors) => ({
         borderBottomColor: colors.border,
     },
     profileContent: {
+        backgroundColor: colors.homeCardSurface,
         paddingHorizontal: 14,
         paddingBottom: 14,
     },
@@ -178,7 +179,7 @@ const styles = createThemedStyles((colors) => ({
     avatarShell: {
         padding: 3,
         borderRadius: 999,
-        backgroundColor: colors.card,
+        backgroundColor: colors.surfaceMuted,
     },
     avatar: {
         width: 76,
@@ -238,7 +239,7 @@ const styles = createThemedStyles((colors) => ({
     },
     miniCard: {
         flex: 1,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -264,7 +265,7 @@ const styles = createThemedStyles((colors) => ({
         height: 10,
     },
     detailCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -322,7 +323,7 @@ const styles = createThemedStyles((colors) => ({
     statCard: {
         flex: 1,
         minHeight: 90,
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -340,7 +341,7 @@ const styles = createThemedStyles((colors) => ({
         height: 10,
     },
     sectionCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -367,7 +368,7 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
     },
     weeklyCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,
@@ -401,7 +402,7 @@ const styles = createThemedStyles((colors) => ({
         height: 9,
     },
     postsCard: {
-        backgroundColor: colors.card,
+        backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 0,

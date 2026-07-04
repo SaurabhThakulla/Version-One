@@ -37,6 +37,7 @@ export default function WorkoutScreen() {
     const [error, setError] = useState<string | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
+    const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const totalSets = splits.reduce(
@@ -45,7 +46,6 @@ export default function WorkoutScreen() {
     );
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
-    const splitColors = [colors.accent];
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
 
@@ -205,6 +205,18 @@ export default function WorkoutScreen() {
 
             if (!response.success || (!response.split && !response.splitId)) {
                 setError(response.message || "Failed to create split");
+                return;
+            }
+
+            const createdSplitId = response.split?.id ?? response.splitId;
+            const createdSplitTitle = response.split?.title ?? splitTitle;
+            if (createdSplitId) {
+                requestAnimationFrame(() => {
+                    navigation.navigate("WorkoutExerciseSelectScreen", {
+                        splitId: createdSplitId,
+                        splitTitle: createdSplitTitle,
+                    });
+                });
             }
         } catch (createError) {
             console.error("Failed to create split:", createError);
@@ -251,6 +263,19 @@ export default function WorkoutScreen() {
         navigation.navigate("Main", { initialTab: "Home" });
     };
 
+    const openAddExerciseForSplit = (split: WorkoutSplit) => {
+        setSplitMenuTarget(null);
+        navigation.navigate("WorkoutExerciseSelectScreen", {
+            splitId: split.id,
+            splitTitle: split.title,
+        });
+    };
+
+    const requestDeleteSplit = (split: WorkoutSplit) => {
+        setSplitMenuTarget(null);
+        setPendingDeleteSplit(split);
+    };
+
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowTop} />
@@ -263,7 +288,14 @@ export default function WorkoutScreen() {
                         </TouchableOpacity>
                         <Text style={styles.sectionTitle}>Your Splits</Text>
                     </View>
-                    <Text style={styles.sectionRight}>{splits.length} total</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.headerBreakdownButton}
+                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                    >
+                        <Ionicons name="analytics-outline" size={14} color={colors.onAccent} />
+                        <Text style={styles.headerBreakdownText}>Breakdown</Text>
+                    </TouchableOpacity>
                 </View>
 
                 <CreateActionCard
@@ -275,31 +307,27 @@ export default function WorkoutScreen() {
                     buttonText="Create Split"
                     submitText="Create"
                     onCreate={handleCreateSplit}
+                    style={styles.createSplitCard}
                 />
-                <TouchableOpacity
-                    activeOpacity={0.86}
-                    style={styles.breakdownButton}
-                    onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                >
-                    <Ionicons name="analytics-outline" size={18} color={colors.onAccent} />
-                    <Text style={styles.breakdownButtonText}>Workout Breakdown</Text>
-                </TouchableOpacity>
-
-                <View style={styles.statsRow}>
-                    <View style={styles.statCard}>
-                        <Text style={styles.statLabel}>Total</Text>
-                        <Text style={styles.statValue}>{splits.length}</Text>
-                        <Text style={styles.statNote}>splits queued</Text>
+                <View style={styles.statsPill}>
+                    <View style={styles.statSegment}>
+                        <Text style={styles.statSegmentValue}>{splits.length}</Text>
+                        <Text style={styles.statSegmentLabel}>Splits</Text>
                     </View>
-                    <View style={styles.statCard}>
-                        <Text style={styles.statLabel}>Exercises</Text>
-                        <Text style={styles.statValue}>{totalExercises}</Text>
-                        <Text style={styles.statNote}>{totalSets} sets saved</Text>
+                    <View style={styles.statSegmentDivider} />
+                    <View style={styles.statSegment}>
+                        <Text style={styles.statSegmentValue}>{totalExercises}</Text>
+                        <Text style={styles.statSegmentLabel}>Exercises</Text>
                     </View>
-                    <View style={styles.statCard}>
-                        <Text style={styles.statLabel}>Active</Text>
-                        <Text style={styles.statValue}>{hasActiveWorkout ? 1 : 0}</Text>
-                        <Text style={styles.statNote}>running now</Text>
+                    <View style={styles.statSegmentDivider} />
+                    <View style={styles.statSegment}>
+                        <Text style={styles.statSegmentValue}>{totalSets}</Text>
+                        <Text style={styles.statSegmentLabel}>Sets</Text>
+                    </View>
+                    <View style={styles.statSegmentDivider} />
+                    <View style={styles.statSegment}>
+                        <Text style={styles.statSegmentValue}>{hasActiveWorkout ? 1 : 0}</Text>
+                        <Text style={styles.statSegmentLabel}>Live</Text>
                     </View>
                 </View>
 
@@ -319,89 +347,83 @@ export default function WorkoutScreen() {
                     </View>
                 ) : (
                     <View style={styles.routineList}>
-                        {splits.map((split, index) => {
-                            const splitColor = splitColors[index % splitColors.length];
+                        {splits.map((split) => {
+                            const exerciseCount = split.exercises.length;
                             const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
-                            const progress = Math.min(100, split.exercises.length * 20);
+                            const exerciseLabel = exerciseCount === 1 ? "exercise" : "exercises";
+                            const setLabel = setCount === 1 ? "set" : "sets";
+                            const isTemp = split.id.startsWith("temp-");
+                            const isMutating = mutatingSplitId === split.id;
 
                             return (
                                 <View key={split.id} style={styles.routineCardWrap}>
-                                    <View style={styles.routineCard}>
-                                        <View style={[styles.cardAccent, { backgroundColor: `${splitColor}26` }]} />
-
+                                    <View style={styles.routineRow}>
                                         <TouchableOpacity
+                                            style={styles.routineRowMain}
                                             activeOpacity={0.82}
-                                            disabled={split.id.startsWith("temp-") || mutatingSplitId === split.id}
+                                            disabled={isTemp || isMutating}
                                             onPress={() => handleViewRoutine(split)}
                                         >
-                                            <View style={styles.routineTopRow}>
-                                                <View style={[styles.routineIcon, { backgroundColor: splitColor }]}>
-                                                    <Text style={styles.routineIconText}>
-                                                        {split.title.substring(0, 2).toUpperCase()}
-                                                    </Text>
-                                                </View>
-
-                                                <View style={styles.routineCopy}>
-                                                    <Text style={styles.routineTitle}>{split.title}</Text>
-                                                    <Text style={styles.routineDescription}>
-                                                        {split.description?.trim() || "Tap to view exercises and sets"}
-                                                    </Text>
-                                                </View>
+                                            <View style={styles.rowIconTile}>
+                                                <Ionicons name="barbell-outline" size={22} color={colors.accent} />
                                             </View>
-
-                                            <View style={styles.progressBar}>
-                                                <View
-                                                    style={[
-                                                        styles.progressFill,
-                                                        {
-                                                            width: `${progress}%` as `${number}%`,
-                                                            backgroundColor: splitColor,
-                                                        },
-                                                    ]}
-                                                />
+                                            <View style={styles.rowCopy}>
+                                                <Text style={styles.rowTitle} numberOfLines={1}>{split.title}</Text>
+                                                <Text style={styles.rowMeta} numberOfLines={1}>
+                                                    {exerciseCount} {exerciseLabel}
+                                                    <Text style={styles.rowMetaDot}>  ·  </Text>
+                                                    {setCount} {setLabel}
+                                                </Text>
                                             </View>
-
-                                            <View style={styles.progressBottom}>
-                                                <Text style={styles.progressText}>{split.exercises.length} exercises</Text>
-                                                <Text style={[styles.progressText, { color: splitColor }]}>{progress}%</Text>
-                                                <Text style={styles.progressText}>{setCount} sets</Text>
-                                            </View>
-
-                                            {split.exercises.length > 0 && (
-                                                <View style={styles.previewChipsRow}>
-                                                    {split.exercises.slice(0, 3).map((exercise) => (
-                                                        <View key={exercise.id} style={styles.previewChip}>
-                                                            <Text style={styles.previewChipText}>{exercise.title}</Text>
-                                                        </View>
-                                                    ))}
-                                                </View>
-                                            )}
                                         </TouchableOpacity>
 
-                                        <TouchableOpacity
-                                            activeOpacity={0.86}
-                                            style={styles.routineButton}
-                                            disabled={
-                                                split.id.startsWith("temp-") ||
-                                                mutatingSplitId === split.id ||
-                                                startSessionMutation.isPending
-                                            }
-                                            onPress={async () => {
-                                                await requestStartRoutine(split);
-                                            }}
-                                        >
-                                            <Text style={styles.routineButtonText}>Start Split</Text>
-                                            <Ionicons name="arrow-forward-outline" size={17} color={colors.onAccent} />
-                                        </TouchableOpacity>
+                                        <View style={styles.rowActions}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.86}
+                                                style={[styles.rowPlay, (isTemp || isMutating || startSessionMutation.isPending) && styles.rowPlayDisabled]}
+                                                disabled={isTemp || isMutating || startSessionMutation.isPending}
+                                                onPress={async () => {
+                                                    await requestStartRoutine(split);
+                                                }}
+                                            >
+                                                <Ionicons name="play" size={20} color={colors.onAccent} />
+                                            </TouchableOpacity>
+
+                                            <TouchableOpacity
+                                                activeOpacity={0.82}
+                                                onPress={() => setSplitMenuTarget((current) =>
+                                                    current?.id === split.id ? null : split
+                                                )}
+                                                style={styles.rowMore}
+                                                disabled={isMutating}
+                                            >
+                                                <Ionicons name="ellipsis-vertical" size={20} color={colors.textSecondary} />
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
 
-                                    <TouchableOpacity
-                                        onPress={() => setPendingDeleteSplit(split)}
-                                        style={styles.moreButton}
-                                        disabled={mutatingSplitId === split.id}
-                                    >
-                                        <Ionicons name="trash" size={18} color={colors.danger} />
-                                    </TouchableOpacity>
+                                    {splitMenuTarget?.id === split.id && (
+                                        <View style={styles.inlineMenu}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.86}
+                                                onPress={() => openAddExerciseForSplit(split)}
+                                                style={styles.inlineMenuItem}
+                                            >
+                                                <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
+                                                <Text style={styles.inlineMenuText}>Add Exercises</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                activeOpacity={0.86}
+                                                onPress={() => requestDeleteSplit(split)}
+                                                style={[styles.inlineMenuItem, styles.inlineMenuDangerItem]}
+                                            >
+                                                <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                                <Text style={[styles.inlineMenuText, styles.inlineMenuDangerText]}>
+                                                    Delete Split
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
                                 </View>
                             );
                         })}

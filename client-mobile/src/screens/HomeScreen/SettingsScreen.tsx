@@ -20,6 +20,7 @@ import { getMyVotedPosts, POST_TAGS, type Post } from "../../api/posts";
 import type { Profile, ProfileImagePayload } from "../../api/profile";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
+import SavablePostCard from "../../components/profile/SavablePostCard";
 import ProfilePostsList, {
     ProfilePostListItem,
 } from "../../components/profile/ProfilePostsList";
@@ -40,6 +41,7 @@ import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useProfileFramesQuery, useShopQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { useAuthStore } from "../../store/authStore";
+import { EMPTY_SAVED_POSTS, useSavedPostsStore } from "../../store/savedPostsStore";
 import { useThemeStore } from "../../store/themeStore";
 import { styles } from "../../styling/Page/profileStyles";
 import { colors } from "../../styling/theme";
@@ -56,7 +58,7 @@ import {
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsView = "settings" | "activity";
-type ActivityPanel = "menu" | "posts" | "votes";
+type ActivityPanel = "menu" | "posts" | "votes" | "saved";
 
 function getPostTimeLabel(createdAt: string) {
     const hoursAgo = Math.floor((Date.now() - new Date(createdAt).getTime()) / 36e5);
@@ -75,6 +77,13 @@ export default function SettingsScreen() {
     const navigation = useNavigation<NavigationProp>();
     const token = useAuthStore((state) => state.accessToken);
     const clearToken = useAuthStore((state) => state.clearToken);
+    const savedPostsUserId = useAuthStore((state) => state.user?.id ?? null);
+    const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
+    const savedPosts = useSavedPostsStore((state) =>
+        savedPostsUserId
+            ? state.savedByUser[savedPostsUserId] ?? EMPTY_SAVED_POSTS
+            : EMPTY_SAVED_POSTS
+    );
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const profileQuery = useProfileQuery();
@@ -120,6 +129,10 @@ export default function SettingsScreen() {
             setIsPrivateAccount(profile.isPrivate);
         }
     }, [profile?.isPrivate]);
+
+    useEffect(() => {
+        void hydrateSavedPosts(savedPostsUserId);
+    }, [hydrateSavedPosts, savedPostsUserId]);
 
     useEffect(() => {
         let isMounted = true;
@@ -254,24 +267,24 @@ export default function SettingsScreen() {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable AURA reminders.");
+                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("AURA reminders enabled.");
+                setToastMsg("Aurax.Fit reminders enabled.");
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("AURA reminders disabled.");
+            setToastMsg("Aurax.Fit reminders disabled.");
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update AURA reminders. Please try again.");
+            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -554,6 +567,7 @@ export default function SettingsScreen() {
         if (view === "settings") return "Settings and activity";
         if (activityPanel === "posts") return "My posts";
         if (activityPanel === "votes") return "My votes";
+        if (activityPanel === "saved") return "Saved posts";
         return "My activity";
     })();
 
@@ -745,7 +759,7 @@ export default function SettingsScreen() {
                                         </View>
                                         <View style={styles.settingsActionCopy}>
                                             <Text style={styles.settingsActionTitle}>
-                                                AURA reminder
+                                                Aurax.Fit reminder
                                             </Text>
                                             <Text style={styles.settingsActionSubtitle}>
                                                 Get progress reminders every 3 hours.
@@ -765,7 +779,7 @@ export default function SettingsScreen() {
                                             ) : null}
                                         </View>
                                         <Switch
-                                            accessibilityLabel="AURA Reminder"
+                                            accessibilityLabel="Aurax.Fit Reminder"
                                             disabled={
                                                 isAuraReminderLoading ||
                                                 isAuraReminderUpdating
@@ -919,10 +933,56 @@ export default function SettingsScreen() {
                                 </View>
                                 <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
                             </TouchableOpacity>
+
+                            <Text style={styles.settingsSectionTitle}>Saved</Text>
+                            <TouchableOpacity
+                                activeOpacity={0.84}
+                                style={styles.settingsAction}
+                                onPress={() => setActivityPanel("saved")}
+                            >
+                                <View style={styles.settingsActionIcon}>
+                                    <Ionicons name="bookmark-outline" size={22} color={colors.text} />
+                                </View>
+                                <View style={styles.settingsActionCopy}>
+                                    <Text style={styles.settingsActionTitle}>Saved posts</Text>
+                                    <Text style={styles.settingsActionSubtitle}>
+                                        {savedPosts.length} {savedPosts.length === 1 ? "post" : "posts"}
+                                    </Text>
+                                </View>
+                                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                            </TouchableOpacity>
                         </>
                     ) : (
                         <>
-                            {activityPanel === "posts" ? (
+                            {activityPanel === "saved" ? (
+                                <View style={styles.settingsFeedList}>
+                                    <View style={[styles.postsHeader, styles.settingsFeedHeader]}>
+                                        <Text style={styles.postsTitle}>Saved posts</Text>
+                                        <Text style={styles.postsCount}>
+                                            {savedPosts.length} {savedPosts.length === 1 ? "post" : "posts"}
+                                        </Text>
+                                    </View>
+                                    {savedPosts.length === 0 ? (
+                                        <Text style={styles.emptyText}>No saved posts yet</Text>
+                                    ) : (
+                                        savedPosts.map(({ post }) => (
+                                            <View key={post.id} style={styles.settingsFeedItem}>
+                                                <SavablePostCard
+                                                    post={post}
+                                                    initials={getInitials(post.username)}
+                                                    onToggleSaved={(saved) =>
+                                                        setToastMsg(
+                                                            saved
+                                                                ? "Saved to your collection"
+                                                                : "Removed from saved"
+                                                        )
+                                                    }
+                                                />
+                                            </View>
+                                        ))
+                                    )}
+                                </View>
+                            ) : activityPanel === "posts" ? (
                                 <View style={styles.settingsFeedList}>
                                     <View style={[styles.postsHeader, styles.settingsFeedHeader]}>
                                         <Text style={styles.postsTitle}>My Posts</Text>
@@ -1047,7 +1107,7 @@ export default function SettingsScreen() {
                 onRequestClose={closeDeletePost}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
+                    <View style={styles.confirmModalCard}>
                         <Text style={styles.editModalTitle}>Delete Post?</Text>
                         <Text style={styles.deleteConfirmText}>
                             Are you sure you want to delete this post? This action cannot be undone.
@@ -1082,7 +1142,7 @@ export default function SettingsScreen() {
                 onRequestClose={() => setIsDeleteAccountVisible(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
+                    <View style={styles.confirmModalCard}>
                         <Text style={styles.editModalTitle}>Delete Account?</Text>
                         <Text style={styles.deleteConfirmText}>
                             This will permanently delete your account and sign you out.
@@ -1241,7 +1301,7 @@ export default function SettingsScreen() {
                                     onImagePicked={handleAvatarPicked}
                                     onError={setToastMsg}
                                 />
-                                {/* Banner uploading is web/admin-only (Shop Banners in
+                                {/* Banner uploading is web/admin-only (Rewards banners in
                                     the dashboard); the app only equips purchased banners. */}
                             </View>
 
@@ -1366,7 +1426,7 @@ export default function SettingsScreen() {
                                     <View style={styles.catalogEmptyState}>
                                         <Ionicons name="images-outline" size={18} color={colors.textSecondary} />
                                         <Text style={styles.catalogEmptyText}>
-                                            No owned banners yet. Unlock one in the shop to activate it here.
+                                            No owned banners yet. Unlock one in Rewards to activate it here.
                                         </Text>
                                     </View>
                                 ) : null}
@@ -1473,7 +1533,7 @@ export default function SettingsScreen() {
                                     <View style={styles.catalogEmptyState}>
                                         <Ionicons name="scan-outline" size={18} color={colors.textSecondary} />
                                         <Text style={styles.catalogEmptyText}>
-                                            No owned frames yet. Unlock one in the shop to activate it here.
+                                            No owned frames yet. Unlock one in Rewards to activate it here.
                                         </Text>
                                     </View>
                                 ) : null}

@@ -73,9 +73,10 @@ const ThemeAwareNewPasswordScreen = withThemeRefresh(NewPasswordScreen);
 
 type AppNavigatorProps = {
     token: string | null;
+    pendingSignupOnboarding: boolean;
 };
 
-export default function AppNavigator({ token }: AppNavigatorProps) {
+export default function AppNavigator({ token, pendingSignupOnboarding }: AppNavigatorProps) {
     const stackScreenOptions = getStackScreenOptions();
     const foodStackScreenOptions = getFoodStackScreenOptions();
     const foodEntryStackScreenOptions = getFoodEntryStackScreenOptions();
@@ -84,7 +85,7 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
     return (
         <Stack.Navigator
             key={token ? "authenticated" : "guest"}
-            initialRouteName={token ? "Main" : "AuthLanding"}
+            initialRouteName={token ? pendingSignupOnboarding ? "PreSignup" : "Main" : "AuthLanding"}
             screenOptions={stackScreenOptions}
         >
             {/* ── Shared overlay screens (accessible from both states) ── */}
@@ -161,6 +162,11 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
             {token ? (
                 <>
                     <Stack.Screen
+                        name="PreSignup"
+                        component={ThemeAwarePreSignupScreen}
+                        options={{ sheetResizeAnimationEnabled: false }}
+                    />
+                    <Stack.Screen
                         name="Main"
                         component={ThemeAwareMainShell}
                         options={{ sheetResizeAnimationEnabled: false }}
@@ -205,11 +211,7 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
                         name="SignupDetails"
                         component={ThemeAwareSignupDetailsScreen}
                     />
-                    <Stack.Screen
-                        name="PreSignup"
-                        component={ThemeAwarePreSignupScreen}
-                        options={{ sheetResizeAnimationEnabled: false }}
-                    />
+
                     {/* Reset password flow: forgot → OTP → new password */}
                     <Stack.Screen
                         name="ForgotPassword"
@@ -228,3 +230,5 @@ export default function AppNavigator({ token }: AppNavigatorProps) {
         </Stack.Navigator>
     );
 }
+
+

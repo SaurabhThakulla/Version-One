@@ -32,20 +32,24 @@ export function useCategoriesQuery() {
     });
 }
 
-export function useTasksQuery(categoryId?: string | null) {
+export function useTasksQuery(
+    categoryId?: string | null,
+    date?: string | null,
+    currentDate?: string | null
+) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
 
     return useQuery({
-        queryKey: queryKeys.tasks.byCategory(categoryId),
+        queryKey: queryKeys.tasks.byCategory(categoryId, date),
         enabled: Boolean(token && categoryId),
         queryFn: function () {
             if (!token || !categoryId) {
                 throw new Error("Missing task query input");
             }
 
-            return getTasks(token, categoryId);
+            return getTasks(token, categoryId, date ?? undefined, currentDate ?? undefined);
         },
     });
 }

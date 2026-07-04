@@ -30,13 +30,18 @@ import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
-import type { Profile, ProfileImagePayload } from "../../api/profile";
+import type {
+    Profile,
+    ProfileDetailMetricsByTimeframe,
+    ProfileDetailTimeframe,
+    ProfileImagePayload,
+} from "../../api/profile";
 import { getMyVotedPosts } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
-import { WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
+import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
-import { useWorkoutCatalogQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useDeleteAccountMutation,
@@ -66,7 +71,7 @@ export type ProfileMetric = {
     value: number;
 };
 
-type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year";
+type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
 
 type DetailChartCardProps = {
     title: string;
@@ -75,12 +80,13 @@ type DetailChartCardProps = {
     fill: string;
     metrics: ProfileMetric[];
     expandedMetrics: ProfileMetric[];
+    timeframeMetrics?: Partial<Record<DetailTimeframe, DetailChartMetrics>>;
     isExpanded: boolean;
     onToggleExpanded: () => void;
     isFreemium?: boolean;
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
-    normalizeGraphShape?: boolean;
+    hideDetailsButton?: boolean;
 };
 
 type ProfileScreenProps = {
@@ -91,11 +97,20 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 type ActivityPanel = "menu" | "posts" | "votes";
 
-const DETAIL_TIMEFRAMES: DetailTimeframe[] = [
-    "Last week",
-    "Last month",
-    "Last 3 months",
-    "Last year",
+type DetailChartMetrics = {
+    metrics: ProfileMetric[];
+    expandedMetrics: ProfileMetric[];
+};
+
+const DETAIL_TIMEFRAME_OPTIONS: Array<{
+    label: DetailTimeframe;
+    key: ProfileDetailTimeframe;
+}> = [
+    { label: "Last week", key: "last_week" },
+    { label: "Last month", key: "last_month" },
+    { label: "Last 3 months", key: "last_3_months" },
+    { label: "Last year", key: "last_year" },
+    { label: "Lifetime", key: "lifetime" },
 ];
 
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
@@ -177,6 +192,82 @@ const padDatePart = (value: number) => String(value).padStart(2, "0");
 const getLocalDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
 
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAY_INDEX_BY_LABEL = WEEKDAY_LABELS.reduce<Record<string, number>>(
+    (labels, label, index) => {
+        labels[label.toLowerCase()] = index;
+        return labels;
+    },
+    {
+        sunday: 0,
+        monday: 1,
+        tuesday: 2,
+        wednesday: 3,
+        thursday: 4,
+        friday: 5,
+        saturday: 6,
+    }
+);
+
+type WeeklyActivityPoint = Profile["weeklyActivity"][number] & {
+    date?: string | null;
+};
+
+function buildWeeklyActivitySeries(
+    weeklyActivity: WeeklyActivityPoint[] | undefined,
+    today = new Date()
+) {
+    const days = Array.from({ length: 7 }, (_, offset) => {
+        const date = new Date(today);
+        date.setDate(today.getDate() - (6 - offset));
+
+        return {
+            label: WEEKDAY_LABELS[date.getDay()],
+            dateKey: getLocalDateKey(date),
+            weekday: date.getDay(),
+        };
+    });
+
+    const values = days.map(() => 0);
+
+    weeklyActivity?.forEach((entry) => {
+        const count = Number(entry.count);
+
+        if (!Number.isFinite(count) || count <= 0) {
+            return;
+        }
+
+        const dateKey = entry.date?.slice(0, 10);
+        const dateIndex = dateKey
+            ? days.findIndex((day) => day.dateKey === dateKey)
+            : -1;
+
+        if (dateIndex >= 0) {
+            values[dateIndex] += count;
+            return;
+        }
+
+        const dayLabel = entry.day.trim().toLowerCase();
+        const weekday = WEEKDAY_INDEX_BY_LABEL[dayLabel.slice(0, 3)]
+            ?? WEEKDAY_INDEX_BY_LABEL[dayLabel];
+
+        if (weekday === undefined) {
+            return;
+        }
+
+        const weekdayIndex = days.findIndex((day) => day.weekday === weekday);
+
+        if (weekdayIndex >= 0) {
+            values[weekdayIndex] += count;
+        }
+    });
+
+    return {
+        days: days.map((day) => day.label),
+        values,
+    };
+}
+
 const NUTRIENT_TARGETS = {
     fiber: 30,
     sugar: 50,
@@ -215,6 +306,9 @@ const EXPANDED_DIET_NUTRIENTS: Array<{
 ];
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+const clampRecoveryScore = (value: number) => Math.max(30, Math.min(100, Math.round(value)));
+const RECOVERY_LOOKBACK_DAYS = 7;
+const RECOVERY_LOOKBACK_MS = RECOVERY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 
 function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
     const seenLabels = new Set<string>();
@@ -270,11 +364,18 @@ function getNutrientValue(
     const snapshot = meal.nutrientsSnapshot as FoodDiaryNutrientSnapshot | null | undefined;
     const groupValue = snapshot?.[group];
 
-    if (!groupValue || typeof groupValue !== "object") {
-        return 0;
+    if (groupValue && typeof groupValue === "object") {
+        const value = readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+        if (value > 0) {
+            return value;
+        }
     }
 
-    return readNutrientNumber((groupValue as Record<string, unknown>)[key]);
+    if (key === "cholesterol") {
+        return readNutrientNumber((snapshot?.macro as Record<string, unknown> | undefined)?.cholesterol);
+    }
+
+    return 0;
 }
 
 function sumNutrientValue(
@@ -293,15 +394,81 @@ function percentOfTarget(value: number, target: number) {
     return Math.round(clampPercent((value / target) * 100));
 }
 
-function averagePercent(values: number[]) {
-    const availableValues = values.filter((value) => value > 0);
-    if (availableValues.length === 0) {
-        return 0;
+function getWorkoutCompletedAt(session: CompletedWorkoutSession) {
+    const value = session.finishedAt ?? session.startedAt;
+    const date = value ? new Date(value) : null;
+
+    if (!date || Number.isNaN(date.getTime())) {
+        return null;
     }
 
-    return Math.round(
-        availableValues.reduce((sum, value) => sum + value, 0) / availableValues.length
+    return date;
+}
+
+function calculateTargetCloseness(value: number, target: number) {
+    if (target <= 0) {
+        return 60;
+    }
+
+    const ratio = value / target;
+    return clampPercent(100 - Math.abs(ratio - 1) * 125);
+}
+
+function calculateFoodRecoveryScore(
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const caloriesConsumed = nutritionSummary?.caloriesConsumed
+        ?? meals.reduce((sum, meal) => sum + meal.calories, 0);
+    const proteinGrams = nutritionSummary?.proteinGrams
+        ?? meals.reduce((sum, meal) => sum + meal.proteinGrams, 0);
+    const calorieGoal = nutritionSummary?.calorieGoal ?? 0;
+    const proteinGoal = nutritionSummary?.proteinGoal ?? 0;
+    const fiberScore = percentOfTarget(
+        sumNutrientValue(meals, "macro", "fiber"),
+        NUTRIENT_TARGETS.fiber
     );
+
+    const calorieScore = calculateTargetCloseness(caloriesConsumed, calorieGoal);
+    const proteinScore = proteinGoal > 0
+        ? clampPercent((proteinGrams / proteinGoal) * 100)
+        : 60;
+
+    return clampRecoveryScore(
+        calorieScore * 0.4
+        + proteinScore * 0.45
+        + fiberScore * 0.15
+    );
+}
+
+function calculateProfileRecoveryScore(
+    sessions: CompletedWorkoutSession[],
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const now = Date.now();
+    const recentSessions = sessions.filter((session) => {
+        const completedAt = getWorkoutCompletedAt(session);
+        const ageMs = completedAt ? now - completedAt.getTime() : Number.POSITIVE_INFINITY;
+        return ageMs >= 0 && ageMs <= RECOVERY_LOOKBACK_MS;
+    });
+    const latestWorkoutDate = recentSessions
+        .map(getWorkoutCompletedAt)
+        .filter((date): date is Date => Boolean(date))
+        .sort((left, right) => right.getTime() - left.getTime())[0] ?? null;
+    const recoveryHours = latestWorkoutDate
+        ? (now - latestWorkoutDate.getTime()) / 3600000
+        : 72;
+    const recentVolume = recentSessions.reduce(
+        (sum, session) => sum + Number(session.totalVolume || 0),
+        0
+    );
+    const workoutRecoveryScore = clampRecoveryScore(
+        48 + Math.min(recoveryHours, 72) * 1.2 - recentVolume / 2200
+    );
+    const foodRecoveryScore = calculateFoodRecoveryScore(nutritionSummary, meals);
+
+    return clampRecoveryScore(workoutRecoveryScore * 0.65 + foodRecoveryScore * 0.35);
 }
 
 function buildDietDetailMetrics(
@@ -331,18 +498,6 @@ function buildDietDetailMetrics(
         ),
     }));
     const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
-    const vitaminsScore = averagePercent([
-        valueByLabel.get("Vitamin A") ?? 0,
-        valueByLabel.get("Vitamin C") ?? 0,
-        valueByLabel.get("Vitamin D") ?? 0,
-        valueByLabel.get("B12") ?? 0,
-    ]);
-    const mineralsScore = averagePercent([
-        valueByLabel.get("Potassium") ?? 0,
-        valueByLabel.get("Calcium") ?? 0,
-        valueByLabel.get("Iron") ?? 0,
-        valueByLabel.get("Sodium") ?? 0,
-    ]);
 
     return {
         metrics: [
@@ -350,11 +505,31 @@ function buildDietDetailMetrics(
             { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
             { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
             { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
-            { label: "Vitamins", value: vitaminsScore },
-            { label: "Minerals", value: mineralsScore },
+            { label: "Sugar", value: valueByLabel.get("Sugar") ?? 0 },
+            { label: "Cholesterol", value: valueByLabel.get("Cholesterol") ?? 0 },
         ],
         expandedMetrics,
     };
+}
+
+function mapDetailsByTimeframe(
+    detailsByTimeframe?: ProfileDetailMetricsByTimeframe
+): Partial<Record<DetailTimeframe, DetailChartMetrics>> | undefined {
+    if (!detailsByTimeframe) {
+        return undefined;
+    }
+
+    return DETAIL_TIMEFRAME_OPTIONS.reduce<Partial<Record<DetailTimeframe, DetailChartMetrics>>>(
+        (acc, option) => {
+            const metrics = detailsByTimeframe[option.key];
+            if (metrics) {
+                acc[option.label] = metrics;
+            }
+
+            return acc;
+        },
+        {}
+    );
 }
 
 function buildExerciseDetailMetrics(
@@ -430,6 +605,14 @@ function getChartPoint(index: number, total: number, radius: number, center: num
     };
 }
 
+function getChartLabelText(label: string) {
+    if (label.trim().toLowerCase() === "cholesterol") {
+        return "Chol.";
+    }
+
+    return label;
+}
+
 function getChartLabelPlacement(
     index: number,
     total: number,
@@ -484,45 +667,41 @@ export function DetailChartCard({
     fill,
     metrics,
     expandedMetrics,
+    timeframeMetrics,
     isExpanded,
     onToggleExpanded,
     isFreemium = false,
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
-    normalizeGraphShape = false,
+    hideDetailsButton = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
     const radius = isExpanded ? 82 : 92;
     const labelRadius = isExpanded ? 104 : 112;
     const labelFontSize = isExpanded ? 9 : 12;
-    const visibleTileMetrics = isExpanded
-        ? showOnlyExpandedMetricsWhenExpanded
-            ? expandedMetrics
-            : getUniqueMetricsByLabel([...metrics, ...expandedMetrics])
-        : metrics;
-    const graphMetrics = visibleTileMetrics;
-    const total = graphMetrics.length;
-    const maxGraphValue = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
-    const graphShapeValues = graphMetrics.map((metric) => {
-        const value = clampPercent(metric.value);
-
-        if (!normalizeGraphShape || maxGraphValue <= 0) {
-            return value;
-        }
-
-        return (value / maxGraphValue) * 100;
-    });
-    const shapePoints = graphMetrics
-        .map((_, index) => {
-            const point = getChartPoint(index, total, radius * (graphShapeValues[index] / 100), center);
-            return `${point.x},${point.y}`;
-        })
-        .join(" ");
     const [selectedTimeframe, setSelectedTimeframe] =
         useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
-
+    const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
+    const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
+    const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
+    const visibleTileMetrics = isExpanded
+        ? showOnlyExpandedMetricsWhenExpanded
+            ? activeExpandedMetrics
+            : getUniqueMetricsByLabel([...activeMetrics, ...activeExpandedMetrics])
+        : activeMetrics;
+    const graphMetrics = visibleTileMetrics;
+    const total = graphMetrics.length;
+    const highestScore = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
+    const chartMaxScore = Math.max(highestScore * 1.1, 1);
+    const shapePoints = graphMetrics
+        .map((metric, index) => {
+            const scoreRatio = Math.min(clampPercent(metric.value) / chartMaxScore, 1);
+            const point = getChartPoint(index, total, radius * scoreRatio, center);
+            return `${point.x},${point.y}`;
+        })
+        .join(" ");
     useEffect(() => {
         if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
             setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
@@ -581,13 +760,14 @@ export function DetailChartCard({
                     })}
                     {graphMetrics.map((metric, index) => {
                         const edge = getChartPoint(index, total, radius, center);
+                        const chartLabel = getChartLabelText(metric.label);
                         const label = getChartLabelPlacement(
                             index,
                             total,
                             labelRadius,
                             center,
                             size,
-                            metric.label,
+                            chartLabel,
                             labelFontSize
                         );
                         const metricKey = getMetricRenderKey(metric, index);
@@ -603,7 +783,7 @@ export function DetailChartCard({
                                     fontWeight="500"
                                     textAnchor={label.textAnchor}
                                 >
-                                    {metric.label}
+                                    {chartLabel}
                                 </SvgText>
                             </React.Fragment>
                         );
@@ -617,49 +797,51 @@ export function DetailChartCard({
                 {visibleTileMetrics.map((metric, index) => (
                     <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
                         <Text style={styles.metricLabel}>{metric.label}</Text>
-                        <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
+                        <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
                     </View>
                 ))}
             </View>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
-                accessibilityHint={isFreemium ? "Opens the Shop screen to view premium pass options." : undefined}
-                activeOpacity={0.82}
-                style={styles.moreDetailsButton}
-                onPress={() => {
-                    if (isFreemium) {
-                        onUpgradePress?.();
-                        return;
-                    }
+            {!hideDetailsButton ? (
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: !isFreemium && isExpanded }}
+                    accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
+                    accessibilityHint={isFreemium ? "Opens Rewards to view premium pass options." : undefined}
+                    activeOpacity={0.82}
+                    style={styles.moreDetailsButton}
+                    onPress={() => {
+                        if (isFreemium) {
+                            onUpgradePress?.();
+                            return;
+                        }
 
-                    onToggleExpanded();
-                }}
-            >
-                <Text style={styles.moreDetailsButtonText}>
-                    {!isFreemium && isExpanded ? "Show less" : "More details"}
-                </Text>
-                {isFreemium ? (
-                    <View style={styles.moreDetailsPremiumPill}>
+                        onToggleExpanded();
+                    }}
+                >
+                    <Text style={styles.moreDetailsButtonText}>
+                        {!isFreemium && isExpanded ? "Show less" : "More details"}
+                    </Text>
+                    {isFreemium ? (
+                        <View style={styles.moreDetailsPremiumPill}>
+                            <Ionicons
+                                name="lock-closed-outline"
+                                size={10}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.moreDetailsPremiumPillText}>
+                                Premium
+                            </Text>
+                        </View>
+                    ) : (
                         <Ionicons
-                            name="lock-closed-outline"
-                            size={10}
-                            color={colors.accent}
+                            name={isExpanded ? "chevron-up" : "chevron-down"}
+                            size={16}
+                            color={tint}
                         />
-                        <Text style={styles.moreDetailsPremiumPillText}>
-                            Premium
-                        </Text>
-                    </View>
-                ) : (
-                    <Ionicons
-                        name={isExpanded ? "chevron-up" : "chevron-down"}
-                        size={16}
-                        color={tint}
-                    />
-                )}
-            </TouchableOpacity>
+                    )}
+                </TouchableOpacity>
+            ) : null}
 
             <Modal
                 visible={isTimeframePickerOpen}
@@ -675,7 +857,7 @@ export function DetailChartCard({
                     <View style={styles.timeframeSheet}>
                         <View style={styles.timeframeHandle} />
                         <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
-                        {DETAIL_TIMEFRAMES.map((timeframe) => {
+                        {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
                             const isSelected = timeframe === selectedTimeframe;
                             const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
 
@@ -684,7 +866,7 @@ export function DetailChartCard({
                                     key={timeframe}
                                     accessibilityRole="button"
                                     accessibilityLabel={isPremiumOnly ? `${timeframe}, Premium only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens the Shop screen to view premium pass options." : undefined}
+                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view premium pass options." : undefined}
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
@@ -753,6 +935,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const profileQuery = useProfileQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
+    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(isHydrated && token));
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
@@ -797,6 +980,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(foodDiaryQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(nutritionSummaryQuery.refetch, Boolean(isHydrated && token));
 
@@ -809,6 +993,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 profileQuery.refetch(),
                 workoutSplitsQuery.refetch(),
                 workoutCatalogQuery.refetch(),
+                workoutHistoryQuery.refetch(),
                 foodDiaryQuery.refetch(),
                 nutritionSummaryQuery.refetch(),
             ]);
@@ -822,6 +1007,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         refreshing,
         token,
         workoutCatalogQuery,
+        workoutHistoryQuery,
         workoutSplitsQuery,
     ]);
 
@@ -991,24 +1177,24 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable AURA reminders.");
+                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("AURA reminders enabled.");
+                setToastMsg("Aurax.Fit reminders enabled.");
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("AURA reminders disabled.");
+            setToastMsg("Aurax.Fit reminders disabled.");
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update AURA reminders. Please try again.");
+            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -1235,26 +1421,27 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const userLevel = Math.max(1, Math.floor(Number(profile?.level) || 1));
     const profileName = profile?.username || "User";
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
-
-    // Build weekly chart — fill missing days with 0
-    const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const activityMap: Record<string, number> = {};
-    profile?.weeklyActivity.forEach(d => { activityMap[d.day] = Number(d.count); });
-    const values = DAYS.map(d => activityMap[d] ?? 0);
-    const max = Math.max(...values, 1);
-    const weeklyTotal = values.reduce((sum, value) => sum + value, 0);
+    const weeklyActivitySeries = buildWeeklyActivitySeries(profile?.weeklyActivity);
+    const values = weeklyActivitySeries.values;
     const currentStreakDays = profile?.currentStreak ?? 0;
-    const weeklyStreak = Math.floor(currentStreakDays / 7);
-    const recoveryScore = Math.min(98, Math.max(42, 72 + Math.min(weeklyTotal, 10) * 2 - Math.min(currentStreakDays, 14)));
-    const isFreemiumUser = profile?.role === "freemium";
-    const exerciseDetail = buildExerciseDetailMetrics(
-        workoutSplitsQuery.data?.splits ?? [],
-        workoutCatalogQuery.data?.exercises ?? []
-    );
-    const dietDetail = buildDietDetailMetrics(
+    const recoveryScore = calculateProfileRecoveryScore(
+        workoutHistoryQuery.data?.sessions ?? [],
         nutritionSummaryQuery.data,
         foodDiaryQuery.data?.meals ?? []
     );
+    const isFreemiumUser = profile?.role === "freemium";
+    const fallbackExerciseDetail = buildExerciseDetailMetrics(
+        workoutSplitsQuery.data?.splits ?? [],
+        workoutCatalogQuery.data?.exercises ?? []
+    );
+    const exerciseDetail = profile?.exerciseDetail ?? fallbackExerciseDetail;
+    const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile?.exerciseDetailsByTimeframe);
+    const fallbackDietDetail = buildDietDetailMetrics(
+        nutritionSummaryQuery.data,
+        foodDiaryQuery.data?.meals ?? []
+    );
+    const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
+    const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -1381,12 +1568,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <View style={styles.miniTrack}>
                             <View style={[styles.miniFill, { width: `${recoveryScore}%` as any }]} />
                         </View>
-                        <Text style={styles.subText}>based on weekly activity</Text>
+                        <Text style={styles.subText}>workout + food recovery</Text>
                     </View>
                     <View style={styles.miniCard}>
-                        <Text style={styles.cardLabel}>Weekly Streak</Text>
-                        <Text style={styles.cardValue}>{weeklyStreak}</Text>
-                        <Text style={styles.subText}>complete weeks, not days</Text>
+                        <Text style={styles.cardLabel}>Daily Streak</Text>
+                        <Text style={styles.cardValue}>{currentStreakDays}</Text>
+                        <Text style={styles.subText}>days in a row</Text>
                     </View>
                 </View>
 
@@ -1397,12 +1584,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     fill={colors.accentSoft}
                     metrics={exerciseDetail.metrics}
                     expandedMetrics={exerciseDetail.expandedMetrics}
+                    timeframeMetrics={exerciseTimeframeMetrics}
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
-                    normalizeGraphShape
                 />
 
                 <DetailChartCard
@@ -1412,6 +1599,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     fill={colors.accentSoft}
                     metrics={dietDetail.metrics}
                     expandedMetrics={dietDetail.expandedMetrics}
+                    timeframeMetrics={dietTimeframeMetrics}
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}
@@ -1423,7 +1611,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.chartTitle}>Weekly Activity</Text>
                         <Text style={styles.chartSub}>Last 7 days</Text>
                     </View>
-                    <WeeklyActivityBars values={values} days={DAYS} highlightLastDay />
+                    <WeeklyActivityBars values={values} days={weeklyActivitySeries.days} highlightLastDay />
                 </View>
 
             </SmoothScrollView>

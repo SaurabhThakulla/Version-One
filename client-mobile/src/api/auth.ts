@@ -28,6 +28,7 @@ export type AuthResponse = {
 	refreshToken?: string;
 	token?: string;
 	user?: User;
+	onboardingCompleted?: boolean;
 };
 
 export const getAuthAccessToken = (response: AuthResponse) =>

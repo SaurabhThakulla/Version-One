@@ -60,6 +60,7 @@ type Props = {
     accentColor?: string;
     buttonText?: string;
     enableImageAttachment?: boolean;
+    renderTrigger?: (openModal: () => void) => React.ReactNode;
 
     onCreate?: (title: string, description: string, image?: CreateActionImage | null) => void | Promise<void>;
 
@@ -90,6 +91,7 @@ export default function CreateActionCard({
     accentColor = colors.accent,
     buttonText = "Create",
     enableImageAttachment = false,
+    renderTrigger,
 
     onCreate,
     style,
@@ -268,7 +270,11 @@ export default function CreateActionCard({
         <>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
-            {isPostCard ? renderPostComposerCard() : renderStandardActionCard()}
+            {renderTrigger
+                ? renderTrigger(openModal)
+                : isPostCard
+                    ? renderPostComposerCard()
+                    : renderStandardActionCard()}
 
             {/* ── Composer modal (FB "Create post" style) ── */}
             {/* Mounted only while open so the heavy composer subtree isn't built
@@ -666,7 +672,7 @@ const styles = createThemedStyles((colors) => ({
 const modalStyles = createThemedStyles((colors) => ({
     modalRoot: {
         flex: 1,
-        justifyContent: "flex-end",
+        justifyContent: "center",
     },
     backdrop: {
         position: "absolute",
@@ -681,15 +687,19 @@ const modalStyles = createThemedStyles((colors) => ({
     },
     keyboardAvoid: {
         flex: 1,
-        justifyContent: "flex-end",
+        justifyContent: "center",
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.lg,
     },
     sheet: {
+        width: "100%",
+        maxWidth: 520,
+        alignSelf: "center",
         backgroundColor: colors.card,
-        borderTopLeftRadius: radii.large,
-        borderTopRightRadius: radii.large,
+        borderRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,
-        maxHeight: "92%",
+        maxHeight: "88%",
         paddingTop: spacing.md,
         flexDirection: "column",
     },

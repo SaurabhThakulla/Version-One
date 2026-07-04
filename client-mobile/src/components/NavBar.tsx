@@ -75,7 +75,7 @@ const navItems: NavItem[] = [
             <Ionicons
                 name="add"
                 size={30}
-                color={colors.onAccent}
+                color="#00008B"
             />
         ),
     },

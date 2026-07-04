@@ -43,7 +43,7 @@ export default function AuthLandingScreen() {
                 {/* ── Header ── */}
                 <View style={styles.header}>
                     <Image source={logo} style={styles.logo} />
-                    <Text style={styles.appName}>Aurax</Text>
+                    <Text style={styles.appName}>Aurax.Fit</Text>
                     <Text style={styles.tagline}>
                         Your fitness & wellness companion
                     </Text>
@@ -68,13 +68,10 @@ export default function AuthLandingScreen() {
                         </Text>
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                        style={styles.socialBtn}
-                        onPress={() => setToastMsg("Facebook sign-in coming soon!")}
-                    >
-                        <FontAwesome name="facebook" size={20} color="#1877F2" />
-                        <Text style={styles.socialBtnText}>Continue with Facebook</Text>
-                    </TouchableOpacity>
+                    {/*
+                      Facebook auth is not wired yet. Keep the placeholder hidden
+                      until the real provider flow is implemented.
+                    */}
 
                     {/* Divider */}
                     <View style={styles.dividerRow}>

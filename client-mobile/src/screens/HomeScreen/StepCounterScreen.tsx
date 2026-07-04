@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle, Line, Polyline } from "react-native-svg";
+import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Pedometer } from "expo-sensors";
 
@@ -56,7 +56,10 @@ const STEP_RANGE_OPTIONS: StepRangeOption[] = [
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
-const CHART_PADDING = 14;
+const CHART_LEFT_PADDING = 18;
+const CHART_RIGHT_PADDING = 14;
+const CHART_VERTICAL_PADDING = 14;
+const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
 const circumference = 2 * Math.PI * radius;
 
@@ -84,6 +87,22 @@ function getStepStorageKey(date: Date) {
 
 function formatNumber(value: number) {
     return Math.max(0, Math.round(value)).toLocaleString("en-IN");
+}
+
+function formatStepAxisValue(value: number) {
+    const steps = Math.max(0, Math.round(value));
+
+    if (steps >= 1000) {
+        const thousands = steps / 1000;
+        const rounded =
+            thousands >= 10 || Number.isInteger(thousands)
+                ? Math.round(thousands).toString()
+                : thousands.toFixed(1);
+
+        return `${rounded}k`;
+    }
+
+    return steps.toString();
 }
 
 function getRecordType(date: Date, steps: number, goal: number): StepRecord["type"] {
@@ -194,6 +213,7 @@ export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
+    const watcherSessionRef = useRef(0);
     const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
@@ -224,6 +244,12 @@ export default function StepCounterScreen() {
         setStepGoal(nextGoal);
         setGoalDraft(String(nextGoal));
         return nextGoal;
+    }, []);
+
+    const stopLiveStepWatcher = useCallback(() => {
+        watcherSessionRef.current += 1;
+        subscriptionRef.current?.remove();
+        subscriptionRef.current = null;
     }, []);
 
     const loadRangeData = useCallback(async (
@@ -318,9 +344,9 @@ export default function StepCounterScreen() {
             } else if (nextHealthConnectStatus === "granted") {
                 setStatusMessage(null);
             } else if (nextHealthConnectStatus === "unavailable") {
-                setStatusMessage("Set up Health Connect to sync steps counted while AURA is closed. Live steps still show while this screen is open.");
+                setStatusMessage("Set up Health Connect to sync steps counted while Aurax.Fit is closed. Live steps still show while this screen is open.");
             } else if (nextHealthConnectStatus === "denied") {
-                setStatusMessage("Open Health Connect and allow step access to include steps counted while AURA is closed.");
+                setStatusMessage("Open Health Connect and allow step access to include steps counted while Aurax.Fit is closed.");
             } else if (!canTrackLive) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
             } else {
@@ -334,22 +360,29 @@ export default function StepCounterScreen() {
     }, [loadRangeData, selectedRangeKey]);
 
     const startLiveStepWatcher = useCallback(async (shouldStart: () => boolean = () => true) => {
-        subscriptionRef.current?.remove();
-        subscriptionRef.current = null;
+        stopLiveStepWatcher();
         if (!shouldStart()) return;
+
+        const sessionId = watcherSessionRef.current;
 
         try {
             const available = await Pedometer.isAvailableAsync();
-            if (!shouldStart() || !available) return;
+            if (!shouldStart() || sessionId !== watcherSessionRef.current || !available) return;
 
             const permission = await Pedometer.getPermissionsAsync();
-            if (!shouldStart() || !permission.granted) return;
+            if (!shouldStart() || sessionId !== watcherSessionRef.current || !permission.granted) return;
 
+            let liveStepOffset: number | null = null;
             const subscription = Pedometer.watchStepCount((result) => {
-                if (!shouldStart()) return;
+                if (!shouldStart() || sessionId !== watcherSessionRef.current) return;
 
                 const liveSteps = Math.max(0, Math.round(result.steps ?? 0));
-                const nextSteps = baseStepsRef.current + liveSteps;
+                if (liveStepOffset === null) {
+                    liveStepOffset = liveSteps;
+                }
+
+                const sessionSteps = Math.max(0, liveSteps - liveStepOffset);
+                const nextSteps = baseStepsRef.current + sessionSteps;
                 const todayKey = getDateKey(new Date());
 
                 setTodaySteps(nextSteps);
@@ -373,7 +406,7 @@ export default function StepCounterScreen() {
                 void AsyncStorage.setItem(getStepStorageKey(new Date()), String(nextSteps));
             });
 
-            if (!shouldStart()) {
+            if (!shouldStart() || sessionId !== watcherSessionRef.current) {
                 subscription.remove();
                 return;
             }
@@ -381,7 +414,7 @@ export default function StepCounterScreen() {
             subscriptionRef.current = subscription;
         } catch (error) {
         }
-    }, []);
+    }, [stopLiveStepWatcher]);
 
     useFocusEffect(
         useCallback(() => {
@@ -400,8 +433,7 @@ export default function StepCounterScreen() {
 
             return () => {
                 isMounted = false;
-                subscriptionRef.current?.remove();
-                subscriptionRef.current = null;
+                stopLiveStepWatcher();
             };
         }, [loadStepGoal, refreshStepData, startLiveStepWatcher])
     );
@@ -415,6 +447,7 @@ export default function StepCounterScreen() {
 
             if (granted) {
                 setStatusMessage("Health Connect steps access enabled.");
+                stopLiveStepWatcher();
                 await refreshStepData(false, stepGoalRef.current, false);
                 await startLiveStepWatcher();
                 return;
@@ -427,16 +460,17 @@ export default function StepCounterScreen() {
                 : "Health Connect permission could not be opened.";
             setStatusMessage(`Health Connect error: ${message}`);
         }
-    }, [refreshStepData, startLiveStepWatcher]);
+    }, [refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
     const handleRefresh = useCallback(async () => {
         setIsRefreshing(true);
         try {
+            stopLiveStepWatcher();
             await refreshStepData(false, stepGoalRef.current, false);
             await startLiveStepWatcher();
         } finally {
             setIsRefreshing(false);
         }
-    }, [refreshStepData, startLiveStepWatcher]);
+    }, [refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const saveGoal = useCallback(async () => {
         const parsedGoal = Number(goalDraft.replace(/[^0-9]/g, ""));
@@ -451,8 +485,10 @@ export default function StepCounterScreen() {
         setStepGoal(normalizedGoal);
         setGoalDraft(String(normalizedGoal));
         setStatusMessage("Daily step goal updated.");
+        stopLiveStepWatcher();
         await refreshStepData(false, normalizedGoal);
-    }, [goalDraft, refreshStepData]);
+        await startLiveStepWatcher();
+    }, [goalDraft, refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
         if (range.premium && !canUsePremiumRanges) {
@@ -638,11 +674,11 @@ export default function StepCounterScreen() {
                     <Text style={styles.motiveText}>
                         {Platform.OS === "ios"
                             ? (permissionGranted && isAvailable
-                                ? "AURA reads your device step history when this screen opens."
-                                : "Allow motion access so AURA can show your step history.")
+                                ? "Aurax.Fit reads your device step history when this screen opens."
+                                : "Allow motion access so Aurax.Fit can show your step history.")
                             : (healthConnectStatus === "granted"
-                                ? "AURA syncs steps from Health Connect — including steps counted while the app is closed."
-                                : "Connect Health Connect to count steps while AURA is closed. Live steps still show while this screen is open.")}
+                                ? "Aurax.Fit syncs steps from Health Connect — including steps counted while the app is closed."
+                                : "Connect Health Connect to count steps while Aurax.Fit is closed. Live steps still show while this screen is open.")}
                     </Text>
                 </View>
             </ScrollView>
@@ -665,17 +701,19 @@ function WalkingRecordGraph({
     const totalCalories = records.reduce((sum, record) => sum + estimateCalories(record.steps), 0);
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
-    const maxSteps = Math.max(stepGoal, ...records.map((record) => record.steps), 1);
-    const usableWidth = CHART_WIDTH - CHART_PADDING * 2;
-    const usableHeight = CHART_HEIGHT - CHART_PADDING * 2;
-    const points = records.map((record, index) => {
+    const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
+    const chartMaxSteps = Math.max(1, Math.ceil(maxRecordSteps * 1.15));
+    const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
+    const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
+    const chartPoints = records.map((record, index) => {
         const x = records.length === 1
-            ? CHART_WIDTH / 2
-            : CHART_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
-        const y = CHART_PADDING + (1 - record.steps / maxSteps) * usableHeight;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
-    const goalY = CHART_PADDING + (1 - Math.min(stepGoal / maxSteps, 1)) * usableHeight;
+            ? CHART_LEFT_PADDING + usableWidth / 2
+            : CHART_LEFT_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
+        const y = CHART_VERTICAL_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
+        return { x, y };
+    });
+    const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
     const calorieTarget = estimateCalories(stepGoal * rangeDays);
     const distanceTarget = stepGoal * 0.0007 * rangeDays;
@@ -699,23 +737,41 @@ function WalkingRecordGraph({
             <View style={styles.recordGraphCanvas}>
                 {isLoading ? (
                     <ActivityIndicator color={colors.accent} />
+                ) : records.length === 0 ? (
+                    <Text style={styles.recordGraphEmptyText}>No walking data yet</Text>
                 ) : (
                     <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
-                        {[0.25, 0.5, 0.75].map((line) => (
-                            <Line
-                                key={line}
-                                x1={CHART_PADDING}
-                                x2={CHART_WIDTH - CHART_PADDING}
-                                y1={CHART_PADDING + line * usableHeight}
-                                y2={CHART_PADDING + line * usableHeight}
-                                stroke={colors.border}
-                                strokeWidth="1"
-                                strokeDasharray="4 6"
-                            />
-                        ))}
+                        {CHART_TICK_RATIOS.map((line) => {
+                            const y = CHART_VERTICAL_PADDING + line * usableHeight;
+                            const tickValue = chartMaxSteps * (1 - line);
+
+                            return (
+                                <React.Fragment key={line}>
+                                    <SvgText
+                                        x={CHART_LEFT_PADDING - 8}
+                                        y={y + 4}
+                                        fill={colors.textTertiary}
+                                        fontFamily={fonts.labelStrong}
+                                        fontSize="9"
+                                        textAnchor="end"
+                                    >
+                                        {formatStepAxisValue(tickValue)}
+                                    </SvgText>
+                                    <Line
+                                        x1={CHART_LEFT_PADDING}
+                                        x2={CHART_WIDTH - CHART_RIGHT_PADDING}
+                                        y1={y}
+                                        y2={y}
+                                        stroke={colors.border}
+                                        strokeWidth="1"
+                                        strokeDasharray={line === 1 ? undefined : "4 6"}
+                                    />
+                                </React.Fragment>
+                            );
+                        })}
                         <Line
-                            x1={CHART_PADDING}
-                            x2={CHART_WIDTH - CHART_PADDING}
+                            x1={CHART_LEFT_PADDING}
+                            x2={CHART_WIDTH - CHART_RIGHT_PADDING}
                             y1={goalY}
                             y2={goalY}
                             stroke={colors.warning}
@@ -732,6 +788,17 @@ function WalkingRecordGraph({
                                 strokeLinejoin="round"
                             />
                         ) : null}
+                        {chartPoints.map((point, index) => (
+                            <Circle
+                                key={`${records[index]?.dateKey ?? "point"}-${index}`}
+                                cx={point.x}
+                                cy={point.y}
+                                r="4"
+                                fill={colors.card}
+                                stroke={records[index]?.type === "today" ? colors.warning : colors.accent}
+                                strokeWidth="2.5"
+                            />
+                        ))}
                     </Svg>
                 )}
             </View>

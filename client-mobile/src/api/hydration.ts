@@ -33,9 +33,14 @@ export const getHydration = async (
 export const updateHydration = async (
     token: string,
     action: HydrationAction,
-    date: string
+    date: string,
+    clientMutationId?: string
 ): Promise<HydrationResponse> => {
-    const response = await api.put("/hydration/update", { action, date }, {
+    const response = await api.put("/hydration/update", {
+        action,
+        date,
+        ...(clientMutationId ? { clientMutationId } : {}),
+    }, {
         headers: { Authorization: `Bearer ${token}` },
     });
 
@@ -45,9 +50,14 @@ export const updateHydration = async (
 export const setHydrationGoal = async (
     token: string,
     goalMl: number,
-    date: string
+    date: string,
+    clientMutationId?: string
 ): Promise<HydrationResponse> => {
-    const response = await api.put("/hydration/goal", { goalMl, date }, {
+    const response = await api.put("/hydration/goal", {
+        goalMl,
+        date,
+        ...(clientMutationId ? { clientMutationId } : {}),
+    }, {
         headers: { Authorization: `Bearer ${token}` },
     });
 

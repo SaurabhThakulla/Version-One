@@ -62,6 +62,7 @@ export type MealScanPayload = {
     image: string;
     mimeType?: string;
     imageUrl?: string;
+    userHint?: string;
     usageDate?: string;
     timezoneOffsetMinutes?: number;
 };

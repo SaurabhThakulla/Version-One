@@ -18,6 +18,7 @@ const mealScanSchema = z.object({
     image: z.string().trim().min(1, "Image is required"),
     mimeType: z.string().trim().max(100).optional(),
     imageUrl: z.string().trim().url().max(2048).optional(),
+    userHint: z.string().trim().max(500).optional(),
     usageDate: z.string().date().optional(),
     timezoneOffsetMinutes: z.number().int().min(-840).max(840).optional(),
 });

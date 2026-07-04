@@ -2,6 +2,7 @@ import { createThemedStyles } from "../../styling/theme";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -15,6 +16,7 @@ import {
 import axios from "axios";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft,
     Barcode,
@@ -30,12 +32,17 @@ import {
 } from "lucide-react-native";
 
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
+import FoodDiaryOptionPicker, {
+    FoodDiaryPickerOption,
+} from "../../components/foodDiary/FoodDiaryOptionPicker";
 import TopToast from "../../components/TopToast";
 import {
     FoodDiaryCustomMeal,
     FoodDiaryMeal,
+    FoodDiaryResponse,
     FoodDiarySearchResult,
     FoodDiaryServingOption,
+    NutritionSummaryResponse,
 } from "../../api/foodDiary";
 import {
     useAddSelectedFoodDiaryMealMutation,
@@ -47,8 +54,15 @@ import {
     useFoodDiaryQuery,
     useMyFoodDiaryFoodsQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import { useDebounce } from "../../hooks/useDebounce";
+import { useDebouncedFoodSearch } from "../../hooks/useDebouncedFoodSearch";
+import {
+    addMealToNutritionSummary,
+    appendLocalMealToFoodDiaryResponse,
+    createOfflineFoodLog,
+    saveFoodToLocalCache,
+} from "../../db/offlineFood";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../styling/theme";
@@ -56,6 +70,7 @@ import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../st
 type Props = NativeStackScreenProps<RootStackParamList, "SelectMealScreen">;
 type MealType = FoodDiaryMeal["mealType"];
 type FoodTab = "all" | "recent" | "meals" | "recipes" | "foods";
+type ServingOptionPickerValue = string;
 
 const TABS: Array<{ key: FoodTab; label: string }> = [
     { key: "all", label: "All" },
@@ -95,6 +110,13 @@ const getCreatorLabel = (food: FoodDiarySearchResult) => (
 
 const formatContributionCount = (count: number) => (
     `${count.toLocaleString()} food contribution${count === 1 ? "" : "s"}`
+);
+
+const getServingOptionPickerValue = (
+    option: FoodDiaryServingOption,
+    index: number
+): ServingOptionPickerValue => (
+    option.id || `${option.label}-${option.quantity}-${option.unit}-${index}`
 );
 
 const getTodayDateKey = () => {
@@ -171,26 +193,34 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
 
 export default function SelectMealScreen({ navigation, route }: Props) {
     const { mealType: initialMealType, diaryDate, initialTab = "all", initialQuery = "", autoSelectFoodId } = route.params;
+    const queryClient = useQueryClient();
     const [selectedMealType, setSelectedMealType] = useState<MealType>(initialMealType);
     const [activeTab, setActiveTab] = useState<FoodTab>(initialTab);
     const [searchValue, setSearchValue] = useState(initialQuery);
-    // Typing stays instant; only queries with 2+ characters drive the food
-    // search API, debounced so we don't hit the backend on every keystroke.
+    const [hasFocusedSearch, setHasFocusedSearch] = useState(Boolean(initialQuery || autoSelectFoodId));
+    const contentScrollRef = useRef<ScrollView>(null);
+    const searchSectionY = useRef(0);
+    const searchResultsSectionY = useRef(0);
+    const lastAutoScrolledSearchRef = useRef("");
     const trimmedSearchValue = searchValue.trim();
-    const debouncedTrimmed = useDebounce(trimmedSearchValue, 500);
-    const debouncedSearchValue =
-        trimmedSearchValue.length < 2 ? "" : debouncedTrimmed;
     const [feedback, setFeedback] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [selectedFood, setSelectedFood] = useState<FoodDiarySearchResult | null>(null);
     const [selectedServingOption, setSelectedServingOption] =
         useState<FoodDiaryServingOption | null>(null);
+    const [selectedServingPickerValue, setSelectedServingPickerValue] =
+        useState<ServingOptionPickerValue>("");
     const [quantityInput, setQuantityInput] = useState("");
-    const { isFreeUser } = useAdEligibility();
+    const [isAddingOffline, setIsAddingOffline] = useState(false);
+    const { isFreeUser, isPremiumUser } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id);
 
     const diaryQuery = useFoodDiaryQuery(diaryDate);
-    const foodSearchQuery = useFoodDiaryFoodSearchQuery(debouncedSearchValue);
+    const foodSearch = useDebouncedFoodSearch(
+        hasFocusedSearch ? trimmedSearchValue : "",
+        { enabled: hasFocusedSearch }
+    );
     const suggestionsQuery = useFoodDiaryFoodSearchQuery(DEFAULT_SUGGESTION_QUERY);
     const customMealsQuery = useFoodDiaryCustomMealsQuery();
     const myFoodsQuery = useMyFoodDiaryFoodsQuery();
@@ -199,11 +229,12 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     const normalizedSearchValue = trimmedSearchValue;
     const normalizedSearchLower = normalizedSearchValue.toLowerCase();
-    const searchResults = foodSearchQuery.data?.foods ?? [];
+    const searchResults = normalizedSearchValue.length >= 2 ? foodSearch.foods : [];
     const suggestions = suggestionsQuery.data?.foods ?? [];
     const customMeals = customMealsQuery.data?.meals ?? [];
     const myFoods = myFoodsQuery.data?.foods ?? [];
-    const isAdding = addFoodMutation.isPending || logMealMutation.isPending;
+    const isAdding = addFoodMutation.isPending || logMealMutation.isPending || isAddingOffline;
+    const canUseOffline = Boolean(isPremiumUser && userId);
     const selectedQuantity = Number(quantityInput);
     const selectedCalories = selectedServingOption
         && Number.isFinite(selectedQuantity)
@@ -257,6 +288,32 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         return myFoods;
     }, [myFoods, normalizedSearchValue.length, searchResults]);
 
+    const visibleSearchResultCount = useMemo(() => {
+        if (normalizedSearchValue.length < 2) {
+            return 0;
+        }
+
+        if (activeTab === "meals" || activeTab === "recipes") {
+            return visibleMeals.length;
+        }
+
+        if (activeTab === "foods") {
+            return visibleMyFoods.length;
+        }
+
+        if (activeTab === "all") {
+            return searchResults.length;
+        }
+
+        return 0;
+    }, [
+        activeTab,
+        normalizedSearchValue.length,
+        searchResults.length,
+        visibleMeals.length,
+        visibleMyFoods.length,
+    ]);
+
     const getFallbackServingOption = (food: FoodDiarySearchResult): FoodDiaryServingOption => ({
         id: "",
         label: food.servingLabel,
@@ -267,13 +324,33 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         isDefault: true,
     });
 
+    const availableServingOptions = useMemo(() => (
+        selectedFood?.servingOptions.length
+            ? selectedFood.servingOptions
+            : selectedFood
+                ? [getFallbackServingOption(selectedFood)]
+                : []
+    ), [selectedFood]);
+    const servingPickerOptions = useMemo<Array<FoodDiaryPickerOption<ServingOptionPickerValue>>>(() => (
+        availableServingOptions.map((option, index) => ({
+            value: getServingOptionPickerValue(option, index),
+            label: option.label,
+        }))
+    ), [availableServingOptions]);
+
     const openFoodServingSelector = (food: FoodDiarySearchResult) => {
-        const option = food.servingOptions.find((item) => item.isDefault)
-            ?? food.servingOptions[0]
-            ?? getFallbackServingOption(food);
+        const options = food.servingOptions.length
+            ? food.servingOptions
+            : [getFallbackServingOption(food)];
+        const optionIndex = Math.max(
+            options.findIndex((item) => item.isDefault),
+            0
+        );
+        const option = options[optionIndex];
 
         setSelectedFood(food);
         setSelectedServingOption(option);
+        setSelectedServingPickerValue(getServingOptionPickerValue(option, optionIndex));
         setQuantityInput(formatQuantity(option.quantity));
         setFeedback("");
     };
@@ -282,8 +359,22 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         if (!addFoodMutation.isPending) {
             setSelectedFood(null);
             setSelectedServingOption(null);
+            setSelectedServingPickerValue("");
             setQuantityInput("");
         }
+    };
+
+    const handleServingPickerChange = (value: ServingOptionPickerValue) => {
+        const optionIndex = servingPickerOptions.findIndex((option) => option.value === value);
+        const option = availableServingOptions[optionIndex];
+        if (!option) {
+            return;
+        }
+
+        setSelectedServingPickerValue(value);
+        setSelectedServingOption(option);
+        setQuantityInput(formatQuantity(option.quantity));
+        setFeedback("");
     };
 
     // When arriving from the barcode scanner, the search is seeded with the matched
@@ -315,6 +406,51 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         setFeedback("");
 
+        if (!foodSearch.isOnline) {
+            if (!canUseOffline || !userId) {
+                setFeedback("Offline mode is available in Premium.");
+                return;
+            }
+
+            setIsAddingOffline(true);
+            try {
+                const offlineMeal = await createOfflineFoodLog({
+                    userId,
+                    food: selectedFood,
+                    servingOption: selectedServingOption,
+                    quantity,
+                    mealType: selectedMealType,
+                    diaryDate,
+                });
+
+                queryClient.setQueryData<FoodDiaryResponse | undefined>(
+                    queryKeys.foodDiary.byDate(diaryDate),
+                    (current) => appendLocalMealToFoodDiaryResponse(
+                        current,
+                        offlineMeal,
+                        diaryDate
+                    )
+                );
+                queryClient.setQueryData<NutritionSummaryResponse | undefined>(
+                    queryKeys.foodDiary.nutritionSummary(diaryDate),
+                    (current) => addMealToNutritionSummary(current, offlineMeal, diaryDate)
+                );
+                void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                setToastMsg("Food saved offline. We'll sync it when you're back online.");
+                navigation.popTo("DiaryScreen");
+            } catch (error) {
+                setFeedback(
+                    error instanceof Error
+                        ? error.message
+                        : "Could not add this food offline."
+                );
+            } finally {
+                setIsAddingOffline(false);
+            }
+            return;
+        }
+
         try {
             const response = await addFoodMutation.mutateAsync({
                 food: {
@@ -333,6 +469,16 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             setToastMsg(response.message);
 
             if (response.success) {
+                if (canUseOffline && userId) {
+                    void saveFoodToLocalCache(
+                        userId,
+                        selectedFood,
+                        response.data?.food?.id ?? null
+                    ).catch((error) => {
+                        console.warn("Could not save food to offline cache:", error);
+                    });
+                }
+
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
                 navigation.popTo("DiaryScreen");
             }
@@ -343,6 +489,15 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     const addSavedMeal = async (mealId: string) => {
         if (isAdding) {
+            return;
+        }
+
+        if (!foodSearch.isOnline) {
+            setFeedback(
+                canUseOffline
+                    ? "Saved meals are not available offline yet."
+                    : "Offline mode is available in Premium."
+            );
             return;
         }
 
@@ -370,8 +525,87 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         setFeedback(`${feature} is not connected yet.`);
     };
 
-    const renderFoodList = (title: string, foods: FoodDiarySearchResult[], emptyText: string) => (
-        <View style={styles.sectionBlock}>
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener("keyboardDidShow", (event) => {
+            setKeyboardHeight(event.endCoordinates.height);
+        });
+        const hideSubscription = Keyboard.addListener("keyboardDidHide", () => {
+            setKeyboardHeight(0);
+        });
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
+
+    const handleSearchFocus = () => {
+        setHasFocusedSearch(true);
+
+        const targetY = Math.max(searchSectionY.current - spacing.sm, 0);
+
+        requestAnimationFrame(() => {
+            contentScrollRef.current?.scrollTo({ y: targetY, animated: true });
+        });
+
+        setTimeout(() => {
+            contentScrollRef.current?.scrollTo({ y: targetY, animated: true });
+        }, 280);
+    };
+
+    const handleSearchResultsLayout: React.ComponentProps<typeof View>["onLayout"] = (event) => {
+        searchResultsSectionY.current = event.nativeEvent.layout.y;
+    };
+
+    useEffect(() => {
+        if (
+            !hasFocusedSearch ||
+            normalizedSearchValue.length < 2 ||
+            visibleSearchResultCount === 0 ||
+            foodSearch.isFetching
+        ) {
+            return;
+        }
+
+        const scrollKey = [
+            activeTab,
+            normalizedSearchValue,
+            visibleSearchResultCount,
+            keyboardHeight > 0 ? "keyboard" : "no-keyboard",
+        ].join(":");
+
+        if (lastAutoScrolledSearchRef.current === scrollKey) {
+            return;
+        }
+
+        lastAutoScrolledSearchRef.current = scrollKey;
+
+        const scrollToResults = () => {
+            const targetY = Math.max(searchResultsSectionY.current - spacing.sm, 0);
+            contentScrollRef.current?.scrollTo({ y: targetY, animated: true });
+        };
+
+        requestAnimationFrame(scrollToResults);
+        const timeout = setTimeout(scrollToResults, keyboardHeight > 0 ? 180 : 320);
+
+        return () => clearTimeout(timeout);
+    }, [
+        activeTab,
+        foodSearch.isFetching,
+        hasFocusedSearch,
+        keyboardHeight,
+        normalizedSearchValue,
+        normalizedSearchValue.length,
+        visibleSearchResultCount,
+    ]);
+
+    const renderFoodList = (
+        title: string,
+        foods: FoodDiarySearchResult[],
+        emptyText: string,
+        onLayout?: React.ComponentProps<typeof View>["onLayout"]
+    ) => (
+        <View style={styles.sectionBlock} onLayout={onLayout}>
             <View style={styles.sectionHeaderRow}>
                 <View>
                     <Text style={styles.sectionEyebrow}>{MEAL_LABELS[selectedMealType]}</Text>
@@ -619,7 +853,8 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     ? "No matching foods found."
                     : myFoodsQuery.isLoading
                         ? "Loading your foods..."
-                        : "Tap Create Food above to add your own nutrition data."
+                        : "Tap Create Food above to add your own nutrition data.",
+                normalizedSearchValue.length >= 2 ? handleSearchResultsLayout : undefined
             );
         }
 
@@ -635,7 +870,8 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             return renderFoodList(
                 "Search Results",
                 searchResults,
-                foodSearchQuery.isFetching ? "Searching foods..." : "No matching foods found."
+                foodSearch.isFetching ? "Searching foods..." : "No matching foods found.",
+                handleSearchResultsLayout
             );
         }
 
@@ -660,8 +896,12 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <ScrollView
+                ref={contentScrollRef}
                 style={styles.content}
-                contentContainerStyle={styles.contentContainer}
+                contentContainerStyle={[
+                    styles.contentContainer,
+                    { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 112 : 112 },
+                ]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
             >
@@ -737,23 +977,6 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     })}
                 </ScrollView>
 
-                <View style={styles.searchWrap}>
-                    <Search color={colors.textMuted} size={19} />
-                    <TextInput
-                        autoFocus={!initialQuery}
-                        value={searchValue}
-                        onChangeText={(value) => {
-                            setSearchValue(value);
-                            setFeedback("");
-                        }}
-                        placeholder={activeTab === "meals" || activeTab === "recipes"
-                            ? "Search saved meals"
-                            : "Search any food..."}
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.searchInput}
-                    />
-                    {foodSearchQuery.isFetching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
-                </View>
 
                 <ScrollView
                     horizontal
@@ -836,7 +1059,37 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     })}
                 </ScrollView>
 
+                <View
+                    style={styles.searchWrap}
+                    onLayout={(event) => {
+                        searchSectionY.current = event.nativeEvent.layout.y;
+                    }}
+                >
+                    <Search color={colors.textMuted} size={19} />
+                    <TextInput
+                        autoFocus={false}
+                        value={searchValue}
+                        onFocus={handleSearchFocus}
+                        onChangeText={(value) => {
+                            setSearchValue(value);
+                            setFeedback("");
+                        }}
+                        placeholder={activeTab === "meals" || activeTab === "recipes"
+                            ? "Search saved meals"
+                            : "Search any food..."}
+                        placeholderTextColor={colors.textMuted}
+                        style={styles.searchInput}
+                    />
+                    {foodSearch.isFetching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+                </View>
+
                 {feedback ? <Text style={styles.feedbackText}>{feedback}</Text> : null}
+                {!feedback && foodSearch.offlineMessage ? (
+                    <Text style={styles.feedbackText}>{foodSearch.offlineMessage}</Text>
+                ) : null}
+                {!feedback && !foodSearch.offlineMessage && foodSearch.errorMessage ? (
+                    <Text style={styles.feedbackText}>{foodSearch.errorMessage}</Text>
+                ) : null}
 
                 {renderTabContent()}
             </ScrollView>
@@ -902,48 +1155,13 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             </View>
                         </View>
 
-                        <Text style={styles.inputLabel}>Serving</Text>
-                        <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.servingOptions}
-                        >
-                            {(selectedFood?.servingOptions.length
-                                ? selectedFood.servingOptions
-                                : selectedFood
-                                    ? [getFallbackServingOption(selectedFood)]
-                                    : []
-                            ).map((option) => {
-                                const isSelected = selectedServingOption?.id
-                                    ? selectedServingOption.id === option.id
-                                    : selectedServingOption?.label === option.label;
-
-                                return (
-                                    <TouchableOpacity
-                                        key={option.id || `${option.label}-${option.unit}`}
-                                        activeOpacity={0.86}
-                                        style={[
-                                            styles.servingChip,
-                                            isSelected && styles.servingChipSelected,
-                                        ]}
-                                        onPress={() => {
-                                            setSelectedServingOption(option);
-                                            setQuantityInput(formatQuantity(option.quantity));
-                                            setFeedback("");
-                                        }}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.servingChipText,
-                                                isSelected && styles.servingChipTextSelected,
-                                            ]}
-                                        >
-                                            {option.label}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </ScrollView>
+                        <FoodDiaryOptionPicker
+                            label="Food label"
+                            title="Choose a food label"
+                            value={selectedServingPickerValue}
+                            options={servingPickerOptions}
+                            onChange={handleServingPickerChange}
+                        />
 
                         <View style={styles.servingSummary}>
                             <Text style={styles.servingSummaryLabel}>Estimated calories</Text>
@@ -1564,30 +1782,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
-    },
-    servingOptions: {
-        gap: spacing.sm,
-        paddingRight: spacing.sm,
-    },
-    servingChip: {
-        borderRadius: radii.pill,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        backgroundColor: colors.surface,
-    },
-    servingChipSelected: {
-        borderColor: colors.accent,
-        backgroundColor: colors.accentSoft,
-    },
-    servingChipText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-    },
-    servingChipTextSelected: {
-        color: colors.accent,
     },
     servingSummary: {
         marginTop: spacing.lg,

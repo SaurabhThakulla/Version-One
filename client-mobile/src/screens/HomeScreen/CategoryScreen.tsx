@@ -4,6 +4,7 @@ import {
     Text,
     TouchableOpacity,
     Modal,
+    TextInput,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -25,6 +26,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useAddCategoryMutation,
     useDeleteCategoryMutation,
+    useUpdateCategoryMutation,
 } from "../../hooks/mutations/useCategoryMutation";
 import { colors } from "../../styling/theme";
 
@@ -127,12 +129,16 @@ export default function CategoriesScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+    const [openMenuCategoryId, setOpenMenuCategoryId] = useState<string | null>(null);
+    const [editingCategory, setEditingCategory] = useState<{ id: string; title: string } | null>(null);
+    const [editTitle, setEditTitle] = useState("");
     const token = useAuthStore((state) => state.accessToken);
     const categoriesQuery = useCategoriesQuery();
     const taskCompletionQuery = useOverallTaskCompletionQuery();
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const addCategoryMutation = useAddCategoryMutation();
     const deleteCategoryMutation = useDeleteCategoryMutation();
+    const updateCategoryMutation = useUpdateCategoryMutation();
     const todayDate = getLocalDateKey();
     const workoutsToday = useMemo(function () {
         return (workoutHistoryQuery.data?.sessions ?? []).filter(function (session) {
@@ -207,7 +213,59 @@ export default function CategoriesScreen() {
     };
 
     const handleDeleteCategory = async (categoryId: string, categoryTitle: string) => {
+        setOpenMenuCategoryId(null);
         setPendingDelete({ id: categoryId, title: categoryTitle });
+    };
+
+    const handleEditCategory = (categoryId: string, categoryTitle: string) => {
+        setOpenMenuCategoryId(null);
+        setEditingCategory({ id: categoryId, title: categoryTitle });
+        setEditTitle(categoryTitle);
+    };
+
+    const closeEditCategory = () => {
+        if (updateCategoryMutation.isPending) return;
+
+        setEditingCategory(null);
+        setEditTitle("");
+    };
+
+    const confirmEditCategory = async () => {
+        if (!token || !editingCategory) return;
+
+        const normalizedTitle = editTitle.trim();
+        const reservedCategoryTitles = new Set(["workout", "nutrition", "nutrients"]);
+
+        if (!normalizedTitle) {
+            setToastMsg("Please enter a category title");
+            return;
+        }
+
+        if (reservedCategoryTitles.has(normalizedTitle.toLowerCase())) {
+            setToastMsg(`${normalizedTitle} is already available`);
+            return;
+        }
+
+        if (normalizedTitle === editingCategory.title.trim()) {
+            closeEditCategory();
+            return;
+        }
+
+        try {
+            const response = await updateCategoryMutation.mutateAsync({
+                categoryId: editingCategory.id,
+                data: { title: normalizedTitle },
+            });
+
+            if (response.success) {
+                setToastMsg("Category updated!");
+                closeEditCategory();
+            } else {
+                setToastMsg(response.message || "Failed to update category");
+            }
+        } catch (error) {
+            setToastMsg(error instanceof Error ? error.message : "Failed to update category");
+        }
     };
 
     const confirmDeleteCategory = async () => {
@@ -300,7 +358,13 @@ export default function CategoriesScreen() {
             </View>
 
             {categories.map((item) => (
-                <View key={item.id} style={styles.categoryCardWrap}>
+                <View
+                    key={item.id}
+                    style={[
+                        styles.categoryCardWrap,
+                        openMenuCategoryId === item.id && styles.categoryCardWrapActive,
+                    ]}
+                >
                     <TouchableOpacity 
                         style={styles.categoryCard}
                         onPress={() => handleCategoryCardPress(item)}
@@ -336,20 +400,56 @@ export default function CategoriesScreen() {
                         </View>
 
                     </TouchableOpacity>
-                    <TouchableOpacity
-                        style={{
-                            position: "absolute",
-                            top: 12,
-                            right: 12,
-                            padding: 8,
-                            zIndex: 10,
-                        }}
-                        onPress={() => handleDeleteCategory(item.id, item.title)}
-                    >
-                        {item.kind === "custom" && (
-                            <Ionicons name="trash" size={18} color={colors.danger} />
-                        )}
-                    </TouchableOpacity>
+                    {item.kind === "custom" ? (
+                        <>
+                            <TouchableOpacity
+                                style={styles.categoryMenuButton}
+                                onPress={() =>
+                                    setOpenMenuCategoryId((current) =>
+                                        current === item.id ? null : item.id
+                                    )
+                                }
+                                activeOpacity={0.78}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Open options for ${item.title}`}
+                            >
+                                <Ionicons
+                                    name="ellipsis-horizontal"
+                                    size={20}
+                                    color={colors.textTertiary}
+                                />
+                            </TouchableOpacity>
+                            {openMenuCategoryId === item.id ? (
+                                <View style={styles.categoryMenu}>
+                                    <TouchableOpacity
+                                        style={styles.categoryMenuItem}
+                                        onPress={() => handleEditCategory(item.id, item.title)}
+                                        activeOpacity={0.82}
+                                    >
+                                        <Ionicons
+                                            name="create-outline"
+                                            size={17}
+                                            color={colors.text}
+                                        />
+                                        <Text style={styles.categoryMenuText}>Edit</Text>
+                                    </TouchableOpacity>
+                                    <View style={styles.categoryMenuDivider} />
+                                    <TouchableOpacity
+                                        style={styles.categoryMenuItem}
+                                        onPress={() => handleDeleteCategory(item.id, item.title)}
+                                        activeOpacity={0.82}
+                                    >
+                                        <Ionicons
+                                            name="trash-outline"
+                                            size={17}
+                                            color={colors.danger}
+                                        />
+                                        <Text style={styles.categoryMenuDangerText}>Delete</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+                        </>
+                    ) : null}
                 </View>
             ))}
 
@@ -379,6 +479,54 @@ export default function CategoriesScreen() {
                                 style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                             >
                                 <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={!!editingCategory}
+                transparent
+                animationType="fade"
+                onRequestClose={closeEditCategory}
+            >
+                <View style={styles.modalRoot}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Edit Category</Text>
+                        <Text style={styles.modalText}>
+                            Rename "{editingCategory?.title}".
+                        </Text>
+                        <TextInput
+                            value={editTitle}
+                            onChangeText={setEditTitle}
+                            placeholder="Category name"
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.editInput}
+                            autoFocus
+                            returnKeyType="done"
+                            onSubmitEditing={() => void confirmEditCategory()}
+                        />
+                        <View style={styles.modalActions}>
+                            <TouchableOpacity
+                                onPress={closeEditCategory}
+                                style={styles.modalCancelButton}
+                                activeOpacity={0.86}
+                            >
+                                <Text style={styles.modalCancelText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={() => void confirmEditCategory()}
+                                style={[
+                                    styles.modalPrimaryButton,
+                                    updateCategoryMutation.isPending && styles.actionDisabled,
+                                ]}
+                                activeOpacity={0.86}
+                                disabled={updateCategoryMutation.isPending}
+                            >
+                                <Text style={styles.modalPrimaryText}>
+                                    {updateCategoryMutation.isPending ? "Saving..." : "Save"}
+                                </Text>
                             </TouchableOpacity>
                         </View>
                     </View>

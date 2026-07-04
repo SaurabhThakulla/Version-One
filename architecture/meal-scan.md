@@ -48,7 +48,8 @@ and a premium-gated external AI call).
 1. Launched from the Home quick action (no meal context) or from
    `SelectMealScreen` (meal context known).
 2. `MealScanScreen` captures a photo (or picks one from the library) as base64.
-3. Mobile calls `POST /food/meal-scan` with the base64 image.
+3. Mobile calls `POST /food/meal-scan` with the base64 image and optional
+   `userHint` context for ingredients, quantity, serving size, or preparation.
 4. Server validates membership and the daily quota, then runs the providers.
 5. The screen shows the detected items, per-item macros, and totals.
 6. If no meal was passed in, the user picks one before logging.

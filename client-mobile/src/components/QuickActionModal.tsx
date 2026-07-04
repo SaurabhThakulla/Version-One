@@ -1,5 +1,7 @@
 import { createThemedStyles } from "../styling/theme";
-import React, { useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useQuery } from "@tanstack/react-query";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Animated,
     Easing,
@@ -15,7 +17,14 @@ import {
     MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getMealScanUsage } from "../api/mealScan";
+import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
+import { useHydrationQuery } from "../hooks/queries/useHydrationQuery";
+import { useWorkoutHistoryQuery } from "../hooks/queries/useWorkoutQuery";
+import { useAuthStore } from "../store/authStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
+import { getLocalDateKey } from "../utils/date";
+import { readStoredStepsForDateKey } from "../services/health/stepHistory";
 
 type MaterialIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -54,6 +63,23 @@ type TrackerAction = {
     action: () => void;
 };
 
+const DEFAULT_STEP_GOAL = 10000;
+const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
+
+const formatNumber = (value: number) =>
+    Math.max(0, Math.round(value)).toLocaleString("en-IN");
+
+const formatLiters = (milliliters: number) => {
+    const liters = Math.max(0, milliliters) / 1000;
+    return `${liters % 1 === 0 ? liters.toFixed(0) : liters.toFixed(1)} L`;
+};
+
+const formatScanCount = (count: number) =>
+    `${count} scan${count === 1 ? "" : "s"} left`;
+
+const getSessionDateKey = (startedAt: string, finishedAt: string | null) =>
+    getLocalDateKey(new Date(finishedAt ?? startedAt));
+
 export default function QuickActionModal({
     visible,
     onClose,
@@ -68,9 +94,48 @@ export default function QuickActionModal({
     onOpenMealScan,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
+    const token = useAuthStore((state) => state.accessToken);
+    const todayDate = getLocalDateKey();
+    const foodDiaryQuery = useFoodDiaryQuery(todayDate);
+    const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
+    const hydrationQuery = useHydrationQuery();
+    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
+    const mealScanUsageQuery = useQuery({
+        queryKey: ["meal-scan", "usage", todayDate],
+        enabled: Boolean(token),
+        queryFn: () => {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getMealScanUsage(token);
+        },
+    });
+    const { refetch: refetchFoodDiary } = foodDiaryQuery;
+    const { refetch: refetchNutritionSummary } = nutritionSummaryQuery;
+    const { refetch: refetchHydration } = hydrationQuery;
+    const { refetch: refetchWorkoutHistory } = workoutHistoryQuery;
+    const { refetch: refetchMealScanUsage } = mealScanUsageQuery;
     const [isClosing, setIsClosing] = useState(false);
+    const [todaySteps, setTodaySteps] = useState(0);
+    const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const backdropOpacity = useRef(new Animated.Value(0)).current;
     const sheetTranslateY = useRef(new Animated.Value(280)).current;
+
+    const refreshStepSnapshot = useCallback(async () => {
+        const [storedSteps, storedGoal] = await Promise.all([
+            readStoredStepsForDateKey(todayDate),
+            AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+        ]);
+        const parsedGoal = Number(storedGoal);
+
+        setTodaySteps(storedSteps);
+        setStepGoal(
+            Number.isFinite(parsedGoal) && parsedGoal > 0
+                ? Math.round(parsedGoal)
+                : DEFAULT_STEP_GOAL
+        );
+    }, [todayDate]);
 
     useEffect(() => {
         if (!visible) {
@@ -97,6 +162,44 @@ export default function QuickActionModal({
             }),
         ]).start();
     }, [backdropOpacity, sheetTranslateY, visible]);
+
+    useEffect(() => {
+        if (!visible) return;
+
+        void refetchHydration();
+        void refetchFoodDiary();
+        void refetchNutritionSummary();
+        void refetchWorkoutHistory();
+        void refetchMealScanUsage();
+
+        const interval = setInterval(() => {
+            void refetchHydration();
+            void refetchFoodDiary();
+            void refetchNutritionSummary();
+            void refetchWorkoutHistory();
+            void refetchMealScanUsage();
+        }, 15_000);
+
+        return () => clearInterval(interval);
+    }, [
+        refetchFoodDiary,
+        refetchHydration,
+        refetchMealScanUsage,
+        refetchNutritionSummary,
+        refetchWorkoutHistory,
+        visible,
+    ]);
+
+    useEffect(() => {
+        if (!visible) return;
+
+        void refreshStepSnapshot();
+        const interval = setInterval(() => {
+            void refreshStepSnapshot();
+        }, 3_000);
+
+        return () => clearInterval(interval);
+    }, [refreshStepSnapshot, visible]);
 
     const closeSheet = (afterClose?: () => void) => {
         if (isClosing) return;
@@ -126,10 +229,56 @@ export default function QuickActionModal({
         closeSheet(action);
     };
 
+    const mealsToday = foodDiaryQuery.data?.meals ?? [];
+    const nutritionSummary = nutritionSummaryQuery.data;
+    const hydration = hydrationQuery.data?.hydration;
+    const mealScanUsage = mealScanUsageQuery.data?.data;
+    const sessionsToday = useMemo(
+        () =>
+            (workoutHistoryQuery.data?.sessions ?? []).filter(
+                (session) =>
+                    getSessionDateKey(session.startedAt, session.finishedAt) === todayDate
+            ),
+        [todayDate, workoutHistoryQuery.data?.sessions]
+    );
+    const workoutMinutesToday = sessionsToday.reduce(
+        (sum, session) => sum + Math.max(0, session.durationMinutes),
+        0
+    );
+    const workoutCaloriesToday = sessionsToday.reduce(
+        (sum, session) => sum + Math.max(0, session.caloriesBurned),
+        0
+    );
+    const consumedCalories = nutritionSummary?.caloriesConsumed ?? 0;
+    const calorieGoal = nutritionSummary?.calorieGoal ?? 0;
+    const remainingCalories = Math.max(0, calorieGoal - consumedCalories);
+    const caloriesLeftText = calorieGoal > 0
+        ? `${formatNumber(remainingCalories)} kcal left`
+        : "Calories left";
+    const mealScanLeftText = mealScanUsage
+        ? formatScanCount(mealScanUsage.remaining)
+        : "Scans left";
+    const hydrationGoal = hydration?.goalMl ?? 2500;
+    const hydrationIntake = hydration?.intakeMl ?? 0;
+    const hydrationDots = 8;
+    const hydrationActiveDots = Math.max(
+        0,
+        Math.min(
+            hydrationDots,
+            Math.round((hydrationIntake / Math.max(1, hydrationGoal)) * hydrationDots)
+        )
+    );
+    const stepProgressPercent = Math.min(
+        100,
+        Math.round((todaySteps / Math.max(1, stepGoal)) * 100)
+    );
+
     const primaryActions: PrimaryAction[] = [
         {
             title: "Log Food",
-            subtitle: "Open your diary and add meals",
+            subtitle: mealsToday.length > 0
+                ? `${mealsToday.length} meals | ${formatNumber(consumedCalories)} kcal today`
+                : "No meals logged today",
             icon: "silverware-fork-knife",
             color: colors.accent,
             glow: colors.accentSoft,
@@ -137,7 +286,9 @@ export default function QuickActionModal({
         },
         {
             title: "Barcode Scan",
-            subtitle: "Scan Your Groceries",
+            subtitle: calorieGoal > 0
+                ? `${caloriesLeftText} today`
+                : "Scan packaged food fast",
             icon: "qrcode-scan",
             color: colors.accent,
             glow: colors.accentSoft,
@@ -145,7 +296,9 @@ export default function QuickActionModal({
         },
         {
             title: "Voice Log",
-            subtitle: "Share a quick progress note",
+            subtitle: mealsToday.length > 0
+                ? "Share today's progress"
+                : "Post a quick progress note",
             icon: "microphone-outline",
             color: colors.accent,
             glow: colors.accentSoft,
@@ -153,7 +306,9 @@ export default function QuickActionModal({
         },
         {
             title: "Meal Scan",
-            subtitle: "Snap a photo for AI macros",
+            subtitle: calorieGoal > 0
+                ? `${mealScanLeftText} | ${caloriesLeftText}`
+                : `${mealScanLeftText} today`,
             icon: "camera-outline",
             color: colors.accent,
             glow: colors.accentSoft,
@@ -165,25 +320,29 @@ export default function QuickActionModal({
         {
             title: "Water",
             subtitle: "Hydration",
-            value: "1.2 / 2.5 L",
+            value: `${formatLiters(hydrationIntake)} / ${formatLiters(hydrationGoal)}`,
             icon: "water",
             color: colors.accent,
-            dots: 8,
-            activeDots: 4,
+            dots: hydrationDots,
+            activeDots: hydrationActiveDots,
             action: onOpenHydration,
         },
         {
             title: "Steps",
-            subtitle: "Track movement",
-            value: "840 / 2,000",
+            subtitle: `${stepProgressPercent}% of goal`,
+            value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
             icon: "footsteps",
             color: colors.accent,
             action: onOpenSteps,
         },
         {
             title: "Exercise",
-            subtitle: "Start your workout",
-            value: "Burn Some Calories",
+            subtitle: sessionsToday.length > 0
+                ? `${workoutMinutesToday} min | ${workoutCaloriesToday} kcal`
+                : "Start your workout",
+            value: sessionsToday.length > 0
+                ? `${sessionsToday.length} done today`
+                : "Burn Some Calories",
             icon: "flame",
             color: colors.accent,
             action: onOpenWorkout,

@@ -1,0 +1,225 @@
+import NetInfo from "@react-native-community/netinfo";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+
+import {
+    AddFoodDiaryCanonicalPayload,
+    addFoodDiaryMeal,
+    FoodDiaryNutrients,
+} from "../api/foodDiary";
+import { setHydrationGoal, updateHydration } from "../api/hydration";
+import {
+    FoodLogLocalRow,
+    getUnsyncedFoodLogs,
+    markFoodLogSynced,
+} from "../db/offlineFood";
+import {
+    getUnsyncedHydrationLogs,
+    markHydrationLogSynced,
+    saveHydrationMirror,
+} from "../db/syncQueue";
+import { useAuthStore } from "../store/authStore";
+import { queryKeys } from "./queries/queryKeys";
+import { useAdEligibility } from "./useAdEligibility";
+
+type FoodLogSnapshot = FoodDiaryNutrients & {
+    name?: string;
+};
+
+type OfflineSyncOptions = {
+    onSyncStart?: (pendingCount: number) => void;
+    onSyncComplete?: (syncedCount: number) => void;
+};
+
+const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload => {
+    const nutrientsSnapshot = JSON.parse(row.nutrientsSnapshot) as FoodLogSnapshot;
+
+    return {
+        ...(row.foodId ? { foodId: row.foodId } : {}),
+        mealType: row.mealType,
+        diaryDate: row.diaryDate,
+        quantity: row.quantity,
+        unit: row.unit,
+        ...(row.servingOptionId ? { servingOptionId: row.servingOptionId } : {}),
+        ...(row.calculatedGrams ? { calculatedGrams: row.calculatedGrams } : {}),
+        calories: row.calories,
+        protein: row.protein,
+        carbs: row.carbs,
+        fat: row.fat,
+        nutrientsSnapshot,
+        clientMutationId: row.clientMutationId,
+    };
+};
+
+export function useOfflineSync(options: OfflineSyncOptions = {}) {
+    const { onSyncComplete, onSyncStart } = options;
+    const queryClient = useQueryClient();
+    const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id);
+    const { isPremiumUser } = useAdEligibility();
+    const [isOnline, setIsOnline] = useState(true);
+    const [isSyncing, setIsSyncing] = useState(false);
+    const isSyncingRef = useRef(false);
+
+    const syncNow = useCallback(async () => {
+        if (!token || !userId || !isPremiumUser || !isOnline || isSyncingRef.current) {
+            return;
+        }
+
+        isSyncingRef.current = true;
+        setIsSyncing(true);
+
+        try {
+            const hydrationLogs = await getUnsyncedHydrationLogs(userId);
+            const foodLogs = await getUnsyncedFoodLogs(userId);
+            const pendingCount = hydrationLogs.length + foodLogs.length;
+
+            if (pendingCount === 0) {
+                return;
+            }
+
+            onSyncStart?.(pendingCount);
+            let hasSyncFailure = false;
+
+            for (const log of hydrationLogs) {
+                try {
+                    if (log.action === "goal") {
+                        if (log.goalMl === null) {
+                            throw new Error("Offline hydration goal log is missing goalMl");
+                        }
+
+                        const response = await setHydrationGoal(
+                            token,
+                            log.goalMl,
+                            log.entryDate,
+                            log.clientMutationId
+                        );
+                        await markHydrationLogSynced(
+                            log.clientMutationId,
+                            response.hydration.id
+                        );
+                        await saveHydrationMirror(userId, response.hydration);
+                        queryClient.setQueryData(
+                            [...queryKeys.hydration, response.hydration.entryDate],
+                            response
+                        );
+                        continue;
+                    }
+
+                    if (log.action !== "increment" && log.action !== "decrement") {
+                        continue;
+                    }
+
+                    const response = await updateHydration(
+                        token,
+                        log.action,
+                        log.entryDate,
+                        log.clientMutationId
+                    );
+                    await markHydrationLogSynced(log.clientMutationId, response.hydration.id);
+                    await saveHydrationMirror(userId, response.hydration);
+                    queryClient.setQueryData(
+                        [...queryKeys.hydration, response.hydration.entryDate],
+                        response
+                    );
+                } catch (error) {
+                    console.warn("Hydration offline sync failed:", error);
+                    hasSyncFailure = true;
+                    break;
+                }
+            }
+
+            for (const log of foodLogs) {
+                try {
+                    const response = await addFoodDiaryMeal(token, parseFoodLogPayload(log));
+                    const createdMeal = response.meals[response.meals.length - 1] ?? null;
+
+                    await markFoodLogSynced(log.clientMutationId, createdMeal?.id ?? null);
+                    queryClient.setQueryData(
+                        queryKeys.foodDiary.byDate(log.diaryDate),
+                        response
+                    );
+                    void queryClient.invalidateQueries({
+                        queryKey: queryKeys.foodDiary.nutritionSummary(log.diaryDate),
+                    });
+                } catch (error) {
+                    console.warn("Food diary offline sync failed:", error);
+                    hasSyncFailure = true;
+                    break;
+                }
+            }
+
+            void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
+
+            if (!hasSyncFailure) {
+                onSyncComplete?.(pendingCount);
+            }
+        } finally {
+            isSyncingRef.current = false;
+            setIsSyncing(false);
+        }
+    }, [isOnline, isPremiumUser, onSyncComplete, onSyncStart, queryClient, token, userId]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void NetInfo.fetch().then((state) => {
+            if (!isMounted) {
+                return;
+            }
+
+            setIsOnline(state.isConnected === true && state.isInternetReachable !== false);
+        });
+
+        const unsubscribe = NetInfo.addEventListener((state) => {
+            const nextIsOnline =
+                state.isConnected === true && state.isInternetReachable !== false;
+
+            setIsOnline(nextIsOnline);
+            if (nextIsOnline) {
+                void syncNow();
+            }
+        });
+
+        return () => {
+            isMounted = false;
+            unsubscribe();
+        };
+    }, [syncNow]);
+
+    useEffect(() => {
+        if (isOnline) {
+            void syncNow();
+        }
+    }, [isOnline, syncNow]);
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (state) => {
+            if (state === "active") {
+                void NetInfo.fetch().then((netState) => {
+                    const nextIsOnline =
+                        netState.isConnected === true &&
+                        netState.isInternetReachable !== false;
+
+                    setIsOnline(nextIsOnline);
+                    if (nextIsOnline) {
+                        void syncNow();
+                    }
+                });
+            }
+        });
+
+        return () => subscription.remove();
+    }, [syncNow]);
+
+    return {
+        isOnline,
+        isSyncing,
+        syncNow,
+    };
+}
