@@ -6,7 +6,7 @@ import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
 import { sql } from "drizzle-orm";
 import { db } from "./db/index.js";
-import { login, refreshAuth, signup } from "./controllers/auth.controller.js";
+import { login, refreshAuth, signup, completeOnboarding } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
 import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart } from "./controllers/auth-social.controller.js";
@@ -112,6 +112,7 @@ app.post("/auth/forgot-password", authRateLimiter, sendOtpRateLimiter, forgotPas
 app.post("/auth/verify-otp", authRateLimiter, verifyOtp);
 app.post("/auth/reset-password", authRateLimiter, resetPassword);
 app.post("/auth/google", authRateLimiter, googleLogin);
+app.post("/auth/complete-onboarding", authmiddleware, authRateLimiter, writeRateLimiter, completeOnboarding);
 // Browser-based Google sign-in (server-side OAuth code flow, used by the web dashboard)
 app.get("/auth/google", authRateLimiter, googleWebAuthStart);
 // Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)

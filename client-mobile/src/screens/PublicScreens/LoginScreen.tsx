@@ -35,15 +35,19 @@ export default function LoginScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const accessToken = useAuthStore((state) => state.accessToken);
+    const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
     useEffect(() => {
         if (accessToken) {
-            navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+            navigation.reset({
+                index: 0,
+                routes: [{ name: pendingSignupOnboarding ? "PreSignup" : "Main" }],
+            });
         }
-    }, [accessToken]);
+    }, [accessToken, navigation, pendingSignupOnboarding]);
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
@@ -64,6 +68,7 @@ export default function LoginScreen() {
                 accessToken: nextAccessToken,
                 refreshToken: response.refreshToken ?? null,
                 user: response.user ?? null,
+                onboardingCompleted: response.onboardingCompleted ?? true,
             });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)

@@ -14,6 +14,7 @@ export const users = pgTable("users", {
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),
         isPrivate: boolean("is_private").notNull().default(false),
+        onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
         lastTaskResetDate: date("last_task_reset_date"),
         lastLoginAt: timestamp("last_login_at"),
         createdAt: timestamp("created_at").notNull().defaultNow(),

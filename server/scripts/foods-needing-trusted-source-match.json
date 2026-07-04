@@ -1,0 +1,4086 @@
+{
+  "counts": [
+    {
+      "provider": "admin_estimate",
+      "status": "estimated",
+      "count": 180
+    },
+    {
+      "provider": "ifct",
+      "status": "trusted_source_synced",
+      "count": 117
+    },
+    {
+      "provider": "open_food_facts",
+      "status": "source_unavailable",
+      "count": 4
+    },
+    {
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete",
+      "count": 15
+    },
+    {
+      "provider": "unknown",
+      "status": "needs_source_check",
+      "count": 25
+    },
+    {
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete",
+      "count": 7
+    },
+    {
+      "provider": "usda_fdc",
+      "status": "trusted_source_synced",
+      "count": 1
+    },
+    {
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification",
+      "count": 173
+    }
+  ],
+  "foods": [
+    {
+      "food_id": "6d7ca04b-d114-49dd-bfed-129fac8f2029",
+      "food_name": "Aam Panna",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "49d742f0-6254-43df-925c-40dfc8b34980",
+      "food_name": "Adzuki Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "6297772b-7074-4fdb-a258-a9d77b8b0bd2",
+      "food_name": "Almond Butter",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "3d6494f9-1455-44d4-a6c3-208c1f8574d1",
+      "food_name": "Almond Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "954590f6-4eb0-4c74-9097-67e6d9af14d1",
+      "food_name": "Aloo Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "e672fdf8-3b3a-4ad4-a04e-cce4792095e3",
+      "food_name": "Aloo Gobi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "6dea9215-7ffb-4710-bda8-9e0de57b8c8b",
+      "food_name": "Aloo Matar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "a4bd5779-3b7d-453f-924e-7cf55811fc50",
+      "food_name": "Aloo Paratha",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "77b016b4-c903-4809-8fa7-7cac012aa8a0",
+      "food_name": "Aloo Tikki",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "829a9204-33ca-42dd-98ac-0e14ecc15fea",
+      "food_name": "Amaranth (Rajgira)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "2e952e6f-d35c-4678-99e3-bb78cec97909",
+      "food_name": "Amaranth Leaves",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9fe0edde-06e4-410d-bfba-9c8c5f91a2b9",
+      "food_name": "Appam",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8b0f1e6a-a0f2-4daf-8ec0-f4c830fce348",
+      "food_name": "Apple",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "fb29f4af-1706-46d0-a69d-28e53c9ae491",
+      "food_name": "Apricot",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "5bb02223-b3f7-46ef-a52a-0aee948515db",
+      "food_name": "Asparagus",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "04c83f01-93ce-43e0-8d4f-a7996ea52147",
+      "food_name": "Avial",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "395e1c16-8fcc-42a5-9171-4a9ebe8b3a27",
+      "food_name": "Avocado Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a4f33032-8226-4093-8978-c17efe147123",
+      "food_name": "Badam Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "1bda0eb8-c880-4bdf-beff-ba7089009fae",
+      "food_name": "Baingan Bharta",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "401d2c46-e708-4b75-b411-07856f0b783f",
+      "food_name": "Baingan Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "78dd69ba-dbea-43e8-862d-eac887bc504f",
+      "food_name": "Bajra Roti",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "498bc0f0-f36a-452a-aa23-c569157dc889",
+      "food_name": "Banana",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "18a885bf-644d-4485-836f-0864a26299a1",
+      "food_name": "Banana chips",
+      "brand_name": "suny bites",
+      "barcode": "8718403887518",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "bd49c684-6020-43ea-a665-4874e843b29a",
+      "food_name": "Banana chips",
+      "brand_name": "Carrefour BIO, Carrefour",
+      "barcode": "3560071417031",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "15bed00d-fa70-45bb-8caa-7a12b5695d93",
+      "food_name": "Banana Shake",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8c3dc4f8-c52e-40d2-b1dc-2fa1124ff6ce",
+      "food_name": "Barfi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "57cbebcc-0ab9-4495-b13f-60eeacaaeaf0",
+      "food_name": "Barnyard Millet (Sanwa)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8854ca1a-b104-4a08-a368-675367c4890e",
+      "food_name": "Basil Seeds (Sabja)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f9877e6a-6b11-48b8-98f8-bb31fc92f345",
+      "food_name": "Basmati Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8b48a448-1d22-4a49-a58c-12ea528081a8",
+      "food_name": "Batata Vada",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8c76cc02-7bab-4bfd-933f-f24dde57502d",
+      "food_name": "Bay Leaf",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "78a91b89-22e8-477b-ae61-77c7956b89c0",
+      "food_name": "Beetroot Pariyal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ce07afe6-87df-454a-9e2b-33565e97ed8b",
+      "food_name": "Besan Laddu",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "a2beff97-dfda-4a11-a700-14ce9b1d614f",
+      "food_name": "Bhatura",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "35c54690-0e36-4c83-ad1d-b02d9a4cb4ed",
+      "food_name": "Bhel Puri",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "893d9cda-acb3-426d-95ba-f03f903fe5d3",
+      "food_name": "Bhindi Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "546dbd76-a5ab-4f63-b49b-ca75e41842df",
+      "food_name": "Bitter Gourd (Karela)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3c5c3267-3f09-4c85-b277-cb654fb74ea0",
+      "food_name": "Black Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f6ab6308-1543-4a38-afed-2282ed101bc7",
+      "food_name": "Black Coffee",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "83d29a3f-5df3-4cd5-a2fc-5ff32b83e269",
+      "food_name": "Black Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "06f0d237-23ba-44cd-ae58-0b0d2b9f1daf",
+      "food_name": "Black Salt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "a377a0d9-985f-494a-b89a-fd0ca5a64b1f",
+      "food_name": "Black Tea",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "afa5f857-a75e-4dfb-af33-5424436578a0",
+      "food_name": "Black-Eyed Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8aa9b361-3e79-4fc6-8249-4d0338ef4c7a",
+      "food_name": "Black-Eyed Peas (Lobia/Chawli)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7f8988c2-6140-4a4a-8d3d-196927792079",
+      "food_name": "Blended Vegetable Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ea502ad4-ec2c-4641-a822-bc230d0d9633",
+      "food_name": "Blueberry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7e26f5d2-ea69-44eb-a033-6479b4fecdb4",
+      "food_name": "Boiled egg",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "4b4737ac-7535-4162-9011-37ab19a25b7c",
+      "food_name": "Boiled Egg",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "04017b41-895c-425d-9f49-89c1c610c0a1",
+      "food_name": "Boondi Raita",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "297107b0-e314-4717-879d-c1846e0ad160",
+      "food_name": "Bottle Gourd (Lauki)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1ed22a6f-ae42-4979-87ca-1c7c0c77c339",
+      "food_name": "Bratwurst, chicken, cooked",
+      "brand_name": null,
+      "barcode": "usda_172957",
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "dc870b7d-f8af-476e-9f91-b9ebf02ac8f7",
+      "food_name": "Brazil Nuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d34ad543-5152-49c3-bc82-fcb1698fcbca",
+      "food_name": "Bread Pakora",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "88d90ae5-a080-4ff8-af12-1b18c8ca109b",
+      "food_name": "Brinjal (Eggplant)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "ba7ecbc5-8361-4d5d-ba01-c18b8bca2e00",
+      "food_name": "Broccoli",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "4287a034-7078-48b1-928b-fd99efe9384b",
+      "food_name": "Brown Sugar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "73525a1e-7358-4fad-90c6-43869e8c9163",
+      "food_name": "Browntop Millet",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "565c0ade-929b-45ac-9f01-88dd54517d11",
+      "food_name": "Buckwheat (Kuttu)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7d2e2fcd-5529-4e39-b1fb-7adb9c854a6e",
+      "food_name": "Butter",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "7ae68741-26cc-45b3-a070-878cc0a10edb",
+      "food_name": "Butter Chicken",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "a59b8f09-6f38-45cf-9697-c4f11d6bd85e",
+      "food_name": "Buttermilk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "74e13ecb-cf7d-48bf-8953-fe9458bed7c2",
+      "food_name": "Cabbage",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7207efb5-79df-4c42-a352-8e42678aadd5",
+      "food_name": "Cabbage Poriyal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8279d7c7-d0a1-4c60-82db-ba2e36190f05",
+      "food_name": "Cabbage Sabzi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "e0f07f4c-9e8e-4639-9966-e5f0a7026486",
+      "food_name": "Canola Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "01ce1cc8-93b5-41a5-92a2-7422c3717a31",
+      "food_name": "Capsicum (Green Bell Pepper)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3fd9d7bb-91c1-4c41-98b5-8a8fa4d3b226",
+      "food_name": "Capsicum Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "eb07461a-98fd-4411-97bf-746049a197f9",
+      "food_name": "Cardamom",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "622ff6a0-b2c4-4c34-b61c-fc44afc78ccb",
+      "food_name": "Carrot",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9a31b548-86ea-4ba5-a54b-c9275cbd40d3",
+      "food_name": "Carrot Beans Poriyal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "91d01241-566c-40b1-9807-6a84bbb8706e",
+      "food_name": "Cashew Butter",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "75444b32-6b6f-4ea1-bed5-e9a41d444e58",
+      "food_name": "Celery",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c11b0933-4de1-4d0b-b0c7-38f5a7b6c3a6",
+      "food_name": "Chana Saag",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "15394e20-3205-46dd-8761-d43a1c1143fb",
+      "food_name": "Cheddar Cheese",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "5a61d79b-4de9-493e-b012-cb75e807fa7a",
+      "food_name": "Cheese",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b3a9c6ad-941b-4f24-ae28-0423eadfd5e3",
+      "food_name": "Chestnuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "30bb2046-b37c-4231-ac04-75f4dc0a228d",
+      "food_name": "Chia Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c0b6ed9f-09dd-4989-a988-b01ec2d84ab0",
+      "food_name": "Chicken Biryani",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "addbcba3-b94f-444c-b0f5-a966937b09a1",
+      "food_name": "Chicken Chettinad",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "268f2e34-67ff-4233-8fb0-47b6447095fd",
+      "food_name": "Chicken Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d660ff4e-1136-4236-91c7-a305857e67a5",
+      "food_name": "Chicken Drumstick",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e09597a3-ab89-444c-92e7-154a7f441ffd",
+      "food_name": "Chicken Korma",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4c95f019-69f5-43d8-9c14-3a5a869e26cd",
+      "food_name": "Chicken Sandwich",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "0408759f-8d58-400b-b132-66eb56f3efe8",
+      "food_name": "Chicken Tikka",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b22f7561-ee84-49c1-8f66-350b662ca7e1",
+      "food_name": "CHICKPEA",
+      "brand_name": "Coast to Coast Produce",
+      "barcode": "usda_1865046",
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "bbc9793b-fbdc-4698-9b60-18236af46eef",
+      "food_name": "Chikoo",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "243a5272-c7a4-4819-9aa5-ceacc0859156",
+      "food_name": "Chilli Chatka 20rs",
+      "brand_name": "Kurkure",
+      "barcode": "8901491100533",
+      "source": "open_food_facts",
+      "food_category": "snacks",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "45871ff8-29f4-49c2-9d3f-9d0981e49f9c",
+      "food_name": "Chivda",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "3f06715a-dd26-450a-8401-12c90a800f77",
+      "food_name": "Chole Bhature",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "e8f41e23-88d1-4a46-a6f0-5502a5da382f",
+      "food_name": "Chole Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b3edf25d-a303-4355-ba09-8247fdbd9cae",
+      "food_name": "Cinnamon",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c0828986-67a9-4757-86ac-a193335e25a0",
+      "food_name": "Coconut",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9bb819e6-d716-4377-b066-da5c98a2459e",
+      "food_name": "Coconut And Rice Milk",
+      "brand_name": "Vemondo",
+      "barcode": "4056489346364",
+      "source": "open_food_facts",
+      "food_category": "dairy",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "3ce2de89-bcf3-4ac4-b78e-192c23f69dd3",
+      "food_name": "Coconut Chutney",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "648906d2-d22a-4959-a69e-beec6a98a4ae",
+      "food_name": "Coconut Sugar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "40c78f65-c507-46b8-8385-d5668ade5fa3",
+      "food_name": "Coffee With Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b6ccf244-9e48-4e1f-ae43-5c94d9a69d16",
+      "food_name": "Condensed Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "651483df-3881-45bf-8f9b-237f758f9051",
+      "food_name": "Coriander Powder",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "350ebe2e-898f-489e-be52-c0a6b773566d",
+      "food_name": "Cornmeal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "106e6356-ff62-415c-aab2-636afbb4e962",
+      "food_name": "Cottonseed Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d1ea00a8-d147-4f72-ab44-41922233df86",
+      "food_name": "Country Crisp 4 Baies",
+      "brand_name": "Jordans",
+      "barcode": "5010477348517",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "1128c9b9-9983-433f-ac8e-0beeede8c6fc",
+      "food_name": "Couscous",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a925203f-4729-4c6a-8eba-906c2e9218e8",
+      "food_name": "Cowpea",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7cbb62c1-3d7a-41b5-ade2-ff17eb212663",
+      "food_name": "Cowpea Beans (Lobia Beans)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "07116b2d-2086-44ce-8cd7-efc45cccbb4c",
+      "food_name": "Crab",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c5e15131-9697-41a2-96fa-f752ec2feb59",
+      "food_name": "Cranberry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "fed43686-4b7d-400c-8b2d-b0e27432a75d",
+      "food_name": "Cranberry Beans (Borlotti)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "758d1acc-f9e0-4e97-ae08-a4693cf780cf",
+      "food_name": "Cucumber",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "06ee288b-4aad-47b9-af52-2f3908e0fdeb",
+      "food_name": "Cucumber Raita",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "6ef6c27b-cea4-4196-a039-5fd1858ebf96",
+      "food_name": "Cumin Powder",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d9d681d4-01e3-47ca-a0bd-1d510e3aeae8",
+      "food_name": "Curd",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "2a3ef25f-4416-4101-be62-263e3e27652c",
+      "food_name": "Curd Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4f656c3d-d21b-4077-8733-337c1910c914",
+      "food_name": "Curry Powder",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9e93f9c2-4f8b-416e-9857-32d4a213876b",
+      "food_name": "Dahi Puri",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "930ca396-ac64-4052-8529-ddb0d7184a07",
+      "food_name": "Dal Fry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "569bab65-57ca-49ed-93e8-35015f4f9977",
+      "food_name": "Dal Tadka",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "27ea6973-6bfd-4d48-86ef-cb6b2b687118",
+      "food_name": "Dalia Khichdi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "03eed4f3-5955-406e-bb99-b227a70f7367",
+      "food_name": "Date Syrup",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8633fd4a-6aa1-45c2-80e9-a8e9fe366d68",
+      "food_name": "Dhokla",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4660d091-46e9-468a-b576-950eb7f1471b",
+      "food_name": "Dosa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "f42cd45c-6bd5-4abe-92b5-05e8a587d123",
+      "food_name": "Double Toned Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8e08112f-3833-4e53-a183-35593595c1e4",
+      "food_name": "Dragon Fruit",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8e4fc6dd-4159-41c8-a1c2-ca196bc70b32",
+      "food_name": "dried bananas",
+      "brand_name": "The Foodie Market",
+      "barcode": "4088600544618",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "1820a12c-a780-400f-b620-27c59f9508e7",
+      "food_name": "Dry White Peas",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "af0fc0d4-1142-40ac-bcc4-67ed907914f2",
+      "food_name": "Duck Egg",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "4e09ff89-36eb-4f15-a317-f19c95cfad2c",
+      "food_name": "EGG",
+      "brand_name": null,
+      "barcode": "usda_2677671",
+      "source": "admin",
+      "food_category": "other",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "49806638-5710-4c07-8361-bf085b395802",
+      "food_name": "Egg Bhurji",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "13450c07-a7f6-4718-b992-0765479ac62a",
+      "food_name": "Egg Biryani",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "5fb6931c-df0b-4310-8f34-2c0284e9f9a3",
+      "food_name": "Egg Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "5c0adf2f-9881-461c-abd1-1d864a55310d",
+      "food_name": "Egg White",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "56224a15-7497-41bb-bf0e-08571909ebac",
+      "food_name": "Egg Yolk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "ea65e2be-60d4-4171-9e61-eedb8422c015",
+      "food_name": "Egg, whole, cooked, hard-boiled",
+      "brand_name": null,
+      "barcode": "usda_173424",
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "ec23384a-ef6d-4950-a20e-e777be322bee",
+      "food_name": "Elephant Apple",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "be1c89d3-2479-4f5b-acf6-18434ba1bf8c",
+      "food_name": "Evaporated Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c164f724-95da-46cc-8c14-fc997af48ec2",
+      "food_name": "Fennel Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "78602b3b-0dc6-43ac-addd-08a459a33ce6",
+      "food_name": "Field Beans (Hyacinth Beans/Val)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "55790153-6038-442b-836d-674720a1aff8",
+      "food_name": "Filter Coffee",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "829b1caa-8324-4285-800f-44378cb4f5b8",
+      "food_name": "Fish Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "74ed8d8a-e9c0-45fb-946b-27dcb17d9a72",
+      "food_name": "Fish Fry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d76f94a0-e5b3-4140-bd8b-03311b867463",
+      "food_name": "Flavored Yogurt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "2e61ef9b-5ad9-4b5f-9bda-930018dd842d",
+      "food_name": "Flaxseed Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "13ef87d3-4dd7-4459-a722-e54f0ba4d66d",
+      "food_name": "Foxtail Millet (Kangni)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "0b5f59a4-59d2-4c1b-bd12-983959c261a4",
+      "food_name": "French Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "95035250-e374-4d0c-8815-8f3b4b57f9fe",
+      "food_name": "Fresh Cream",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a2316086-1835-4827-86d4-c5a1e384add3",
+      "food_name": "Fresh Orange Juice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3d381cb8-2004-4d89-92a2-c8f840ce7991",
+      "food_name": "Full Cream Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3908564f-4603-4db2-9c86-45b0b1b6ddaf",
+      "food_name": "Gajar Ka Halwa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7b082237-8e7e-4019-9ed0-0c5e10d8f207",
+      "food_name": "Garam Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "0f14fc61-f212-4095-99da-ee45f182b15e",
+      "food_name": "Garlic",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "87933a6d-c61b-40b7-aba0-5f35f2fbe32a",
+      "food_name": "Gluten Free Chapati",
+      "brand_name": "Haldiram's",
+      "barcode": "8904063204578",
+      "source": "open_food_facts",
+      "food_category": "other",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "843dc353-37e8-4eb1-a6e5-fa8b9bd89e42",
+      "food_name": "Granola Chocolat",
+      "brand_name": "Bjorg",
+      "barcode": "3229820798110",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "9991809b-643a-418c-991b-9fbc145b1a69",
+      "food_name": "Grapes",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "12bfdb6b-02ca-41dc-8d57-24e481b46c60",
+      "food_name": "Grapeseed Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "cfcf343d-c56b-435e-994e-986a8eb55431",
+      "food_name": "Greek Yogurt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ee5fea22-cf15-4fb7-bf41-2f28edcb2d44",
+      "food_name": "Green Chili",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7181cc9d-d27f-492a-9d9a-3e226056337d",
+      "food_name": "Green Chutney",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d55897a1-c5fe-4aa8-a15f-05df4836be8a",
+      "food_name": "Green Lentils",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b42dec92-cdba-4ce7-95dc-e7a1bdf6848a",
+      "food_name": "Green Peas",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "6040c7e3-9668-4009-937a-3d07943c52f0",
+      "food_name": "Green Tea",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "4f6e90e8-2183-4755-a827-6de824de8847",
+      "food_name": "Groundnut (Peanut) Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b9779be8-3895-43dd-9ea5-b09f64873770",
+      "food_name": "Guava",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "dc7959fb-4a44-4478-9ed7-a2df7ca57967",
+      "food_name": "Gulab Jamun",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "c1376077-c89c-45b6-8f73-496009fbf543",
+      "food_name": "Hazelnuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1f887d3f-556f-4ba9-9bf7-20daf03e4e2a",
+      "food_name": "Hemp Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "bba84c0e-eca1-4836-a052-e267161651a0",
+      "food_name": "Hog Plum (Amra)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e661bba6-6f1c-4b26-b0bb-a76eaf03636c",
+      "food_name": "Homestyle Cooked Brown Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ef6e01c5-7278-4d80-acdb-d6fe50621721",
+      "food_name": "Homestyle Cooked White Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d63abede-b855-4681-b65d-df19341349de",
+      "food_name": "Homestyle Idli",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ea4bd667-983e-45e6-b8ed-929535f42777",
+      "food_name": "Homestyle Jeera Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "f6dcac10-465f-4bbc-917a-722fc2f6d318",
+      "food_name": "Homestyle Khichdi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "08aa9f1f-a855-44a5-a8a0-dfdc04ba6d31",
+      "food_name": "Homestyle Lemon Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8e463c07-882e-4fde-8b40-03ea55b88855",
+      "food_name": "Honey",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "91cf3238-ebd1-4fca-811e-ff0399218aa9",
+      "food_name": "Ivy Gourd (Tindora/Kovakkai)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f26b8beb-abb8-4f18-8175-4e103a56b536",
+      "food_name": "Jackfruit",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "cc7829f2-0295-4df2-be41-cff91f3d9660",
+      "food_name": "Jalebi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "80550e70-7d77-4693-ba08-e48b87f9c369",
+      "food_name": "Jaljeera",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "449e085f-0409-4692-88dd-12b28bce04f9",
+      "food_name": "Jowar Roti",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4519102d-57e5-44d1-9c95-91d7118566ab",
+      "food_name": "Kachori",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7e74a454-2ced-4e34-a36a-007ffdc68664",
+      "food_name": "Kadhai Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "79d7d79e-1e85-4244-be7e-a97e32a607af",
+      "food_name": "Kadhi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "01f52d1b-3856-4977-a7a1-c07f3ad231f9",
+      "food_name": "Kaju Katli",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ff20c9a5-2011-4cbe-8cf7-9451b0bdd770",
+      "food_name": "Kala Chana Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "193193f3-b646-4d31-8400-a1f4bd9fc282",
+      "food_name": "Kale",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8d24a3a8-17fb-4fee-997e-3e8069c54893",
+      "food_name": "Karela Sabzi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "2cff34bb-a983-4c4c-97c6-2e74fb906c91",
+      "food_name": "Kathi Roll Chicken",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "1ac54366-c113-45a3-98a1-05623dc89460",
+      "food_name": "Kathi Roll Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "92ffc47f-6e88-419a-82f2-7627c0365265",
+      "food_name": "Keema Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "17de7891-1977-45f4-8720-63a66bc84b37",
+      "food_name": "Khandvi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "135c7aaf-4a4c-41b3-8780-5fd961ced8d7",
+      "food_name": "Kheer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "68b54f89-a112-4852-8a1a-59b30a794b82",
+      "food_name": "Kidney Beans (Rajma)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "daadc9c2-8d38-4c4c-aa04-ca1573b5a95e",
+      "food_name": "Kiwi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b917b52e-344c-42a6-bf6d-5592282ff3f0",
+      "food_name": "Kodo Millet",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "50834aa9-ca33-462a-9441-557634565df5",
+      "food_name": "Lamb",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "71c953e2-61ba-4fe0-8a43-b85218970881",
+      "food_name": "Lassi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "22b25d84-874e-44a0-b9be-0969a740dfcc",
+      "food_name": "Lauki Sabzi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "69144e27-96bf-4cbb-8afd-31ce262283a0",
+      "food_name": "Lean Beef",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f4832e28-0da6-4769-9282-684340746ae5",
+      "food_name": "Leek",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "257d6519-0cb8-437d-8efc-482ae3648ebf",
+      "food_name": "Lemon",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "4aeb2b51-ee16-4ea4-932f-d224ca00b6a8",
+      "food_name": "Lemon Water",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "24062505-5bb9-4c23-a71c-4914fcf5aa0f",
+      "food_name": "Lima Beans (Double Beans)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a979f95f-2d6e-43c7-973f-e9c38569fe60",
+      "food_name": "Lime Pickle",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "40726581-9171-4c1f-af3a-1c1b1ca84962",
+      "food_name": "Lobia Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "6f6e07dc-cf66-4174-b457-8789bcc56929",
+      "food_name": "Longan",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a7394cd2-3272-4322-855a-e4a04d4a72a6",
+      "food_name": "Lotus Stem",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "5c8c6dea-5d3e-439c-bfff-3db607cd6670",
+      "food_name": "Low Fat Curd",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "541d98bf-0ff2-46bd-b8e4-e1a052727dee",
+      "food_name": "Low Fat Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "94e51bde-85b9-4962-9eb2-e1c5486f41eb",
+      "food_name": "Macadamia Nuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b40280e4-2372-4ab0-9b90-6f5f01f5b428",
+      "food_name": "Malai",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "6258a6c5-762b-4738-ba83-e193364acc2c",
+      "food_name": "Malai Kofta",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7806ff4d-4807-4e8e-88da-79d016b02c4f",
+      "food_name": "Mandarin (Kinnow)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e4647342-df0c-4602-adb9-d91c286008e5",
+      "food_name": "Mango",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "772168e1-d5f3-43b3-bd9d-906377573395",
+      "food_name": "Mango Pickle",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "960cedcd-0841-4610-a368-2510e289bef7",
+      "food_name": "Mango Shake",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "bba9114b-ad8a-457b-8172-a62df3ca00e0",
+      "food_name": "Maple Syrup",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "692793bc-ff41-4e09-bdf2-eec9e2da8fd9",
+      "food_name": "Masala Chai",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "eb72d68b-9dfc-4a1f-a2ad-210dccbaa897",
+      "food_name": "Masala Dosa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "742469b7-75a2-44b1-9b83-269063d1ab8a",
+      "food_name": "Masala Maggi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "bc58fa61-069b-4816-a42e-f658447b6201",
+      "food_name": "Masoor Dal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "grains",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "045f39d4-d772-461d-8f9a-1dd041215ddc",
+      "food_name": "Matar Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b1c62b06-bb86-481b-a606-c8ce8429f6d4",
+      "food_name": "Mayonnaise",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "88a58b1f-c374-4c6c-b84b-93addd9caab5",
+      "food_name": "Mcvities Digestive Cookies 230 G",
+      "brand_name": "Mcvities",
+      "barcode": "8906033740031",
+      "source": "open_food_facts",
+      "food_category": "other",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "cea42a28-c647-4f14-8d79-008ac9f54e59",
+      "food_name": "Medu Vada",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "bdbb7388-af83-42f3-b43a-74b057a6141b",
+      "food_name": "Melon Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "4599e97a-1776-4ece-b2d5-f00ad108deee",
+      "food_name": "Methi Paratha",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "03fb268b-b658-4f31-93b2-ba7d17ef0d12",
+      "food_name": "Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "6055504a-27a4-499c-be3f-1ea6dfc4964e",
+      "food_name": "Milk Powder",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "e4c3b6b3-e363-44fa-9609-d80e6a143dca",
+      "food_name": "Millet Flour",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b1741e70-8f0d-4d70-ab9e-1ce8a18525db",
+      "food_name": "Mint Chutney",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "371c0329-cbd4-45f6-a180-6afe23369181",
+      "food_name": "Missi Roti",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d4563c84-9843-4dbc-aa5a-c219a3897168",
+      "food_name": "Mixed Dal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f4456958-77c8-46a5-8f16-aae1ead18b02",
+      "food_name": "Mixed Nuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "12e1fd17-26d5-48ab-8041-0b686bc90657",
+      "food_name": "Mixed Pulses",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c0ea08e1-da76-41e7-ad2c-29f770c0e7c5",
+      "food_name": "Mixed Sprouts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "31e79c38-b469-49ca-9c05-615aad3518f8",
+      "food_name": "Mixed Veg Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "842dc3e2-4e5f-49aa-9584-9d0ddf6a298a",
+      "food_name": "Modak",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b60cdce1-9a76-445d-b1fd-6d1ecd01e953",
+      "food_name": "Momos Chicken",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "809856e0-1562-42a2-83c0-67ce93240148",
+      "food_name": "Momos Veg",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "6794ad2b-865e-4e7e-856d-3968dbcc8e85",
+      "food_name": "Moon Dal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "grains",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "0793143a-d107-46dd-96c3-e9261f836850",
+      "food_name": "Moong Dal (Split Yellow)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "cf1c8308-951f-4968-ade4-344d73bfe5c6",
+      "food_name": "Moong Dal Khichdi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "51361ee1-b385-440f-a310-0f7aa13f990f",
+      "food_name": "Motichoor Laddu",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "cbf2c106-bf4b-45af-bbfc-bffe8a7bc5a8",
+      "food_name": "Mozzarella Cheese",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b8582668-8c40-4699-a689-a6096b5a8aa6",
+      "food_name": "MUESLI",
+      "brand_name": "DORSET CEREALS",
+      "barcode": "usda_474366",
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "14012be0-1f55-470d-bbf8-3c016aff3c7b",
+      "food_name": "Muesli croustillant tradition",
+      "brand_name": "Terres et Céréales",
+      "barcode": "3421557501722",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "c8aa9c7b-57a8-4292-9618-c4d7bfcf122d",
+      "food_name": "Muesli Superfruits Raisins, cassis, cranberry, myrtille",
+      "brand_name": "Bjorg",
+      "barcode": "3229820782560",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "7a4ee5a0-104c-4fb1-ab79-128389b6db84",
+      "food_name": "Muesli+",
+      "brand_name": "Yoga Bar",
+      "barcode": "8904335600336",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "e6aa9104-6e96-4d67-a061-eb7809df89ba",
+      "food_name": "Mulberry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d960bad2-ca39-45c8-93c0-088b91d5acfa",
+      "food_name": "Mushroom",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "bb2c9609-a7b8-49d3-98aa-036d0a137a42",
+      "food_name": "Mushroom Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "da212e71-7d29-4e2c-a747-ffb137848af9",
+      "food_name": "Muskmelon",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "2c51e9de-e40f-4572-9bb9-670f28ef54d8",
+      "food_name": "Mustard Sauce",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a39358e4-4dd9-40cd-af6e-6de2975d3a83",
+      "food_name": "Mutton",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3a9d23f3-ddce-4a6f-bc7b-28b4a3cb7096",
+      "food_name": "Mutton Biryani",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "1074de6c-5275-42c1-9bec-5a7068760c1c",
+      "food_name": "Mutton Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "c295dcfd-80ce-4f27-8294-c10377008fbc",
+      "food_name": "Mysore Pak",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "44d38b83-b5a8-4c8c-856f-651c89a3d6da",
+      "food_name": "Namkeen Mixture",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "dd7f24ba-10a7-4a2e-82c8-3d806ac58e04",
+      "food_name": "Navy Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "506d0b60-e7cb-4b75-95ee-ce688ce47287",
+      "food_name": "Nimbu Pani",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7cf1e526-1981-4ec4-80cf-e8f5bf73f8a4",
+      "food_name": "OATS",
+      "brand_name": "The Moran Group Incorporated",
+      "barcode": "usda_2020713",
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "c4647738-c03d-4d72-84c2-40c6ad3508a6",
+      "food_name": "Olive Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "df8cbee8-6601-401e-bdb8-962c1cf3758e",
+      "food_name": "Omelette",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "df04df34-d504-4641-a0bc-d5d1bf040f93",
+      "food_name": "Onion",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3a477264-c887-4d22-9b49-a1560619b4e9",
+      "food_name": "Onion Pakora",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "bd0fc978-9e34-4195-8107-45c8b74d8314",
+      "food_name": "Orange",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "cbc509cc-1c3b-4adb-9c71-e94207964eba",
+      "food_name": "Pakora",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "25e3162f-f868-486d-9002-10e28dac6dc4",
+      "food_name": "Pakora Kadhi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "dfaed50b-344e-4ea6-862b-a318e4666b29",
+      "food_name": "Palak Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "85629b06-1274-445e-81c3-4194557cf4fc",
+      "food_name": "Palm Sugar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f6580d78-0c0f-4e29-9f52-b8cd44d75cae",
+      "food_name": "Paneer Butter Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b12b8c6a-b0c9-40e6-a83b-fe1df94835be",
+      "food_name": "Paneer Pakora",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "5a81030b-a082-4a63-a566-795969159a30",
+      "food_name": "Paneer Paratha",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d45a5736-3be9-4e42-a82a-576320799eae",
+      "food_name": "Pani Puri",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "3b715834-4cf7-4650-85ec-68ebf6fbe248",
+      "food_name": "Papad Fried",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8338bf30-c069-47ed-bb58-d5c106243f4e",
+      "food_name": "Papad Roasted",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "bcf2b0e4-0277-4a77-9386-08dc4a86ff10",
+      "food_name": "Passion Fruit",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ff9d89a5-dde9-403c-8740-90fe9a2c1f4c",
+      "food_name": "Pav Bhaji",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4f1fd1ef-e676-44fa-83c9-cb2ba715280d",
+      "food_name": "Payasam",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "db2a77d4-3b78-4d0c-b866-93332a55888c",
+      "food_name": "Peanut Butter",
+      "brand_name": "My Fitness",
+      "barcode": "8904327600450",
+      "source": "open_food_facts",
+      "food_category": "beverages",
+      "provider": "open_food_facts",
+      "status": "source_unavailable"
+    },
+    {
+      "food_id": "d4e13806-3d33-4c8f-af60-64368452e6fc",
+      "food_name": "Peanut Chikki",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "b2edb83a-2a8a-48a9-b55b-9b00d9751b69",
+      "food_name": "Peanut Chutney",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1fa0be17-4cfb-470c-a63b-2fff52fbdecc",
+      "food_name": "Peas Pulao",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7af3e83e-37cb-4b82-a455-480a876b16aa",
+      "food_name": "Pecans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e7ee836e-6b00-4008-82a5-214f6bbf3d08",
+      "food_name": "Peda",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "19b5ca7c-5da1-4f17-b222-e4e1a12247a9",
+      "food_name": "Persimmon",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ccd52217-574b-486c-92e2-327c4556da7e",
+      "food_name": "Phulka",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d09b70ed-3273-44cf-b296-79f734a1ec0f",
+      "food_name": "Pickle",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "6fbff862-900f-402a-9888-4c40d8a437ef",
+      "food_name": "Pigeon Pea (Toor/Arhar)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "bee7d4bc-d0bb-4f1e-9913-158f6f10baac",
+      "food_name": "Pinto Beans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "eb31b29f-d044-48f4-b930-f5a8dac8997e",
+      "food_name": "Plain Paratha",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ceaec20d-cf9f-4cf4-ad9e-db7fb8ebbaec",
+      "food_name": "Plain Rasam",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8ec782b2-c9cf-462e-b2b2-c83f41177d41",
+      "food_name": "Plain Yogurt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "11bb5970-9e00-4b58-8259-7ceb75e11e89",
+      "food_name": "Poori",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "9c5e43d9-f206-40e8-8f28-ad21ae36debe",
+      "food_name": "Pork",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3b36103c-29d8-4ba2-ba2d-bfdfecf6efed",
+      "food_name": "Potato",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "db2cad08-9f97-4aa0-9ba8-57f124e3bf2c",
+      "food_name": "Prawn Curry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "76977574-0706-4590-aa33-5d28ca9c0ae5",
+      "food_name": "Prawns",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "0ea8d68a-a241-41ab-9bd9-5f5815cd005f",
+      "food_name": "Probiotic Curd",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7f6601dd-b7b0-45f4-97e1-6431f3cf261c",
+      "food_name": "Processed Cheese",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "3d9ff703-309f-4448-9e44-a98a948fcf24",
+      "food_name": "Proso Millet (Cheena)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e56ca0b0-c5a6-4e82-96d1-ad899c791631",
+      "food_name": "Protein Shake",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f558c00e-a1e5-4f7d-8921-6c739a2a95d9",
+      "food_name": "Pumpkin",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c55595d5-91ba-4a4b-8e9d-919fe28749c9",
+      "food_name": "Pumpkin Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f2a9d11b-bb88-4d94-bf75-a0b7852d9bbe",
+      "food_name": "Puttu",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "e0258cea-4913-4a32-866e-a66b32d3b07f",
+      "food_name": "Rabri",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ca421b43-afa0-453d-a5b2-b9a77a5c8948",
+      "food_name": "Radish",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a682839a-580e-4569-bca4-271816cb7bff",
+      "food_name": "Ragi Dosa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "0acafe68-11d0-4f88-ba8e-ed2c0de4124f",
+      "food_name": "Ragi Mudde",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "c1ad452f-30b8-43a8-8da7-e8bba7f05d95",
+      "food_name": "Raita",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "cf5521ab-354d-402a-90dd-3010b05dbb48",
+      "food_name": "Rajma Masala",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "0e54f4e5-fc57-4787-ac7e-c12554794795",
+      "food_name": "Rasgulla",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "02d9ff1e-a00a-4004-93f1-9b429114ac08",
+      "food_name": "Raspberry",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b3104d8e-f9df-4a8d-a21b-bf5f4b854352",
+      "food_name": "Rava Upma",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "5d2dcf1c-236b-4752-be52-017cee990d42",
+      "food_name": "Raw Banana (Plantain)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ba4e5cf1-c894-4102-9832-ee69f2dcf102",
+      "food_name": "Red Bell Pepper",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "37b9b653-6e9b-476a-a0b5-0b7562093e35",
+      "food_name": "Red Chili Powder",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8afd12c3-fe1c-4128-bf95-31c92df601f0",
+      "food_name": "Red Lentil (Whole Masoor)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "6e44f4db-4485-4dca-887f-9501f332ee3b",
+      "food_name": "Red Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "5c3d676d-8d99-4ee5-9378-969a39e9e675",
+      "food_name": "RICE",
+      "brand_name": "Windmill Rice Co., LLC",
+      "barcode": "usda_2077766",
+      "source": "admin",
+      "food_category": "other",
+      "provider": "usda_fdc",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "1c01da0d-066a-4f70-badc-a1a2872ab07c",
+      "food_name": "Rice crackers sea salt",
+      "brand_name": "N.A! Nature Addicts",
+      "barcode": "3609200010054",
+      "source": "open_food_facts",
+      "food_category": "snacks",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "f919d993-fa5c-4e98-8400-12aa0c314813",
+      "food_name": "Rice Flour",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "8f20d06b-7a7f-4c6a-87cc-be8fdcaf32eb",
+      "food_name": "Roasted Chana",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "32ff994a-1bef-4890-b5c1-7296232cfcd6",
+      "food_name": "Roasted Peanuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ba3b15fe-32fa-4232-a911-badcd478f73a",
+      "food_name": "Rock Candy (Mishri)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "e7f9f533-d3c8-4ce6-ab08-da9fed6e9d32",
+      "food_name": "Rock Salt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "7b9e71c8-aa48-487e-bc41-b6b7f8e77d01",
+      "food_name": "Rolled Oats",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1cfd2f7c-7ccf-4e16-aa19-92561219ea9d",
+      "food_name": "Rye",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9abe92e6-d6c5-40f1-9a4a-5fc5ddba67a5",
+      "food_name": "Safflower Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ca2e4b59-4f95-4cdc-98e3-35410a8eb40f",
+      "food_name": "Salted Lassi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ed3c927e-406d-4d46-bd74-a9dd7fdad55e",
+      "food_name": "Sambar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "d3bfa6ff-918b-4f51-8eeb-593576b1cad7",
+      "food_name": "Sambar Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "fba152bd-eeb7-45b8-ac26-82cd77f34b40",
+      "food_name": "Samosa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "snacks",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "cc8739d3-4431-4d6a-a82e-873540df5192",
+      "food_name": "Sarson Ka Saag",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "11b889a1-a8d9-497e-be35-095d50445538",
+      "food_name": "Sattu Drink",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b046e170-b20d-4d44-8aa8-5530b5622af6",
+      "food_name": "Sesame Oil (Til Oil)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "3a5c4fb9-4fc8-4afe-88fe-7a2915d5d5cc",
+      "food_name": "Sesame Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "a6a69b6a-7a14-4005-a052-d036d732abe6",
+      "food_name": "Sev Puri",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ed13c0cb-1e86-4a43-8147-844fe5de4a1a",
+      "food_name": "Shahi Paneer",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "7f6b2248-93bd-4355-a916-a276d4237786",
+      "food_name": "Shrikhand",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "c3228a1e-4324-4f07-8adf-9373493992d5",
+      "food_name": "Skimmed Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "2f923c79-853b-4cb6-a5a0-0f1d9504f9b2",
+      "food_name": "Snake Gourd",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f1503a7e-77f6-4050-b5fd-4e7a6a8ff04c",
+      "food_name": "Soan Papdi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "5622baa3-63a1-4e66-8ceb-2f8075361825",
+      "food_name": "Soda Water",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "09bc572f-501e-490d-9f07-7840f4687916",
+      "food_name": "Soy Sauce",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "95e55594-a2f8-4a1b-b352-444458fd1828",
+      "food_name": "Soybean Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "6f32f22f-e40b-4f5a-986d-ff0591701cef",
+      "food_name": "Soybeans",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "81a4cf99-294f-417a-8af8-79ea11642b8a",
+      "food_name": "Special Muesli 30% fruits & noix",
+      "brand_name": "Jordans",
+      "barcode": "5010477348678",
+      "source": "open_food_facts",
+      "food_category": "fruits",
+      "provider": "open_food_facts",
+      "status": "source_unavailable"
+    },
+    {
+      "food_id": "d02ca010-0cd3-44a4-aeb2-2b7efaeb1936",
+      "food_name": "Split Black Gram With Skin",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "14f3713b-5edb-4a26-97ea-8f14539a4527",
+      "food_name": "Split Green Gram",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1dfcf1c0-3ed9-4eec-b13f-cf66cf8e55b6",
+      "food_name": "Sponge Gourd",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "f9064a38-c372-4588-8dab-92fe5dc67867",
+      "food_name": "Steel-Cut Oats",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "57624f28-2ecb-418d-a38c-70c0a5adee48",
+      "food_name": "Stevia",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "b7a69dbc-5ba7-465a-9f5c-5c5311cc8ae2",
+      "food_name": "Sugar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "sweets",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "7fb88333-1d70-4172-af1f-4a9fbb831f66",
+      "food_name": "Suji Ka Halwa",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "sweets",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "fa59480a-0444-49ba-8efb-f36425f0faf8",
+      "food_name": "Sweet Lassi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "830b44cf-bf04-4d6e-983d-1b232de72d9b",
+      "food_name": "Sweet Potato",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "ef03531e-d34a-4a34-8167-c48e2fd66a21",
+      "food_name": "Table Salt",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "a154e533-7a0b-4b56-943c-44cf7a7e4180",
+      "food_name": "Tamarind",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "1441aa54-72bb-4469-bef8-6001a16e8501",
+      "food_name": "Tamarind Chutney",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "833e74c9-f243-44dc-a33e-aaecf4ae50b0",
+      "food_name": "Tandoori Chicken",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "54d5ff6f-16b1-4aa0-bcef-b207486efd30",
+      "food_name": "Tandoori Roti",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ed46cd88-3206-4ca0-aefb-26978aeecae0",
+      "food_name": "Tea",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9210d226-70ce-4fa4-b70f-cbadcc74257a",
+      "food_name": "Thandai",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "beverages",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "e2de238a-41e6-41cc-a93d-6edcfa711b49",
+      "food_name": "Thepla",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8ff025fe-f650-45bb-9352-8849b92dd917",
+      "food_name": "Tiger Nuts",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "dfcc4a3c-0fb9-4bd1-b9a9-02d110ea817b",
+      "food_name": "Tinda Sabzi",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "dedc457d-bbdd-49c6-a992-094aafbee31d",
+      "food_name": "Tomato",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "43041679-32cb-4e19-aa46-21d45947d992",
+      "food_name": "Tomato Ketchup",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "bbc9633a-b2db-475b-b38f-6c384f627cfb",
+      "food_name": "Toned Milk",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "dairy",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "2abfadbe-cf02-44e2-a7ca-820a3ed36d6f",
+      "food_name": "Toor Dal",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "grains",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8ca24450-d819-4bd4-a1cf-03481d7fb045",
+      "food_name": "Trail Mix",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "9717c4cf-dfc9-4f81-87de-1f6b61cfda69",
+      "food_name": "Turkey",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b80cb76d-fae1-440f-9613-551e83a30457",
+      "food_name": "Turnip",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "780c9c9b-afca-4632-8ccd-f6bd1f28fb48",
+      "food_name": "Uncooked roti- chapati",
+      "brand_name": "Roti Fresh Original",
+      "barcode": "0899450002319",
+      "source": "open_food_facts",
+      "food_category": "other",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "79ff742e-9ffa-4e66-8ee2-057572a15cc3",
+      "food_name": "Undhiyu",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "ddedeb68-519e-45fd-a406-6dfc14382ad7",
+      "food_name": "Urad Dal (Split Black Gram)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "2c448f46-f30f-41b5-8aeb-99e89ce8bf0a",
+      "food_name": "Uttapam",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "0ff44777-d5c7-4d8e-8c7f-bd6854173ab1",
+      "food_name": "Vada",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "135ae286-fbe1-44fd-9252-90253fcd8246",
+      "food_name": "Vada Pav",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "3d7591e0-7c1f-426d-94fa-fdd878cead55",
+      "food_name": "Veg Biryani",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "c0850c65-1b79-46b7-9188-d6349d1f1899",
+      "food_name": "Veg Korma",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "65994cd3-8ce8-427d-8d09-09c1f9da2e9b",
+      "food_name": "Veg Sandwich",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "8324a196-0a47-4467-8bf7-fd0e4c4d5b3a",
+      "food_name": "Vegetable Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "710185d3-060c-4853-aa9f-7847f6b5cf1d",
+      "food_name": "Vegetable Pulao",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "686a2d57-efc6-43b2-9fa2-8bb43207a1bd",
+      "food_name": "Vegetable Stew",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "a65f3874-3aa8-4bd5-b6d2-49243716bd93",
+      "food_name": "Vegetable Upma",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "other",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "3d7599f0-06ec-4110-93e5-ea54acf9a4ab",
+      "food_name": "Velvet Apple",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "e00633a1-50b7-4822-9ce3-80516623ba98",
+      "food_name": "Vinegar",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d9c06040-e878-4b1a-9d12-51065c5afc85",
+      "food_name": "Walnut Oil",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "other",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "c00045e1-a87d-4527-8dc9-5c71d9a69679",
+      "food_name": "Water",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "beverages",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "21e4aed4-6f38-437f-bc11-d71d554a75bc",
+      "food_name": "Water Apple",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "fruits",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "f828b0b2-cd0a-4d45-a196-a78b58c8ea82",
+      "food_name": "Watermelon",
+      "brand_name": null,
+      "barcode": null,
+      "source": "user",
+      "food_category": "fruits",
+      "provider": "user_entered",
+      "status": "user_entered_needs_verification"
+    },
+    {
+      "food_id": "4765079b-eda1-4dad-95da-7b0a8a20f8f8",
+      "food_name": "Watermelon Seeds",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "snacks",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "21eab606-5da5-4c9b-88dd-d46557c71989",
+      "food_name": "Wheat Chapati",
+      "brand_name": "Asal",
+      "barcode": "8908001588560",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "source_unavailable"
+    },
+    {
+      "food_id": "745bd2a9-2bd4-4ba9-81c9-a5456753a83a",
+      "food_name": "Whipping Cream",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "63569082-efaf-47d7-96f0-101f06d8225b",
+      "food_name": "White Butter",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "dairy",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "ded671ae-85fa-47d4-a58c-f96cdb8b00c3",
+      "food_name": "White Peas (Dried)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "905cddc4-ee48-4a18-b15c-34f83437a59d",
+      "food_name": "White Rice",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "db3b22ec-3a92-4574-a374-8f1915a26418",
+      "food_name": "White Urad Dal (Skinless)",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "437597ff-719f-4e5a-97af-b097801f2d42",
+      "food_name": "Whole Egg",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "meat",
+      "provider": "unknown",
+      "status": "needs_source_check"
+    },
+    {
+      "food_id": "79dc2ba0-0bac-443d-b694-707fc6b89c36",
+      "food_name": "Whole Wheat Chapati",
+      "brand_name": "ammamma's",
+      "barcode": "8906029605344",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "trusted_source_incomplete"
+    },
+    {
+      "food_id": "94b0db19-6d97-4f52-bae6-22c9a3757941",
+      "food_name": "Whole Wheat Chapati",
+      "brand_name": "iD",
+      "barcode": "8906020580138",
+      "source": "open_food_facts",
+      "food_category": "grains",
+      "provider": "open_food_facts",
+      "status": "source_unavailable"
+    },
+    {
+      "food_id": "7d66d313-462f-4b5b-b8a8-67fa3d25ab48",
+      "food_name": "Yellow Bell Pepper",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "d35e0f76-b371-4899-b262-4d9eb7e82f19",
+      "food_name": "Yellow Peas",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "grains",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    },
+    {
+      "food_id": "b0343763-6c8e-4452-9bdd-aac7a750372c",
+      "food_name": "Zucchini",
+      "brand_name": null,
+      "barcode": null,
+      "source": "admin",
+      "food_category": "vegetables",
+      "provider": "admin_estimate",
+      "status": "estimated"
+    }
+  ]
+}

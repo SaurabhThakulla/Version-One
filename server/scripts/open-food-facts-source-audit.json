@@ -1,0 +1,339 @@
+{
+  "summary": {
+    "checked": 19,
+    "matched": 0,
+    "needsReview": 9,
+    "notFound": 0,
+    "sourceResponseNotJson": 10
+  },
+  "reports": [
+    {
+      "name": "Banana chips",
+      "brand": "Carrefour BIO, Carrefour",
+      "barcode": "3560071417031",
+      "sourceName": "Banana chips",
+      "sourceBrand": "Carrefour BIO, Carrefour",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 25
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Banana chips",
+      "brand": "suny bites",
+      "barcode": "8718403887518",
+      "sourceName": "Banana chips",
+      "sourceBrand": "suny bites",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 29
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Chilli Chatka 20rs",
+      "brand": "Kurkure",
+      "barcode": "8901491100533",
+      "sourceName": "Chilli Chatka 20rs",
+      "sourceBrand": "Kurkure",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Coconut And Rice Milk",
+      "brand": "Vemondo",
+      "barcode": "4056489346364",
+      "sourceName": "Coconut And Rice Milk",
+      "sourceBrand": "Vemondo",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.fiber",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 0.9
+        }
+      ]
+    },
+    {
+      "name": "Country Crisp 4 Baies",
+      "brand": "Jordans",
+      "barcode": "5010477348517",
+      "sourceName": "Country Crisp 4 Baies",
+      "sourceBrand": "Jordans",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 1.8
+        },
+        {
+          "field": "macro.transFat",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "dried bananas",
+      "brand": "The Foodie Market",
+      "barcode": "4088600544618",
+      "sourceName": "dried bananas",
+      "sourceBrand": "The Foodie Market",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 22.6
+        },
+        {
+          "field": "macro.transFat",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Gluten Free Chapati",
+      "brand": "Haldiram's",
+      "barcode": "8904063204578",
+      "sourceName": "Gluten Free Chapati",
+      "sourceBrand": "Haldiram's",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 1
+        },
+        {
+          "field": "macro.transFat",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Granola Chocolat",
+      "brand": "Bjorg",
+      "barcode": "3229820798110",
+      "sourceName": "Granola Chocolat",
+      "sourceBrand": "Bjorg",
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 3.1
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Mcvities Digestive Cookies 230 G",
+      "brand": "Mcvities",
+      "barcode": "8906033740031",
+      "sourceName": "Mcvities Digestive Cookies 230 G",
+      "sourceBrand": null,
+      "status": "needs_review",
+      "issues": [
+        {
+          "field": "macro.saturatedFat",
+          "status": "db_missing_source_has_value",
+          "dbValue": null,
+          "sourceValue": 10.7
+        },
+        {
+          "field": "micro.cholesterol",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        },
+        {
+          "field": "micro.vitaminB12",
+          "status": "db_has_value_source_missing",
+          "dbValue": 0,
+          "sourceValue": null
+        }
+      ]
+    },
+    {
+      "name": "Muesli croustillant tradition",
+      "barcode": "3421557501722",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Muesli Superfruits Raisins, cassis, cranberry, myrtille",
+      "barcode": "3229820782560",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Muesli+",
+      "barcode": "8904335600336",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Peanut Butter",
+      "barcode": "8904327600450",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Rice crackers sea salt",
+      "barcode": "3609200010054",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Special Muesli 30% fruits & noix",
+      "barcode": "5010477348678",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Uncooked roti- chapati",
+      "barcode": "0899450002319",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Wheat Chapati",
+      "barcode": "8908001588560",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Whole Wheat Chapati",
+      "barcode": "8906020580138",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    },
+    {
+      "name": "Whole Wheat Chapati",
+      "barcode": "8906029605344",
+      "status": "source_response_not_json",
+      "httpStatus": 429,
+      "responseStart": "<html>\r\n<head><title>429 Too Many Requests</title></head>\r\n<body>\r\n<center><h1>429 Too Many Requests</h1></center>\r\n<hr>"
+    }
+  ]
+}

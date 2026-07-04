@@ -68,7 +68,7 @@ export default function OtpScreen() {
                 accessToken: nextAccessToken,
                 refreshToken: response.refreshToken ?? null,
                 user: response.user ?? null,
-                showSignupOnboarding: true,
+                onboardingCompleted: response.onboardingCompleted ?? false,
             });
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)

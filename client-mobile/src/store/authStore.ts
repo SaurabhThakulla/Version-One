@@ -10,6 +10,8 @@ const ACCESS_TOKEN_KEY =
 const REFRESH_TOKEN_KEY =
 	process.env.EXPO_PUBLIC_REFRESH_TOKEN_KEY?.trim() || "auth_refresh_token";
 const USER_KEY = process.env.EXPO_PUBLIC_USER_KEY?.trim() || "auth_user";
+const ONBOARDING_KEY = "auth_onboarding_completed";
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "https://api.aurax.fit";
 
 export type User = {
 	id: string;
@@ -26,7 +28,7 @@ export type AuthTokens = {
 
 export type AuthSession = AuthTokens & {
 	user?: User | null;
-	showSignupOnboarding?: boolean;
+	onboardingCompleted?: boolean;
 };
 
 type AuthState = {
@@ -103,13 +105,14 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		accessToken,
 		refreshToken = null,
 		user,
-		showSignupOnboarding = false,
+		onboardingCompleted = true,
 	}) => {
 		try {
 			await Promise.all([
 				persistString(ACCESS_TOKEN_KEY, accessToken),
 				persistString(REFRESH_TOKEN_KEY, refreshToken),
 				user === undefined ? Promise.resolve() : persistUser(user),
+				persistString(ONBOARDING_KEY, onboardingCompleted ? "true" : "false"),
 			]);
 		} catch (err) {
 			// Fail gracefully: in-memory auth still lets the current session proceed.
@@ -120,7 +123,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user: user === undefined ? state.user : user,
 				token: accessToken,
 				isHydrated: true,
-				pendingSignupOnboarding: showSignupOnboarding,
+				pendingSignupOnboarding: !onboardingCompleted,
 			}));
 		}
 	};
@@ -157,16 +160,36 @@ export const useAuthStore = create<AuthState>((set, get) => {
 	};
 
 	const completeSignupOnboarding: AuthState["completeSignupOnboarding"] = async () => {
-		set({ pendingSignupOnboarding: false });
+		try {
+			const { accessToken } = get();
+			if (accessToken) {
+				await fetch(`${API_BASE_URL}/auth/complete-onboarding`, {
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${accessToken}`,
+						"Content-Type": "application/json",
+					},
+				});
+			}
+		} catch {
+			// Fail gracefully — local state still updates
+		} finally {
+			await persistString(ONBOARDING_KEY, "true");
+			set({ pendingSignupOnboarding: false });
+		}
 	};
 
 	const hydrateAuth = async () => {
 		try {
-			const [accessToken, refreshToken, user] = await Promise.all([
+			const [accessToken, refreshToken, user, onboardingValue] = await Promise.all([
 				readAccessToken(),
 				SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
 				readStoredUser(),
+				SecureStore.getItemAsync(ONBOARDING_KEY),
 			]);
+
+			// null = key not yet stored (user existed before this feature) → assume done
+			const pendingSignupOnboarding = onboardingValue === null ? false : onboardingValue !== "true";
 
 			set({
 				accessToken,
@@ -174,7 +197,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				user,
 				token: accessToken,
 				isHydrated: true,
-				pendingSignupOnboarding: false,
+				pendingSignupOnboarding,
 			});
 		} catch (err) {
 			// If SecureStore fails or hangs, ensure app still becomes ready.
@@ -195,6 +218,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				deleteAccessTokenKeys(),
 				SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
 				SecureStore.deleteItemAsync(USER_KEY),
+				SecureStore.deleteItemAsync(ONBOARDING_KEY),
 				clearPersistedQueryCache(),
 			]);
 		} catch (err) {

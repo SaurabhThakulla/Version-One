@@ -797,7 +797,7 @@ export function DetailChartCard({
                 {visibleTileMetrics.map((metric, index) => (
                     <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
                         <Text style={styles.metricLabel}>{metric.label}</Text>
-                        <Text style={[styles.metricValue, { color: tint }]}>{clampPercent(metric.value)}%</Text>
+                        <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
                     </View>
                 ))}
             </View>

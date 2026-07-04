@@ -49,7 +49,6 @@ function configureGoogleSignIn(module: GoogleSignInModule) {
 async function persistAuthResponse(
 	response: Awaited<ReturnType<typeof googleLogin>>,
 	setAuthSession: ReturnType<typeof useAuthStore.getState>["setAuthSession"],
-	showSignupOnboarding = false
 ) {
 	const accessToken = getAuthAccessToken(response);
 	if (!accessToken) {
@@ -60,7 +59,7 @@ async function persistAuthResponse(
 		accessToken,
 		refreshToken: response.refreshToken ?? null,
 		user: response.user ?? null,
-		showSignupOnboarding,
+		onboardingCompleted: response.onboardingCompleted ?? true,
 	});
 }
 
@@ -93,7 +92,7 @@ function getGoogleSignInErrorMessage(error: unknown) {
  * token with the AURA API. It requires a development or production build because
  * Expo Go does not include the native Google Sign-In module.
  */
-export function useGoogleAuth(options: { showSignupOnboarding?: boolean } = {}) {
+export function useGoogleAuth() {
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const loadingRef = useRef(false);
@@ -153,11 +152,7 @@ export function useGoogleAuth(options: { showSignupOnboarding?: boolean } = {}) 
 			}
 
 			const response = await googleLogin({ idToken });
-			await persistAuthResponse(
-				response,
-				setAuthSession,
-				options.showSignupOnboarding ?? false
-			);
+			await persistAuthResponse(response, setAuthSession);
 		} catch (error) {
 			const message = getGoogleSignInErrorMessage(error);
 			if (message) {
@@ -167,7 +162,7 @@ export function useGoogleAuth(options: { showSignupOnboarding?: boolean } = {}) 
 			loadingRef.current = false;
 			setLoading(false);
 		}
-	}, [options.showSignupOnboarding, setAuthSession]);
+	}, [setAuthSession]);
 
 	return {
 		signIn,

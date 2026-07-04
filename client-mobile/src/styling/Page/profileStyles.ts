@@ -124,7 +124,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     badgeText: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "600",
@@ -151,7 +151,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpValue: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
@@ -432,8 +432,10 @@ export const styles = createThemedStyles((colors) => ({
 
     metricValue: {
         marginTop: 4,
-        fontSize: 16,
-        fontWeight: "900",
+        color: colors.textSecondary,
+        fontSize: 14,
+        fontWeight: "700",
+        textTransform: "uppercase",
     },
 
     moreDetailsButton: {
@@ -450,7 +452,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     moreDetailsButtonText: {
-        color: colors.accent,
+        color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
         fontWeight: "800",

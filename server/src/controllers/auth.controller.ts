@@ -92,6 +92,7 @@ export const signup = async (req: Request, res: Response) => {
                 email: user.email,
                 role: user.role,
             },
+            onboardingCompleted: false,
             message: `${username} has been created`,
         });
     } catch (error) {
@@ -149,6 +150,7 @@ export const login = async (req: Request, res: Response) => {
                 email: founduser.email,
                 role: founduser.role,
             },
+            onboardingCompleted: founduser.onboardingCompleted,
             message: "Login successful",
         });
     } catch (error) {
@@ -157,6 +159,20 @@ export const login = async (req: Request, res: Response) => {
             success: false,
             message: "Failed to login",
         });
+    }
+};
+
+export const completeOnboarding = async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId?.id;
+        if (!userId) {
+            return res.status(401).json({ success: false, message: "Unauthorized" });
+        }
+        await db.update(users).set({ onboardingCompleted: true }).where(eq(users.id, userId));
+        return res.status(200).json({ success: true });
+    } catch (error) {
+        console.error("Failed to complete onboarding:", error);
+        return res.status(500).json({ success: false, message: "Failed to complete onboarding" });
     }
 };
 

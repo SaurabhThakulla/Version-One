@@ -29,7 +29,7 @@ export default function SignupScreen() {
     const [email, setEmail] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const navigation = useNavigation<NavigationProp>();
-    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth({ showSignupOnboarding: true });
+    const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
