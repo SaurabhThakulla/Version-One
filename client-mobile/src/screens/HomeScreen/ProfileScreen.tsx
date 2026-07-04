@@ -693,9 +693,12 @@ export function DetailChartCard({
         : activeMetrics;
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
+    const highestScore = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
+    const chartMaxScore = Math.max(highestScore * 1.1, 1);
     const shapePoints = graphMetrics
         .map((metric, index) => {
-            const point = getChartPoint(index, total, radius * (clampPercent(metric.value) / 100), center);
+            const scoreRatio = Math.min(clampPercent(metric.value) / chartMaxScore, 1);
+            const point = getChartPoint(index, total, radius * scoreRatio, center);
             return `${point.x},${point.y}`;
         })
         .join(" ");

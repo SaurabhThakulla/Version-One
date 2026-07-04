@@ -20,13 +20,14 @@ export default function WeeklyActivityBars({
     days,
     highlightLastDay = false,
 }: Props) {
-    const max = Math.max(...values, 1);
+    const highestValue = Math.max(...values, 0);
+    const max = Math.max(highestValue * 1.1, 1);
 
     return (
         <View style={styles.bars}>
             {days.map((day, index) => {
                 const value = values[index] ?? 0;
-                const percentage = (value / max) * 100;
+                const percentage = Math.min((value / max) * 100, 100);
                 const isActive = highlightLastDay && index === days.length - 1;
 
                 return (
