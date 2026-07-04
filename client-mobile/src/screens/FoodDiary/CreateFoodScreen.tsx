@@ -113,15 +113,15 @@ const MICRONUTRIENT_FIELDS: Array<{
     label: string;
     placeholder: string;
 }> = [
-    { key: "sodium", label: "Sodium (mg)", placeholder: "Optional" },
-    { key: "potassium", label: "Potassium", placeholder: "Optional" },
-    { key: "calcium", label: "Calcium", placeholder: "Optional" },
-    { key: "iron", label: "Iron", placeholder: "Optional" },
-    { key: "vitaminA", label: "Vitamin A", placeholder: "Optional" },
-    { key: "vitaminC", label: "Vitamin C", placeholder: "Optional" },
-    { key: "vitaminD", label: "Vitamin D", placeholder: "Optional" },
-    { key: "vitaminB12", label: "Vitamin B12", placeholder: "Optional" },
-    { key: "cholesterol", label: "Cholesterol (mg)", placeholder: "Optional" },
+    { key: "sodium", label: "Sodium (mg)", placeholder: "0 if none" },
+    { key: "potassium", label: "Potassium", placeholder: "0 if none" },
+    { key: "calcium", label: "Calcium", placeholder: "0 if none" },
+    { key: "iron", label: "Iron", placeholder: "0 if none" },
+    { key: "vitaminA", label: "Vitamin A", placeholder: "0 if none" },
+    { key: "vitaminC", label: "Vitamin C", placeholder: "0 if none" },
+    { key: "vitaminD", label: "Vitamin D", placeholder: "0 if none" },
+    { key: "vitaminB12", label: "Vitamin B12", placeholder: "0 if none" },
+    { key: "cholesterol", label: "Cholesterol (mg)", placeholder: "0 if none" },
 ];
 
 const EMPTY_MICRONUTRIENTS: Record<MicronutrientKey, string> = {
@@ -270,16 +270,17 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
         const parsedProtein = parseNonNegative(protein);
         const parsedCarbs = parseNonNegative(carbs);
         const parsedFat = parseNonNegative(fat);
-        const parsedFiber = fiber.trim() ? parseNonNegative(fiber) : undefined;
-        const parsedSugar = sugar.trim() ? parseNonNegative(sugar) : undefined;
-        const parsedSaturatedFat = saturatedFat.trim() ? parseNonNegative(saturatedFat) : undefined;
-        const parsedTransFat = transFat.trim() ? parseNonNegative(transFat) : undefined;
+        const parsedFiber = parseNonNegative(fiber);
+        const parsedSugar = parseNonNegative(sugar);
+        const parsedSaturatedFat = parseNonNegative(saturatedFat);
+        const parsedTransFat = parseNonNegative(transFat);
         const parsedMicronutrients: FoodDiaryNutrients["micro"] = {};
         let hasInvalidMicronutrient = false;
 
         MICRONUTRIENT_FIELDS.forEach((field) => {
             const input = micronutrients[field.key].trim();
             if (!input) {
+                hasInvalidMicronutrient = true;
                 return;
             }
 
@@ -315,7 +316,7 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
             || parsedTransFat === null
             || hasInvalidMicronutrient
         ) {
-            setFeedback("Enter valid serving and nutrition values.");
+            setFeedback("Enter all nutrition values. Use 0 only when a nutrient is not present.");
             return;
         }
 
@@ -344,10 +345,10 @@ export default function CreateFoodScreen({ navigation, route }: Props) {
                             protein: parsedProtein,
                             carbs: parsedCarbs,
                             fat: parsedFat,
-                            ...(parsedFiber === undefined ? {} : { fiber: parsedFiber }),
-                            ...(parsedSugar === undefined ? {} : { sugar: parsedSugar }),
-                            ...(parsedSaturatedFat === undefined ? {} : { saturatedFat: parsedSaturatedFat }),
-                            ...(parsedTransFat === undefined ? {} : { transFat: parsedTransFat }),
+                            fiber: parsedFiber,
+                            sugar: parsedSugar,
+                            saturatedFat: parsedSaturatedFat,
+                            transFat: parsedTransFat,
                         },
                         micro: parsedMicronutrients,
                     },

@@ -36,6 +36,22 @@ type Nutrients = {
     };
 };
 
+type NutritionSource = {
+    provider: "open_food_facts" | "usda_fdc" | "ifct" | "admin_estimate" | "user_entered" | "unknown";
+    status: "trusted_source_synced" | "trusted_source_incomplete" | "traceable_needs_compare" | "estimated" | "user_entered_needs_verification" | "needs_source_check" | "source_unavailable";
+    sourceId?: string | undefined;
+    sourceUrl?: string | undefined;
+    checkedAt?: string | undefined;
+    importedAt?: string | undefined;
+    notes?: string[] | undefined;
+    fields?: Record<string, {
+        provider: string;
+        sourceKey?: string | undefined;
+        checkedAt: string;
+        status: "synced" | "matched" | "source_missing" | "left_unchanged";
+    }> | undefined;
+};
+
 export const FoodStorage = pgTable("food_storage",{
     id: uuid("food_id").primaryKey().defaultRandom(),
     name: text("food_name").notNull(),
@@ -47,6 +63,7 @@ export const FoodStorage = pgTable("food_storage",{
     createdBy: uuid("created_by").references(() => users.id,{onDelete:"cascade"}).notNull(),
     visibility: visibility("visibility").default("private").notNull(),
     nutrients: jsonb("nutrients").$type<Nutrients>().notNull(),
+    nutritionSource: jsonb("nutrition_source").$type<NutritionSource>(),
     servingUnit: servingUnit("serving_unit").default("g").notNull(),
     servingSize: numeric("serving_size").notNull(),
     verificationRewardedAt: timestamp("verification_rewarded_at"),

@@ -44,6 +44,13 @@ const macroSchema = z.object({
     transFat: z.number().min(0).optional(),
 });
 
+const completeMacroSchema = macroSchema.extend({
+    fiber: z.number().min(0),
+    sugar: z.number().min(0),
+    saturatedFat: z.number().min(0),
+    transFat: z.number().min(0),
+});
+
 const microSchema = z.object({
     cholesterol: z.number().min(0).optional(),
     sodium: z.number().min(0).optional(),
@@ -56,9 +63,26 @@ const microSchema = z.object({
     vitaminB12: z.number().min(0).optional(),
 });
 
+const completeMicroSchema = z.object({
+    cholesterol: z.number().min(0),
+    sodium: z.number().min(0),
+    potassium: z.number().min(0),
+    calcium: z.number().min(0),
+    iron: z.number().min(0),
+    vitaminA: z.number().min(0),
+    vitaminC: z.number().min(0),
+    vitaminD: z.number().min(0),
+    vitaminB12: z.number().min(0),
+});
+
 const nutrientsSchema = z.object({
     macro: macroSchema,
     micro: microSchema,
+});
+
+const completeNutrientsSchema = z.object({
+    macro: completeMacroSchema,
+    micro: completeMicroSchema,
 });
 
 const diaryNutrientsSnapshotSchema = nutrientsSchema.extend({
@@ -87,7 +111,7 @@ export const insertFoodSchema = z.object({
     barcode: z.string().trim().min(1).max(50).optional(),
     foodCategory: z.enum(foodCategoryValues).default("other"),
     visibility: z.enum(["private", "public"]).default("private"),
-    nutrients: nutrientsSchema,
+    nutrients: completeNutrientsSchema,
     servingUnit: servingUnitSchema.default("g"),
     servingSize: z.number().positive(),
     servingOptions: z.array(servingOptionSchema).max(30).optional(),

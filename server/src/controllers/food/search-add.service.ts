@@ -295,10 +295,8 @@ const accessibleFoodCondition = (userId: string) => or(
     eq(FoodStorage.createdBy, userId),
     and(
         eq(FoodStorage.visibility, "public"),
-        or(
-            eq(FoodStorage.verification, "verified"),
-            eq(FoodStorage.source, "open_food_facts")
-        )
+        eq(FoodStorage.verification, "verified"),
+        sql`${FoodStorage.nutritionSource}->>'status' = 'trusted_source_synced'`
     )
 );
 
@@ -473,6 +471,7 @@ const mapStoredFoodSearchResult = (
                 username: creator.username,
             }
             : null,
+        nutritionSource: food.nutritionSource ?? null,
     };
 };
 
@@ -505,6 +504,7 @@ const mapOpenFoodFactsSearchResult = (
         verification: "pending",
         isVerified: false,
         creator: null,
+        nutritionSource: food.nutritionSource,
     };
 };
 
@@ -549,6 +549,7 @@ const saveOpenFoodFactsFoodToStorage = async (
                 createdBy: userId,
                 visibility: "public",
                 nutrients: openFood.nutrients,
+                nutritionSource: openFood.nutritionSource,
                 servingUnit: openFood.servingUnit,
                 servingSize: openFood.servingSize.toString(),
             })
@@ -692,6 +693,7 @@ export const lookupFoodByBarcode = async (userId: string, barcode: string) => {
             servingSize: openFood.servingSize.toString(),
             servingUnit: openFood.servingUnit,
             nutrients: openFood.nutrients,
+            nutritionSource: openFood.nutritionSource,
         },
     };
 };
