@@ -535,7 +535,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                 ? "Steps not synced yet"
                 : `${stepValueText} / ${stepGoalText} steps`,
             detail: todaySteps == null
-                ? "Open the step counter once so AURA can read today's steps."
+                ? "Open the step counter once so Aurax.Fit can read today's steps."
                 : stepPercent >= 100
                     ? "Step goal completed for today."
                     : `${formatRoundedNumber(Math.max(stepGoal - todaySteps, 0))} steps left to hit your goal.`,

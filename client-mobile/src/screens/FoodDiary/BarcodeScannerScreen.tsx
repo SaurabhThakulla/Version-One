@@ -258,7 +258,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
                     <Text style={styles.stateText}>
-                        AURA needs your camera to scan food barcodes and add products to your diary.
+                        Aurax.Fit needs your camera to scan food barcodes and add products to your diary.
                     </Text>
                     <TouchableOpacity
                         style={styles.primaryButton}

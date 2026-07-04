@@ -93,7 +93,7 @@ export default function LoginScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax Fitness</Text>
+                        <Text style={styles.appName}>Aurax.Fit</Text>
                     </View>
                 </View>
 

@@ -43,7 +43,7 @@ export default function AuthLandingScreen() {
                 {/* ── Header ── */}
                 <View style={styles.header}>
                     <Image source={logo} style={styles.logo} />
-                    <Text style={styles.appName}>Aurax</Text>
+                    <Text style={styles.appName}>Aurax.Fit</Text>
                     <Text style={styles.tagline}>
                         Your fitness & wellness companion
                     </Text>

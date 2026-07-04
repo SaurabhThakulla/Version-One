@@ -64,7 +64,7 @@ const DAILY_RANDOM_REMINDER_WINDOW_END_HOUR = 21;
 
 const DAILY_RANDOM_REMINDER_COPY = [
     {
-        title: "Tiny AURA Check-in",
+        title: "Tiny Aurax.Fit Check-in",
         body: "Log one meal, one glass of water, or today's steps. Small wins count.",
     },
     {
@@ -77,7 +77,7 @@ const DAILY_RANDOM_REMINDER_COPY = [
     },
     {
         title: "Your daily reset",
-        body: "Open AURA and lock in one healthy action for today.",
+        body: "Open Aurax.Fit and lock in one healthy action for today.",
     },
     {
         title: "Momentum check",
@@ -203,7 +203,7 @@ function isCurrentAuraReminderSchedule(
 
 function getAuraReminderContent(isTest = false, copy?: { title: string; body: string }): NotificationContentInput {
     return {
-        title: copy?.title ?? "AURA Check-in",
+        title: copy?.title ?? "Aurax.Fit Check-in",
         body: copy?.body ?? "Log your water, steps, workout, or nutrition progress.",
         data: {
             type: "aura-reminder",
@@ -274,8 +274,8 @@ async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
     await scheduleNotificationAsync({
         identifier: AURA_WEEKLY_INACTIVE_NOTIFICATION_ID,
         content: getAuraReminderContent(false, {
-            title: "AURA misses your progress",
-            body: "It has been a week. Open AURA and restart with one simple check-in.",
+            title: "Aurax.Fit misses your progress",
+            body: "It has been a week. Open Aurax.Fit and restart with one simple check-in.",
         }),
         trigger: {
             type: SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -456,8 +456,8 @@ export async function createNotificationChannel(): Promise<void> {
 
     try {
         await setNotificationChannelAsync(AURA_REMINDER_CHANNEL_ID, {
-            name: "AURA Reminders",
-            description: "Periodic AURA progress check-in reminders.",
+            name: "Aurax.Fit Reminders",
+            description: "Periodic Aurax.Fit progress check-in reminders.",
             importance: AndroidImportance.HIGH,
             sound: null,
             enableVibrate: false,

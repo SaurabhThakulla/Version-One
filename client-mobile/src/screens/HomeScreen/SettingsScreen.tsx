@@ -267,24 +267,24 @@ export default function SettingsScreen() {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable AURA reminders.");
+                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("AURA reminders enabled.");
+                setToastMsg("Aurax.Fit reminders enabled.");
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("AURA reminders disabled.");
+            setToastMsg("Aurax.Fit reminders disabled.");
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update AURA reminders. Please try again.");
+            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -759,7 +759,7 @@ export default function SettingsScreen() {
                                         </View>
                                         <View style={styles.settingsActionCopy}>
                                             <Text style={styles.settingsActionTitle}>
-                                                AURA reminder
+                                                Aurax.Fit reminder
                                             </Text>
                                             <Text style={styles.settingsActionSubtitle}>
                                                 Get progress reminders every 3 hours.
@@ -779,7 +779,7 @@ export default function SettingsScreen() {
                                             ) : null}
                                         </View>
                                         <Switch
-                                            accessibilityLabel="AURA Reminder"
+                                            accessibilityLabel="Aurax.Fit Reminder"
                                             disabled={
                                                 isAuraReminderLoading ||
                                                 isAuraReminderUpdating

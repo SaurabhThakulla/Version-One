@@ -606,7 +606,7 @@ export default function WorkoutBreakdownScreen() {
 
         await Share.share({
             message: [
-                `AURA workout: ${snapshot.title}`,
+                `Aurax.Fit workout: ${snapshot.title}`,
                 `${formatDuration(latest.durationMinutes)} | ${latest.caloriesBurned} kcal`,
                 `${formatCompact(latest.totalVolume)} kg total volume`,
             ].join("\n"),

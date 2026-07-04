@@ -344,9 +344,9 @@ export default function StepCounterScreen() {
             } else if (nextHealthConnectStatus === "granted") {
                 setStatusMessage(null);
             } else if (nextHealthConnectStatus === "unavailable") {
-                setStatusMessage("Set up Health Connect to sync steps counted while AURA is closed. Live steps still show while this screen is open.");
+                setStatusMessage("Set up Health Connect to sync steps counted while Aurax.Fit is closed. Live steps still show while this screen is open.");
             } else if (nextHealthConnectStatus === "denied") {
-                setStatusMessage("Open Health Connect and allow step access to include steps counted while AURA is closed.");
+                setStatusMessage("Open Health Connect and allow step access to include steps counted while Aurax.Fit is closed.");
             } else if (!canTrackLive) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
             } else {
@@ -674,11 +674,11 @@ export default function StepCounterScreen() {
                     <Text style={styles.motiveText}>
                         {Platform.OS === "ios"
                             ? (permissionGranted && isAvailable
-                                ? "AURA reads your device step history when this screen opens."
-                                : "Allow motion access so AURA can show your step history.")
+                                ? "Aurax.Fit reads your device step history when this screen opens."
+                                : "Allow motion access so Aurax.Fit can show your step history.")
                             : (healthConnectStatus === "granted"
-                                ? "AURA syncs steps from Health Connect — including steps counted while the app is closed."
-                                : "Connect Health Connect to count steps while AURA is closed. Live steps still show while this screen is open.")}
+                                ? "Aurax.Fit syncs steps from Health Connect — including steps counted while the app is closed."
+                                : "Connect Health Connect to count steps while Aurax.Fit is closed. Live steps still show while this screen is open.")}
                     </Text>
                 </View>
             </ScrollView>

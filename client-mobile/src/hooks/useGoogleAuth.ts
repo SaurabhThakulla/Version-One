@@ -68,7 +68,7 @@ function getGoogleSignInErrorMessage(error: unknown) {
 	if (axios.isAxiosError<{ message?: string }>(error)) {
 		return error.response?.data?.message ??
 			(error.message.includes("Network Error")
-				? "Could not reach AURA server for Google sign-in."
+				? "Could not reach Aurax.Fit server for Google sign-in."
 				: "Google sign-in failed on the server.");
 	}
 

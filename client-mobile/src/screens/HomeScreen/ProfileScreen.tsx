@@ -1177,24 +1177,24 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable AURA reminders.");
+                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("AURA reminders enabled.");
+                setToastMsg("Aurax.Fit reminders enabled.");
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("AURA reminders disabled.");
+            setToastMsg("Aurax.Fit reminders disabled.");
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update AURA reminders. Please try again.");
+            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }

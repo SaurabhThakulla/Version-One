@@ -37,7 +37,10 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                         <Image source={logo} style={styles.logoImage} />
                     </View>
 
-                    <Text style={styles.headerHeading}>Welcome {firstName}</Text>
+                    <View style={styles.brandCopy}>
+                        <Text style={styles.brandName}>Aurax.Fit</Text>
+                        <Text style={styles.headerHeading}>Welcome {firstName}</Text>
+                    </View>
                 </View>
 
                 <TouchableOpacity
@@ -63,14 +66,12 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
+        justifyContent: "center",
     },
     brandRow: {
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.md,
-        flex: 1,
-        marginRight: spacing.md,
     },
     logoFrame: {
         width: 50,
@@ -85,7 +86,20 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 15,
         letterSpacing: 0.2,
     },
+    brandCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    brandName: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        letterSpacing: 0.4,
+        marginBottom: 2,
+    },
     notificationButton: {
+        position: "absolute",
+        right: 0,
         height: 44,
         borderRadius: radii.button,
         borderWidth: 1,
