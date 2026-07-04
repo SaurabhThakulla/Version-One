@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "AuraX Fit",
+    "name": "Aurax.Fit",
     "slug": "aura-tracker",
-    "description": "AURAX is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
+    "description": "Aurax.Fit is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,7 +20,7 @@
       "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "AURAX uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "Aurax.Fit uses motion data to count your steps and show daily activity progress."
       }
     },
     "android": {
@@ -48,19 +48,19 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow AURAX to access your photos."
+          "photosPermission": "Allow Aurax.Fit to access your photos."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "AURAX uses the camera to scan food barcodes and add products to your nutrition diary."
+          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and add products to your nutrition diary."
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "AURAX uses motion data to count your steps and show daily activity progress."
+          "motionPermission": "Aurax.Fit uses motion data to count your steps and show daily activity progress."
         }
       ],
       "react-native-health-connect",
