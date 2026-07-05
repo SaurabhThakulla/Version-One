@@ -41,7 +41,7 @@ export default function CustomButton({
                 style={styles.button}
                 activeOpacity={0.88}
             >
-                <Text style={styles.text}>
+                <Text style={styles.text} numberOfLines={1} ellipsizeMode="tail">
                     {title}
                 </Text>
             </TouchableOpacity>
@@ -51,8 +51,10 @@ export default function CustomButton({
 
 const styles = createThemedStyles((colors) => ({
     button: {
-        height: 52,
+        minHeight: 52,
         minWidth: 120,
+        paddingHorizontal: 18,
+        paddingVertical: 12,
         backgroundColor: colors.accent,
         borderRadius: radii.button,
 
@@ -64,5 +66,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
+        textAlign: "center",
     },
 }));

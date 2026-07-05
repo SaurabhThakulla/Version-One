@@ -98,7 +98,11 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
               },
             ]}
           >
-            {title ? <Text style={styles.dialogTitle}>{title}</Text> : null}
+            {title ? (
+              <Text style={styles.dialogTitle} numberOfLines={2} ellipsizeMode="tail">
+                {title}
+              </Text>
+            ) : null}
             <Text style={[styles.dialogMessage, !title && styles.dialogMessageOnly]}>{message}</Text>
             <View style={styles.dialogActions}>
               {actions?.map((action) => (
@@ -119,6 +123,8 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
                       action.variant === "danger" && styles.dangerButtonText,
                       action.variant === "secondary" && styles.secondaryButtonText,
                     ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
                   >
                     {action.label}
                   </Text>
@@ -147,7 +153,9 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
     >
       <View style={styles.banner}>
         <View style={styles.bannerAccent} />
-        <Text style={styles.bannerText}>{message}</Text>
+        <Text style={styles.bannerText} numberOfLines={3} ellipsizeMode="tail">
+          {message}
+        </Text>
       </View>
     </Animated.View>
   );
@@ -206,10 +214,12 @@ const styles = createThemedStyles((colors) => ({
   },
   dialogButton: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
     borderRadius: radii.button,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     backgroundColor: colors.accent,
     overflow: "hidden",
   },
@@ -218,6 +228,7 @@ const styles = createThemedStyles((colors) => ({
     fontFamily: fonts.button,
     fontSize: 14.5,
     fontWeight: "700",
+    textAlign: "center",
   },
   secondaryButton: {
     backgroundColor: colors.card,

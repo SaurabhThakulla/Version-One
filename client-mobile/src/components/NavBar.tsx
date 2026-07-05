@@ -149,7 +149,11 @@ export default function BottomNavbar({
                                 {item.renderIcon(isActive)}
                             </View>
 
-                            <Text style={isActive ? styles.activeText : styles.inactiveText}>
+                            <Text
+                                style={isActive ? styles.activeText : styles.inactiveText}
+                                numberOfLines={1}
+                                ellipsizeMode="tail"
+                            >
                                 {item.label}
                             </Text>
                         </Pressable>

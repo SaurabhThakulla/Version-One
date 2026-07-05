@@ -656,6 +656,7 @@ export default function FeedScreen() {
                         autoCapitalize="none"
                         autoCorrect={false}
                         returnKeyType="search"
+                        numberOfLines={1}
                     />
                     {searchQuery.length > 0 ? (
                         <TouchableOpacity
@@ -700,7 +701,9 @@ export default function FeedScreen() {
                                 onPress={openModal}
                             >
                                 <Ionicons name="add" size={18} color={colors.text} />
-                                <Text style={styles.smallPostButtonText}>Post</Text>
+                                <Text style={styles.smallPostButtonText} numberOfLines={1} ellipsizeMode="tail">
+                                    Post
+                                </Text>
                             </TouchableOpacity>
                         )}
                     />

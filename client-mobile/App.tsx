@@ -1,3 +1,4 @@
+import "./src/config/textDefaults";
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -410,4 +411,3 @@ function App() {
 }
 
 export default App;
-

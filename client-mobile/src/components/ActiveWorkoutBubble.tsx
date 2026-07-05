@@ -38,8 +38,12 @@ export default function ActiveWorkoutBubble({ visible, onPress }: ActiveWorkoutB
                     <Ionicons name="barbell-outline" size={18} color="#071525" />
                 </View>
                 <View style={styles.copy}>
-                    <Text style={styles.label}>Workout going on</Text>
-                    <Text style={styles.title}>Continue workout</Text>
+                    <Text style={styles.label} numberOfLines={1} ellipsizeMode="tail">
+                        Workout going on
+                    </Text>
+                    <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                        Continue workout
+                    </Text>
                 </View>
             </TouchableOpacity>
         </View>
@@ -80,6 +84,7 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
     copy: {
+        minWidth: 0,
         flexShrink: 1,
     },
     label: {

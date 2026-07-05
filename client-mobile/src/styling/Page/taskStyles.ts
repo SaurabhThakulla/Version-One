@@ -43,6 +43,11 @@ export const styles = createThemedStyles((colors) => ({
         gap: spacing.md,
     },
 
+    headerCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+
     backButton: {
         width: 34,
         height: 34,
@@ -77,9 +82,10 @@ export const styles = createThemedStyles((colors) => ({
 
     headerDatePill: {
         maxWidth: 112,
-        height: 36,
+        minHeight: 36,
         borderRadius: 12,
         paddingHorizontal: 10,
+        paddingVertical: 8,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -151,7 +157,7 @@ export const styles = createThemedStyles((colors) => ({
 
     weekDateBubble: {
         width: 34,
-        height: 34,
+        minHeight: 34,
         marginTop: 8,
         borderRadius: 17,
         alignItems: "center",
@@ -194,8 +200,9 @@ export const styles = createThemedStyles((colors) => ({
 
     filterChip: {
         minWidth: 92,
-        height: 40,
+        minHeight: 40,
         paddingHorizontal: 13,
+        paddingVertical: 9,
         borderRadius: 18,
         flexDirection: "row",
         alignItems: "center",
@@ -209,6 +216,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     filterChipText: {
+        flexShrink: 1,
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 12,
@@ -645,7 +653,7 @@ export const styles = createThemedStyles((colors) => ({
 
     calendarDay: {
         width: "14.285%",
-        height: 40,
+        minHeight: 40,
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 12,

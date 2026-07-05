@@ -494,12 +494,18 @@ export default function HydrationScreen() {
                     </TouchableOpacity>
 
                     <View style={styles.headerCopy}>
-                        <Text style={styles.eyebrow}>Water Intake</Text>
-                        <Text style={styles.title}>Hydration</Text>
+                        <Text style={styles.eyebrow} numberOfLines={1} ellipsizeMode="tail">
+                            Water Intake
+                        </Text>
+                        <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                            Hydration
+                        </Text>
                     </View>
 
                     <View style={styles.statusPill}>
-                        <Text style={styles.statusPillText}>{statusText}</Text>
+                        <Text style={styles.statusPillText} numberOfLines={1} ellipsizeMode="tail">
+                            {statusText}
+                        </Text>
                     </View>
                 </View>
 
@@ -621,6 +627,7 @@ export default function HydrationScreen() {
                                 placeholder="2500"
                                 placeholderTextColor={colors.textSecondary}
                                 style={styles.goalInput}
+                                numberOfLines={1}
                             />
                             <Text style={styles.goalUnit}>ml</Text>
                         </View>
@@ -637,7 +644,9 @@ export default function HydrationScreen() {
                             {saving ? (
                                 <ActivityIndicator size="small" color={colors.onAccent} />
                             ) : (
-                                <Text style={styles.saveGoalText}>Save</Text>
+                                <Text style={styles.saveGoalText} numberOfLines={1} ellipsizeMode="tail">
+                                    Save
+                                </Text>
                             )}
                         </TouchableOpacity>
                     </View>

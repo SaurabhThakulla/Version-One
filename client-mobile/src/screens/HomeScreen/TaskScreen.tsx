@@ -611,9 +611,13 @@ export default function TaskScreen() {
                             </TouchableOpacity>
                         ) : null}
 
-                        <View>
-                            <Text style={styles.headerTitle}>{headerTitle}</Text>
-                            <Text style={styles.headerDate}>{headerDate}</Text>
+                        <View style={styles.headerCopy}>
+                            <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">
+                                {headerTitle}
+                            </Text>
+                            <Text style={styles.headerDate} numberOfLines={1} ellipsizeMode="tail">
+                                {headerDate}
+                            </Text>
                         </View>
                     </View>
 
@@ -626,7 +630,7 @@ export default function TaskScreen() {
                             accessibilityLabel="Open task calendar"
                         >
                             <Ionicons name="calendar-outline" size={14} color={colors.accent} />
-                            <Text style={styles.headerDatePillText} numberOfLines={1}>
+                            <Text style={styles.headerDatePillText} numberOfLines={1} ellipsizeMode="tail">
                                 {datePillLabel}
                             </Text>
                             <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
@@ -662,11 +666,19 @@ export default function TaskScreen() {
                                 accessibilityRole="button"
                                 accessibilityLabel={`${day.label} ${day.dateNumber}`}
                             >
-                                <Text style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}>
+                                <Text
+                                    style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}
+                                    numberOfLines={1}
+                                    ellipsizeMode="tail"
+                                >
                                     {day.label}
                                 </Text>
                                 <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
-                                    <Text style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}>
+                                    <Text
+                                        style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}
+                                        numberOfLines={1}
+                                        ellipsizeMode="tail"
+                                    >
                                         {day.dateNumber}
                                     </Text>
                                 </View>
@@ -700,7 +712,11 @@ export default function TaskScreen() {
                                         color={selected ? colors.onAccent : colors.textMuted}
                                     />
                                 ) : null}
-                                <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>
+                                <Text
+                                    style={[styles.filterChipText, selected && styles.filterChipTextActive]}
+                                    numberOfLines={1}
+                                    ellipsizeMode="tail"
+                                >
                                     {option.label}
                                 </Text>
                             </TouchableOpacity>
@@ -905,6 +921,8 @@ export default function TaskScreen() {
                                             !day.isCurrentMonth && styles.calendarDayMutedText,
                                             day.isSelected && styles.calendarDaySelectedText,
                                         ]}
+                                        numberOfLines={1}
+                                        ellipsizeMode="tail"
                                     >
                                         {day.dayNumber}
                                     </Text>

@@ -479,7 +479,9 @@ const DiaryScreen: React.FC = () => {
                     onPress={handleOpenCalendar}
                 >
                     <CalendarDays color={colors.accent} size={13} />
-                    <Text style={styles.datePillText}>{formatDateLabel(selectedDate)}</Text>
+                    <Text style={styles.datePillText} numberOfLines={1} ellipsizeMode="tail">
+                        {formatDateLabel(selectedDate)}
+                    </Text>
                     <ChevronDown color={colors.textMuted} size={13} />
                 </TouchableOpacity>
             </View>
@@ -884,6 +886,8 @@ const DiaryScreen: React.FC = () => {
                                             !day.isCurrentMonth && styles.calendarDayMutedText,
                                             day.isSelected && styles.calendarDaySelectedText,
                                         ]}
+                                        numberOfLines={1}
+                                        ellipsizeMode="tail"
                                     >
                                         {day.dayNumber}
                                     </Text>

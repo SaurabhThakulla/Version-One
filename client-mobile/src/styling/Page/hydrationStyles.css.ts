@@ -44,7 +44,7 @@ export const styles = createThemedStyles((colors) => ({
     },
     statusPill: {
         minWidth: 82,
-        height: 34,
+        minHeight: 34,
         borderRadius: 17,
         alignItems: "center",
         justifyContent: "center",
@@ -52,6 +52,7 @@ export const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderColor: colors.accentBorder,
         paddingHorizontal: 10,
+        paddingVertical: 6,
     },
     statusPillText: {
         color: colors.accent,
@@ -324,7 +325,7 @@ export const styles = createThemedStyles((colors) => ({
     },
     goalInputWrap: {
         flex: 1,
-        height: 52,
+        minHeight: 52,
         borderRadius: radii.input,
         backgroundColor: colors.surface,
         borderWidth: 1,
@@ -347,13 +348,14 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "900",
     },
     saveGoalButton: {
-        height: 52,
+        minHeight: 52,
         minWidth: 92,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.accent,
         paddingHorizontal: 16,
+        paddingVertical: 12,
     },
     saveGoalButtonDisabled: {
         opacity: 0.55,
@@ -363,6 +365,7 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.button,
         fontSize: 14,
         fontWeight: "900",
+        textAlign: "center",
     },
     feedbackText: {
         marginTop: 10,

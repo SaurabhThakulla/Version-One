@@ -93,12 +93,16 @@ export default function LoginScreen() {
                         style={styles.topRightBtn}
                         onPress={() => navigation.navigate("Signup")}
                     >
-                        <Text style={styles.topRightText}>New here?</Text>
+                        <Text style={styles.topRightText} numberOfLines={1} ellipsizeMode="tail">
+                            New here?
+                        </Text>
                     </TouchableOpacity>
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax.Fit</Text>
+                        <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
                     </View>
                 </View>
 
@@ -109,8 +113,12 @@ export default function LoginScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Welcome Back</Text>
-                        <Text style={styles.cardSubtitle}>Use Google or your email and password</Text>
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Welcome Back
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
+                            Use Google or your email and password
+                        </Text>
 
                         <View style={styles.inputsGap}>
                             <CustomInput
@@ -140,12 +148,16 @@ export default function LoginScreen() {
                             style={styles.forgotBtn}
                             onPress={() => navigation.navigate("ForgotPassword")}
                         >
-                            <Text style={styles.forgotText}>Forgot password?</Text>
+                            <Text style={styles.forgotText} numberOfLines={1} ellipsizeMode="tail">
+                                Forgot password?
+                            </Text>
                         </TouchableOpacity>
 
                         <View style={styles.dividerRow}>
                             <View style={styles.dividerLine} />
-                            <Text style={styles.dividerText}>or connect with</Text>
+                            <Text style={styles.dividerText} numberOfLines={1}>
+                                or connect with
+                            </Text>
                             <View style={styles.dividerLine} />
                         </View>
 
@@ -156,7 +168,7 @@ export default function LoginScreen() {
                                 disabled={googleLoading}
                             >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel}>
+                                <Text style={styles.socialLabel} numberOfLines={1} ellipsizeMode="tail">
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
@@ -185,9 +197,11 @@ export default function LoginScreen() {
                         </Text>
 
                         <View style={styles.footerRow}>
-                            <Text style={styles.footerText}>Don't have an account?</Text>
+                            <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                                Don't have an account?
+                            </Text>
                             <TouchableOpacity onPress={() => navigation.navigate("Signup")}>
-                                <Text style={styles.footerLink}> Sign Up</Text>
+                                <Text style={styles.footerLink} numberOfLines={1}> Sign Up</Text>
                             </TouchableOpacity>
                         </View>
 
@@ -217,6 +231,7 @@ const styles = createThemedStyles((colors) => ({
         top: 8,
         paddingVertical: 4,
         paddingHorizontal: 2,
+        maxWidth: "45%",
     },
     topRightText: {
         color: "rgba(255,255,255,0.90)",
@@ -229,6 +244,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         gap: 12,
         marginTop: 22,
+        maxWidth: "100%",
     },
     logo: {
         width: 48,
@@ -236,6 +252,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
     },
     appName: {
+        flexShrink: 1,
         color: "#FFFFFF",
         fontSize: 30,
         fontFamily: fonts.display,
@@ -289,6 +306,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.border,
     },
     dividerText: {
+        flexShrink: 0,
         fontSize: 13,
         fontFamily: fonts.body,
         color: colors.textMuted,
@@ -335,6 +353,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginBottom: 14,
     },
     footerText: {

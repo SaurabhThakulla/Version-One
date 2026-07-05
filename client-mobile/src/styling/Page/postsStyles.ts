@@ -88,7 +88,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     searchBox: {
-        height: 48,
+        minHeight: 48,
         borderRadius: radii.input,
         backgroundColor: colors.surface,
         borderWidth: 1,
@@ -96,6 +96,7 @@ export const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 16,
+        paddingVertical: 8,
         gap: 12,
     },
 
@@ -120,8 +121,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     smallPostButton: {
-        height: 34,
+        minHeight: 34,
         paddingHorizontal: 12,
+        paddingVertical: 7,
         borderRadius: 999,
         flexDirection: "row",
         alignItems: "center",
@@ -133,9 +135,11 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     smallPostButtonText: {
+        flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
+        textAlign: "center",
     },
 
     storiesHint: {

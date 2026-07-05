@@ -43,16 +43,20 @@ export default function AuthLandingScreen() {
                 {/* ── Header ── */}
                 <View style={styles.header}>
                     <Image source={logo} style={styles.logo} />
-                    <Text style={styles.appName}>Aurax.Fit</Text>
-                    <Text style={styles.tagline}>
+                    <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                        Aurax.Fit
+                    </Text>
+                    <Text style={styles.tagline} numberOfLines={2} ellipsizeMode="tail">
                         Your fitness & wellness companion
                     </Text>
                 </View>
 
                 {/* ── Card ── */}
                 <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Get Started</Text>
-                    <Text style={styles.cardSubtitle}>
+                    <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                        Get Started
+                    </Text>
+                    <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
                         Join thousands building better habits every day
                     </Text>
 
@@ -63,7 +67,7 @@ export default function AuthLandingScreen() {
                         disabled={googleLoading}
                     >
                         <FontAwesome name="google" size={20} color="#DB4437" />
-                        <Text style={styles.socialBtnText}>
+                        <Text style={styles.socialBtnText} numberOfLines={1} ellipsizeMode="tail">
                             {googleLoading ? "Signing in..." : "Continue with Google"}
                         </Text>
                     </TouchableOpacity>
@@ -86,14 +90,18 @@ export default function AuthLandingScreen() {
                         onPress={() => navigation.navigate("Signup")}
                     >
                         <Ionicons name="mail-outline" size={20} color={BRAND_TEAL} />
-                        <Text style={styles.emailBtnText}>Sign Up with Email</Text>
+                        <Text style={styles.emailBtnText} numberOfLines={1} ellipsizeMode="tail">
+                            Sign Up with Email
+                        </Text>
                     </TouchableOpacity>
 
                     {/* Footer */}
                     <View style={styles.footerRow}>
-                        <Text style={styles.footerText}>Already have an account?</Text>
+                        <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                            Already have an account?
+                        </Text>
                         <TouchableOpacity onPress={() => navigation.navigate("Login")}>
-                            <Text style={styles.footerLink}> Log in</Text>
+                            <Text style={styles.footerLink} numberOfLines={1}> Log in</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -174,17 +182,19 @@ const styles = createThemedStyles((colors) => ({
     socialBtn: {
         flexDirection: "row",
         alignItems: "center",
-        height: 54,
+        minHeight: 54,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: radii.button,
         paddingHorizontal: 18,
+        paddingVertical: 12,
         gap: 14,
         marginBottom: 12,
     },
     socialBtnText: {
         flex: 1,
+        minWidth: 0,
         fontSize: 15,
         fontFamily: fonts.labelStrong,
         color: colors.text,
@@ -212,25 +222,29 @@ const styles = createThemedStyles((colors) => ({
     emailBtn: {
         flexDirection: "row",
         alignItems: "center",
-        height: 54,
+        minHeight: 54,
         borderWidth: 1.5,
         borderColor: BRAND_TEAL,
         borderRadius: radii.button,
         paddingHorizontal: 18,
+        paddingVertical: 12,
         gap: 14,
         marginBottom: 26,
         justifyContent: "center",
     },
     emailBtnText: {
+        flexShrink: 1,
         fontSize: 15,
         fontFamily: fonts.labelStrong,
         color: BRAND_TEAL,
+        textAlign: "center",
     },
 
     footerRow: {
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginBottom: 18,
     },
     footerText: {

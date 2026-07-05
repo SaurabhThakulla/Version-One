@@ -78,10 +78,11 @@ export default createThemedStyles((colors) => {
     },
 
     datePill: {
-        height: 34,
+        minHeight: 34,
         minWidth: 72,
         borderRadius: 12,
         paddingHorizontal: 10,
+        paddingVertical: 7,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -92,6 +93,7 @@ export default createThemedStyles((colors) => {
     },
 
     datePillText: {
+        flexShrink: 1,
         color: diaryColors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
@@ -706,7 +708,7 @@ export default createThemedStyles((colors) => {
 
     calendarDay: {
         width: "14.285%",
-        height: 40,
+        minHeight: 40,
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 12,
@@ -909,4 +911,3 @@ export default createThemedStyles((colors) => {
     },
     };
 });
-

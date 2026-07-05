@@ -38,8 +38,12 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     </View>
 
                     <View style={styles.brandCopy}>
-                        <Text style={styles.brandName}>Aurax.Fit</Text>
-                        <Text style={styles.headerHeading}>Welcome {firstName}</Text>
+                        <Text style={styles.brandName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
+                        <Text style={styles.headerHeading} numberOfLines={1} ellipsizeMode="tail">
+                            Welcome {firstName}
+                        </Text>
                     </View>
                 </View>
 
@@ -49,7 +53,9 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
                     <Ionicons name="gift-outline" size={18} color={colors.accent} />
-                    <Text style={styles.shopText}>Rewards</Text>
+                    <Text style={styles.shopText} numberOfLines={1} ellipsizeMode="tail">
+                        Rewards
+                    </Text>
                 </TouchableOpacity>
             </View>
         </View>
@@ -66,9 +72,12 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
     },
     brandRow: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.md,
@@ -98,9 +107,8 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 2,
     },
     notificationButton: {
-        position: "absolute",
-        right: 0,
-        height: 44,
+        flexShrink: 0,
+        minHeight: 42,
         borderRadius: radii.button,
         borderWidth: 1,
         borderColor: colors.borderStrong,
@@ -108,6 +116,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: 10,
+        paddingVertical: 8,
         flexDirection: "row",
     },
     coinStack: {
@@ -141,5 +150,7 @@ const styles = createThemedStyles((colors) => ({
         color: colors.accent,
         marginLeft: spacing.sm,
         fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        flexShrink: 1,
     },
 }));

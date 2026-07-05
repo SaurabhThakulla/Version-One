@@ -130,6 +130,15 @@ export const getMyVotedPosts = async (
     return response.data;
 };
 
+export const getMyPosts = async (
+    token: string
+): Promise<UserPostsResponse> => {
+    const response = await api.get("/posts/my-posts", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 // POST /posts/add-post
 export const addPost = async (token: string, data: PostPayload): Promise<PostResponse> => {
     const response = await api.post("/posts/add-post", data, {

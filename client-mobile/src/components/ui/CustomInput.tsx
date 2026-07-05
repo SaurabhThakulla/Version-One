@@ -47,6 +47,7 @@ export default function CustomInput({
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
                     placeholderTextColor={colors.textTertiary}
+                    numberOfLines={1}
                     style={[
                         styles.input,
                         emailFocused && styles.inputFocused
@@ -92,9 +93,10 @@ const styles = createThemedStyles((colors) => ({
     input: {
         ...inputStyle,
         flex: 1,
-        height: 48,
+        minHeight: 48,
         paddingHorizontal: spacing.lg,
         paddingRight: 44,
+        paddingVertical: spacing.sm,
         fontFamily: fonts.body,
         fontSize: 15,
     },
@@ -105,7 +107,7 @@ const styles = createThemedStyles((colors) => ({
     eyeIcon: {
         position: "absolute",
         right: 12,
-        height: 40,
+        minHeight: 40,
         justifyContent: "center",
         paddingHorizontal: 8,
     },

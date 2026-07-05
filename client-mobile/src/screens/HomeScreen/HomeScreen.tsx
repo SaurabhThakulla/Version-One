@@ -284,8 +284,12 @@ function QuickAction({
                 <Ionicons name={icon} size={20} color={color} />
             </View>
             <View style={styles.quickActionCopy}>
-                <Text style={styles.quickActionTitle}>{title}</Text>
-                <Text style={styles.quickActionSubtitle}>{subtitle}</Text>
+                <Text style={styles.quickActionTitle} numberOfLines={1} ellipsizeMode="tail">
+                    {title}
+                </Text>
+                <Text style={styles.quickActionSubtitle} numberOfLines={2} ellipsizeMode="tail">
+                    {subtitle}
+                </Text>
             </View>
         </TouchableOpacity>
     );
@@ -695,18 +699,22 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={styles.workoutFeatureContent}>
                             <View style={styles.workoutFeatureCopyBlock}>
                                 <Text style={styles.workoutFeatureTitle}>TODAY'S WORKOUT</Text>
-                                <Text style={styles.workoutFeatureSubtitle}>
+                                <Text style={styles.workoutFeatureSubtitle} numberOfLines={3} ellipsizeMode="tail">
                                     Start your personalized training session and stay on track.
                                 </Text>
 
                                 <View style={styles.workoutPillRow}>
                                     <View style={styles.workoutPill}>
                                         <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText}>Strength</Text>
+                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
+                                            Strength
+                                        </Text>
                                     </View>
                                     <View style={styles.workoutPill}>
                                         <Ionicons name="timer-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText}>Recovery</Text>
+                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
+                                            Recovery
+                                        </Text>
                                     </View>
                                 </View>
 
@@ -718,7 +726,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                     <View style={styles.workoutStartIcon}>
                                         <Ionicons name="arrow-up-outline" size={16} color={colors.inverseText} />
                                     </View>
-                                    <Text style={styles.workoutStartButtonText}>Start Workout</Text>
+                                    <Text style={styles.workoutStartButtonText} numberOfLines={1} ellipsizeMode="tail">
+                                        Start Workout
+                                    </Text>
                                 </TouchableOpacity>
                             </View>
 
@@ -873,12 +883,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <Text style={styles.chartTitle}>
+                        <Text style={styles.chartTitle} numberOfLines={1} ellipsizeMode="tail">
                             Activity Overview
                         </Text>
 
                         <View style={styles.overviewBadge}>
-                            <Text style={styles.overviewBadgeText}>Today</Text>
+                            <Text style={styles.overviewBadgeText} numberOfLines={1} ellipsizeMode="tail">
+                                Today
+                            </Text>
                         </View>
                     </View>
 
@@ -904,7 +916,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                         <Ionicons name={message.icon} size={18} color={message.color} />
                                     </View>
                                     <View style={styles.overviewMessageCopy}>
-                                        <Text style={styles.overviewMessageTitle}>{message.title}</Text>
+                                        <Text style={styles.overviewMessageTitle} numberOfLines={1} ellipsizeMode="tail">
+                                            {message.title}
+                                        </Text>
                                         {message.progress != null ? (
                                             <View style={styles.overviewMessageBarTrack}>
                                                 <View
@@ -918,7 +932,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                                 />
                                             </View>
                                         ) : null}
-                                        <Text style={styles.overviewMessageDetail}>{message.detail}</Text>
+                                        <Text style={styles.overviewMessageDetail} numberOfLines={2} ellipsizeMode="tail">
+                                            {message.detail}
+                                        </Text>
                                     </View>
                                     {message.onPress ? (
                                         <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />

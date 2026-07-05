@@ -85,7 +85,9 @@ export default function SignupDetailsScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax.Fit</Text>
+                        <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
                     </View>
                 </View>
 
@@ -96,9 +98,11 @@ export default function SignupDetailsScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Almost there!</Text>
-                        <Text style={styles.cardSubtitle}>
-                            Set up your username and password for{"\n"}
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Almost there!
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={3} ellipsizeMode="tail">
+                            Set up your username and password for{" "}
                             <Text style={styles.emailText}>{email}</Text>
                         </Text>
 
@@ -131,7 +135,9 @@ export default function SignupDetailsScreen() {
                             <View style={styles.stepDot} />
                         </View>
 
-                        <Text style={styles.stepLabel}>Step 2 of 3 — Set up profile</Text>
+                        <Text style={styles.stepLabel} numberOfLines={1} ellipsizeMode="tail">
+                            Step 2 of 3 - Set up profile
+                        </Text>
 
                         <Text style={styles.termsText}>
                             By creating your account, you agree to our{" "}
@@ -176,6 +182,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
+        maxWidth: "100%",
     },
     logo: {
         width: 44,
@@ -183,6 +190,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
     },
     appName: {
+        flexShrink: 1,
         color: "#FFFFFF",
         fontSize: 26,
         fontFamily: fonts.display,

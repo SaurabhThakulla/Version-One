@@ -74,8 +74,10 @@ export default function NewPasswordScreen() {
                         <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
                     </TouchableOpacity>
                     <View style={styles.headerContent}>
-                        <Text style={styles.headerTitle}>New Password</Text>
-                        <Text style={styles.headerSubtitle}>
+                        <Text style={styles.headerTitle} numberOfLines={2} ellipsizeMode="tail">
+                            New Password
+                        </Text>
+                        <Text style={styles.headerSubtitle} numberOfLines={2} ellipsizeMode="tail">
                             Create a strong password for your account
                         </Text>
                     </View>
@@ -87,8 +89,10 @@ export default function NewPasswordScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Set New Password</Text>
-                        <Text style={styles.cardSubtitle}>
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Set New Password
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={3} ellipsizeMode="tail">
                             Your new password must be at least 8 characters long.
                         </Text>
 
@@ -118,11 +122,13 @@ export default function NewPasswordScreen() {
                         </View>
 
                         <View style={styles.footerRow}>
-                            <Text style={styles.footerText}>Remember your password?</Text>
+                            <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                                Remember your password?
+                            </Text>
                             <TouchableOpacity
                                 onPress={() => navigation.reset({ index: 0, routes: [{ name: "Login" }] })}
                             >
-                                <Text style={styles.footerLink}> Log in</Text>
+                                <Text style={styles.footerLink} numberOfLines={1}> Log in</Text>
                             </TouchableOpacity>
                         </View>
                     </SmoothScrollView>
@@ -198,6 +204,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginTop: 24,
     },
     footerText: {

@@ -582,11 +582,12 @@ export default function StepCounterScreen() {
                                 keyboardType="number-pad"
                                 placeholder="10000"
                                 placeholderTextColor={colors.textTertiary}
-                                style={{ height: 42, borderRadius: radii.input, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, color: colors.text, fontFamily: fonts.bodyStrong, backgroundColor: colors.background }}
+                                style={{ minHeight: 42, borderRadius: radii.input, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, color: colors.text, fontFamily: fonts.bodyStrong, backgroundColor: colors.background }}
+                                numberOfLines={1}
                             />
                         </View>
-                        <TouchableOpacity onPress={saveGoal} style={{ height: 42, marginTop: 18, paddingHorizontal: spacing.lg, borderRadius: radii.input, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}>
-                            <Text style={{ color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13 }}>Save</Text>
+                        <TouchableOpacity onPress={saveGoal} style={{ minHeight: 42, marginTop: 18, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radii.input, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}>
+                            <Text style={{ color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13, textAlign: "center" }} numberOfLines={1} ellipsizeMode="tail">Save</Text>
                         </TouchableOpacity>
                     </View>
 
