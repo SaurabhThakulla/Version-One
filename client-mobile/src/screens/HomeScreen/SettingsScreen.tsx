@@ -55,6 +55,7 @@ import {
     startAuraReminderNotification,
     stopAuraReminderNotification,
 } from "../../services/notifications/auraReminderNotification";
+import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsView = "settings" | "activity";
@@ -1147,6 +1148,15 @@ export default function SettingsScreen() {
                         <Text style={styles.deleteConfirmText}>
                             This will permanently delete your account and sign you out.
                         </Text>
+                        <TouchableOpacity
+                            accessibilityRole="link"
+                            onPress={() => openLegalLink(LEGAL_LINKS.accountDeletion)}
+                            hitSlop={8}
+                        >
+                            <Text style={styles.settingsTestAction}>
+                                Account deletion request page
+                            </Text>
+                        </TouchableOpacity>
                         <View style={styles.editActions}>
                             <TouchableOpacity
                                 style={styles.cancelEditButton}
@@ -1302,7 +1312,7 @@ export default function SettingsScreen() {
                                     onError={setToastMsg}
                                 />
                                 {/* Banner uploading is web/admin-only (Rewards banners in
-                                    the dashboard); the app only equips purchased banners. */}
+                                    the dashboard); the app only equips owned banners. */}
                             </View>
 
                             <View style={styles.customizationSection}>

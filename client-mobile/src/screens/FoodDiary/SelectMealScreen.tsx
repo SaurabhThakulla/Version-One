@@ -408,7 +408,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         if (!foodSearch.isOnline) {
             if (!canUseOffline || !userId) {
-                setFeedback("Offline mode is available in Premium.");
+                setFeedback("Offline mode is available with a coin pass.");
                 return;
             }
 
@@ -496,7 +496,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             setFeedback(
                 canUseOffline
                     ? "Saved meals are not available offline yet."
-                    : "Offline mode is available in Premium."
+                    : "Offline mode is available with a coin pass."
             );
             return;
         }

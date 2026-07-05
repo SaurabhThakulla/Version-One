@@ -51,6 +51,12 @@ const ensureUsesPermission = (manifest, permissionName) => {
     }
 };
 
+const removeUsesPermission = (manifest, permissionName) => {
+    manifest["uses-permission"] = (manifest["uses-permission"] ?? []).filter(
+        (permission) => permission.$?.["android:name"] !== permissionName
+    );
+};
+
 const ensureHealthConnectPackageQuery = (manifest) => {
     manifest.queries ??= [];
     const queries = manifest.queries[0] ?? {};
@@ -158,14 +164,19 @@ const withHealthConnectManifest = (config) =>
         const manifest = config.modResults.manifest;
 
         ensureUsesPermission(manifest, "android.permission.ACTIVITY_RECOGNITION");
+        ensureUsesPermission(manifest, "com.google.android.gms.permission.AD_ID");
         ensureUsesPermission(manifest, "android.permission.health.READ_STEPS");
         ensureUsesPermission(manifest, "android.health.permission.READ_STEPS");
-        ensureUsesPermission(manifest, "android.permission.health.READ_DISTANCE");
-        ensureUsesPermission(manifest, "android.health.permission.READ_DISTANCE");
-        ensureUsesPermission(manifest, "android.permission.health.READ_ACTIVE_CALORIES_BURNED");
-        ensureUsesPermission(manifest, "android.health.permission.READ_ACTIVE_CALORIES_BURNED");
-        ensureUsesPermission(manifest, "android.permission.health.READ_TOTAL_CALORIES_BURNED");
-        ensureUsesPermission(manifest, "android.health.permission.READ_TOTAL_CALORIES_BURNED");
+        removeUsesPermission(manifest, "android.permission.RECORD_AUDIO");
+        removeUsesPermission(manifest, "android.permission.READ_EXTERNAL_STORAGE");
+        removeUsesPermission(manifest, "android.permission.WRITE_EXTERNAL_STORAGE");
+        removeUsesPermission(manifest, "android.permission.SYSTEM_ALERT_WINDOW");
+        removeUsesPermission(manifest, "android.permission.health.READ_DISTANCE");
+        removeUsesPermission(manifest, "android.health.permission.READ_DISTANCE");
+        removeUsesPermission(manifest, "android.permission.health.READ_ACTIVE_CALORIES_BURNED");
+        removeUsesPermission(manifest, "android.health.permission.READ_ACTIVE_CALORIES_BURNED");
+        removeUsesPermission(manifest, "android.permission.health.READ_TOTAL_CALORIES_BURNED");
+        removeUsesPermission(manifest, "android.health.permission.READ_TOTAL_CALORIES_BURNED");
         ensureHealthConnectPackageQuery(manifest);
         ensureHealthConnectRationaleActivity(manifest);
         ensureHealthConnectPermissionUsageAlias(manifest);
@@ -252,6 +263,14 @@ const googleSignInPlugin = googleIosUrlScheme
     : "@react-native-google-signin/google-signin";
 
 if (isProductionBuild) {
+    const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? "";
+
+    if (!googleWebClientId.endsWith(".apps.googleusercontent.com")) {
+        throw new Error(
+            "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be set for production Google sign-in builds."
+        );
+    }
+
     const missingAdUnits = [
         "EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID",
         "EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID",

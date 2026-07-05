@@ -102,7 +102,7 @@ const ICON_RULES: IconRule[] = [
     { keywords: ["streak", "goal", "target"], icon: "flag-outline" },
     { keywords: ["xp", "level", "achievement", "badge"], icon: "trophy-outline" },
     { keywords: ["coin", "reward", "points"], icon: "wallet-outline" },
-    { keywords: ["subscription", "membership", "payment"], icon: "card-outline" },
+    { keywords: ["membership", "bill", "card"], icon: "card-outline" },
     { keywords: ["calendar", "schedule", "plan"], icon: "calendar-outline" },
     { keywords: ["notification", "reminder", "alert"], icon: "notifications-outline" },
     { keywords: ["friend", "community", "social"], icon: "people-outline" },

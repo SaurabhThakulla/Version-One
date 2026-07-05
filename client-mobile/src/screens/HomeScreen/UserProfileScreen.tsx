@@ -79,7 +79,7 @@ function LockedDetailCard({
                     style={styles.lockedDetailButton}
                     onPress={onUpgradePress}
                 >
-                    <Text style={styles.lockedDetailButtonText}>Premium</Text>
+                    <Text style={styles.lockedDetailButtonText}>Coin pass</Text>
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -198,8 +198,8 @@ export default function UserProfileScreen() {
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
     const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
     const lockedDetailSubtitle = isTargetNotPremium
-        ? "This user doesn't have premium."
-        : "Premium members can view another profile's detailed balance.";
+        ? "This user does not have an active coin pass."
+        : "Coin pass users can view another profile's detailed balance.";
     const handleUpgradePress = () => {
         navigation.navigate("Main", { initialTab: "Shop" });
     };
@@ -269,7 +269,7 @@ export default function UserProfileScreen() {
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
-                                    onUpgradePress={() => setToastMsg("This User Dont have premium access.")}
+                                    onUpgradePress={() => setToastMsg("This user does not have an active coin pass.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                 />
 
@@ -284,7 +284,7 @@ export default function UserProfileScreen() {
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
-                                    onUpgradePress={() => setToastMsg("You don't have premium access.")}
+                                    onUpgradePress={() => setToastMsg("Use a coin pass to view this detail.")}
                                 />
                             </>
                         ) : (

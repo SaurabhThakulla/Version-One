@@ -110,7 +110,7 @@ export default function LoginScreen() {
                         showsVerticalScrollIndicator={false}
                     >
                         <Text style={styles.cardTitle}>Welcome Back</Text>
-                        <Text style={styles.cardSubtitle}>Login to continue your journey</Text>
+                        <Text style={styles.cardSubtitle}>Use Google or your email and password</Text>
 
                         <View style={styles.inputsGap}>
                             <CustomInput

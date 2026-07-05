@@ -806,8 +806,8 @@ export function DetailChartCard({
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                    accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
-                    accessibilityHint={isFreemium ? "Opens Rewards to view premium pass options." : undefined}
+                    accessibilityLabel={isFreemium ? "More details, coin pass only" : "More details"}
+                    accessibilityHint={isFreemium ? "Opens Rewards to view coin pass options." : undefined}
                     activeOpacity={0.82}
                     style={styles.moreDetailsButton}
                     onPress={() => {
@@ -830,7 +830,7 @@ export function DetailChartCard({
                                 color={colors.accent}
                             />
                             <Text style={styles.moreDetailsPremiumPillText}>
-                                Premium
+                                Coin pass
                             </Text>
                         </View>
                     ) : (
@@ -865,8 +865,8 @@ export function DetailChartCard({
                                 <TouchableOpacity
                                     key={timeframe}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, Premium only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view premium pass options." : undefined}
+                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, coin pass only` : timeframe}
+                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view coin pass options." : undefined}
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
@@ -901,7 +901,7 @@ export function DetailChartCard({
                                                     color={colors.accent}
                                                 />
                                                 <Text style={styles.premiumTimeframePillText}>
-                                                    Premium
+                                                    Coin pass
                                                 </Text>
                                             </View>
                                         ) : null}
@@ -1449,7 +1449,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             return;
         }
 
-        setToastMsg("Upgrade to premium to unlock longer profile detail history.");
+        setToastMsg("Use a coin pass to unlock longer profile detail history.");
     };
 
     const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;

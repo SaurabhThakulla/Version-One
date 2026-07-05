@@ -163,7 +163,7 @@ export function useDebouncedFoodSearch(
         [backendFoods, cachedFoods]
     );
     const offlineMessage = !isOnline && isFreeUser && !isRoleLoading
-        ? "Offline mode is available in Premium"
+        ? "Offline mode is available with a coin pass"
         : null;
 
     return {

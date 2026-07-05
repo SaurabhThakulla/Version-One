@@ -210,23 +210,23 @@ const auraFeatureCards: Array<{ title: string; subtitle: string; icon: IconName 
 ];
 
 const freeComparisonRows = [
-    { feature: "Workout tracking", other: "Paid", auraFix: "Included" },
-    { feature: "Exercise library", other: "Paid", auraFix: "Included" },
+    { feature: "Workout tracking", other: "Locked", auraFix: "Included" },
+    { feature: "Exercise library", other: "Locked", auraFix: "Included" },
     { feature: "Food diary", other: "Limited", auraFix: "Included" },
-    { feature: "Calorie & macro tracking", other: "Paid", auraFix: "Included" },
-    { feature: "Barcode scanner", other: "Premium", auraFix: "10 scans/day" },
-    { feature: "AI meal scan", other: "Premium", auraFix: "2 scans/day" },
-    { feature: "Water tracking", other: "Paid", auraFix: "Included" },
-    { feature: "Habit tracking", other: "Paid", auraFix: "Included" },
-    { feature: "Progress & streaks", other: "Paid", auraFix: "Included" },
+    { feature: "Calorie & macro tracking", other: "Locked", auraFix: "Included" },
+    { feature: "Barcode scanner", other: "Locked", auraFix: "10 scans/day" },
+    { feature: "AI meal scan", other: "Locked", auraFix: "2 scans/day" },
+    { feature: "Water tracking", other: "Locked", auraFix: "Included" },
+    { feature: "Habit tracking", other: "Locked", auraFix: "Included" },
+    { feature: "Progress & streaks", other: "Locked", auraFix: "Included" },
     { feature: "Community posts", other: "Limited", auraFix: "Included" },
-    { feature: "Profile customization", other: "Premium", auraFix: "Included" },
-    { feature: "Offline support", other: "Premium", auraFix: "Included" },
+    { feature: "Profile customization", other: "Locked", auraFix: "Included" },
+    { feature: "Offline support", other: "Locked", auraFix: "Included" },
 ];
 
 const freeValueCards = [
     { title: "FREE", items: ["Workout tracking", "Food diary", "Habits", "Hydration"] },
-    { title: "AD-SUPPORTED", items: ["10 barcode scans/day", "2 AI meal scans/day", "No subscription"] },
+    { title: "AD-SUPPORTED", items: ["10 barcode scans/day", "2 AI meal scans/day", "Coins from ads"] },
     { title: "AURAX.FIT", items: ["Built for students", "Beginners", "Real daily use"] },
 ];
 
@@ -1335,7 +1335,7 @@ export default function PreSignupScreen() {
                 index={_index}
                 label="Why Aurax.Fit"
                 title="Aurax.Fit keeps daily fitness tools free"
-                subtitle="No subscription needed. Track workouts, food, habits, water, progress, and more."
+                subtitle="Track workouts, food, habits, water, progress, and more without Android in-app billing."
             />
 
             <View style={styles.freeHighlightBar}>
@@ -1605,7 +1605,7 @@ export default function PreSignupScreen() {
                                 Aurax.Fit is free to use. Some smart tools may use rewarded ads to keep the app accessible.
                             </Text>
                             <Text style={styles.freeTrustLine}>
-                                No monthly subscription. No locked workout plans. No hidden premium wall.
+                                Free Android access, rewarded-ad coins, and no locked workout plans.
                             </Text>
                             <Text style={styles.freeFooterLink}>Privacy Policy &amp; Terms of Use</Text>
                         </View>

@@ -412,7 +412,7 @@ export default function HydrationScreen() {
         if (!token) return;
 
         if (!isOnline && !canUseOffline) {
-            setFeedback("Offline mode is available in Premium.");
+            setFeedback("Offline mode is available with a coin pass.");
             return;
         }
 
@@ -460,7 +460,7 @@ export default function HydrationScreen() {
         setFeedback("");
 
         if (!isOnline && !canUseOffline) {
-            setFeedback("Offline mode is available in Premium.");
+            setFeedback("Offline mode is available with a coin pass.");
             return;
         }
 

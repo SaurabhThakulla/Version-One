@@ -492,7 +492,7 @@ export default function StepCounterScreen() {
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
         if (range.premium && !canUsePremiumRanges) {
-            setStatusMessage("Upgrade to premium to unlock month, 3-month, and year walking records.");
+            setStatusMessage("Use a coin pass to unlock month, 3-month, and year walking records.");
             return;
         }
 
@@ -631,7 +631,7 @@ export default function StepCounterScreen() {
                                 <TouchableOpacity
                                     key={range.key}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isLocked ? `${range.label}, Premium only` : range.label}
+                                    accessibilityLabel={isLocked ? `${range.label}, coin pass only` : range.label}
                                     activeOpacity={0.78}
                                     style={[
                                         styles.rangeTab,
@@ -651,7 +651,7 @@ export default function StepCounterScreen() {
                                     {isLocked ? (
                                         <View style={styles.rangePremiumPill}>
                                             <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>Premium</Text>
+                                            <Text style={styles.rangePremiumText}>Pass</Text>
                                         </View>
                                     ) : null}
                                 </TouchableOpacity>
