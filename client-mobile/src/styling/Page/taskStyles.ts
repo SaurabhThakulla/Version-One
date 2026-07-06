@@ -143,12 +143,22 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.surfaceMuted,
     },
 
+    weekDayToday: {
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
     weekLabel: {
         color: colors.textMuted,
         fontFamily: fonts.bodyStrong,
         fontSize: 9,
         fontWeight: "800",
         textTransform: "uppercase",
+    },
+
+    weekLabelToday: {
+        color: colors.accent,
     },
 
     weekLabelSelected: {
@@ -168,12 +178,22 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSecondary,
     },
 
+    weekDateBubbleToday: {
+        borderWidth: 1,
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+    },
+
     weekDate: {
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 16,
         lineHeight: 20,
         fontWeight: "900",
+    },
+
+    weekDateToday: {
+        color: colors.accent,
     },
 
     weekDateSelected: {
@@ -190,6 +210,11 @@ export const styles = createThemedStyles((colors) => ({
     weekIndicatorSelected: {
         width: 22,
         backgroundColor: colors.accentSecondary,
+    },
+
+    weekIndicatorToday: {
+        width: 14,
+        backgroundColor: colors.accent,
     },
 
     filterRail: {

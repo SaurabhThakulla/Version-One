@@ -7,6 +7,7 @@ import {
     Modal,
     ActivityIndicator,
     ScrollView,
+    useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -121,6 +122,9 @@ const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as cons
 const CALENDAR_WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const DATE_STRIP_SIDE_DAYS = 14;
+const DATE_STRIP_DAY_WIDTH = 50;
+const DATE_STRIP_DAY_GAP = 8;
+const DATE_STRIP_HORIZONTAL_PADDING = 10;
 
 const isSameDate = (left: Date, right: Date) => getLocalDateKey(left) === getLocalDateKey(right);
 
@@ -341,6 +345,8 @@ export default function TaskScreen() {
     const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.accessToken);
     const queryClient = useQueryClient();
+    const { width: screenWidth } = useWindowDimensions();
+    const weekStripRef = React.useRef<ScrollView>(null);
     const today = useMemo(() => new Date(), []);
 
     const [selectedDate, setSelectedDate] = useState(today);
@@ -401,6 +407,25 @@ export default function TaskScreen() {
 
     useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
     useRefreshOnFocus(tasksQuery.refetch, Boolean(token && selectedCategoryId));
+
+    useEffect(() => {
+        const selectedIndex = weekDays.findIndex((day) => day.isSelected);
+
+        if (selectedIndex < 0 || screenWidth <= 0) {
+            return;
+        }
+
+        const selectedCenter =
+            DATE_STRIP_HORIZONTAL_PADDING +
+            selectedIndex * (DATE_STRIP_DAY_WIDTH + DATE_STRIP_DAY_GAP) +
+            DATE_STRIP_DAY_WIDTH / 2;
+        const targetX = Math.max(0, selectedCenter - screenWidth / 2);
+        const frame = requestAnimationFrame(() => {
+            weekStripRef.current?.scrollTo({ x: targetX, animated: true });
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [screenWidth, selectedDateKey, weekDays]);
 
     useEffect(() => {
         if (selectedCategoryId && categories.some((category) => category.id === selectedCategoryId)) {
@@ -650,6 +675,7 @@ export default function TaskScreen() {
 
                 <View style={styles.weekPanel}>
                     <ScrollView
+                        ref={weekStripRef}
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.weekStripContent}
@@ -659,30 +685,51 @@ export default function TaskScreen() {
                                 key={day.key}
                                 style={[
                                     styles.weekDay,
+                                    day.isToday && styles.weekDayToday,
                                     day.isSelected && styles.weekDaySelected,
                                 ]}
                                 onPress={() => setSelectedDate(day.date)}
                                 activeOpacity={0.8}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${day.label} ${day.dateNumber}`}
+                                accessibilityLabel={`${day.label} ${day.dateNumber}${day.isToday ? ", today" : ""}`}
                             >
                                 <Text
-                                    style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}
+                                    style={[
+                                        styles.weekLabel,
+                                        day.isToday && styles.weekLabelToday,
+                                        day.isSelected && styles.weekLabelSelected,
+                                    ]}
                                     numberOfLines={1}
                                     ellipsizeMode="tail"
                                 >
                                     {day.label}
                                 </Text>
-                                <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
+                                <View
+                                    style={[
+                                        styles.weekDateBubble,
+                                        day.isToday && styles.weekDateBubbleToday,
+                                        day.isSelected && styles.weekDateBubbleSelected,
+                                    ]}
+                                >
                                     <Text
-                                        style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}
+                                        style={[
+                                            styles.weekDate,
+                                            day.isToday && styles.weekDateToday,
+                                            day.isSelected && styles.weekDateSelected,
+                                        ]}
                                         numberOfLines={1}
                                         ellipsizeMode="tail"
                                     >
                                         {day.dateNumber}
                                     </Text>
                                 </View>
-                                <View style={[styles.weekIndicator, day.isSelected && styles.weekIndicatorSelected]} />
+                                <View
+                                    style={[
+                                        styles.weekIndicator,
+                                        day.isToday && styles.weekIndicatorToday,
+                                        day.isSelected && styles.weekIndicatorSelected,
+                                    ]}
+                                />
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
