@@ -17,12 +17,14 @@ export const users = pgTable("users", {
         onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
         lastTaskResetDate: date("last_task_reset_date"),
         lastLoginAt: timestamp("last_login_at"),
+        lastActiveAt: timestamp("last_active_at"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
     },
     (table) => [
         index("users_created_at_idx").on(table.createdAt),
         index("users_role_idx").on(table.role),
         index("users_last_login_at_idx").on(table.lastLoginAt),
+        index("users_last_active_at_idx").on(table.lastActiveAt),
     ]
 );
 
