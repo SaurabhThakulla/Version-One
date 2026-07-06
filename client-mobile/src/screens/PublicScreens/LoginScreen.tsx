@@ -20,7 +20,7 @@ import TopToast from "../../components/TopToast";
 import axios from "axios";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -32,6 +32,7 @@ export default function LoginScreen() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const accessToken = useAuthStore((state) => state.accessToken);
@@ -55,6 +56,10 @@ export default function LoginScreen() {
 
     const handleLogin = async () => {
         if (isSubmitting) return;
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
         if (!email || !password) {
             setToastMsg("Please fill in email and password.");
             return;
@@ -81,6 +86,15 @@ export default function LoginScreen() {
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    const handleGoogleSignIn = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        void googleSignIn();
     };
 
     return (
@@ -141,7 +155,7 @@ export default function LoginScreen() {
                         <CustomButton
                             title={isSubmitting ? "Logging in..." : "Login"}
                             onPress={handleLogin}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !hasAcceptedTerms}
                         />
 
                         <TouchableOpacity
@@ -163,8 +177,8 @@ export default function LoginScreen() {
 
                         <View style={styles.socialRow}>
                             <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={googleSignIn}
+                                style={[styles.socialCircle, (!hasAcceptedTerms || googleLoading) && styles.socialDisabled]}
+                                onPress={handleGoogleSignIn}
                                 disabled={googleLoading}
                             >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
@@ -178,23 +192,12 @@ export default function LoginScreen() {
                             */}
                         </View>
 
-                        <Text style={styles.termsText}>
-                            By signing in, I agree to the{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
-                            , including usage of Cookies
-                        </Text>
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_BLUE}
+                        />
 
                         <View style={styles.footerRow}>
                             <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
@@ -333,6 +336,10 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 11,
         fontFamily: fonts.label,
         color: colors.textMuted,
+    },
+
+    socialDisabled: {
+        opacity: 0.55,
     },
 
     termsText: {

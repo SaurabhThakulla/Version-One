@@ -15,7 +15,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -26,6 +26,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 export default function AuthLandingScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const {
         signIn: googleSignIn,
         loading: googleLoading,
@@ -35,6 +36,24 @@ export default function AuthLandingScreen() {
     useEffect(() => {
         if (googleError) setToastMsg(googleError);
     }, [googleError]);
+
+    const handleGoogleSignIn = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        void googleSignIn();
+    };
+
+    const handleSignupWithEmail = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        navigation.navigate("Signup");
+    };
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
@@ -62,8 +81,8 @@ export default function AuthLandingScreen() {
 
                     {/* Social Buttons */}
                     <TouchableOpacity
-                        style={styles.socialBtn}
-                        onPress={googleSignIn}
+                        style={[styles.socialBtn, (!hasAcceptedTerms || googleLoading) && styles.authButtonDisabled]}
+                        onPress={handleGoogleSignIn}
                         disabled={googleLoading}
                     >
                         <FontAwesome name="google" size={20} color="#DB4437" />
@@ -86,8 +105,8 @@ export default function AuthLandingScreen() {
 
                     {/* Sign Up with Email */}
                     <TouchableOpacity
-                        style={styles.emailBtn}
-                        onPress={() => navigation.navigate("Signup")}
+                        style={[styles.emailBtn, !hasAcceptedTerms && styles.authButtonDisabled]}
+                        onPress={handleSignupWithEmail}
                     >
                         <Ionicons name="mail-outline" size={20} color={BRAND_TEAL} />
                         <Text style={styles.emailBtnText} numberOfLines={1} ellipsizeMode="tail">
@@ -105,22 +124,12 @@ export default function AuthLandingScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    <Text style={styles.termsText}>
-                        By continuing, you agree to our{" "}
-                        <Text
-                            style={styles.termsLink}
-                            onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                        >
-                            Terms and Conditions
-                        </Text>
-                        {" "}and{" "}
-                        <Text
-                            style={styles.termsLink}
-                            onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                        >
-                            Privacy Policy
-                        </Text>
-                    </Text>
+                    <AuthConsentCheckbox
+                        checked={hasAcceptedTerms}
+                        onChange={setHasAcceptedTerms}
+                        actionText="I agree to the"
+                        accentColor={BRAND_TEAL}
+                    />
                 </View>
             </SafeAreaView>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -200,6 +209,10 @@ const styles = createThemedStyles((colors) => ({
         color: colors.text,
         textAlign: "center",
         marginRight: 34,
+    },
+
+    authButtonDisabled: {
+        opacity: 0.55,
     },
 
     dividerRow: {

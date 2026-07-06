@@ -18,7 +18,7 @@ import TopToast from "../../components/TopToast";
 import { sendSignupOtp } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -35,10 +35,16 @@ export default function SignupDetailsScreen() {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const handleContinue = async () => {
         if (isSubmitting) return;
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
         const trimmedUsername = username.trim();
         if (trimmedUsername.length < 5) {
             setToastMsg("Username must be at least 5 characters.");
@@ -126,7 +132,7 @@ export default function SignupDetailsScreen() {
                         <CustomButton
                             title={isSubmitting ? "Sending code..." : "Continue"}
                             onPress={handleContinue}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !hasAcceptedTerms}
                         />
 
                         <View style={styles.stepRow}>
@@ -139,22 +145,12 @@ export default function SignupDetailsScreen() {
                             Step 2 of 3 - Set up profile
                         </Text>
 
-                        <Text style={styles.termsText}>
-                            By creating your account, you agree to our{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
-                        </Text>
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_TEAL}
+                        />
                     </SmoothScrollView>
                 </View>
             </SafeAreaView>

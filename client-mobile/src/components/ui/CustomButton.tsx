@@ -38,7 +38,7 @@ export default function CustomButton({
                 onPressOut={() => {
                     scale.value = withSpring(1, { damping: 20, stiffness: 400 });
                 }}
-                style={styles.button}
+                style={[styles.button, disabled && styles.buttonDisabled]}
                 activeOpacity={0.88}
             >
                 <Text style={styles.text} numberOfLines={1} ellipsizeMode="tail">
@@ -60,6 +60,10 @@ const styles = createThemedStyles((colors) => ({
 
         alignItems: "center",
         justifyContent: "center",
+    },
+
+    buttonDisabled: {
+        opacity: 0.55,
     },
 
     text: {

@@ -16,8 +16,8 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -27,6 +27,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function SignupScreen() {
     const [email, setEmail] = useState("");
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
@@ -36,6 +37,11 @@ export default function SignupScreen() {
     }, [googleError]);
 
     const handleContinue = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
         const trimmed = email.trim();
         if (!trimmed) {
             setToastMsg("Please enter your email address.");
@@ -47,6 +53,15 @@ export default function SignupScreen() {
             return;
         }
         navigation.navigate("SignupDetails", { email: trimmed });
+    };
+
+    const handleGoogleSignIn = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        void googleSignIn();
     };
 
     return (
@@ -96,7 +111,11 @@ export default function SignupScreen() {
                         />
 
                         <View style={{ marginTop: 8 }}>
-                            <CustomButton title="Send Verification Code" onPress={handleContinue} />
+                            <CustomButton
+                                title="Send Verification Code"
+                                onPress={handleContinue}
+                                disabled={!hasAcceptedTerms}
+                            />
                         </View>
 
                         <View style={styles.dividerRow}>
@@ -109,8 +128,8 @@ export default function SignupScreen() {
 
                         <View style={styles.socialRow}>
                             <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={googleSignIn}
+                                style={[styles.socialCircle, (!hasAcceptedTerms || googleLoading) && styles.socialDisabled]}
+                                onPress={handleGoogleSignIn}
                                 disabled={googleLoading}
                             >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
@@ -124,23 +143,12 @@ export default function SignupScreen() {
                             */}
                         </View>
 
-                        <Text style={styles.termsText}>
-                            By signing up, I agree to the{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
-                            , including usage of Cookies
-                        </Text>
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_TEAL}
+                        />
 
                         <View style={styles.footerRow}>
                             <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
@@ -274,6 +282,10 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 11,
         fontFamily: fonts.label,
         color: colors.textMuted,
+    },
+
+    socialDisabled: {
+        opacity: 0.55,
     },
 
     termsText: {
