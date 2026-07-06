@@ -56,8 +56,8 @@ const STEP_RANGE_OPTIONS: StepRangeOption[] = [
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
-const CHART_LEFT_PADDING = 18;
-const CHART_RIGHT_PADDING = 14;
+const CHART_LEFT_PADDING = 22;
+const CHART_RIGHT_PADDING = 16;
 const CHART_VERTICAL_PADDING = 14;
 const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
@@ -103,6 +103,30 @@ function formatStepAxisValue(value: number) {
     }
 
     return steps.toString();
+}
+
+function getNiceStepCeiling(value: number) {
+    const steps = Math.max(1, Math.ceil(value));
+    const magnitude = 10 ** Math.floor(Math.log10(steps));
+    const normalized = steps / magnitude;
+    const niceNormalized =
+        normalized <= 1
+            ? 1
+            : normalized <= 2
+                ? 2
+                : normalized <= 2.5
+                    ? 2.5
+                    : normalized <= 5
+                        ? 5
+                        : 10;
+
+    return niceNormalized * magnitude;
+}
+
+function getChartMaxSteps(maxRecordSteps: number) {
+    const paddedMax = Math.max(1000, maxRecordSteps * 1.15);
+
+    return getNiceStepCeiling(paddedMax);
 }
 
 function getRecordType(date: Date, steps: number, goal: number): StepRecord["type"] {
@@ -703,7 +727,7 @@ function WalkingRecordGraph({
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
     const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
-    const chartMaxSteps = Math.max(1, Math.ceil(maxRecordSteps * 1.15));
+    const chartMaxSteps = getChartMaxSteps(maxRecordSteps);
     const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
     const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
     const chartPoints = records.map((record, index) => {
