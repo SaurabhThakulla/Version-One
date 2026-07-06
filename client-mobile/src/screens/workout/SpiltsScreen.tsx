@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,8 +9,8 @@ import { useAuthStore } from "../../store/authStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
-import { WorkoutSplit } from "../../api/workout";
-import { useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import { CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
+import { useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useCreateWorkoutSplitMutation,
@@ -18,6 +18,145 @@ import {
     useStartWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
+
+type WorkoutCalendarDay = {
+    dateKey: string;
+    dayNumber: number;
+    sessions: CompletedWorkoutSession[];
+};
+
+type WorkoutCalendarMonth = {
+    title: string;
+    cells: Array<WorkoutCalendarDay | null>;
+    workoutDayCount: number;
+};
+
+const getCompletedAt = (session: CompletedWorkoutSession) =>
+    new Date(session.finishedAt ?? session.startedAt);
+
+const getDateKey = (date: Date) => {
+    const year = date.getFullYear();
+    const month = `${date.getMonth() + 1}`.padStart(2, "0");
+    const day = `${date.getDate()}`.padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
+const getWorkoutLabel = (session: CompletedWorkoutSession) => {
+    const primaryMuscle = session.snapshot?.muscleGroups?.[0]?.name;
+    const exerciseMuscle = session.snapshot?.exercises.find((exercise) => exercise.targetMuscle)?.targetMuscle;
+    const label = primaryMuscle || exerciseMuscle || session.snapshot?.category || session.snapshot?.title || "Workout";
+
+    return label.length > 9 ? `${label.slice(0, 8)}...` : label;
+};
+
+const buildWorkoutCalendar = (sessions: CompletedWorkoutSession[]): WorkoutCalendarMonth | null => {
+    const completedSessions = sessions
+        .map((session) => ({ session, completedAt: getCompletedAt(session) }))
+        .filter(({ completedAt }) => !Number.isNaN(completedAt.getTime()))
+        .sort((left, right) => right.completedAt.getTime() - left.completedAt.getTime());
+
+    const latest = completedSessions[0];
+
+    if (!latest) {
+        return null;
+    }
+
+    const year = latest.completedAt.getFullYear();
+    const month = latest.completedAt.getMonth();
+    const firstDayOfMonth = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const sessionsByDate = new Map<string, CompletedWorkoutSession[]>();
+
+    completedSessions.forEach(({ session, completedAt }) => {
+        if (completedAt.getFullYear() !== year || completedAt.getMonth() !== month) {
+            return;
+        }
+
+        const dateKey = getDateKey(completedAt);
+        const current = sessionsByDate.get(dateKey) ?? [];
+        current.push(session);
+        sessionsByDate.set(dateKey, current);
+    });
+
+    const cells: Array<WorkoutCalendarDay | null> = Array.from(
+        { length: firstDayOfMonth.getDay() },
+        () => null
+    );
+
+    for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
+        const date = new Date(year, month, dayNumber);
+        const dateKey = getDateKey(date);
+        cells.push({
+            dateKey,
+            dayNumber,
+            sessions: sessionsByDate.get(dateKey) ?? [],
+        });
+    }
+
+    while (cells.length % 7 !== 0) {
+        cells.push(null);
+    }
+
+    return {
+        title: firstDayOfMonth.toLocaleDateString(undefined, {
+            month: "long",
+            year: "numeric",
+        }),
+        cells,
+        workoutDayCount: Array.from(sessionsByDate.keys()).length,
+    };
+};
+
+function WorkoutHistoryCalendar({ calendar }: { calendar: WorkoutCalendarMonth }) {
+    return (
+        <View style={styles.workoutCalendarCard}>
+            <View style={[styles.calendarPatternBar, styles.calendarPatternBarOne]} />
+            <View style={[styles.calendarPatternBar, styles.calendarPatternBarTwo]} />
+            <View style={[styles.calendarPatternBar, styles.calendarPatternBarThree]} />
+            <View style={styles.calendarHeader}>
+                <Text style={styles.calendarTitle}>{calendar.title}</Text>
+                <Text style={styles.calendarCount}>
+                    {calendar.workoutDayCount} {calendar.workoutDayCount === 1 ? "day" : "days"}
+                </Text>
+            </View>
+            <View style={styles.calendarGrid}>
+                {calendar.cells.map((cell, index) => {
+                    if (!cell) {
+                        return <View key={`blank-${index}`} style={styles.calendarCell} />;
+                    }
+
+                    const hasWorkout = cell.sessions.length > 0;
+                    const label = hasWorkout ? getWorkoutLabel(cell.sessions[0]) : "";
+
+                    return (
+                        <View key={cell.dateKey} style={styles.calendarCell}>
+                            <View
+                                style={[
+                                    styles.calendarDayBadge,
+                                    hasWorkout && styles.calendarDayBadgeCompleted,
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.calendarDayText,
+                                        hasWorkout && styles.calendarDayTextCompleted,
+                                    ]}
+                                >
+                                    {cell.dayNumber}
+                                </Text>
+                            </View>
+                            {hasWorkout ? (
+                                <Text style={styles.calendarWorkoutLabel} numberOfLines={1}>
+                                    {cell.sessions.length > 1 ? `${label} +${cell.sessions.length - 1}` : label}
+                                </Text>
+                            ) : null}
+                        </View>
+                    );
+                })}
+            </View>
+        </View>
+    );
+}
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
@@ -28,13 +167,21 @@ export default function WorkoutScreen() {
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
     const splitsQuery = useWorkoutSplitsQuery();
+    const historyQuery = useWorkoutHistoryQuery(Boolean(token));
     const createSplitMutation = useCreateWorkoutSplitMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
     const startSessionMutation = useStartWorkoutSessionMutation();
     const splits = splitsQuery.data?.splits ?? [];
+    const completedSessions = historyQuery.data?.success ? historyQuery.data.sessions : [];
+    const workoutCalendar = useMemo(
+        () => buildWorkoutCalendar(completedSessions),
+        [completedSessions]
+    );
+    const completedWorkoutDayCount = workoutCalendar?.workoutDayCount ?? 0;
     const loading = splitsQuery.isLoading || createSplitMutation.isPending;
     const queryError = splitsQuery.isError ? "Failed to load workouts" : null;
     const [error, setError] = useState<string | null>(null);
+    const [calendarVisible, setCalendarVisible] = useState(false);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
@@ -48,6 +195,7 @@ export default function WorkoutScreen() {
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
+    useRefreshOnFocus(historyQuery.refetch, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || splits.length === 0) {
@@ -288,14 +436,29 @@ export default function WorkoutScreen() {
                         </TouchableOpacity>
                         <Text style={styles.sectionTitle}>Your Splits</Text>
                     </View>
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        style={styles.headerBreakdownButton}
-                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                    >
-                        <Ionicons name="analytics-outline" size={14} color={colors.onAccent} />
-                        <Text style={styles.headerBreakdownText}>Breakdown</Text>
-                    </TouchableOpacity>
+                    <View style={styles.headerActions}>
+                        {completedWorkoutDayCount > 0 ? (
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                accessibilityRole="button"
+                                accessibilityLabel="Open workout calendar"
+                                style={styles.headerCalendarButton}
+                                onPress={() => setCalendarVisible(true)}
+                            >
+                                <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+                                <Text style={styles.headerCalendarText}>{completedWorkoutDayCount}</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open workout breakdown"
+                            style={styles.headerBreakdownButton}
+                            onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                        >
+                            <Ionicons name="analytics-outline" size={17} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <CreateActionCard
@@ -429,6 +592,27 @@ export default function WorkoutScreen() {
                         })}
                     </View>
                 )}
+                <Modal
+                    visible={calendarVisible && !!workoutCalendar}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setCalendarVisible(false)}
+                >
+                    <View style={styles.calendarModalBackdrop}>
+                        <View style={styles.calendarModalCard}>
+                            <TouchableOpacity
+                                activeOpacity={0.82}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close workout calendar"
+                                style={styles.calendarCloseButton}
+                                onPress={() => setCalendarVisible(false)}
+                            >
+                                <Ionicons name="close" size={18} color={colors.text} />
+                            </TouchableOpacity>
+                            {workoutCalendar ? <WorkoutHistoryCalendar calendar={workoutCalendar} /> : null}
+                        </View>
+                    </View>
+                </Modal>
                 <Modal
                     visible={!!pendingStartSplit}
                     transparent
