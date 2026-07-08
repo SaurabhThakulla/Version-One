@@ -215,3 +215,4 @@ export * from "./hydration.schema.js";
 export * from "./food.schema.js";
 export * from "./shop.schema.js";
 export * from "./mutations.schema.js";
+export * from "./xp.schema.js";
