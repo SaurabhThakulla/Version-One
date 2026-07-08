@@ -53,6 +53,11 @@ type Props = {
     titleOptions?: readonly string[];
     descriptionLabel?: string;
     descriptionPlaceholder?: string;
+    /**
+     * When provided, the description becomes a fixed dropdown selection instead
+     * of a free-text input. The chosen option is passed back as `description`.
+     */
+    descriptionOptions?: readonly string[];
     titleMaxLength?: number;
     descriptionMaxLength?: number;
     submitText?: string;
@@ -84,6 +89,7 @@ export default function CreateActionCard({
     titleOptions,
     descriptionLabel = "Description",
     descriptionPlaceholder = "Add a short description",
+    descriptionOptions,
     titleMaxLength = 40,
     descriptionMaxLength = 120,
     submitText = "Create",
@@ -105,6 +111,7 @@ export default function CreateActionCard({
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
     const isTagMode = !!titleOptions && titleOptions.length > 0;
+    const isDescriptionOptionMode = !!descriptionOptions && descriptionOptions.length > 0;
 
     const resetForm = () => {
         setTitleValue("");
@@ -172,6 +179,11 @@ export default function CreateActionCard({
             return;
         }
 
+        if (isDescriptionOptionMode && !descriptionValue.trim()) {
+            setToastMsg(`Please select a ${descriptionLabel.toLowerCase()}.`);
+            return;
+        }
+
         try {
             setLoading(true);
             await onCreate?.(titleValue.trim(), descriptionValue.trim(), attachedImage);
@@ -188,7 +200,8 @@ export default function CreateActionCard({
         }
     };
 
-    const canSubmit = titleValue.trim().length > 0;
+    const canSubmit = titleValue.trim().length > 0
+        && (!isDescriptionOptionMode || descriptionValue.trim().length > 0);
 
     const renderActionIcon = (size: number, color: string, imageStyle = standardStyles.image) => (
         image ? (
@@ -419,26 +432,43 @@ export default function CreateActionCard({
                                 <View style={modalStyles.fieldBox}>
                                     <View style={modalStyles.fieldHeader}>
                                         <View style={modalStyles.fieldIconWrap}>
-                                            <Ionicons name="document-text" size={14} color={accentColor} />
+                                            <Ionicons
+                                                name={isDescriptionOptionMode ? "list" : "document-text"}
+                                                size={14}
+                                                color={accentColor}
+                                            />
                                         </View>
                                         <Text style={modalStyles.fieldLabel} numberOfLines={1} ellipsizeMode="tail">
                                             {descriptionLabel}
                                         </Text>
+                                        {!isDescriptionOptionMode && (
                                         <Text style={modalStyles.charCount} numberOfLines={1}>
                                             {descriptionValue.length}/{descriptionMaxLength}
                                         </Text>
+                                        )}
                                     </View>
-                                    <TextInput
-                                        style={modalStyles.descriptionInput}
-                                        placeholder={descriptionPlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
-                                        value={descriptionValue}
-                                        onChangeText={setDescriptionValue}
-                                        editable={!loading}
-                                        maxLength={descriptionMaxLength}
-                                        multiline
-                                        textAlignVertical="top"
-                                    />
+                                    {isDescriptionOptionMode ? (
+                                        <TagSelector
+                                            options={descriptionOptions!}
+                                            value={descriptionValue || null}
+                                            onChange={setDescriptionValue}
+                                            disabled={loading}
+                                            placeholder={descriptionPlaceholder}
+                                            accentColor={accentColor}
+                                        />
+                                    ) : (
+                                        <TextInput
+                                            style={modalStyles.descriptionInput}
+                                            placeholder={descriptionPlaceholder}
+                                            placeholderTextColor={colors.textTertiary}
+                                            value={descriptionValue}
+                                            onChangeText={setDescriptionValue}
+                                            editable={!loading}
+                                            maxLength={descriptionMaxLength}
+                                            multiline
+                                            textAlignVertical="top"
+                                        />
+                                    )}
                                 </View>
 
                                 {/* Image preview, if one is attached */}

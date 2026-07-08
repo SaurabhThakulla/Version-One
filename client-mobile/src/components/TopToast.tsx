@@ -6,8 +6,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, radii } from "../styling/theme";
 
 export type TopToastAction = {
@@ -30,6 +32,9 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onHideRef = useRef(onHide);
   const hasActions = Boolean(actions?.length);
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const bannerMaxWidth = Math.min(360, Math.max(240, width - 32));
 
   useEffect(() => {
     onHideRef.current = onHide;
@@ -145,13 +150,14 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
         styles.bannerWrap,
         {
           opacity: progress,
+          top: Math.max(insets.top + 6, 12),
           transform: [
-            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) },
           ],
         },
       ]}
     >
-      <View style={styles.banner}>
+      <View style={[styles.banner, { maxWidth: bannerMaxWidth }]}>
         <View style={styles.bannerAccent} />
         <Text style={styles.bannerText} numberOfLines={3} ellipsizeMode="tail">
           {message}
@@ -253,11 +259,10 @@ const styles = createThemedStyles((colors) => ({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 150,
     zIndex: 2147483647,
     elevation: 24,
-    alignItems: "center",
-    paddingHorizontal: 16,
+    alignItems: "flex-end",
+    paddingHorizontal: 12,
   },
   banner: {
     flexDirection: "row",

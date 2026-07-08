@@ -639,14 +639,19 @@ export default createThemedStyles((colors) => {
     },
 
     calendarCloseBtn: {
-        width: 34,
-        height: 34,
-        borderRadius: 11,
+        width: 40,
+        height: 40,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: diaryColors.elevated,
+        backgroundColor: diaryColors.actionBg,
         borderWidth: 1,
-        borderColor: diaryColors.borderSoft,
+        borderColor: diaryColors.actionBorder,
+        shadowColor: diaryColors.actionText,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+        elevation: 2,
     },
 
     calendarControls: {

@@ -9,9 +9,17 @@ import {
     TextInput,
     ScrollView,
     AppState,
+    Platform,
+    Vibration,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import scheduleNotificationAsync from "expo-notifications/build/scheduleNotificationAsync";
+import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
+import {
+    AndroidImportance,
+} from "expo-notifications/build/NotificationChannelManager.types";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
@@ -50,6 +58,8 @@ type PendingDeleteSet = {
     setNumber: number;
 };
 
+const WORKOUT_REST_TIMER_CHANNEL_ID = "workout-rest-timer";
+
 function formatDuration(seconds: number) {
     const safeSeconds = Math.max(0, Math.floor(seconds));
     if (safeSeconds < 60) {
@@ -67,13 +77,50 @@ function formatDuration(seconds: number) {
     return `${hours}h ${remainingMinutes}m`;
 }
 
+function formatRestTimer(seconds: number) {
+    const safeSeconds = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainingSeconds = safeSeconds % 60;
+    return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+function parseTimerPart(value: string) {
+    const parsed = Number(value.replace(/[^\d]/g, ""));
+    return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+}
+
 function getDefaultSetDraft(set: WorkoutSplit["exercises"][number]["sets"][number]): SetDraft {
     return {
         previousReps: String(set.reps),
         previousWeight: String(set.weight),
+        previousDistanceKm: String(set.distanceKm ?? 0),
+        previousDurationMinutes: String(set.durationMinutes ?? 0),
         reps: String(set.reps),
         weight: String(set.weight),
+        distanceKm: String(set.distanceKm ?? 0),
+        durationMinutes: String(set.durationMinutes ?? 0),
     };
+}
+
+function getEmptySetDraft(): SetDraft {
+    return {
+        previousReps: "0",
+        previousWeight: "0",
+        previousDistanceKm: "0",
+        previousDurationMinutes: "0",
+        reps: "0",
+        weight: "0",
+        distanceKm: "0",
+        durationMinutes: "0",
+    };
+}
+
+function isCardioExercise(exercise: WorkoutSplit["exercises"][number]) {
+    return exercise.trackingType === "cardio";
+}
+
+function formatKm(value: number) {
+    return Math.round(value * 100) / 100;
 }
 
 export default function WorkoutLogScreen() {
@@ -114,6 +161,12 @@ export default function WorkoutLogScreen() {
     const [pendingDeleteSet, setPendingDeleteSet] = useState<PendingDeleteSet | null>(null);
     const [pendingEndSession, setPendingEndSession] = useState(false);
     const [pendingDiscardSession, setPendingDiscardSession] = useState(false);
+    const [restTimerModalVisible, setRestTimerModalVisible] = useState(false);
+    const [restDurationSeconds, setRestDurationSeconds] = useState(0);
+    const [restRemainingSeconds, setRestRemainingSeconds] = useState(0);
+    const [restTimerEndsAt, setRestTimerEndsAt] = useState<number | null>(null);
+    const [restMinutesInput, setRestMinutesInput] = useState("0");
+    const [restSecondsInput, setRestSecondsInput] = useState("0");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
     const [exerciseMenuTarget, setExerciseMenuTarget] = useState<WorkoutSplit["exercises"][number] | null>(null);
@@ -138,6 +191,7 @@ export default function WorkoutLogScreen() {
     const draftAppliedRef = useRef(false);
     const finishInFlightRef = useRef(false);
     const discardInFlightRef = useRef(false);
+    const restDurationRef = useRef(0);
 
     useEffect(() => {
         splitRef.current = split;
@@ -162,6 +216,10 @@ export default function WorkoutLogScreen() {
     useEffect(() => {
         activeDraftRef.current = activeDraft;
     }, [activeDraft]);
+
+    useEffect(() => {
+        restDurationRef.current = restDurationSeconds;
+    }, [restDurationSeconds]);
 
     useEffect(() => {
         draftAppliedRef.current = false;
@@ -237,18 +295,19 @@ export default function WorkoutLogScreen() {
     // Resolve the reps/weight a set was logged with from its inline draft,
     // falling back to the set's stored values when the draft is empty/invalid.
     const resolveLoggedSet = useCallback((set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        const draft = getSetEditDraft(set.id, {
-            previousReps: String(set.reps),
-            previousWeight: String(set.weight),
-            reps: String(set.reps),
-            weight: String(set.weight),
-        });
+        const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
         const repsValue = Number(draft.reps.trim());
         const weightValue = Number(draft.weight.trim());
+        const distanceValue = Number((draft.distanceKm ?? "0").trim());
+        const durationValue = Number((draft.durationMinutes ?? "0").trim());
 
         return {
             reps: Number.isFinite(repsValue) ? Math.max(0, Math.round(repsValue)) : set.reps,
             weight: Number.isFinite(weightValue) ? Math.max(0, weightValue) : set.weight,
+            distanceKm: Number.isFinite(distanceValue) ? Math.max(0, distanceValue) : set.distanceKm,
+            durationMinutes: Number.isFinite(durationValue)
+                ? Math.max(0, Math.round(durationValue))
+                : set.durationMinutes,
         };
     }, [getSetEditDraft]);
 
@@ -410,6 +469,120 @@ export default function WorkoutLogScreen() {
         return unsubscribe;
     }, [activeSessionId, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
 
+    const notifyRestComplete = useCallback(async () => {
+        setToastMsg("Rest complete. Start your next set.");
+        Vibration.vibrate([0, 90, 70, 120]);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+            .catch(() => undefined);
+
+        try {
+            if (Platform.OS === "android") {
+                await setNotificationChannelAsync(WORKOUT_REST_TIMER_CHANNEL_ID, {
+                    name: "Workout Rest Timer",
+                    description: "Alerts when your workout rest timer finishes.",
+                    importance: AndroidImportance.HIGH,
+                    sound: "default",
+                    enableVibrate: true,
+                    vibrationPattern: [0, 90, 70, 120],
+                });
+            }
+
+            await scheduleNotificationAsync({
+                content: {
+                    title: "Rest complete",
+                    body: "Start your next set.",
+                    sound: "default",
+                    vibrate: [0, 90, 70, 120],
+                },
+                trigger: Platform.OS === "android"
+                    ? { channelId: WORKOUT_REST_TIMER_CHANNEL_ID }
+                    : null,
+            });
+        } catch (notificationError) {
+            // Haptics/vibration above still gives immediate feedback if local
+            // notifications are unavailable or permissions are disabled.
+        }
+    }, []);
+
+    const startRestTimer = useCallback(() => {
+        const duration = restDurationRef.current;
+        if (isReadOnly || duration <= 0) {
+            return;
+        }
+
+        setRestRemainingSeconds(duration);
+        setRestTimerEndsAt(Date.now() + duration * 1000);
+    }, [isReadOnly]);
+
+    useEffect(() => {
+        if (isReadOnly) {
+            setRestTimerEndsAt(null);
+            setRestRemainingSeconds(0);
+            return;
+        }
+
+        if (!restTimerEndsAt) {
+            return;
+        }
+
+        let completed = false;
+        const updateRestTimer = () => {
+            if (completed) {
+                return;
+            }
+
+            const remaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
+            setRestRemainingSeconds(remaining);
+
+            if (remaining <= 0) {
+                completed = true;
+                setRestTimerEndsAt(null);
+                void notifyRestComplete();
+            }
+        };
+
+        updateRestTimer();
+        const timer = setInterval(updateRestTimer, 250);
+        return () => clearInterval(timer);
+    }, [isReadOnly, notifyRestComplete, restTimerEndsAt]);
+
+    const openRestTimerModal = useCallback(() => {
+        const configuredSeconds = restDurationRef.current;
+        setRestMinutesInput(String(Math.floor(configuredSeconds / 60)));
+        setRestSecondsInput(String(configuredSeconds % 60));
+        setRestTimerModalVisible(true);
+    }, []);
+
+    const handleSaveRestTimer = useCallback(() => {
+        const minutes = Math.min(parseTimerPart(restMinutesInput), 99);
+        const seconds = Math.min(parseTimerPart(restSecondsInput), 59);
+        const nextDuration = minutes * 60 + seconds;
+
+        restDurationRef.current = nextDuration;
+        setRestDurationSeconds(nextDuration);
+        setRestRemainingSeconds(0);
+        setRestTimerEndsAt(null);
+        setRestMinutesInput(String(minutes));
+        setRestSecondsInput(String(seconds));
+        setRestTimerModalVisible(false);
+        setToastMsg(
+            nextDuration > 0
+                ? `Rest timer set to ${formatRestTimer(nextDuration)}.`
+                : "Rest timer cleared."
+        );
+    }, [restMinutesInput, restSecondsInput]);
+
+    const handleClearRestTimer = useCallback(() => {
+        restDurationRef.current = 0;
+        setRestDurationSeconds(0);
+        setRestRemainingSeconds(0);
+        setRestTimerEndsAt(null);
+        setRestMinutesInput("0");
+        setRestSecondsInput("0");
+        setRestTimerModalVisible(false);
+        setToastMsg("Rest timer cleared.");
+    }, []);
+
     useEffect(() => {
         if (isReadOnly) {
             setSecondsElapsed(0);
@@ -446,14 +619,14 @@ export default function WorkoutLogScreen() {
     const handleAddSet = (exercise: WorkoutSplit["exercises"][number]) => {
         setSetDrafts((prev) => ({
             ...prev,
-            [exercise.id]: [...(prev[exercise.id] ?? []), { reps: "0", weight: "0" }],
+            [exercise.id]: [...(prev[exercise.id] ?? []), getEmptySetDraft()],
         }));
     };
 
     const handleUpdateDraftSet = (
         exerciseId: string,
         draftIndex: number,
-        field: "reps" | "weight",
+        field: keyof SetDraft,
         value: string
     ) => {
         setSetDrafts((prev) => ({
@@ -477,18 +650,33 @@ export default function WorkoutLogScreen() {
             return;
         }
 
+        const cardio = isCardioExercise(exercise);
         const repsInput = draft.reps.trim();
         const weightInput = draft.weight.trim();
+        const distanceInput = (draft.distanceKm ?? "").trim();
+        const durationInput = (draft.durationMinutes ?? "").trim();
         const reps = Number(repsInput);
         const weight = weightInput ? Number(weightInput) : 0;
+        const distanceKm = distanceInput ? Number(distanceInput) : 0;
+        const durationMinutes = durationInput ? Number(durationInput) : 0;
 
-        if (!repsInput || !Number.isFinite(reps) || reps < 0) {
+        if (!cardio && (!repsInput || !Number.isFinite(reps) || reps < 0)) {
             setError("Enter valid reps");
             return;
         }
 
-        if (weightInput && (!Number.isFinite(weight) || weight < 0)) {
+        if (!cardio && weightInput && (!Number.isFinite(weight) || weight < 0)) {
             setError("Enter valid weight");
+            return;
+        }
+
+        if (cardio && (!distanceInput || !Number.isFinite(distanceKm) || distanceKm < 0)) {
+            setError("Enter valid distance");
+            return;
+        }
+
+        if (cardio && (!durationInput || !Number.isFinite(durationMinutes) || durationMinutes < 0)) {
+            setError("Enter valid time");
             return;
         }
 
@@ -499,8 +687,10 @@ export default function WorkoutLogScreen() {
                 splitId: params.splitId,
                 exerciseId: exercise.id,
                 setNumber: exercise.sets.length + 1,
-                reps,
-                weight,
+                reps: cardio ? 0 : reps,
+                weight: cardio ? 0 : weight,
+                distanceKm: cardio ? distanceKm : 0,
+                durationMinutes: cardio ? Math.round(durationMinutes) : 0,
             });
 
             if (!response.success) {
@@ -533,15 +723,24 @@ export default function WorkoutLogScreen() {
                     [createdSet.id]: {
                         previousReps: String(createdSet.reps),
                         previousWeight: String(createdSet.weight),
+                        previousDistanceKm: String(createdSet.distanceKm),
+                        previousDurationMinutes: String(createdSet.durationMinutes),
                         reps: String(createdSet.reps),
                         weight: String(createdSet.weight),
+                        distanceKm: String(createdSet.distanceKm),
+                        durationMinutes: String(createdSet.durationMinutes),
                     },
                 }));
 
                 // Tapping a set's check means "mark it done", so keep it checked
                 // once the create resolves — the user shouldn't have to tap the
                 // box a second time after the set is saved.
-                setCheckedSets((prev) => ({ ...prev, [createdSet.id]: true }));
+                setCheckedSets((prev) => {
+                    const nextCheckedSets = { ...prev, [createdSet.id]: true };
+                    checkedSetsRef.current = nextCheckedSets;
+                    return nextCheckedSets;
+                });
+                startRestTimer();
             } else {
                 await refetchSplit();
             }
@@ -623,7 +822,7 @@ export default function WorkoutLogScreen() {
         setSetEditDrafts((prev) => ({
             ...prev,
             [setId]: {
-                ...(prev[setId] ?? { previousReps: "0", previousWeight: "0", reps: "0", weight: "0" }),
+                ...(prev[setId] ?? getEmptySetDraft()),
                 [field]: value,
             },
         }));
@@ -727,15 +926,21 @@ export default function WorkoutLogScreen() {
     // reps/weight are persisted in one batch when the workout is finished, so
     // ticking a set never hits the database mid-workout.
     const toggleSetChecked = (set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        setCheckedSets((prev) => {
-            const next = { ...prev };
-            if (next[set.id]) {
-                delete next[set.id];
-            } else {
-                next[set.id] = true;
-            }
-            return next;
-        });
+        const wasChecked = Boolean(checkedSetsRef.current[set.id]);
+        const nextCheckedSets = { ...checkedSetsRef.current };
+
+        if (nextCheckedSets[set.id]) {
+            delete nextCheckedSets[set.id];
+        } else {
+            nextCheckedSets[set.id] = true;
+        }
+
+        checkedSetsRef.current = nextCheckedSets;
+        setCheckedSets(nextCheckedSets);
+
+        if (!wasChecked) {
+            startRestTimer();
+        }
     };
 
     const handleFinish = async () => {
@@ -805,12 +1010,22 @@ export default function WorkoutLogScreen() {
             // set's last stored values.
             const setUpdates = completedSets
                 .map((set) => ({ set, ...resolveLoggedSet(set) }))
-                .filter(({ set, reps, weight }) => reps !== set.reps || weight !== set.weight);
+                .filter(({ set, reps, weight, distanceKm, durationMinutes }) =>
+                    reps !== set.reps ||
+                    weight !== set.weight ||
+                    distanceKm !== set.distanceKm ||
+                    durationMinutes !== set.durationMinutes
+                );
 
             if (setUpdates.length > 0) {
                 const results = await Promise.allSettled(
-                    setUpdates.map(({ set, reps, weight }) =>
-                        updateWorkoutSet(token, set.id, { reps, weight })
+                    setUpdates.map(({ set, reps, weight, distanceKm, durationMinutes }) =>
+                        updateWorkoutSet(token, set.id, {
+                            reps,
+                            weight,
+                            distanceKm,
+                            durationMinutes,
+                        })
                     )
                 );
                 if (results.some((result) => result.status === "rejected")) {
@@ -905,12 +1120,7 @@ export default function WorkoutLogScreen() {
                     return setVolume;
                 }
 
-                const draft = getSetEditDraft(set.id, {
-                    previousReps: String(set.reps),
-                    previousWeight: String(set.weight),
-                    reps: String(set.reps),
-                    weight: String(set.weight),
-                });
+                const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
                 const reps = Number(draft.reps.trim());
                 const weight = Number(draft.weight.trim());
 
@@ -922,7 +1132,28 @@ export default function WorkoutLogScreen() {
             }, 0)
         );
     }, 0) ?? 0;
+    const activeDistance = split?.exercises.reduce((distance, exercise) => {
+        return (
+            distance +
+            exercise.sets.reduce((setDistance, set) => {
+                if (!checkedSets[set.id]) {
+                    return setDistance;
+                }
+
+                const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
+                const distanceKm = Number((draft.distanceKm ?? "0").trim());
+
+                if (!Number.isFinite(distanceKm)) {
+                    return setDistance;
+                }
+
+                return setDistance + Math.max(0, distanceKm);
+            }, 0)
+        );
+    }, 0) ?? 0;
     const totalVolume = isReadOnly ? latestCompletedSession?.totalVolume ?? 0 : activeVolume;
+    const totalDistance = isReadOnly ? latestCompletedSession?.totalDistanceKm ?? 0 : activeDistance;
+    const showDistanceMetric = totalDistance > 0;
 
     return (
         <SafeAreaView style={styles.container}>
@@ -933,13 +1164,53 @@ export default function WorkoutLogScreen() {
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>{isReadOnly ? "Split Details" : "Log Workout"}</Text>
                 {!isReadOnly && (
-                    <TouchableOpacity
-                        style={[styles.finishBtn, finishLocked && { opacity: 0.75 }]}
-                        onPress={promptStopWorkout}
-                        disabled={finishLocked}
-                    >
-                        <Text style={styles.finishBtnText}>Finish</Text>
-                    </TouchableOpacity>
+                    <View style={styles.headerRightActions}>
+                        <TouchableOpacity
+                            activeOpacity={0.84}
+                            accessibilityRole="button"
+                            accessibilityLabel="Set rest timer"
+                            style={[
+                                styles.restTimerButton,
+                                restDurationSeconds > 0 && styles.restTimerButtonSet,
+                                restTimerEndsAt ? styles.restTimerButtonActive : null,
+                            ]}
+                            onPress={openRestTimerModal}
+                        >
+                            <Ionicons
+                                name={restTimerEndsAt ? "timer" : "timer-outline"}
+                                size={17}
+                                color={restTimerEndsAt ? colors.onAccent : colors.accent}
+                            />
+                            <View style={styles.restTimerCopy}>
+                                <Text
+                                    style={[
+                                        styles.restTimerLabel,
+                                        restTimerEndsAt ? styles.restTimerLabelActive : null,
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    Rest
+                                </Text>
+                                <Text
+                                    style={[
+                                        styles.restTimerValue,
+                                        restTimerEndsAt ? styles.restTimerValueActive : null,
+                                    ]}
+                                    numberOfLines={1}
+                                >
+                                    {formatRestTimer(restTimerEndsAt ? restRemainingSeconds : 0)}
+                                </Text>
+                            </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.finishBtn, finishLocked && { opacity: 0.75 }]}
+                            onPress={promptStopWorkout}
+                            disabled={finishLocked}
+                        >
+                            <Text style={styles.finishBtnText}>Finish</Text>
+                        </TouchableOpacity>
+                    </View>
                 )}
             </View>
 
@@ -951,8 +1222,12 @@ export default function WorkoutLogScreen() {
                     </Text>
                 </View>
                 <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>{isReadOnly ? "Last Volume" : "Volume"}</Text>
-                    <Text style={styles.statValue}>{totalVolume} kg</Text>
+                    <Text style={styles.statLabel}>
+                        {showDistanceMetric ? "Distance" : isReadOnly ? "Last Volume" : "Volume"}
+                    </Text>
+                    <Text style={styles.statValue}>
+                        {showDistanceMetric ? `${formatKm(totalDistance)} km` : `${totalVolume} kg`}
+                    </Text>
                 </View>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>{isReadOnly ? "Completed" : "Sets"}</Text>
@@ -996,7 +1271,9 @@ export default function WorkoutLogScreen() {
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.addExerciseTitle}>{exercise.title}</Text>
                                     <Text style={styles.addExercisepara}>
-                                        {exercise.sets.length > 0 ? `${exercise.sets.length} sets logged` : "No sets yet"}
+                                        {exercise.sets.length > 0
+                                            ? `${exercise.sets.length} ${isCardioExercise(exercise) ? "intervals" : "sets"} logged`
+                                            : isCardioExercise(exercise) ? "No intervals yet" : "No sets yet"}
                                     </Text>
                                 </View>
                                 {!isReadOnly && (
@@ -1045,8 +1322,8 @@ export default function WorkoutLogScreen() {
                             <View style={styles.setHeaderRow}>
                                 <Text style={styles.setHeaderCell}>SET</Text>
                                 <Text style={styles.setHeaderCell}>PREVIOUS</Text>
-                                <Text style={styles.setHeaderCell}>WEIGHT</Text>
-                                <Text style={styles.setHeaderCell}>REPS</Text>
+                                <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "KM" : "WEIGHT"}</Text>
+                                <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "TIME" : "REPS"}</Text>
                                 {!isReadOnly && <View style={styles.setDeleteWrap} />}
                                 <View style={styles.setCheckWrap}>
                                     <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
@@ -1054,11 +1331,10 @@ export default function WorkoutLogScreen() {
                             </View>
 
                             {exercise.sets.map((set, index) => {
+                                const cardio = isCardioExercise(exercise);
                                 const draft = getSetEditDraft(set.id, {
-                                    previousReps: String(set.reps),
-                                    previousWeight: String(set.weight),
+                                    ...getDefaultSetDraft(set),
                                     reps: "0",
-                                    weight: String(set.weight),
                                 });
 
                                 const isSetCompleted = isReadOnly
@@ -1076,19 +1352,27 @@ export default function WorkoutLogScreen() {
                                     >
                                         <Text style={styles.setCell}>{set.setNumber}</Text>
                                         <Text style={styles.setCell}>
-                                            {(draft.previousReps ?? String(set.reps))} x {draft.previousWeight ?? String(set.weight)}
+                                            {cardio
+                                                ? `${draft.previousDistanceKm ?? String(set.distanceKm ?? 0)} km / ${draft.previousDurationMinutes ?? String(set.durationMinutes ?? 0)} min`
+                                                : `${draft.previousReps ?? String(set.reps)} x ${draft.previousWeight ?? String(set.weight)}`}
                                         </Text>
                                         {isReadOnly ? (
                                             <>
-                                                <Text style={styles.setCell}>{set.weight}</Text>
-                                                <Text style={styles.setCell}>{set.reps}</Text>
+                                                <Text style={styles.setCell}>
+                                                    {cardio ? formatKm(set.distanceKm ?? 0) : set.weight}
+                                                </Text>
+                                                <Text style={styles.setCell}>
+                                                    {cardio ? `${set.durationMinutes ?? 0}m` : set.reps}
+                                                </Text>
                                             </>
                                         ) : (
                                             <>
                                                 <View style={styles.setCellInputWrap}>
                                                     <TextInput
-                                                        value={draft.weight}
-                                                        onChangeText={(text) => handleUpdateSetField(set.id, "weight", text)}
+                                                        value={cardio ? draft.distanceKm ?? "0" : draft.weight}
+                                                        onChangeText={(text) =>
+                                                            handleUpdateSetField(set.id, cardio ? "distanceKm" : "weight", text)
+                                                        }
                                                         keyboardType="numeric"
                                                         selectTextOnFocus
                                                         editable={!saving}
@@ -1097,8 +1381,10 @@ export default function WorkoutLogScreen() {
                                                 </View>
                                                 <View style={styles.setCellInputWrap}>
                                                     <TextInput
-                                                        value={draft.reps}
-                                                        onChangeText={(text) => handleUpdateSetField(set.id, "reps", text)}
+                                                        value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
+                                                        onChangeText={(text) =>
+                                                            handleUpdateSetField(set.id, cardio ? "durationMinutes" : "reps", text)
+                                                        }
                                                         keyboardType="numeric"
                                                         selectTextOnFocus
                                                         editable={!saving}
@@ -1144,6 +1430,7 @@ export default function WorkoutLogScreen() {
                             })}
 
                             {!isReadOnly && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
+                                const cardio = isCardioExercise(exercise);
                                 const setNumber = exercise.sets.length + draftIndex + 1;
                                 const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
                                 return (
@@ -1160,8 +1447,10 @@ export default function WorkoutLogScreen() {
                                         <Text style={styles.setCell}>New</Text>
                                         <View style={styles.setCellInputWrap}>
                                             <TextInput
-                                                value={draft.weight}
-                                                onChangeText={(text) => handleUpdateDraftSet(exercise.id, draftIndex, "weight", text)}
+                                                value={cardio ? draft.distanceKm ?? "0" : draft.weight}
+                                                onChangeText={(text) =>
+                                                    handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "distanceKm" : "weight", text)
+                                                }
                                                 keyboardType="numeric"
                                                 selectTextOnFocus
                                                 style={styles.setCellInput}
@@ -1169,8 +1458,10 @@ export default function WorkoutLogScreen() {
                                         </View>
                                         <View style={styles.setCellInputWrap}>
                                             <TextInput
-                                                value={draft.reps}
-                                                onChangeText={(text) => handleUpdateDraftSet(exercise.id, draftIndex, "reps", text)}
+                                                value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
+                                                onChangeText={(text) =>
+                                                    handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "durationMinutes" : "reps", text)
+                                                }
                                                 keyboardType="numeric"
                                                 selectTextOnFocus
                                                 style={styles.setCellInput}
@@ -1207,7 +1498,9 @@ export default function WorkoutLogScreen() {
                                     onPress={() => handleAddSet(exercise)}
                                     disabled={saving}
                                 >
-                                    <Text style={styles.addSetButtonText}>+ Add Set</Text>
+                                    <Text style={styles.addSetButtonText}>
+                                        {isCardioExercise(exercise) ? "+ Add Interval" : "+ Add Set"}
+                                    </Text>
                                 </TouchableOpacity>
                             )}
                         </View>
@@ -1229,6 +1522,83 @@ export default function WorkoutLogScreen() {
                     </TouchableOpacity>
                 </View>
             )}
+
+            <Modal
+                visible={!isReadOnly && restTimerModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setRestTimerModalVisible(false)}
+            >
+                <View style={styles.restTimerModalBackdrop}>
+                    <View style={styles.restTimerModalCard}>
+                        <View style={styles.restTimerModalHeader}>
+                            <View>
+                                <Text style={styles.restTimerModalEyebrow}>Workout</Text>
+                                <Text style={styles.restTimerModalTitle}>Rest Timer</Text>
+                            </View>
+                            <TouchableOpacity
+                                activeOpacity={0.82}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close rest timer"
+                                style={styles.restTimerCloseButton}
+                                onPress={() => setRestTimerModalVisible(false)}
+                            >
+                                <Ionicons name="close" size={19} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.restTimerInputRow}>
+                            <View style={styles.restTimerInputBlock}>
+                                <Text style={styles.restTimerInputLabel}>Min</Text>
+                                <TextInput
+                                    value={restMinutesInput}
+                                    onChangeText={setRestMinutesInput}
+                                    keyboardType="number-pad"
+                                    selectTextOnFocus
+                                    maxLength={2}
+                                    style={styles.restTimerInput}
+                                />
+                            </View>
+                            <Text style={styles.restTimerInputSeparator}>:</Text>
+                            <View style={styles.restTimerInputBlock}>
+                                <Text style={styles.restTimerInputLabel}>Sec</Text>
+                                <TextInput
+                                    value={restSecondsInput}
+                                    onChangeText={setRestSecondsInput}
+                                    keyboardType="number-pad"
+                                    selectTextOnFocus
+                                    maxLength={2}
+                                    style={styles.restTimerInput}
+                                />
+                            </View>
+                        </View>
+
+                        <View style={styles.restTimerActions}>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.restTimerGhostButton}
+                                onPress={handleClearRestTimer}
+                            >
+                                <Text style={styles.restTimerGhostText}>Clear</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.restTimerGhostButton}
+                                onPress={() => setRestTimerModalVisible(false)}
+                            >
+                                <Text style={styles.restTimerGhostText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.restTimerSaveButton}
+                                onPress={handleSaveRestTimer}
+                            >
+                                <Text style={styles.restTimerSaveText}>Set</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             <Modal
                 visible={!isReadOnly && !!pendingDeleteSet}
@@ -1368,6 +1738,54 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
         marginLeft: 12,
     },
+    headerRightActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    restTimerButton: {
+        minWidth: 82,
+        height: 42,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        paddingHorizontal: 9,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+    },
+    restTimerButtonSet: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+    restTimerButtonActive: {
+        borderColor: colors.accent,
+        backgroundColor: colors.accent,
+    },
+    restTimerCopy: {
+        minWidth: 0,
+    },
+    restTimerLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        lineHeight: 11,
+        textTransform: "uppercase",
+    },
+    restTimerLabelActive: {
+        color: colors.onAccentMuted,
+    },
+    restTimerValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 13,
+        lineHeight: 16,
+    },
+    restTimerValueActive: {
+        color: colors.onAccent,
+    },
     finishBtn: {
         backgroundColor: colors.accent,
         paddingHorizontal: 18,
@@ -1375,6 +1793,114 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.button,
     },
     finishBtnText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
+    restTimerModalBackdrop: {
+        flex: 1,
+        justifyContent: "center",
+        padding: 20,
+        backgroundColor: colors.overlay,
+    },
+    restTimerModalCard: {
+        borderRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: spacing.lg,
+    },
+    restTimerModalHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
+        marginBottom: spacing.lg,
+    },
+    restTimerModalEyebrow: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
+        marginBottom: 3,
+    },
+    restTimerModalTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 19,
+    },
+    restTimerCloseButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 13,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    restTimerInputRow: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: spacing.md,
+        marginBottom: spacing.lg,
+    },
+    restTimerInputBlock: {
+        flex: 1,
+    },
+    restTimerInputLabel: {
+        ...type.label,
+        color: colors.textTertiary,
+        fontSize: 10,
+        marginBottom: 6,
+    },
+    restTimerInput: {
+        minHeight: 54,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 22,
+        textAlign: "center",
+        paddingHorizontal: spacing.md,
+    },
+    restTimerInputSeparator: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 26,
+        lineHeight: 54,
+    },
+    restTimerActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        gap: spacing.sm,
+    },
+    restTimerGhostButton: {
+        minHeight: 40,
+        borderRadius: radii.button,
+        paddingHorizontal: spacing.md,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    restTimerGhostText: {
+        color: colors.text,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
+    restTimerSaveButton: {
+        minHeight: 40,
+        borderRadius: radii.button,
+        paddingHorizontal: spacing.lg,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+    restTimerSaveText: {
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 13,

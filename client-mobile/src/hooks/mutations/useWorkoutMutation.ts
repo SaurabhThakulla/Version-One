@@ -148,13 +148,17 @@ export function useCreateWorkoutSetMutation() {
             splitId: string;
             exerciseId: string;
             setNumber: number;
-            reps: number;
+            reps?: number;
             weight?: number;
+            distanceKm?: number;
+            durationMinutes?: number;
         }) {
             return createWorkoutSet(requireToken(token), payload.exerciseId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
+                distanceKm: payload.distanceKm,
+                durationMinutes: payload.durationMinutes,
             });
         },
         onSuccess: function (_response, payload) {
@@ -176,11 +180,15 @@ export function useUpdateWorkoutSetMutation() {
             setNumber?: number;
             reps?: number;
             weight?: number;
+            distanceKm?: number;
+            durationMinutes?: number;
         }) {
             return updateWorkoutSet(requireToken(token), payload.setId, {
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
+                distanceKm: payload.distanceKm,
+                durationMinutes: payload.durationMinutes,
             });
         },
         onSuccess: function (_response, payload) {

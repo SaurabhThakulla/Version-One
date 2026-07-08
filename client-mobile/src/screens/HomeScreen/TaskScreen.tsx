@@ -902,8 +902,9 @@ export default function TaskScreen() {
                                 activeOpacity={0.78}
                                 accessibilityRole="button"
                                 accessibilityLabel="Close task calendar"
+                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                             >
-                                <Ionicons name="close" size={19} color={colors.textSecondary} />
+                                <Ionicons name="close" size={20} color={colors.accent} />
                             </TouchableOpacity>
                         </View>
 

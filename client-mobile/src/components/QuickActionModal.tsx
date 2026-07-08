@@ -33,9 +33,7 @@ type QuickActionModalProps = {
     visible: boolean;
     onClose: () => void;
     onOpenDiary: () => void;
-    onOpenTasks: () => void;
     onOpenWorkout: () => void;
-    onOpenPosts: () => void;
     onOpenHome: () => void;
     onOpenSteps: () => void;
     onOpenHydration: () => void;
@@ -84,9 +82,7 @@ export default function QuickActionModal({
     visible,
     onClose,
     onOpenDiary,
-    onOpenTasks,
     onOpenWorkout,
-    onOpenPosts,
     onOpenHome,
     onOpenSteps,
     onOpenHydration,
@@ -295,14 +291,12 @@ export default function QuickActionModal({
             action: onOpenBarcodeScan,
         },
         {
-            title: "Voice Log",
-            subtitle: mealsToday.length > 0
-                ? "Share today's progress"
-                : "Post a quick progress note",
-            icon: "microphone-outline",
+            title: "Workout",
+            subtitle: "Open your split screen",
+            icon: "dumbbell",
             color: colors.accent,
             glow: colors.accentSoft,
-            action: onOpenPosts,
+            action: onOpenWorkout,
         },
         {
             title: "Meal Scan",

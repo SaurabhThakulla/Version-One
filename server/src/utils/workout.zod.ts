@@ -41,6 +41,7 @@ export const exerciseCatalogSchema = z.object({
     name: z.string().trim().min(2).max(120),
     slug: slugSchema,
     equipment: z.string().trim().max(80).optional().default(""),
+    trackingType: z.enum(["strength", "cardio"]).optional().default("strength"),
     description: z.string().trim().max(500).optional().default(""),
     instructions: exerciseInstructionsSchema.optional().default([]),
 });
@@ -49,10 +50,11 @@ export const exerciseCatalogUpdateSchema = z.object({
     name: z.string().trim().min(2).max(120).optional(),
     slug: slugSchema.optional(),
     equipment: z.string().trim().max(80).optional(),
+    trackingType: z.enum(["strength", "cardio"]).optional(),
     description: z.string().trim().max(500).optional(),
     instructions: exerciseInstructionsSchema.optional(),
 }).refine(
-    hasAtLeastOneField(["name", "slug", "equipment", "description", "instructions"]),
+    hasAtLeastOneField(["name", "slug", "equipment", "trackingType", "description", "instructions"]),
     {
         message: "At least one catalog exercise field is required",
     }
@@ -112,16 +114,20 @@ export const workoutExerciseUpdateSchema = z.object({
 
 export const workoutSetSchema = z.object({
     setNumber: z.number().int().min(1),
-    reps: z.number().int().min(0),
+    reps: z.number().int().min(0).optional().default(0),
     weight: numericWorkoutValueSchema.optional().default(0),
+    distanceKm: numericWorkoutValueSchema.optional().default(0),
+    durationMinutes: z.number().int().min(0).optional().default(0),
 });
 
 export const workoutSetUpdateSchema = z.object({
     setNumber: z.number().int().min(1).optional(),
     reps: z.number().int().min(0).optional(),
     weight: numericWorkoutValueSchema.optional(),
+    distanceKm: numericWorkoutValueSchema.optional(),
+    durationMinutes: z.number().int().min(0).optional(),
 }).refine(
-    hasAtLeastOneField(["setNumber", "reps", "weight"]),
+    hasAtLeastOneField(["setNumber", "reps", "weight", "distanceKm", "durationMinutes"]),
     {
         message: "At least one set field is required",
     }
@@ -140,8 +146,10 @@ export const workoutSessionUpdateSchema = z.object({
 
 const workoutSessionSetFinishSchema = z.object({
     setNumber: z.number().int().min(1),
-    reps: z.number().int().min(0),
+    reps: z.number().int().min(0).optional().default(0),
     weight: numericWorkoutValueSchema.optional().default(0),
+    distanceKm: numericWorkoutValueSchema.optional().default(0),
+    durationMinutes: z.number().int().min(0).optional().default(0),
     isCompleted: z.boolean().optional().default(true),
 });
 

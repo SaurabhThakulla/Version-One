@@ -823,8 +823,10 @@ const DiaryScreen: React.FC = () => {
                                 accessibilityLabel="Close calendar"
                                 style={styles.calendarCloseBtn}
                                 onPress={() => setIsCalendarVisible(false)}
+                                activeOpacity={0.78}
+                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                             >
-                                <X color={colors.textSecondary} size={18} />
+                                <X color={colors.accent} size={20} />
                             </TouchableOpacity>
                         </View>
 

@@ -221,14 +221,6 @@ export default function MainShell() {
         handleTabPress("Home");
     }, [handleTabPress]);
 
-    const handleOpenTasks = useCallback(() => {
-        handleTabPress("Category");
-    }, [handleTabPress]);
-
-    const handleOpenPosts = useCallback(() => {
-        handleTabPress("Posts");
-    }, [handleTabPress]);
-
     const handleOpenDiary = useCallback(() => {
         navigation.navigate("DiaryScreen");
     }, [navigation]);
@@ -300,9 +292,7 @@ export default function MainShell() {
                 visible={quickActionsVisible}
                 onClose={() => setQuickActionsVisible(false)}
                 onOpenDiary={handleOpenDiary}
-                onOpenTasks={handleOpenTasks}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenPosts={handleOpenPosts}
                 onOpenHome={handleOpenHome}
                 onOpenSteps={handleOpenSteps}
                 onOpenHydration={handleOpenHydration}

@@ -206,7 +206,10 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
             return res.status(404).json({ success: false, message: "Workout split not found" });
         }
 
-        if (payload.exerciseCatalogId && !await getCatalogExercise(payload.exerciseCatalogId)) {
+        const catalogExercise = payload.exerciseCatalogId
+            ? await getCatalogExercise(payload.exerciseCatalogId)
+            : null;
+        if (payload.exerciseCatalogId && !catalogExercise) {
             return res.status(404).json({ success: false, message: "Catalog exercise not found" });
         }
 
@@ -236,6 +239,8 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
                     setNumber: 1,
                     reps: 0,
                     weight: "0",
+                    distanceKm: "0",
+                    durationMinutes: 0,
                 })
                 .returning();
 
@@ -247,6 +252,7 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
             message: "Workout exercise created",
             exercise: {
                 ...exercise,
+                trackingType: catalogExercise?.trackingType === "cardio" ? "cardio" : "strength",
                 sets: [serializePlannedSet(defaultSet)],
             },
             exerciseId: exercise.id,
@@ -281,12 +287,16 @@ workoutSplitsRouter.get("/exercises/:exerciseId", async (req: Request<ExercisePa
             .from(workoutSets)
             .where(and(eq(workoutSets.exerciseId, exercise.id), eq(workoutSets.userId, userId)))
             .orderBy(asc(workoutSets.setNumber));
+        const catalogExercise = exercise.exerciseCatalogId
+            ? await getCatalogExercise(exercise.exerciseCatalogId)
+            : null;
 
         return res.status(200).json({
             success: true,
             message: "Fetched workout exercise",
             exercise: {
                 ...exercise,
+                trackingType: catalogExercise?.trackingType === "cardio" ? "cardio" : "strength",
                 sets: sets.map(serializePlannedSet),
             },
         });
@@ -312,16 +322,20 @@ workoutSplitsRouter.put("/exercises/:exerciseId", async (req: Request<ExercisePa
             return res.status(404).json({ success: false, message: "Workout exercise not found" });
         }
 
-        if (payload.exerciseCatalogId && !await getCatalogExercise(payload.exerciseCatalogId)) {
+        const nextCatalogId = payload.exerciseCatalogId === undefined
+            ? exercise.exerciseCatalogId
+            : payload.exerciseCatalogId;
+        const catalogExercise = nextCatalogId
+            ? await getCatalogExercise(nextCatalogId)
+            : null;
+        if (nextCatalogId && !catalogExercise) {
             return res.status(404).json({ success: false, message: "Catalog exercise not found" });
         }
 
         const [updatedExercise] = await db
             .update(workoutExercises)
             .set({
-                exerciseCatalogId: payload.exerciseCatalogId === undefined
-                    ? exercise.exerciseCatalogId
-                    : payload.exerciseCatalogId,
+                exerciseCatalogId: nextCatalogId,
                 title: payload.title ?? exercise.title,
                 targetMuscle: payload.targetMuscle ?? exercise.targetMuscle,
                 orderIndex: payload.orderIndex ?? exercise.orderIndex,
@@ -340,6 +354,7 @@ workoutSplitsRouter.put("/exercises/:exerciseId", async (req: Request<ExercisePa
             message: "Workout exercise updated",
             exercise: {
                 ...updatedExercise,
+                trackingType: catalogExercise?.trackingType === "cardio" ? "cardio" : "strength",
                 sets: sets.map(serializePlannedSet),
             },
         });
@@ -409,6 +424,8 @@ workoutSplitsRouter.post("/exercises/:exerciseId/sets", async (
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight.toString(),
+                distanceKm: payload.distanceKm.toString(),
+                durationMinutes: payload.durationMinutes,
             })
             .returning();
 
@@ -475,6 +492,8 @@ workoutSplitsRouter.put("/sets/:setId", async (req: Request<SetParams>, res: Res
                 setNumber: payload.setNumber ?? set.setNumber,
                 reps: payload.reps ?? set.reps,
                 weight: payload.weight === undefined ? set.weight : payload.weight.toString(),
+                distanceKm: payload.distanceKm === undefined ? set.distanceKm : payload.distanceKm.toString(),
+                durationMinutes: payload.durationMinutes ?? set.durationMinutes,
             })
             .where(and(eq(workoutSets.id, set.id), eq(workoutSets.userId, userId)))
             .returning();

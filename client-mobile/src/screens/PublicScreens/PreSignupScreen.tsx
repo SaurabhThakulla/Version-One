@@ -756,7 +756,6 @@ export default function PreSignupScreen() {
 
     useEffect(() => {
         if (currentStep !== "building") return;
-
         setBuildingTextIndex(0);
         buildingProgress.setValue(0);
 

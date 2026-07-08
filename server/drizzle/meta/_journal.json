@@ -351,6 +351,27 @@
       "when": 1783347603000,
       "tag": "0049_user_api_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1783347604000,
+      "tag": "0050_cardio_exercise_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1783347605000,
+      "tag": "0051_cardio_muscle_target_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1783347606000,
+      "tag": "0052_cardio_distance_time_metrics",
+      "breakpoints": true
     }
   ]
 }

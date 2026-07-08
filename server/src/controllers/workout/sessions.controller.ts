@@ -344,6 +344,8 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                             setNumber: set.setNumber,
                             reps: set.reps,
                             weight: set.weight.toString(),
+                            distanceKm: set.distanceKm.toString(),
+                            durationMinutes: set.durationMinutes,
                             isCompleted: set.isCompleted,
                         })
                         .returning();
@@ -353,6 +355,8 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                         setNumber: set.setNumber,
                         reps: set.reps,
                         weight: set.weight,
+                        distanceKm: set.distanceKm,
+                        durationMinutes: set.durationMinutes,
                         completed: set.isCompleted,
                     });
 
@@ -381,6 +385,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 snapshotExercises.push({
                     id: exercise.workoutExerciseId ?? createdExercise!.id,
                     exerciseCatalogId: exercise.exerciseCatalogId,
+                    trackingType: exercise.trackingType,
                     title: exercise.nameSnapshot,
                     targetMuscle: exercise.targetMuscle,
                     orderIndex: exercise.orderIndex,

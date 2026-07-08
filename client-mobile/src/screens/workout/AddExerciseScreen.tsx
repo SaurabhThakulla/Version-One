@@ -94,8 +94,12 @@ function getSetEditDraft(set: WorkoutExercise["sets"][number]) {
     return {
         previousReps: String(set.reps),
         previousWeight: String(set.weight),
+        previousDistanceKm: String(set.distanceKm),
+        previousDurationMinutes: String(set.durationMinutes),
         reps: String(set.reps),
         weight: String(set.weight),
+        distanceKm: String(set.distanceKm),
+        durationMinutes: String(set.durationMinutes),
     };
 }
 

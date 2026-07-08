@@ -608,14 +608,19 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     calendarCloseButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 11,
+        width: 40,
+        height: 40,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.elevated,
+        backgroundColor: colors.accentSoft,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.accentBorder,
+        shadowColor: colors.accent,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+        elevation: 2,
     },
 
     calendarControls: {
