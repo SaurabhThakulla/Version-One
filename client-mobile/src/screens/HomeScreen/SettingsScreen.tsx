@@ -1213,8 +1213,9 @@ export default function SettingsScreen() {
                 animationType="fade"
                 onRequestClose={closeEditProfile}
             >
-                <View style={styles.modalBackdrop}>
+                <View style={[styles.modalBackdrop, styles.editProfileBackdrop]}>
                     <View style={styles.editProfileCard}>
+                        <View style={styles.editProfileHandle} />
                         <View style={styles.editProfileHeader}>
                             <View>
                                 <Text style={styles.editProfileTitle}>Edit Profile</Text>
@@ -1269,31 +1270,31 @@ export default function SettingsScreen() {
                                             </Text>
                                         </View>
                                     </View>
-                                </View>
-                                <View style={styles.editPreviewBody}>
-                                    <View style={styles.editPreviewAvatarWrap}>
-                                        <AvatarWithFrame
-                                            avatarUrl={profile?.avatarUrl}
-                                            frame={profilePreviewFrame}
-                                            initials={profilePreviewInitials}
-                                            size={64}
-                                        />
-                                    </View>
-                                    <View style={styles.editPreviewCopy}>
-                                        <Text style={styles.editPreviewName} numberOfLines={1}>
-                                            {profilePreviewName}
-                                        </Text>
-                                        <Text style={styles.editPreviewMeta} numberOfLines={1}>
-                                            {profilePreviewEmail}
-                                        </Text>
-                                        <View style={styles.editPreviewStatRow}>
-                                            <View style={styles.editPreviewStat}>
-                                                <Text style={styles.editPreviewStatValue}>{ownedFrames.length}</Text>
-                                                <Text style={styles.editPreviewStatLabel}>Frames</Text>
-                                            </View>
-                                            <View style={styles.editPreviewStat}>
-                                                <Text style={styles.editPreviewStatValue}>{ownedBanners.length}</Text>
-                                                <Text style={styles.editPreviewStatLabel}>Banners</Text>
+                                    <View style={styles.editPreviewBody}>
+                                        <View style={styles.editPreviewAvatarWrap}>
+                                            <AvatarWithFrame
+                                                avatarUrl={profile?.avatarUrl}
+                                                frame={profilePreviewFrame}
+                                                initials={profilePreviewInitials}
+                                                size={64}
+                                            />
+                                        </View>
+                                        <View style={styles.editPreviewCopy}>
+                                            <Text style={styles.editPreviewName} numberOfLines={1}>
+                                                {profilePreviewName}
+                                            </Text>
+                                            <Text style={styles.editPreviewMeta} numberOfLines={1}>
+                                                {profilePreviewEmail}
+                                            </Text>
+                                            <View style={styles.editPreviewStatRow}>
+                                                <View style={styles.editPreviewStat}>
+                                                    <Text style={styles.editPreviewStatValue}>{ownedFrames.length}</Text>
+                                                    <Text style={styles.editPreviewStatLabel}>Frames</Text>
+                                                </View>
+                                                <View style={styles.editPreviewStat}>
+                                                    <Text style={styles.editPreviewStatValue}>{ownedBanners.length}</Text>
+                                                    <Text style={styles.editPreviewStatLabel}>Banners</Text>
+                                                </View>
                                             </View>
                                         </View>
                                     </View>
@@ -1578,7 +1579,7 @@ export default function SettingsScreen() {
                             </View>
                         </ScrollView>
 
-                        <View style={styles.editActions}>
+                        <View style={[styles.editActions, styles.editProfileActions]}>
                             <TouchableOpacity
                                 activeOpacity={0.88}
                                 style={styles.cancelEditButton}

@@ -1452,7 +1452,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         setToastMsg("Use a coin pass to unlock longer profile detail history.");
     };
 
-    const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
+    const xpForNextLevel = profile?.xpForNextLevel ?? 100;
+    const rawXpPercent = profile && xpForNextLevel > 0
+        ? (profile.xp / xpForNextLevel) * 100
+        : 0;
+    const xpPercent = Number.isFinite(rawXpPercent)
+        ? Math.min(100, Math.max(0, rawXpPercent))
+        : 0;
+    const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
 
     const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
         return {
@@ -1535,7 +1542,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     initials={avatarInitials}
                     level={userLevel}
                     streak={profile?.currentStreak ?? 0}
-                    detailText={`${profile?.tasksDoneToday ?? 0} tasks done today`}
                     rightAction={
                         <TouchableOpacity
                             accessibilityLabel="Open profile settings"
@@ -1547,19 +1553,19 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                             <Ionicons name="settings-outline" size={18} color={colors.accent} />
                         </TouchableOpacity>
                     }
-                >
-                    <View style={styles.xpWrap}>
-                        <View style={styles.xpLabel}>
-                            <Text style={styles.xpText}>Profile Progress</Text>
-                            <Text style={styles.xpValue}>
-                                {profile?.xp ?? 0} / {profile?.xpForNextLevel ?? 100} XP
-                            </Text>
-                        </View>
-                        <View style={styles.xpTrack}>
-                            <View style={[styles.xpFill, { width: `${xpPercent}%` as any }]} />
-                        </View>
+                />
+
+                <View style={styles.xpWrap}>
+                    <View style={styles.xpLabel}>
+                        <Text style={styles.xpText}>Profile Progress</Text>
+                        <Text style={styles.xpValue}>
+                            {profile?.xp ?? 0} / {xpForNextLevel} XP
+                        </Text>
                     </View>
-                </ProfileCard>
+                    <View style={styles.xpTrack}>
+                        <View style={[styles.xpFill, { width: `${visibleXpPercent}%` as any }]} />
+                    </View>
+                </View>
 
                 <View style={styles.miniGrid}>
                     <View style={styles.miniCard}>

@@ -17,6 +17,7 @@ export default function ProfileBanner({
     const content = (
         <>
             <View style={styles.scrim} />
+            <View pointerEvents="none" style={styles.innerStroke} />
             {children}
         </>
     );
@@ -40,15 +41,17 @@ export default function ProfileBanner({
 const styles = createThemedStyles((colors) => ({
     root: {
         overflow: "hidden",
+        borderRadius: 8,
         backgroundColor: colors.surfaceMuted,
     },
     empty: {
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
     },
     image: {
         width: "100%",
         height: "100%",
+        borderRadius: 8,
+        opacity: 0.8,
     },
     scrim: {
         position: "absolute",
@@ -57,6 +60,16 @@ const styles = createThemedStyles((colors) => ({
         bottom: 0,
         left: 0,
         backgroundColor: colors.overlaySoft,
-        opacity: 0.36,
+        opacity: 0.48,
+    },
+    innerStroke: {
+        position: "absolute",
+        top: 1,
+        right: 1,
+        bottom: 1,
+        left: 1,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.08)",
     },
 }));

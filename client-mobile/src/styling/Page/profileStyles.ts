@@ -136,7 +136,8 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpWrap: {
-        marginTop: 16,
+        marginBottom: 12,
+        paddingHorizontal: 12,
     },
 
     xpLabel: {
@@ -158,16 +159,19 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpTrack: {
-        height: 3,
+        height: 8,
         borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
         overflow: "hidden",
-        backgroundColor: colors.border,
+        backgroundColor: colors.borderSoft,
     },
 
     xpFill: {
         width: "62%",
         height: "100%",
-        backgroundColor: colors.accent,
+        borderRadius: 999,
+        backgroundColor: colors.success,
     },
 
     miniGrid: {
@@ -747,18 +751,39 @@ export const styles = createThemedStyles((colors) => ({
         padding: 18,
     },
 
+    editProfileBackdrop: {
+        justifyContent: "flex-end",
+        paddingHorizontal: 0,
+        paddingTop: 54,
+        paddingBottom: 0,
+    },
+
     editProfileCard: {
-        maxHeight: "90%",
-        backgroundColor: colors.homeCardSurface,
-        borderRadius: 24,
+        width: "100%",
+        maxHeight: "94%",
+        alignSelf: "stretch",
+        overflow: "hidden",
+        backgroundColor: colors.card,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
         borderWidth: 1,
+        borderBottomWidth: 0,
         borderColor: colors.border,
-        padding: 20,
+        paddingTop: 10,
         shadowColor: "#000",
-        shadowOpacity: 0.32,
-        shadowRadius: 28,
-        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.34,
+        shadowRadius: 30,
+        shadowOffset: { width: 0, height: -10 },
         elevation: 18,
+    },
+
+    editProfileHandle: {
+        width: 44,
+        height: 4,
+        alignSelf: "center",
+        marginBottom: 12,
+        borderRadius: 999,
+        backgroundColor: colors.inactive,
     },
 
     editProfileTitle: {
@@ -766,15 +791,17 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 20,
         fontWeight: "900",
-        letterSpacing: -0.2,
     },
 
     editProfileHeader: {
         flexDirection: "row",
-        alignItems: "flex-start",
+        alignItems: "center",
         justifyContent: "space-between",
         gap: 12,
-        marginBottom: 14,
+        paddingHorizontal: 18,
+        paddingBottom: 14,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.borderSoft,
     },
 
     settingsDetailCard: {
@@ -854,15 +881,15 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editProfileSubtitle: {
-        marginTop: 3,
+        marginTop: 2,
         color: colors.textSecondary,
         fontFamily: fonts.body,
         fontSize: 12,
     },
 
     editProfileCloseButton: {
-        width: 34,
-        height: 34,
+        width: 38,
+        height: 38,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
@@ -876,20 +903,23 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editProfileScroll: {
-        paddingBottom: 8,
+        paddingHorizontal: 18,
+        paddingTop: 14,
+        paddingBottom: 20,
     },
 
     editPreviewCard: {
         overflow: "hidden",
-        marginBottom: 14,
-        borderRadius: radii.card,
+        marginBottom: 18,
+        borderRadius: 8,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.accentBorder,
         backgroundColor: colors.surfaceMuted,
     },
 
     editPreviewBanner: {
-        minHeight: 112,
+        minHeight: 210,
+        justifyContent: "flex-end",
         backgroundColor: colors.elevated,
     },
 
@@ -901,11 +931,12 @@ export const styles = createThemedStyles((colors) => ({
         left: 0,
         width: "100%",
         height: "100%",
+        opacity: 0.9,
     },
 
     editPreviewBannerEmpty: {
         flex: 1,
-        minHeight: 112,
+        minHeight: 210,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -917,14 +948,15 @@ export const styles = createThemedStyles((colors) => ({
         bottom: 0,
         left: 0,
         backgroundColor: colors.overlaySoft,
-        opacity: 0.34,
+        opacity: 0.58,
     },
 
     editPreviewTopRow: {
         position: "absolute",
-        top: 10,
-        left: 10,
-        right: 10,
+        top: 12,
+        left: 12,
+        right: 12,
+        zIndex: 2,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
@@ -941,40 +973,43 @@ export const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 9,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.card,
+        borderColor: "rgba(255, 255, 255, 0.22)",
+        backgroundColor: "rgba(0, 0, 0, 0.48)",
     },
 
     editPreviewPillText: {
         flexShrink: 1,
-        color: colors.accent,
+        color: "#FFFFFF",
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "800",
     },
 
     editPreviewBody: {
+        zIndex: 1,
         flexDirection: "row",
-        alignItems: "flex-end",
+        alignItems: "center",
         gap: 12,
-        paddingHorizontal: 12,
-        paddingBottom: 12,
-        marginTop: -30,
+        paddingHorizontal: 14,
+        paddingTop: 62,
+        paddingBottom: 14,
     },
 
     editPreviewAvatarWrap: {
         padding: 3,
         borderRadius: 999,
-        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.warning,
+        backgroundColor: "rgba(0, 0, 0, 0.58)",
     },
 
     editPreviewCopy: {
         flex: 1,
-        paddingTop: 32,
+        minWidth: 0,
     },
 
     editPreviewName: {
-        color: colors.text,
+        color: "#FFFFFF",
         fontFamily: fonts.heading,
         fontSize: 18,
         fontWeight: "900",
@@ -982,7 +1017,7 @@ export const styles = createThemedStyles((colors) => ({
 
     editPreviewMeta: {
         marginTop: 2,
-        color: colors.textSecondary,
+        color: "rgba(255, 255, 255, 0.76)",
         fontFamily: fonts.body,
         fontSize: 11,
     },
@@ -995,16 +1030,16 @@ export const styles = createThemedStyles((colors) => ({
 
     editPreviewStat: {
         minWidth: 76,
-        borderRadius: 12,
+        borderRadius: 8,
         borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        borderColor: "rgba(255, 255, 255, 0.18)",
+        backgroundColor: "rgba(0, 0, 0, 0.42)",
         paddingHorizontal: 9,
         paddingVertical: 7,
     },
 
     editPreviewStatValue: {
-        color: colors.text,
+        color: "#FFFFFF",
         fontFamily: fonts.heading,
         fontSize: 16,
         fontWeight: "900",
@@ -1012,7 +1047,7 @@ export const styles = createThemedStyles((colors) => ({
 
     editPreviewStatLabel: {
         marginTop: 1,
-        color: colors.textSecondary,
+        color: colors.warning,
         fontFamily: fonts.label,
         fontSize: 9,
         textTransform: "uppercase",
@@ -1037,11 +1072,11 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editInput: {
-        minHeight: 50,
-        borderRadius: 14,
+        minHeight: 52,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.elevated,
         color: colors.text,
         fontFamily: fonts.body,
         paddingHorizontal: 14,
@@ -1056,15 +1091,15 @@ export const styles = createThemedStyles((colors) => ({
 
     // Read-only field (e.g. email) — looks like an input but isn't editable.
     editReadonlyField: {
-        minHeight: 50,
+        minHeight: 52,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 10,
-        borderRadius: 14,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         paddingHorizontal: 14,
         paddingVertical: 13,
         marginBottom: 12,
@@ -1087,11 +1122,11 @@ export const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         flexWrap: "wrap",
         gap: 10,
-        marginBottom: 14,
+        marginBottom: 18,
     },
 
     editFieldGroup: {
-        marginBottom: 14,
+        marginBottom: 6,
     },
 
     editProfileSectionTitle: {
@@ -1110,8 +1145,10 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     customizationSection: {
-        marginBottom: 16,
-        paddingTop: 2,
+        marginTop: 16,
+        paddingTop: 16,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: colors.borderSoft,
     },
 
     customizationHeader: {
@@ -1128,7 +1165,7 @@ export const styles = createThemedStyles((colors) => ({
 
     collectionCountPill: {
         minWidth: 48,
-        minHeight: 28,
+        minHeight: 30,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -1149,17 +1186,17 @@ export const styles = createThemedStyles((colors) => ({
 
     catalogRow: {
         gap: 10,
-        paddingRight: 4,
+        paddingRight: 18,
         paddingBottom: 4,
     },
 
     catalogItem: {
-        width: 92,
-        minHeight: 132,
-        borderRadius: radii.card,
+        width: 88,
+        minHeight: 126,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         padding: 9,
         alignItems: "center",
         justifyContent: "space-between",
@@ -1175,9 +1212,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     catalogThumb: {
-        width: 58,
-        height: 58,
-        borderRadius: radii.input,
+        width: 56,
+        height: 56,
+        borderRadius: 8,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.card,
@@ -1186,9 +1223,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     catalogEmptyThumb: {
-        width: 58,
-        height: 58,
-        borderRadius: radii.input,
+        width: 56,
+        height: 56,
+        borderRadius: 8,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.elevated,
@@ -1240,15 +1277,15 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     clearStyleButton: {
-        minHeight: 64,
+        minHeight: 58,
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
         marginBottom: 10,
-        borderRadius: radii.card,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         padding: 11,
     },
 
@@ -1260,7 +1297,7 @@ export const styles = createThemedStyles((colors) => ({
     clearStyleIcon: {
         width: 36,
         height: 36,
-        borderRadius: radii.input,
+        borderRadius: 8,
         alignItems: "center",
         justifyContent: "center",
         borderWidth: 1,
@@ -1310,24 +1347,24 @@ export const styles = createThemedStyles((colors) => ({
 
     bannerCatalogRow: {
         gap: 10,
-        paddingRight: 4,
+        paddingRight: 18,
         paddingBottom: 4,
     },
 
     bannerCatalogItem: {
-        width: 184,
-        minHeight: 188,
-        borderRadius: radii.card,
+        width: 172,
+        minHeight: 172,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         padding: 9,
     },
 
     bannerCatalogPreview: {
-        height: 82,
+        height: 78,
         overflow: "hidden",
-        borderRadius: radii.input,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.card,
@@ -1387,10 +1424,10 @@ export const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        borderRadius: radii.card,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         paddingHorizontal: 12,
         paddingVertical: 10,
     },
@@ -1411,15 +1448,24 @@ export const styles = createThemedStyles((colors) => ({
         borderTopColor: colors.border,
     },
 
+    editProfileActions: {
+        marginTop: 0,
+        paddingHorizontal: 18,
+        paddingTop: 12,
+        paddingBottom: 18,
+        borderTopColor: colors.borderSoft,
+        backgroundColor: colors.card,
+    },
+
     cancelEditButton: {
         flex: 1,
         minHeight: 50,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 14,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.elevated,
         paddingHorizontal: 16,
     },
 
@@ -1437,7 +1483,7 @@ export const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        borderRadius: 14,
+        borderRadius: 12,
         backgroundColor: colors.accent,
         paddingHorizontal: 16,
     },
