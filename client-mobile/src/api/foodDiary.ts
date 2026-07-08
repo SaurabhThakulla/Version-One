@@ -1,4 +1,5 @@
 import api from "./axios";
+import type { DailyXpReward } from "./xp";
 
 export type FoodDiaryServingUnit =
     | "g"
@@ -84,6 +85,7 @@ export type FoodDiaryResponse = {
     message: string;
     date: string;
     meals: FoodDiaryMeal[];
+    xpReward?: DailyXpReward;
 };
 
 export type NutritionSummaryResponse = {
@@ -282,6 +284,7 @@ export type SearchAddFoodDiaryResponse = {
             id: string;
         };
     };
+    xpReward?: DailyXpReward;
 };
 
 export type FoodDiaryCustomMealItem = {

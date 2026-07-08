@@ -22,6 +22,7 @@ import {
 import { useAuthStore } from "../store/authStore";
 import { queryKeys } from "./queries/queryKeys";
 import { useAdEligibility } from "./useAdEligibility";
+import { applyXpRewardToProfileCache } from "../utils/xpReward";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -140,6 +141,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         queryKeys.foodDiary.byDate(log.diaryDate),
                         response
                     );
+                    applyXpRewardToProfileCache(queryClient, response.xpReward);
                     void queryClient.invalidateQueries({
                         queryKey: queryKeys.foodDiary.nutritionSummary(log.diaryDate),
                     });

@@ -47,6 +47,8 @@ import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
+import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
+import { useToastStore } from "./src/store/toastStore";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -72,6 +74,9 @@ function App() {
   });
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [startupDateKey, setStartupDateKey] = useState(getLocalDateKey);
+  const globalToastMsg = useToastStore((state) => state.message);
+  const clearGlobalToast = useToastStore((state) => state.clearToast);
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -209,6 +214,7 @@ function App() {
 
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        setStartupDateKey(getLocalDateKey());
         void ensurePushRegistration();
         void refreshAuraEngagementNotifications();
       }
@@ -282,16 +288,18 @@ function App() {
       return;
     }
 
-    if (startupSyncKeyRef.current === user.id) {
+    const startupSyncKey = `${user.id}:${startupDateKey}`;
+
+    if (startupSyncKeyRef.current === startupSyncKey) {
       return;
     }
 
-    startupSyncKeyRef.current = user.id;
+    startupSyncKeyRef.current = startupSyncKey;
     let isCancelled = false;
 
     const runStartupSync = async () => {
       try {
-        const response = await getStartupSync(token);
+        const response = await getStartupSync(token, startupDateKey);
 
         if (!response.success) {
           return;
@@ -303,6 +311,8 @@ function App() {
             profile: response.profile,
           });
         }
+
+        applyXpRewardToProfileCache(queryClient, response.xpReward);
 
         if (response.hydration) {
           queryClient.setQueryData(queryKeys.hydration, {
@@ -355,6 +365,7 @@ function App() {
     isReady,
     isThemeHydrated,
     soraLoaded,
+    startupDateKey,
     token,
     user?.id,
   ]);
@@ -402,7 +413,16 @@ function App() {
               visible={shouldShowActiveWorkoutBubble}
               onPress={handleContinueWorkout}
             />
-            <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
+            <TopToast
+              message={statusMsg ?? globalToastMsg}
+              onHide={() => {
+                if (statusMsg) {
+                  setStatusMsg(null);
+                  return;
+                }
+                clearGlobalToast();
+              }}
+            />
           </NavigationContainer>
         </View>
       </SafeAreaProvider>
