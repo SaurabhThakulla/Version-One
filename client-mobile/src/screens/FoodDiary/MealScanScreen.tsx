@@ -28,7 +28,6 @@ import {
     Flame,
     HeartPulse,
     ImageIcon,
-    MoreHorizontal,
     Pencil,
     RefreshCw,
     Sparkles,
@@ -108,15 +107,37 @@ const getHealthScore = (totals: MealScanResult["totals"]) => {
     const proteinRatio = (totals.protein * 4) / calories;
     const carbRatio = (totals.carbs * 4) / calories;
     const fatRatio = (totals.fat * 9) / calories;
-    let score = 7;
+    const fiberPer1000Calories = totals.fiber !== undefined
+        ? (totals.fiber / calories) * 1000
+        : undefined;
+    let score = 1;
 
-    if (proteinRatio >= 0.18) score += 1;
-    if (carbRatio >= 0.25 && carbRatio <= 0.65 && fatRatio >= 0.15 && fatRatio <= 0.45) score += 1;
-    if (calories > 900) score -= 1;
-    if (totals.saturatedFat !== undefined && totals.saturatedFat > 18) score -= 1;
-    if (totals.transFat !== undefined && totals.transFat > 0) score -= 1;
+    if (calories >= 250 && calories <= 900) score += 2;
+    else if (calories < 250 || calories <= 1200) score += 1;
 
-    return clamp(score, 1, 10);
+    if (proteinRatio >= 0.25) score += 3;
+    else if (proteinRatio >= 0.18) score += 2;
+    else if (proteinRatio >= 0.1) score += 1;
+
+    if (carbRatio >= 0.35 && carbRatio <= 0.55) score += 2;
+    else if (carbRatio >= 0.25 && carbRatio <= 0.65) score += 1;
+
+    if (fatRatio >= 0.18 && fatRatio <= 0.35) score += 2;
+    else if (fatRatio >= 0.12 && fatRatio <= 0.5) score += 1;
+
+    if (
+        totals.fiber !== undefined &&
+        (totals.fiber >= 5 || (fiberPer1000Calories !== undefined && fiberPer1000Calories >= 10))
+    ) score += 1;
+    if (totals.saturatedFat !== undefined && totals.saturatedFat > 12) score -= 1;
+    if (totals.saturatedFat !== undefined && totals.saturatedFat > 20) score -= 1;
+    if (totals.transFat !== undefined && totals.transFat > 0) score -= 2;
+    if (totals.sodium !== undefined && totals.sodium > 800) score -= 1;
+    if (totals.addedSugar !== undefined && totals.addedSugar > 15) score -= 1;
+    if (totals.processingLevel !== undefined && totals.processingLevel === "ultra_processed") score -= 1;
+    if (totals.isFried !== undefined && totals.isFried) score -= 1;
+
+    return Math.round(clamp(score, 1, 10));
 };
 
 const TAG_POSITIONS = [
@@ -506,30 +527,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         )}
                         <View style={styles.resultHeroShade} />
 
-                        <View style={styles.resultHeroTopBar}>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Go back"
-                                hitSlop={8}
-                                style={styles.resultIconButton}
-                                activeOpacity={0.82}
-                                onPress={() => navigation.goBack()}
-                            >
-                                <ArrowLeft color="#FFFFFF" size={20} />
-                            </TouchableOpacity>
-                            <Text style={styles.resultHeroTitle}>Nutrition</Text>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Scan again"
-                                hitSlop={8}
-                                style={styles.resultIconButton}
-                                activeOpacity={0.82}
-                                onPress={resetScanner}
-                            >
-                                <MoreHorizontal color="#FFFFFF" size={22} />
-                            </TouchableOpacity>
-                        </View>
-
                         {resultHasFood ? (
                             foodItems.slice(0, 3).map((item, index) => (
                                 <View
@@ -890,35 +887,6 @@ const styles = createThemedStyles((colors) => ({
     resultHeroShade: {
         ...StyleSheet.absoluteFillObject,
         backgroundColor: "rgba(0, 0, 0, 0.22)",
-    },
-    resultHeroTopBar: {
-        position: "absolute",
-        top: spacing.md,
-        left: 0,
-        right: 0,
-        zIndex: 4,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: spacing.lg,
-    },
-    resultIconButton: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "rgba(255, 255, 255, 0.22)",
-        borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.28)",
-    },
-    resultHeroTitle: {
-        fontFamily: fonts.heading,
-        fontSize: 17,
-        lineHeight: 23,
-        color: "#FFFFFF",
-        textAlign: "center",
-        ...textRenderingFix,
     },
     resultFoodTag: {
         position: "absolute",

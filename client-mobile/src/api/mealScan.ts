@@ -10,9 +10,14 @@ export type MealScanItem = {
     protein: number;
     carbs: number;
     fat: number;
+    fiber?: number;
+    sodium?: number;
+    addedSugar?: number;
     saturatedFat?: number;
     transFat?: number;
     cholesterol?: number;
+    processingLevel?: "whole" | "processed" | "ultra_processed";
+    isFried?: boolean;
 };
 
 export type MealScanMacros = {
@@ -20,9 +25,14 @@ export type MealScanMacros = {
     protein: number;
     carbs: number;
     fat: number;
+    fiber?: number;
+    sodium?: number;
+    addedSugar?: number;
     saturatedFat?: number;
     transFat?: number;
     cholesterol?: number;
+    processingLevel?: "whole" | "processed" | "ultra_processed";
+    isFried?: boolean;
 };
 
 export type MealScanResult = {
