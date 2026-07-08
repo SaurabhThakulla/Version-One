@@ -5,6 +5,11 @@ import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import {
+    awardDailyXpReward,
+    formatXpRewardMessage,
+    type DailyXpRewardResult,
+} from "../../services/daily-xp-reward.service.js";
+import {
     customMealItems,
     customMeals,
     FoodStorage,
@@ -192,11 +197,17 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
     });
 };
 
-const getDiaryPayload = async (userId: string, diaryDate: string, message: string) => ({
+const getDiaryPayload = async (
+    userId: string,
+    diaryDate: string,
+    message: string,
+    xpReward?: DailyXpRewardResult
+) => ({
     success: true,
-    message,
+    message: formatXpRewardMessage(message, xpReward),
     date: diaryDate,
     meals: await getDiaryMeals(userId, diaryDate),
+    ...(xpReward ? { xpReward } : {}),
 });
 
 const getLatestNutritionGoal = async (userId: string, date: string) => {
@@ -368,6 +379,8 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
+        let xpReward: DailyXpRewardResult | undefined;
+
         await db.transaction(async (tx) => {
             const executor = tx as unknown as typeof db;
             const isNew = await claimMutation(executor, userId, clientMutationId);
@@ -392,11 +405,13 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
                 fat: parsed.fat.toString(),
                 nutrientsSnapshot: parsed.nutrientsSnapshot,
             });
+
+            xpReward = await awardDailyXpReward(executor, userId, "meal_log", parsed.diaryDate);
         });
 
         return res
             .status(201)
-            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary"));
+            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary", xpReward));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
@@ -819,31 +834,40 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
             { calories: 0, protein: 0, carbs: 0, fat: 0 }
         );
 
-        await db.insert(foodDiary).values({
-            userId,
-            foodId: null,
-            mealType: parsed.mealType,
-            diaryDate: parsed.diaryDate,
-            quantity: "1",
-            unit: "serving",
-            calories: totals.calories.toString(),
-            protein: totals.protein.toString(),
-            carbs: totals.carbs.toString(),
-            fat: totals.fat.toString(),
-            nutrientsSnapshot: {
-                name: meal.name,
-                ingredients: items.map((item) => ({
-                    name: item.food.name,
-                    quantity: toNumber(item.quantity),
-                    unit: item.unit,
-                })),
-                macro: totals,
-                micro: {},
-            },
+        const xpReward = await db.transaction(async (tx) => {
+            await tx.insert(foodDiary).values({
+                userId,
+                foodId: null,
+                mealType: parsed.mealType,
+                diaryDate: parsed.diaryDate,
+                quantity: "1",
+                unit: "serving",
+                calories: totals.calories.toString(),
+                protein: totals.protein.toString(),
+                carbs: totals.carbs.toString(),
+                fat: totals.fat.toString(),
+                nutrientsSnapshot: {
+                    name: meal.name,
+                    ingredients: items.map((item) => ({
+                        name: item.food.name,
+                        quantity: toNumber(item.quantity),
+                        unit: item.unit,
+                    })),
+                    macro: totals,
+                    micro: {},
+                },
+            });
+
+            return awardDailyXpReward(
+                tx as unknown as typeof db,
+                userId,
+                "meal_log",
+                parsed.diaryDate
+            );
         });
 
         return res.status(201).json(
-            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`)
+            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`, xpReward)
         );
     } catch (error) {
         if (

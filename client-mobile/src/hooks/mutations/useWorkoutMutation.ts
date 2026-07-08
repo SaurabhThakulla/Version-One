@@ -13,6 +13,8 @@ import {
     updateWorkoutSet,
 } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
+import { getLocalDateKey } from "../../utils/date";
+import { applyXpRewardToProfileCache } from "../../utils/xpReward";
 import { queryKeys } from "../queries/queryKeys";
 
 function requireToken(token: string | null) {
@@ -240,15 +242,18 @@ export function useFinishWorkoutSessionMutation() {
             sessionId: string;
             durationMinutes?: number;
             notes?: string;
+            localDate?: string;
             completedSetIds?: string[];
         }) {
             return finishWorkoutSession(requireToken(token), payload.sessionId, {
                 durationMinutes: payload.durationMinutes,
                 notes: payload.notes,
+                localDate: payload.localDate ?? getLocalDateKey(),
                 completedSetIds: payload.completedSetIds,
             });
         },
-        onSuccess: function () {
+        onSuccess: function (response) {
+            applyXpRewardToProfileCache(queryClient, response.xpReward);
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.history });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });

@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
+import { awardDailyXpReward } from "../../services/daily-xp-reward.service.js";
 import {
     exerciseMuscleTargets,
     muscleGroups,
@@ -277,7 +278,20 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         const caloriesBurned = payload.caloriesBurned ??
             estimateCaloriesBurned(payload.durationMinutes, totals);
 
-        const updatedSession = await db.transaction(async (tx) => {
+        const finishResult = await db.transaction(async (tx) => {
+            const [lockedSession] = await tx
+                .select({
+                    id: workoutSessions.id,
+                    status: workoutSessions.status,
+                })
+                .from(workoutSessions)
+                .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
+                .for("update");
+
+            if (!lockedSession || lockedSession.status !== "active") {
+                throw new Error("Workout session is not active");
+            }
+
             await tx
                 .delete(workoutSessionSets)
                 .where(and(eq(workoutSessionSets.sessionId, sessionId), eq(workoutSessionSets.userId, userId)));
@@ -460,19 +474,33 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 throw new Error("Workout session is not active");
             }
 
-            return session;
+            const xpReward = await awardDailyXpReward(
+                tx as unknown as typeof db,
+                userId,
+                "workout_session",
+                payload.localDate ?? finishedDate
+            );
+
+            return { session, xpReward };
         });
 
-        const [sessionDetail] = await getSessionDetails(userId, [updatedSession]);
+        const [sessionDetail] = await getSessionDetails(userId, [finishResult.session]);
 
         return res.status(200).json({
             success: true,
-            message: "Workout session finished",
-            session: sessionDetail ?? serializeSession(updatedSession),
+            message: finishResult.xpReward.awarded
+                ? `Workout session finished. +${finishResult.xpReward.xpAwarded} XP`
+                : "Workout session finished",
+            session: sessionDetail ?? serializeSession(finishResult.session),
+            xpReward: finishResult.xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
+        }
+
+        if (error instanceof Error && error.message === "Workout session is not active") {
+            return res.status(409).json({ success: false, message: "Workout session is not active" });
         }
 
         console.error("Failed to finish workout session:", error);

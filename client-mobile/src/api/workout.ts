@@ -1,4 +1,5 @@
 import api from "./axios";
+import type { DailyXpReward } from "./xp";
 
 export type WorkoutSet = {
     id: string;
@@ -124,6 +125,7 @@ type WorkoutSessionResponse = {
     success: boolean;
     message: string;
     session: WorkoutSession;
+    xpReward?: DailyXpReward;
 };
 
 type CompletedWorkoutHistoryResponse = {
@@ -291,6 +293,7 @@ export const finishWorkoutSession = async (
     payload: {
         durationMinutes?: number;
         notes?: string;
+        localDate?: string;
         completedSetIds?: string[];
     } = {}
 ): Promise<WorkoutSessionResponse> => {

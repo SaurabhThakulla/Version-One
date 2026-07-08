@@ -20,7 +20,9 @@ import {
     updateFoodDiaryMeal,
     UpdateFoodDiaryMealPayload,
 } from "../../api/foodDiary";
+import type { DailyXpReward } from "../../api/xp";
 import { useAuthStore } from "../../store/authStore";
+import { applyXpRewardToProfileCache } from "../../utils/xpReward";
 import { queryKeys } from "../queries/queryKeys";
 
 function requireToken(token: string | null) {
@@ -33,8 +35,10 @@ function requireToken(token: string | null) {
 
 function invalidateFoodDiaryData(
     queryClient: ReturnType<typeof useQueryClient>,
-    date?: string
+    date?: string,
+    xpReward?: DailyXpReward
 ) {
+    applyXpRewardToProfileCache(queryClient, xpReward);
     void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.byDate(date) });
@@ -51,8 +55,8 @@ export function useAddFoodDiaryMealMutation(date?: string) {
         mutationFn: function (payload: FoodDiaryPayload) {
             return addFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward);
         },
     });
 }
@@ -67,8 +71,8 @@ export function useSearchAddFoodDiaryMealMutation(date?: string) {
         mutationFn: function (payload: SearchAddFoodDiaryPayload) {
             return searchAndAddFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward);
         },
     });
 }
@@ -83,8 +87,8 @@ export function useAddSelectedFoodDiaryMealMutation(date?: string) {
         mutationFn: function (payload: AddSelectedFoodDiaryPayload) {
             return addSelectedFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward);
         },
     });
 }
@@ -138,8 +142,8 @@ export function useLogFoodDiaryCustomMealMutation(date?: string) {
         mutationFn: function (payload: LogFoodDiaryCustomMealPayload) {
             return logFoodDiaryCustomMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward);
         },
     });
 }

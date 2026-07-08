@@ -165,6 +165,7 @@ export const workoutSessionFinishSchema = z.object({
     durationMinutes: z.number().int().min(0).optional().default(0),
     caloriesBurned: numericWorkoutValueSchema.optional(),
     notes: z.string().trim().max(500).optional().default(""),
+    localDate: z.string().date().optional(),
     completedSetIds: z.array(z.string().uuid()).max(300).optional(),
     exercises: z.array(workoutSessionExerciseFinishSchema).max(80).optional(),
 });
