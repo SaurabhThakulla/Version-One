@@ -16,6 +16,14 @@ export type HydrationResponse = {
     hydration: Hydration;
 };
 
+export type HydrationLoggedDatesResponse = {
+    success: boolean;
+    message: string;
+    startDate: string;
+    endDate: string;
+    dates: string[];
+};
+
 export type HydrationAction = "increment" | "decrement";
 
 export const getHydration = async (
@@ -24,6 +32,19 @@ export const getHydration = async (
 ): Promise<HydrationResponse> => {
     const response = await api.get("/hydration", {
         params: { date },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+};
+
+export const getHydrationLoggedDates = async (
+    token: string,
+    startDate: string,
+    endDate: string
+): Promise<HydrationLoggedDatesResponse> => {
+    const response = await api.get("/hydration/logged-dates", {
+        params: { startDate, endDate },
         headers: { Authorization: `Bearer ${token}` },
     });
 

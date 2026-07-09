@@ -88,6 +88,14 @@ export type FoodDiaryResponse = {
     xpReward?: DailyXpReward;
 };
 
+export type FoodDiaryLoggedDatesResponse = {
+    success: boolean;
+    message: string;
+    startDate: string;
+    endDate: string;
+    dates: string[];
+};
+
 export type NutritionSummaryResponse = {
     success: boolean;
     message: string;
@@ -370,6 +378,19 @@ export type BarcodeFoodDiaryResponse = {
 export async function getFoodDiary(token: string, date?: string): Promise<FoodDiaryResponse> {
     const response = await api.get("/foods/diary", {
         params: { date },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function getFoodDiaryLoggedDates(
+    token: string,
+    startDate: string,
+    endDate: string
+): Promise<FoodDiaryLoggedDatesResponse> {
+    const response = await api.get("/foods/diary/logged-dates", {
+        params: { startDate, endDate },
         headers: { Authorization: `Bearer ${token}` },
     });
 
