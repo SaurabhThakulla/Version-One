@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, asc, desc, eq, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -75,6 +75,13 @@ const dateQuerySchema = z.object({
     date: z.string().date().optional(),
 });
 
+const loggedDatesQuerySchema = z.object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+}).refine((query) => query.startDate <= query.endDate, {
+    message: "Invalid date range",
+});
+
 const selectedFoodSchema = z.discriminatedUnion("source", [
     z.object({
         source: z.literal("open_food_facts"),
@@ -117,6 +124,9 @@ const legacyDiarySchema = z.object({
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 const toNumber = (value: string | number | null | undefined) => Number(value ?? 0);
+const toDateKey = (value: string | Date) => (
+    value instanceof Date ? value.toISOString().slice(0, 10) : value
+);
 
 const getDiaryDate = (value?: string) => value ?? getTodayKey();
 
@@ -366,6 +376,41 @@ diaryRouter.get("/diary", async (req: Request, res: Response) => {
 
         console.error("Failed to fetch food diary:", error);
         return res.status(500).json({ success: false, message: "Failed to fetch food diary" });
+    }
+});
+
+diaryRouter.get("/diary/logged-dates", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const query = loggedDatesQuerySchema.parse(req.query);
+        const entries = await db
+            .select({ diaryDate: foodDiary.diaryDate })
+            .from(foodDiary)
+            .where(and(
+                eq(foodDiary.userId, userId),
+                gte(foodDiary.diaryDate, query.startDate),
+                lte(foodDiary.diaryDate, query.endDate)
+            ))
+            .orderBy(asc(foodDiary.diaryDate));
+        const dates = Array.from(new Set(entries.map((entry) => toDateKey(entry.diaryDate))));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched logged diary dates",
+            startDate: query.startDate,
+            endDate: query.endDate,
+            dates,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid date range" });
+        }
+
+        console.error("Failed to fetch logged food diary dates:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch logged food diary dates",
+        });
     }
 });
 

@@ -2,9 +2,9 @@ import { db } from "../db/index.js";
 import { category, streaks, tasklogs, tasks, users } from "../db/schema.js";
 import express from "express"
 import type { Request, Response } from "express"
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { EditTask, Task, UpdateTask } from "../utils/zod.js";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { resolveDateKey } from "../utils/date.js";
 
@@ -13,6 +13,13 @@ export const TaskRouter = express.Router();
 const TASK_XP_AMOUNT = 5;
 const TASK_XP_DAILY_LIMIT = 20;
 const TASK_XP_COMPLETED_TASK_LIMIT = TASK_XP_DAILY_LIMIT / TASK_XP_AMOUNT;
+const loggedDatesQuerySchema = z.object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+    categoryId: z.string().uuid().optional(),
+}).refine((query) => query.startDate <= query.endDate, {
+    message: "Invalid date range",
+});
 
 const getTaskDateRange = (dateKey: string) => {
     const start = new Date(`${dateKey}T00:00:00.000Z`);
@@ -354,6 +361,55 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
         })
     }
 })
+
+TaskRouter.get("/logged-dates", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { startDate, endDate, categoryId } = loggedDatesQuerySchema.parse(req.query);
+        const { start } = getTaskDateRange(startDate);
+        const { end } = getTaskDateRange(endDate);
+        const filters = categoryId
+            ? and(
+                eq(tasklogs.userId, userId),
+                eq(tasklogs.categoryId, categoryId),
+                gte(tasklogs.createdAt, start),
+                lt(tasklogs.createdAt, end)
+            )
+            : and(
+                eq(tasklogs.userId, userId),
+                gte(tasklogs.createdAt, start),
+                lt(tasklogs.createdAt, end)
+            );
+        const logList = await db
+            .select({ createdAt: tasklogs.createdAt })
+            .from(tasklogs)
+            .where(filters)
+            .orderBy(asc(tasklogs.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched logged task dates",
+            startDate,
+            endDate,
+            dates: Array.from(new Set(logList.map((log) => (
+                log.createdAt.toISOString().slice(0, 10)
+            )))),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid date range",
+            });
+        }
+
+        console.error("Failed to fetch task logged dates:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch task logged dates",
+        });
+    }
+});
 
 TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>, res: Response) => {
     try {
