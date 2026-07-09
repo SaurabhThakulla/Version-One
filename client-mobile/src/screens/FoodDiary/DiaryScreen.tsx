@@ -48,6 +48,7 @@ import {
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import {
     useFoodDiaryQuery,
+    useFoodDiaryLoggedDatesMonthQuery,
     useNutritionSummaryQuery,
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
@@ -106,6 +107,9 @@ const formatMonthLabel = (date: Date) =>
         month: "long",
         year: "numeric",
     });
+
+const getCalendarMonthKey = (date: Date) =>
+    `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}`;
 
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
 
@@ -198,6 +202,14 @@ const DiaryScreen: React.FC = () => {
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
+    const visibleCalendarMonthKey = useMemo(
+        () => getCalendarMonthKey(visibleCalendarMonth),
+        [visibleCalendarMonth]
+    );
+    const loggedDatesQuery = useFoodDiaryLoggedDatesMonthQuery(
+        visibleCalendarMonthKey,
+        isCalendarVisible
+    );
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
     const updateFoodMutation = useUpdateFoodDiaryMealMutation(selectedDate);
     const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
@@ -261,6 +273,26 @@ const DiaryScreen: React.FC = () => {
         () => getCalendarDays(visibleCalendarMonth, selectedDate),
         [selectedDate, visibleCalendarMonth]
     );
+    const loggedDateSet = useMemo(() => {
+        const dates = new Set(loggedDatesQuery.data?.dates ?? []);
+
+        if (selectedDate.startsWith(`${visibleCalendarMonthKey}-`)) {
+            if (meals.length > 0) {
+                dates.add(selectedDate);
+            } else if (diaryQuery.data?.date === selectedDate && !diaryQuery.isFetching) {
+                dates.delete(selectedDate);
+            }
+        }
+
+        return dates;
+    }, [
+        diaryQuery.data?.date,
+        diaryQuery.isFetching,
+        loggedDatesQuery.data?.dates,
+        meals.length,
+        selectedDate,
+        visibleCalendarMonthKey,
+    ]);
     const editQuantity = Number(editQuantityInput);
     const editScale = editingFood && Number.isFinite(editQuantity) && editQuantity > 0 && editingFood.quantity > 0
         ? editQuantity / editingFood.quantity
@@ -868,33 +900,40 @@ const DiaryScreen: React.FC = () => {
                         </View>
 
                         <View style={styles.calendarGrid}>
-                            {calendarDays.map((day) => (
-                                <TouchableOpacity
-                                    key={day.dateKey}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Open diary for ${day.dateKey}`}
-                                    activeOpacity={0.82}
-                                    style={[
-                                        styles.calendarDay,
-                                        !day.isCurrentMonth && styles.calendarDayMuted,
-                                        day.isToday && styles.calendarDayToday,
-                                        day.isSelected && styles.calendarDaySelected,
-                                    ]}
-                                    onPress={() => handleSelectCalendarDate(day.dateKey)}
-                                >
-                                    <Text
+                            {calendarDays.map((day) => {
+                                const isLoggedDate = day.isCurrentMonth
+                                    && loggedDateSet.has(day.dateKey);
+
+                                return (
+                                    <TouchableOpacity
+                                        key={day.dateKey}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Open diary for ${day.dateKey}${isLoggedDate ? ", logged" : ""}`}
+                                        activeOpacity={0.82}
                                         style={[
-                                            styles.calendarDayText,
-                                            !day.isCurrentMonth && styles.calendarDayMutedText,
-                                            day.isSelected && styles.calendarDaySelectedText,
+                                            styles.calendarDay,
+                                            !day.isCurrentMonth && styles.calendarDayMuted,
+                                            day.isToday && styles.calendarDayToday,
+                                            isLoggedDate && styles.calendarDayLogged,
+                                            day.isSelected && styles.calendarDaySelected,
                                         ]}
-                                        numberOfLines={1}
-                                        ellipsizeMode="tail"
+                                        onPress={() => handleSelectCalendarDate(day.dateKey)}
                                     >
-                                        {day.dayNumber}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
+                                        <Text
+                                            style={[
+                                                styles.calendarDayText,
+                                                !day.isCurrentMonth && styles.calendarDayMutedText,
+                                                isLoggedDate && styles.calendarDayLoggedText,
+                                                day.isSelected && styles.calendarDaySelectedText,
+                                            ]}
+                                            numberOfLines={1}
+                                            ellipsizeMode="tail"
+                                        >
+                                            {day.dayNumber}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
                     </View>
                 </View>

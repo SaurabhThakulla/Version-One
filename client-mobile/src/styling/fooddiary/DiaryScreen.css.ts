@@ -730,6 +730,11 @@ export default createThemedStyles((colors) => {
         backgroundColor: colors.accentSoft,
     },
 
+    calendarDayLogged: {
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
+    },
+
     calendarDaySelected: {
         backgroundColor: colors.accent,
         borderColor: colors.accent,
@@ -744,6 +749,10 @@ export default createThemedStyles((colors) => {
 
     calendarDayMutedText: {
         color: diaryColors.muted,
+    },
+
+    calendarDayLoggedText: {
+        color: diaryColors.selectedText,
     },
 
     calendarDaySelectedText: {
