@@ -103,6 +103,21 @@ function getSetEditDraft(set: WorkoutExercise["sets"][number]) {
     };
 }
 
+function createTempExercise(
+    exercise: WorkoutCatalogExercise,
+    orderIndex: number
+): WorkoutExercise {
+    return {
+        id: `temp-exercise-${exercise.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        exerciseCatalogId: exercise.id,
+        trackingType: exercise.trackingType,
+        title: exercise.name,
+        targetMuscle: getPrimaryTarget(exercise),
+        orderIndex,
+        sets: [],
+    };
+}
+
 export default function AddExerciseScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
@@ -262,51 +277,145 @@ export default function AddExerciseScreen() {
                 return;
             }
 
-            for (const [index, exercise] of selectedExercises.entries()) {
-                const response = await createExerciseMutation.mutateAsync({
-                    splitId: split.id,
-                    exerciseCatalogId: exercise.id,
-                    title: exercise.name,
-                    targetMuscle: getPrimaryTarget(exercise),
-                    orderIndex: split.exercises.length + index,
+            const optimisticExercises = selectedExercises.map((exercise, index) => ({
+                catalogExercise: exercise,
+                tempExercise: createTempExercise(exercise, split.exercises.length + index),
+            }));
+
+            await updateWorkoutDraft((draft) => {
+                if (draft.splitId !== split.id) {
+                    return null;
+                }
+
+                const currentSplit = draft.split ?? split;
+                const splitTitle = currentSplit.title || params.splitTitle;
+                const optimisticIds = new Set(
+                    optimisticExercises.map((item) => item.tempExercise.id)
+                );
+
+                return {
+                    splitId: currentSplit.id,
+                    splitTitle,
+                    split: {
+                        ...currentSplit,
+                        exercises: [
+                            ...currentSplit.exercises.filter((item) => !optimisticIds.has(item.id)),
+                            ...optimisticExercises.map((item) => item.tempExercise),
+                        ],
+                    },
+                    routeParams: {
+                        splitId: currentSplit.id,
+                        splitTitle,
+                        mode: "active" as const,
+                    },
+                };
+            }, { persistImmediately: true });
+
+            const results = await Promise.allSettled(
+                optimisticExercises.map(async ({ catalogExercise, tempExercise }) => {
+                    const response = await createExerciseMutation.mutateAsync({
+                        splitId: split.id,
+                        exerciseCatalogId: catalogExercise.id,
+                        title: catalogExercise.name,
+                        targetMuscle: getPrimaryTarget(catalogExercise),
+                        orderIndex: tempExercise.orderIndex,
+                    });
+
+                    if (!response.success || !response.exercise) {
+                        throw new Error(response.message || `Failed to add ${catalogExercise.name}`);
+                    }
+
+                    return {
+                        catalogExercise,
+                        tempExercise,
+                        exercise: response.exercise,
+                    };
+                })
+            );
+
+            const successes = results.flatMap((result) =>
+                result.status === "fulfilled" ? [result.value] : []
+            );
+            const failures = results.flatMap((result, index) =>
+                result.status === "rejected"
+                    ? [{
+                        catalogExercise: optimisticExercises[index]!.catalogExercise,
+                        tempExercise: optimisticExercises[index]!.tempExercise,
+                        error: result.reason,
+                    }]
+                    : []
+            );
+
+            await updateWorkoutDraft((draft) => {
+                if (draft.splitId !== split.id) {
+                    return null;
+                }
+
+                const currentSplit = draft.split ?? split;
+                const splitTitle = currentSplit.title || params.splitTitle;
+                const successByTempId = new Map(
+                    successes.map((item) => [item.tempExercise.id, item.exercise])
+                );
+                const failedTempIds = new Set(
+                    failures.map((item) => item.tempExercise.id)
+                );
+                const nextSetEditDrafts = { ...draft.setEditDrafts };
+
+                successes.forEach((item) => {
+                    item.exercise.sets.forEach((set) => {
+                        nextSetEditDrafts[set.id] = getSetEditDraft(set);
+                    });
                 });
 
-                if (!response.success) {
-                    throw new Error(response.message || "Failed to add exercise");
-                }
+                const nextExercises = currentSplit.exercises
+                    .map((item) => successByTempId.get(item.id) ?? item)
+                    .filter((item) => !failedTempIds.has(item.id));
+                const presentExerciseIds = new Set(nextExercises.map((item) => item.id));
 
-                if (response.exercise) {
-                    await updateWorkoutDraft((draft) => {
-                        if (draft.splitId !== split.id) {
-                            return null;
-                        }
+                successes.forEach((item) => {
+                    if (!presentExerciseIds.has(item.exercise.id)) {
+                        nextExercises.push(item.exercise);
+                    }
+                });
 
-                        const currentSplit = draft.split ?? split;
-                        const splitTitle = currentSplit.title || params.splitTitle;
-                        const nextSetEditDrafts = { ...draft.setEditDrafts };
-                        response.exercise!.sets.forEach((set) => {
-                            nextSetEditDrafts[set.id] = getSetEditDraft(set);
-                        });
+                return {
+                    splitId: currentSplit.id,
+                    splitTitle,
+                    split: {
+                        ...currentSplit,
+                        exercises: nextExercises,
+                    },
+                    setEditDrafts: nextSetEditDrafts,
+                    routeParams: {
+                        splitId: currentSplit.id,
+                        splitTitle,
+                        mode: "active" as const,
+                    },
+                };
+            }, { persistImmediately: true });
 
-                        return {
-                            splitId: currentSplit.id,
-                            splitTitle,
-                            split: {
-                                ...currentSplit,
-                                exercises: [
-                                    ...currentSplit.exercises.filter((item) => item.id !== response.exercise!.id),
-                                    response.exercise!,
-                                ],
-                            },
-                            setEditDrafts: nextSetEditDrafts,
-                            routeParams: {
-                                splitId: currentSplit.id,
-                                splitTitle,
-                                mode: "active" as const,
-                            },
-                        };
-                    }, { persistImmediately: true });
-                }
+            if (failures.length > 0) {
+                failures.forEach((item) => {
+                    console.error(`Failed to add ${item.catalogExercise.name}:`, item.error);
+                });
+
+                const failedNames = failures.map((item) => item.catalogExercise.name).join(", ");
+                setToastMsg(
+                    failures.length === 1
+                        ? `${failedNames} failed to add`
+                        : `${failures.length} exercises failed to add: ${failedNames}`
+                );
+                const successfulIds = new Set(
+                    successes.map((item) => item.catalogExercise.id)
+                );
+                setSelectedIds((current) => {
+                    const next = { ...current };
+                    successfulIds.forEach((id) => {
+                        delete next[id];
+                    });
+                    return next;
+                });
+                return;
             }
 
             navigation.goBack();
