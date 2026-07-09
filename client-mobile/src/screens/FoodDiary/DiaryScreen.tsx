@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -200,6 +200,7 @@ const DiaryScreen: React.FC = () => {
     const [editQuantityInput, setEditQuantityInput] = useState("");
     const [editFoodFeedback, setEditFoodFeedback] = useState("");
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
+    const appliedLocalPlanRef = useRef(false);
     const diaryQuery = useFoodDiaryQuery(selectedDate);
     const nutritionQuery = useNutritionSummaryQuery(selectedDate);
     const visibleCalendarMonthKey = useMemo(
@@ -306,6 +307,58 @@ const DiaryScreen: React.FC = () => {
             setToastMsg("Couldn't load your activity calories.");
         }
     }, [workoutHistoryQuery.isError, stepCaloriesQuery.isError]);
+
+    useEffect(function () {
+        let isMounted = true;
+
+        void getLocalOnboardingPlan().then(function (plan) {
+            if (isMounted) {
+                setLocalPlan(plan);
+            }
+        });
+
+        return function () {
+            isMounted = false;
+        };
+    }, []);
+
+    useEffect(function () {
+        if (
+            appliedLocalPlanRef.current ||
+            !token ||
+            !localPlan ||
+            selectedDate !== getLocalDateKey() ||
+            nutritionQuery.isLoading ||
+            nutritionQuery.isError ||
+            setCalorieGoalMutation.isPending
+        ) {
+            return;
+        }
+
+        if (calorieGoal > 0) {
+            appliedLocalPlanRef.current = true;
+            return;
+        }
+
+        appliedLocalPlanRef.current = true;
+        void setCalorieGoalMutation.mutateAsync({
+            calories: localPlan.calorieGoal,
+            protein: localPlan.proteinGoal,
+            carbs: localPlan.carbsGoal,
+            fat: localPlan.fatGoal,
+            effectiveDate: selectedDate,
+        }).catch(function () {
+            appliedLocalPlanRef.current = false;
+        });
+    }, [
+        calorieGoal,
+        localPlan,
+        nutritionQuery.isError,
+        nutritionQuery.isLoading,
+        selectedDate,
+        setCalorieGoalMutation,
+        token,
+    ]);
 
     const handleRetry = () => {
         void diaryQuery.refetch();

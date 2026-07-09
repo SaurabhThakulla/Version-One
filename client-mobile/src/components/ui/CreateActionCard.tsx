@@ -320,7 +320,7 @@ export default function CreateActionCard({
 
                     <KeyboardAvoidingView
                         style={modalStyles.keyboardAvoid}
-                        behavior={Platform.OS === "ios" ? "padding" : "height"}
+                        behavior={Platform.OS === "ios" ? "padding" : undefined}
                         pointerEvents="box-none"
                     >
                         <View style={modalStyles.sheet}>
@@ -757,6 +757,7 @@ const modalStyles = createThemedStyles((colors) => ({
         maxHeight: "88%",
         paddingTop: spacing.md,
         flexDirection: "column",
+        overflow: "hidden",
     },
     header: {
         flexDirection: "row",
@@ -807,6 +808,7 @@ const modalStyles = createThemedStyles((colors) => ({
     },
     body: {
         paddingHorizontal: spacing.lg,
+        flexShrink: 1,
     },
     bodyContent: {
         paddingBottom: spacing.lg,

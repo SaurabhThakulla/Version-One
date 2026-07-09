@@ -34,6 +34,7 @@ import {
     readStoredStepsForDateKey,
 } from "../../services/health/stepHistory";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
@@ -280,11 +281,15 @@ export default function StepCounterScreen() {
     const isSelectedDateToday = isSameLocalDay(selectedDate, new Date());
 
     const loadStepGoal = useCallback(async () => {
-        const storedGoal = await AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY);
+        const [storedGoal, localPlan] = await Promise.all([
+            AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+            getLocalOnboardingPlan(),
+        ]);
         const parsedGoal = storedGoal === null ? NaN : Number(storedGoal);
+        const planGoal = localPlan?.stepGoal ?? DEFAULT_STEP_GOAL;
         const nextGoal = Number.isFinite(parsedGoal)
             ? Math.min(MAX_STEP_GOAL, Math.max(MIN_STEP_GOAL, Math.round(parsedGoal)))
-            : DEFAULT_STEP_GOAL;
+            : Math.min(MAX_STEP_GOAL, Math.max(MIN_STEP_GOAL, Math.round(planGoal)));
 
         stepGoalRef.current = nextGoal;
         setStepGoal(nextGoal);

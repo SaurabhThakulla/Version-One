@@ -22,6 +22,7 @@ import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/us
 import { useHydrationQuery } from "../hooks/queries/useHydrationQuery";
 import { useWorkoutHistoryQuery } from "../hooks/queries/useWorkoutQuery";
 import { useAuthStore } from "../store/authStore";
+import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
 import { getLocalDateKey } from "../utils/date";
 import { readStoredStepsForDateKey } from "../services/health/stepHistory";
@@ -115,23 +116,40 @@ export default function QuickActionModal({
     const [isClosing, setIsClosing] = useState(false);
     const [todaySteps, setTodaySteps] = useState(0);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
+    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const backdropOpacity = useRef(new Animated.Value(0)).current;
     const sheetTranslateY = useRef(new Animated.Value(280)).current;
 
     const refreshStepSnapshot = useCallback(async () => {
-        const [storedSteps, storedGoal] = await Promise.all([
+        const [storedSteps, storedGoal, plan] = await Promise.all([
             readStoredStepsForDateKey(todayDate),
             AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+            getLocalOnboardingPlan(),
         ]);
         const parsedGoal = Number(storedGoal);
+        const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
 
         setTodaySteps(storedSteps);
         setStepGoal(
             Number.isFinite(parsedGoal) && parsedGoal > 0
                 ? Math.round(parsedGoal)
-                : DEFAULT_STEP_GOAL
+                : fallbackStepGoal
         );
     }, [todayDate]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void getLocalOnboardingPlan().then((plan) => {
+            if (isMounted) {
+                setLocalPlan(plan);
+            }
+        });
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (!visible) {
@@ -254,7 +272,7 @@ export default function QuickActionModal({
     const mealScanLeftText = mealScanUsage
         ? formatScanCount(mealScanUsage.remaining)
         : "Scans left";
-    const hydrationGoal = hydration?.goalMl ?? 2500;
+    const hydrationGoal = hydration?.goalMl ?? localPlan?.hydrationGoalMl ?? 2500;
     const hydrationIntake = hydration?.intakeMl ?? 0;
     const hydrationDots = 8;
     const hydrationActiveDots = Math.max(

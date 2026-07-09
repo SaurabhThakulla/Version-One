@@ -394,39 +394,67 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         ? "--"
         : formattedCaloriesRemaining;
     const nutritionCardRemainingLabel = calorieGoal > 0 ? "remaining calories" : "set calorie goal";
-    const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
+    const planHydrationGoalMl = localPlan?.hydrationGoalMl ?? 0;
+    const hydrationGoalMl = hydration?.goalMl && hydration.goalMl > 0
+        ? hydration.goalMl
+        : planHydrationGoalMl;
+    const hydrationProgress = hydrationGoalMl > 0
+        ? Math.max(
+            0,
+            Math.min(
+                hydration?.progressPercent ?? Math.round(((hydration?.intakeMl ?? 0) / hydrationGoalMl) * 100),
+                100
+            )
+        )
+        : 0;
     const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
     const hydrationGoalText = hydrationLoading
         ? "syncing"
-        : hydration?.goalMl
-            ? `of ${formatLiters(hydration.goalMl)} L`
+        : hydrationGoalMl > 0
+            ? `of ${formatLiters(hydrationGoalMl)} L`
             : "set goal";
     const hydrationMetaText = hydrationLoading
         ? "Syncing water"
-        : hydration?.goalMl
+        : hydrationGoalMl > 0
             ? `${hydrationProgress}% hydrated`
             : "Set your goal";
 
     const loadTodaySteps = useCallback(async () => {
         try {
-            const [rawSteps, rawGoal] = await Promise.all([
+            const [rawSteps, rawGoal, plan] = await Promise.all([
                 AsyncStorage.getItem(getStepStorageKey()),
                 AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+                getLocalOnboardingPlan(),
             ]);
 
             const parsedSteps = rawSteps != null ? Number(rawSteps) : NaN;
             const parsedGoal = rawGoal != null ? Number(rawGoal) : NaN;
+            const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
 
             setTodaySteps(Number.isFinite(parsedSteps) ? Math.max(0, Math.round(parsedSteps)) : null);
             setStepGoal(
                 Number.isFinite(parsedGoal) && parsedGoal > 0
                     ? Math.round(parsedGoal)
-                    : DEFAULT_STEP_GOAL
+                    : fallbackStepGoal
             );
         } catch {
             setTodaySteps(null);
             setStepGoal(DEFAULT_STEP_GOAL);
         }
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void getLocalOnboardingPlan().then((plan) => {
+            if (isMounted) {
+                setLocalPlan(plan);
+            }
+        });
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
     useEffect(() => {
@@ -593,7 +621,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         Let's crush your goals today
                     </Text>
 
-                    {isAdmin ? (
+                    {/* {isAdmin ? ( */}
                         <TouchableOpacity
                             activeOpacity={0.86}
                             style={styles.adminOnboardingButton}
@@ -608,7 +636,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 View onboarding
                             </Text>
                         </TouchableOpacity>
-                    ) : null}
+                    {/* ) : null} */}
                 </View>
 
                 <View style={styles.heroCard}>

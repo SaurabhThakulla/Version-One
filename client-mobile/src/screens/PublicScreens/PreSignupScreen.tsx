@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import type { ImageSourcePropType } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -16,6 +17,10 @@ import type { ColorScheme } from "../../styling/theme";
 
 const appLogo = require("../../../assets/logo.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
+const onboardingCategoryTasksImage = require("../../../assets/onboarding-category-tasks.webp");
+const onboardingQuickActionImage = require("../../../assets/onboarding-quick-action.webp");
+const onboardingMealImage = require("../../../assets/onboarding-meal.webp");
+const onboardingStepsImage = require("../../../assets/onboarding-steps.webp");
 const PICKER_ITEM_HEIGHT = 44;
 const PICKER_VISIBLE_ITEMS = 5;
 
@@ -71,6 +76,7 @@ type ProductShowcase = {
     label: string;
     title: string;
     subtitle: string;
+    image: ImageSourcePropType;
     icon: IconName;
     metric: string;
     metricLabel: string;
@@ -92,13 +98,6 @@ const steps: StepKey[] = [
     "height",
     "weight",
     "activity",
-    "fitness",
-    "workouts",
-    "diet",
-    "tracking",
-    "challenge",
-    "usedApps",
-    "frustration",
     "whyAuraFix",
     "proof",
     "workoutShowcase",
@@ -110,10 +109,8 @@ const steps: StepKey[] = [
     "ready",
 ];
 
-function getVisibleSteps(hasUsedOtherApps: boolean | null) {
-    return hasUsedOtherApps === false
-        ? steps.filter((step) => step !== "frustration")
-        : steps;
+function getVisibleSteps() {
+    return steps;
 }
 
 const themeOptions: Array<{ key: ColorScheme; title: string; subtitle: string; icon: IconName }> = [
@@ -244,40 +241,44 @@ const buildingProgressTexts = [
 
 const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
     workoutShowcase: {
-        label: "Workout tracking",
-        title: "Log training without slowing down",
-        subtitle: "Keep workouts structured, simple, and easy to repeat at home or in the gym.",
-        icon: "barbell-outline",
-        metric: "4x",
-        metricLabel: "weekly plan",
-        chips: ["Splits", "History", "Progress"],
+        label: "Goal organization",
+        title: "Organize your goals",
+        subtitle: "Create categories and keep every task organized in one place.",
+        image: onboardingCategoryTasksImage,
+        icon: "grid-outline",
+        metric: "2",
+        metricLabel: "simple steps",
+        chips: ["Categories", "Tasks", "Habits"],
     },
     stepsShowcase: {
-        label: "Steps tracking",
-        title: "Turn daily movement into momentum",
-        subtitle: "See step progress clearly and keep everyday activity part of the routine.",
-        icon: "footsteps-outline",
-        metric: "8k",
-        metricLabel: "daily target",
-        chips: ["Today", "Goal", "Streak"],
+        label: "Quick actions",
+        title: "Everything in one tap",
+        subtitle: "Use the plus button to log food, scan meals, start workouts, hydrate, and more.",
+        image: onboardingQuickActionImage,
+        icon: "add-circle-outline",
+        metric: "+",
+        metricLabel: "quick access",
+        chips: ["Food", "Workout", "Water"],
     },
     hydrationShowcase: {
-        label: "Hydration tracking",
-        title: "Stay on top of water intake",
-        subtitle: "Use simple taps and clear progress to make hydration easier to maintain.",
-        icon: "water-outline",
-        metric: "2.6L",
-        metricLabel: "smart goal",
-        chips: ["Quick add", "Progress", "Reminders"],
+        label: "Meal logging",
+        title: "Log meals in seconds",
+        subtitle: "Scan food or search any meal to get calories, macros, and health score instantly.",
+        image: onboardingMealImage,
+        icon: "restaurant-outline",
+        metric: "AI",
+        metricLabel: "estimates",
+        chips: ["Calories", "Macros", "Health"],
     },
     habitsShowcase: {
-        label: "Habit tracking",
-        title: "Build routines that actually stick",
-        subtitle: "Track small habits with a clean daily view and focus on consistency.",
-        icon: "calendar-outline",
-        metric: "7d",
-        metricLabel: "streak focus",
-        chips: ["Tasks", "Habits", "Wins"],
+        label: "Steps tracking",
+        title: "Steps tracking",
+        subtitle: "Track steps, distance, calories, and daily progress from your activity screen.",
+        image: onboardingStepsImage,
+        icon: "footsteps-outline",
+        metric: "10k",
+        metricLabel: "daily goal",
+        chips: ["Goal", "Distance", "Insights"],
     },
 };
 
@@ -633,10 +634,11 @@ export default function PreSignupScreen() {
     const isAnimatingRef = useRef(false);
 
     const currentStep = steps[stepIndex];
-    const visibleSteps = useMemo(() => getVisibleSteps(triedApps), [triedApps]);
+    const visibleSteps = useMemo(() => getVisibleSteps(), []);
     const currentVisibleIndex = Math.max(0, visibleSteps.indexOf(currentStep));
     const primaryGoal = goalsSelected[0] ?? null;
     const selectedGoal = goals.find((item) => item.key === primaryGoal);
+    const selectedActivity = activityOptions.find((item) => item.key === activity);
     const selectedGoalTitles = goals
         .filter((item) => goalsSelected.includes(item.key))
         .map((item) => item.title);
@@ -661,6 +663,7 @@ export default function PreSignupScreen() {
         const effectiveSex = sex ?? "other";
         const hasWeightLossGoal = primaryGoal === "loseFat";
         const hasStrengthGoal = primaryGoal === "gainMuscle" || primaryGoal === "strength";
+        const hasEnduranceGoal = primaryGoal === "endurance";
         const activityFactor = effectiveActivity === "sedentary" ? 1.2 : effectiveActivity === "light" ? 1.375 : effectiveActivity === "moderate" ? 1.55 : 1.725;
         const baseBmr = effectiveSex === "female"
             ? 10 * weightKg + 6.25 * heightCm - 5 * age - 161
@@ -674,8 +677,10 @@ export default function PreSignupScreen() {
         const fatGoal = Math.round((calorieGoal * 0.25) / 9);
         const carbsGoal = Math.max(80, Math.round((calorieGoal - proteinGoal * 4 - fatGoal * 9) / 4));
         const hydrationGoalMl = Math.round(Math.max(2200, weightKg * 35 + (effectiveActivity === "very" ? 500 : effectiveActivity === "moderate" ? 350 : effectiveActivity === "light" ? 200 : 0)) / 100) * 100;
+        const baseStepGoal = effectiveActivity === "sedentary" ? 7000 : effectiveActivity === "light" ? 8000 : effectiveActivity === "moderate" ? 10000 : 12000;
+        const stepGoal = Math.min(15000, baseStepGoal + (hasEnduranceGoal ? 2000 : 0));
 
-        return { calorieGoal, proteinGoal, carbsGoal, fatGoal, hydrationGoalMl };
+        return { calorieGoal, proteinGoal, carbsGoal, fatGoal, hydrationGoalMl, stepGoal };
     }, [activity, age, heightCm, primaryGoal, sex, weightKg]);
 
     const selectionHaptic = () => {
@@ -863,16 +868,9 @@ export default function PreSignupScreen() {
         if (currentStep === "sex") return sex !== null;
         if (currentStep === "goal") return goalsSelected.length > 0;
         if (currentStep === "activity") return activity !== null;
-        if (currentStep === "fitness") return fitnessLevel !== null;
-        if (currentStep === "workouts") return workoutTypes.length > 0;
-        if (currentStep === "diet") return dietPreferences.length > 0;
-        if (currentStep === "tracking") return trackingPreferences.length > 0;
-        if (currentStep === "challenge") return challenges.length > 0;
-        if (currentStep === "usedApps") return triedApps !== null;
-        if (currentStep === "frustration") return frustrations.length > 0;
         if (currentStep === "building") return false;
         return true;
-    }, [activity, challenges.length, currentStep, dietPreferences.length, fitnessLevel, frustrations.length, goalsSelected.length, sex, trackingPreferences.length, triedApps, workoutTypes.length]);
+    }, [activity, currentStep, goalsSelected.length, sex]);
 
     const goNext = () => {
         if (!canContinue || isAnimatingRef.current) return;
@@ -1389,20 +1387,16 @@ export default function PreSignupScreen() {
         showcaseKey: ProductShowcaseKey
     ) => {
         const showcase = productShowcases[showcaseKey];
-        const visual = productShowcaseVisuals[showcaseKey];
 
         return (
             <View style={styles.screenBlock}>
                 <View style={styles.productShowcaseCard}>
                     <View style={styles.productShowcasePreview}>
-                        <ProductPhoneMockup showcase={showcase} visual={visual} />
-                    </View>
-                    <View style={styles.productShowcaseChips}>
-                        {showcase.chips.map((chip) => (
-                            <View key={chip} style={styles.productShowcaseChip}>
-                                <Text style={styles.productShowcaseChipText}>{chip}</Text>
-                            </View>
-                        ))}
+                        <Image
+                            source={showcase.image}
+                            style={styles.productShowcaseImage}
+                            resizeMode="contain"
+                        />
                     </View>
                 </View>
                 <StepHeader
@@ -1506,14 +1500,15 @@ export default function PreSignupScreen() {
                     <MiniMetric icon="flame-outline" label="Calories" value={`${planSummary.calorieGoal}`} />
                     <MiniMetric icon="barbell-outline" label="Protein" value={`${planSummary.proteinGoal}g`} />
                     <MiniMetric icon="water-outline" label="Water" value={`${(planSummary.hydrationGoalMl / 1000).toFixed(1)}L`} />
+                    <MiniMetric icon="footsteps-outline" label="Steps" value={planSummary.stepGoal.toLocaleString()} />
                 </View>
             </View>
             <View style={styles.reviewList}>
                 <ReviewRow icon="flag-outline" label="Goal" value={selectedGoalTitles.join(", ") || "Stay Healthy"} />
-                <ReviewRow icon={selectedFitnessLevel?.icon ?? "trophy-outline"} label="Fitness Level" value={selectedFitnessLevel?.title ?? "Beginner"} />
-                <ReviewRow icon="barbell-outline" label="Workout Types" value={selectedWorkoutTitles.join(", ")} />
-                <ReviewRow icon="nutrition-outline" label="Diet Preference" value={selectedDietTitles.join(", ") || "No Preference"} />
-                <ReviewRow icon="analytics-outline" label="Tracking Preferences" value={selectedTrackingTitles.join(", ")} />
+                <ReviewRow icon={selectedActivity?.icon ?? "accessibility-outline"} label="Activity Level" value={selectedActivity?.title ?? "Moderately Active"} />
+                <ReviewRow icon="nutrition-outline" label="Nutrition Target" value={`${planSummary.calorieGoal} kcal, ${planSummary.proteinGoal}g protein`} />
+                <ReviewRow icon="water-outline" label="Hydration Goal" value={`${(planSummary.hydrationGoalMl / 1000).toFixed(1)} L daily`} />
+                <ReviewRow icon="footsteps-outline" label="Step Goal" value={`${planSummary.stepGoal.toLocaleString()} steps daily`} />
             </View>
             <View style={styles.reviewNote}>
                 <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
@@ -1699,7 +1694,7 @@ const styles = createThemedStyles((colors) => ({
     macroLabel: { marginTop: 5, color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 11 },
     macroValue: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 16 },
     productShowcaseCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: colors.accentSoft, shadowColor: colors.accent, shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
-    productShowcasePreview: { height: 356, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    productShowcasePreview: { width: "100%", aspectRatio: 2 / 3, maxHeight: 520, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: "#F8FAFC", alignItems: "center", justifyContent: "center", overflow: "hidden" },
     productShowcaseImage: { width: "100%", height: "100%" },
     productPhoneShell: { width: 214, height: 330, borderRadius: 36, borderWidth: 3, borderColor: colors.borderStrong, backgroundColor: colors.inverseSurface, padding: 8, shadowColor: "#000000", shadowOpacity: 0.34, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } },
     productPhoneSideButtonLeft: { position: "absolute", left: -5, top: 90, width: 4, height: 36, borderRadius: 4, backgroundColor: colors.borderStrong },
@@ -1818,7 +1813,7 @@ const styles = createThemedStyles((colors) => ({
     reviewHeroCopy: { flex: 1, minWidth: 0 },
     reviewHeroLabel: { color: "rgba(255,255,255,0.58)", fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
     reviewHeroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 23 },
-    reviewMetricGrid: { flexDirection: "row", gap: 9 },
+    reviewMetricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
     reviewList: { gap: 9, marginTop: 12 },
     reviewRow: { minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 11, paddingHorizontal: 12 },
     reviewRowIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.1)", borderWidth: 1, borderColor: "rgba(96,165,250,0.3)" },

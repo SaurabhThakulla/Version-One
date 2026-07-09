@@ -126,6 +126,7 @@ export default function HydrationScreen() {
     const [isOnline, setIsOnline] = useState(true);
     const [offlineSaving, setOfflineSaving] = useState(false);
     const hydrationRef = useRef<Hydration | null>(null);
+    const appliedLocalPlanGoalRef = useRef(false);
     const loading = hydrationQuery.isLoading;
     const saving = setHydrationGoalMutation.isPending || offlineSaving;
 
@@ -265,8 +266,14 @@ export default function HydrationScreen() {
     }, [canUseOffline, hydrationQuery.data?.hydration, isOnline, userId]);
 
     useEffect(() => {
-        setGoalInput(hydration?.goalMl ? String(hydration.goalMl) : "");
-    }, [hydration?.goalMl]);
+        setGoalInput(
+            hydration?.goalMl
+                ? String(hydration.goalMl)
+                : localPlan?.hydrationGoalMl
+                    ? String(localPlan.hydrationGoalMl)
+                    : ""
+        );
+    }, [hydration?.goalMl, localPlan?.hydrationGoalMl]);
 
     useEffect(() => {
         if (hydrationQuery.isError) {
@@ -432,6 +439,52 @@ export default function HydrationScreen() {
             setOfflineSaving(false);
         }
     }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, token, userId]);
+
+    useEffect(() => {
+        const planGoal = localPlan?.hydrationGoalMl ?? 0;
+
+        if (
+            appliedLocalPlanGoalRef.current ||
+            !token ||
+            planGoal <= 0 ||
+            selectedDateKey !== getLocalDateKey() ||
+            hydrationQuery.isLoading ||
+            hydrationQuery.isError ||
+            saving
+        ) {
+            return;
+        }
+
+        if ((hydration?.goalMl ?? 0) > 0) {
+            appliedLocalPlanGoalRef.current = true;
+            return;
+        }
+
+        if (!isOnline && !canUseOffline) {
+            return;
+        }
+
+        appliedLocalPlanGoalRef.current = true;
+        const saveGoal = canUseOffline
+            ? savePremiumHydrationGoal(planGoal)
+            : setHydrationGoalMutation.mutateAsync(planGoal);
+
+        void saveGoal.catch(() => {
+            appliedLocalPlanGoalRef.current = false;
+        });
+    }, [
+        canUseOffline,
+        hydration?.goalMl,
+        hydrationQuery.isError,
+        hydrationQuery.isLoading,
+        isOnline,
+        localPlan?.hydrationGoalMl,
+        savePremiumHydrationGoal,
+        saving,
+        selectedDateKey,
+        setHydrationGoalMutation,
+        token,
+    ]);
 
     const flushHydration = useCallback(async () => {
         if (isFlushingRef.current || !token) return;
