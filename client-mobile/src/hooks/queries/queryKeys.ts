@@ -6,15 +6,29 @@ export const queryKeys = {
         },
     },
     categories: ["categories"] as const,
-    hydration: ["hydration"] as const,
+    hydration: {
+        all: ["hydration"] as const,
+        byDate: function (date?: string | null) {
+            return ["hydration", date ?? "today"] as const;
+        },
+        loggedDatesMonth: function (monthKey?: string | null) {
+            return ["hydration", "logged-dates", monthKey ?? "current"] as const;
+        },
+    },
     profile: ["profile", "detail-timeframes-v3"] as const,
     posts: ["posts"] as const,
+    postsFeed: function (feed: "all" | "following") {
+        return ["posts", "feed", feed] as const;
+    },
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
         byCategory: function (categoryId?: string | null, date?: string | null) {
             return ["tasks", "category", categoryId ?? "none", date ?? "today"] as const;
+        },
+        loggedDatesMonth: function (categoryId?: string | null, monthKey?: string | null) {
+            return ["tasks", "logged-dates", categoryId ?? "all", monthKey ?? "current"] as const;
         },
         summary: ["tasks", "summary"] as const,
     },
@@ -41,6 +55,9 @@ export const queryKeys = {
         nutritionSummaries: ["nutrition-summary"] as const,
         byDate: function (date?: string | null) {
             return ["food-diary", date ?? "today"] as const;
+        },
+        loggedDatesMonth: function (monthKey?: string | null) {
+            return ["food-diary", "logged-dates", monthKey ?? "current"] as const;
         },
         nutritionSummary: function (date?: string | null) {
             return ["nutrition-summary", date ?? "today"] as const;

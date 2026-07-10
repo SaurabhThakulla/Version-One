@@ -89,6 +89,7 @@ async function getAdminStats() {
     const startOfToday = new Date();
     startOfToday.setUTCHours(0, 0, 0, 0);
     const thirtyDaysAgo = new Date(Date.now() - 30 * MS_PER_DAY);
+    const userActivityAt = sql<Date>`coalesce(${users.lastActiveAt}, ${users.lastLoginAt})`;
 
     const [userRows, postRows, dailyActiveRows, monthlyActiveRows] = await Promise.all([
         db.select({ count: sql<number>`count(*)::int` }).from(users),
@@ -96,11 +97,11 @@ async function getAdminStats() {
         db
             .select({ count: sql<number>`count(*)::int` })
             .from(users)
-            .where(gte(users.lastLoginAt, startOfToday)),
+            .where(gte(userActivityAt, startOfToday)),
         db
             .select({ count: sql<number>`count(*)::int` })
             .from(users)
-            .where(gte(users.lastLoginAt, thirtyDaysAgo)),
+            .where(gte(userActivityAt, thirtyDaysAgo)),
     ]);
 
     return {

@@ -7,6 +7,7 @@ import type {
     FoodDiaryServingUnit,
     NutritionSummaryResponse,
 } from "../api/foodDiary";
+import { setCachedFoodDiaryLoggedDate } from "./foodDiaryLoggedDates";
 import { createClientMutationId, createLocalId, getSQLiteDb, nowIso } from "./sqlite";
 
 type MealType = FoodDiaryMeal["mealType"];
@@ -552,6 +553,7 @@ export async function createOfflineFoodLog(input: CreateOfflineFoodLogInput) {
             [createdAt, createdAt, cachedFood.localFoodId]
         );
     });
+    await setCachedFoodDiaryLoggedDate(input.userId, input.diaryDate, true);
 
     return toFoodDiaryMeal(row);
 }

@@ -78,10 +78,11 @@ export default createThemedStyles((colors) => {
     },
 
     datePill: {
-        height: 34,
+        minHeight: 34,
         minWidth: 72,
         borderRadius: 12,
         paddingHorizontal: 10,
+        paddingVertical: 7,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -92,6 +93,7 @@ export default createThemedStyles((colors) => {
     },
 
     datePillText: {
+        flexShrink: 1,
         color: diaryColors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
@@ -637,14 +639,19 @@ export default createThemedStyles((colors) => {
     },
 
     calendarCloseBtn: {
-        width: 34,
-        height: 34,
-        borderRadius: 11,
+        width: 40,
+        height: 40,
+        borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: diaryColors.elevated,
+        backgroundColor: diaryColors.actionBg,
         borderWidth: 1,
-        borderColor: diaryColors.borderSoft,
+        borderColor: diaryColors.actionBorder,
+        shadowColor: diaryColors.actionText,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+        elevation: 2,
     },
 
     calendarControls: {
@@ -706,7 +713,7 @@ export default createThemedStyles((colors) => {
 
     calendarDay: {
         width: "14.285%",
-        height: 40,
+        minHeight: 40,
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 12,
@@ -723,6 +730,11 @@ export default createThemedStyles((colors) => {
         backgroundColor: colors.accentSoft,
     },
 
+    calendarDayLogged: {
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
+    },
+
     calendarDaySelected: {
         backgroundColor: colors.accent,
         borderColor: colors.accent,
@@ -737,6 +749,10 @@ export default createThemedStyles((colors) => {
 
     calendarDayMutedText: {
         color: diaryColors.muted,
+    },
+
+    calendarDayLoggedText: {
+        color: diaryColors.selectedText,
     },
 
     calendarDaySelectedText: {
@@ -909,4 +925,3 @@ export default createThemedStyles((colors) => {
     },
     };
 });
-

@@ -22,6 +22,8 @@ import {
 import { useAuthStore } from "../store/authStore";
 import { queryKeys } from "./queries/queryKeys";
 import { useAdEligibility } from "./useAdEligibility";
+import { syncLoggedDatesMonthCache } from "../utils/loggedDatesCache";
+import { applyXpRewardToProfileCache } from "../utils/xpReward";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -101,8 +103,16 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         );
                         await saveHydrationMirror(userId, response.hydration);
                         queryClient.setQueryData(
-                            [...queryKeys.hydration, response.hydration.entryDate],
+                            queryKeys.hydration.byDate(response.hydration.entryDate),
                             response
+                        );
+                        syncLoggedDatesMonthCache(
+                            queryClient,
+                            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
+                            userId,
+                            "hydration",
+                            response.hydration.entryDate,
+                            response.hydration.intakeMl > 0
                         );
                         continue;
                     }
@@ -120,8 +130,16 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     await markHydrationLogSynced(log.clientMutationId, response.hydration.id);
                     await saveHydrationMirror(userId, response.hydration);
                     queryClient.setQueryData(
-                        [...queryKeys.hydration, response.hydration.entryDate],
+                        queryKeys.hydration.byDate(response.hydration.entryDate),
                         response
+                    );
+                    syncLoggedDatesMonthCache(
+                        queryClient,
+                        queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
+                        userId,
+                        "hydration",
+                        response.hydration.entryDate,
+                        response.hydration.intakeMl > 0
                     );
                 } catch (error) {
                     console.warn("Hydration offline sync failed:", error);
@@ -140,6 +158,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         queryKeys.foodDiary.byDate(log.diaryDate),
                         response
                     );
+                    applyXpRewardToProfileCache(queryClient, response.xpReward);
                     void queryClient.invalidateQueries({
                         queryKey: queryKeys.foodDiary.nutritionSummary(log.diaryDate),
                     });
@@ -152,7 +171,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
 
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
 

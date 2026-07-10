@@ -2,6 +2,11 @@ import express from "express";
 import type { Request, Response } from "express";
 import { z, ZodError } from "zod";
 
+import { db } from "../../db/index.js";
+import {
+    awardDailyXpReward,
+    formatXpRewardMessage,
+} from "../../services/daily-xp-reward.service.js";
 import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
@@ -139,11 +144,13 @@ searchAddFoodRouter.post("/diary/add-selected", async (req: Request, res: Respon
 
         const parsed = addSelectedSchema.parse(req.body);
         const result = await addSelectedFoodToDiary(userId, parsed);
+        const xpReward = await awardDailyXpReward(db, userId, "meal_log", parsed.diaryDate);
 
         return res.status(201).json({
             success: true,
-            message: "Selected food added to diary",
+            message: formatXpRewardMessage("Selected food added to diary", xpReward),
             data: result,
+            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {
@@ -172,17 +179,21 @@ searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response
             return res.status(401).json({ success: false, message: "Invalid user" });
         }
         const parsed = searchAddSchema.parse(req.body);
+        const diaryDate = parsed.diaryDate ?? getTodayKey();
         const result = await searchAndAddFoodToDiary(userId, {
             ...parsed,
-            diaryDate: parsed.diaryDate ?? getTodayKey(),
+            diaryDate,
         });
+        const xpReward = await awardDailyXpReward(db, userId, "meal_log", diaryDate);
+        const message = result.source === "open_food_facts"
+            ? "Open Food Facts product saved and added to diary"
+            : "Stored food added to diary";
 
         return res.status(201).json({
             success: true,
-            message: result.source === "open_food_facts"
-                ? "Open Food Facts product saved and added to diary"
-                : "Stored food added to diary",
+            message: formatXpRewardMessage(message, xpReward),
             data: result,
+            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {

@@ -23,7 +23,6 @@ import {
     Camera,
     CheckCircle,
     ChevronDown,
-    Mic,
     Plus,
     Search,
     SlidersHorizontal,
@@ -408,7 +407,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         if (!foodSearch.isOnline) {
             if (!canUseOffline || !userId) {
-                setFeedback("Offline mode is available in Premium.");
+                setFeedback("Offline mode is available with a coin pass.");
                 return;
             }
 
@@ -496,7 +495,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             setFeedback(
                 canUseOffline
                     ? "Saved meals are not available offline yet."
-                    : "Offline mode is available in Premium."
+                    : "Offline mode is available with a coin pass."
             );
             return;
         }
@@ -519,10 +518,6 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         } catch (error) {
             setFeedback(getErrorMessage(error, "Could not add this meal."));
         }
-    };
-
-    const showComingSoon = (feature: string) => {
-        setFeedback(`${feature} is not connected yet.`);
     };
 
     useEffect(() => {
@@ -996,15 +991,6 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                        style={[styles.quickActionCard, styles.quickActionSpeak]}
-                        activeOpacity={0.88}
-                        onPress={() => showComingSoon("Speak")}
-                    >
-                        <Mic color={colors.danger} size={24} strokeWidth={2.2} />
-                        <Text style={[styles.quickActionTitle, styles.quickActionSpeakText]}>Speak</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
                         style={[styles.quickActionCard, styles.quickActionPhoto]}
                         activeOpacity={0.88}
                         onPress={() => navigation.navigate("MealScanScreen", {
@@ -1417,9 +1403,6 @@ const styles = createThemedStyles((colors) => ({
     quickActionScan: {
         backgroundColor: colors.successSoft,
     },
-    quickActionSpeak: {
-        backgroundColor: colors.dangerSoft,
-    },
     quickActionPhoto: {
         backgroundColor: colors.accentSoft,
     },
@@ -1430,9 +1413,6 @@ const styles = createThemedStyles((colors) => ({
     },
     quickActionScanText: {
         color: colors.success,
-    },
-    quickActionSpeakText: {
-        color: colors.danger,
     },
     quickActionPhotoText: {
         color: colors.accent,

@@ -14,12 +14,16 @@ import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
 import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
+import FollowListModal from "../../components/profile/FollowListModal";
 import TopToast from "../../components/TopToast";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { DetailChartCard } from "./ProfileScreen";
+import { followUser, unfollowUser, type FollowKind } from "../../api/follows";
+import { queryClient } from "../../lib/queryClient";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
@@ -79,7 +83,7 @@ function LockedDetailCard({
                     style={styles.lockedDetailButton}
                     onPress={onUpgradePress}
                 >
-                    <Text style={styles.lockedDetailButtonText}>Premium</Text>
+                    <Text style={styles.lockedDetailButtonText}>Coin pass</Text>
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -98,6 +102,8 @@ export default function UserProfileScreen() {
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [followPending, setFollowPending] = useState(false);
+    const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const hasLoadedProfileRef = useRef(false);
 
     const fetchProfile = useCallback(async (showLoading = !hasLoadedProfileRef.current) => {
@@ -131,6 +137,29 @@ export default function UserProfileScreen() {
     );
 
     const displayName = profile?.username ?? initialUsername ?? "User";
+
+    const handleToggleFollow = async () => {
+        if (!token || !profile || profile.isOwnProfile || followPending) return;
+
+        setFollowPending(true);
+        try {
+            const response = profile.isFollowing
+                ? await unfollowUser(token, profile.id)
+                : await followUser(token, profile.id);
+            setProfile((current) => current ? {
+                ...current,
+                isFollowing: response.isFollowing,
+                followersCount: response.followersCount,
+                followingCount: response.followingCount,
+            } : current);
+            setToastMsg(response.isFollowing ? `Following ${displayName}` : `Unfollowed ${displayName}`);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
+        } catch {
+            setToastMsg("Could not update follow status.");
+        } finally {
+            setFollowPending(false);
+        }
+    };
 
     const renderHeader = () => (
         <View style={styles.topBar}>
@@ -181,6 +210,8 @@ export default function UserProfileScreen() {
         month: "long",
         year: "numeric",
     });
+    const followersCount = profile.followersCount ?? 0;
+    const followingCount = profile.followingCount ?? 0;
 
     // Weekly activity chart values (only when accessible)
     const activityMap: Record<string, number> = {};
@@ -198,8 +229,8 @@ export default function UserProfileScreen() {
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
     const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
     const lockedDetailSubtitle = isTargetNotPremium
-        ? "This user doesn't have premium."
-        : "Premium members can view another profile's detailed balance.";
+        ? "This user does not have an active coin pass."
+        : "Coin pass users can view another profile's detailed balance.";
     const handleUpgradePress = () => {
         navigation.navigate("Main", { initialTab: "Shop" });
     };
@@ -212,36 +243,70 @@ export default function UserProfileScreen() {
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
-                <ProfileCard
-                    username={displayName}
-                    role={profile.role}
-                    avatarUrl={profile.avatarUrl}
-                    bannerUrl={profile.bannerUrl}
-                    activeFrame={profile.activeFrame}
-                    initials={getInitials(displayName)}
-                    level={profile.level}
-                    streak={profile.currentStreak}
-                    eyebrow="Profile"
-                    detailText={`Joined ${joinedLabel}`}
-                />
+                <View style={styles.profileSocialGroup}>
+                    <ProfileCard
+                        username={displayName}
+                        role={profile.role}
+                        avatarUrl={profile.avatarUrl}
+                        bannerUrl={profile.bannerUrl}
+                        activeFrame={profile.activeFrame}
+                        initials={getInitials(displayName)}
+                        level={profile.level}
+                        streak={profile.currentStreak}
+                        eyebrow="Profile"
+                        detailText={`Joined ${joinedLabel}`}
+                        rightAction={!profile.isOwnProfile ? (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={profile.isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
+                                activeOpacity={0.84}
+                                disabled={followPending}
+                                style={[
+                                    styles.followButton,
+                                    profile.isFollowing && styles.followingButton,
+                                ]}
+                                onPress={() => void handleToggleFollow()}
+                            >
+                                <Ionicons
+                                    name={profile.isFollowing ? "checkmark" : "person-add-outline"}
+                                    size={15}
+                                    color={profile.isFollowing ? "#FFFFFF" : colors.onAccent}
+                                />
+                                <Text style={[
+                                    styles.followButtonText,
+                                    profile.isFollowing && styles.followingButtonText,
+                                ]}>
+                                    {followPending ? "Please wait" : profile.isFollowing ? "Following" : "Follow"}
+                                </Text>
+                            </TouchableOpacity>
+                        ) : undefined}
+                    />
+
+                    <View style={styles.followStats}>
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${followersCount} followers`}
+                            onPress={() => setFollowListKind("followers")}
+                        >
+                            <Text style={styles.followStatValue}>{followersCount}</Text>
+                            <Text style={styles.followStatLabel}>Followers</Text>
+                        </TouchableOpacity>
+                        <View style={styles.followStatDivider} />
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${followingCount} following`}
+                            onPress={() => setFollowListKind("following")}
+                        >
+                            <Text style={styles.followStatValue}>{followingCount}</Text>
+                            <Text style={styles.followStatLabel}>Following</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
 
                 {profile.isAccessible ? (
                     <>
-                        {/* Stats grid */}
-                        <View style={styles.statsGrid}>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.currentStreak}</Text>
-                                <Text style={styles.statLabel}>Current streak</Text>
-                            </View>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.longestStreak ?? 0}</Text>
-                                <Text style={styles.statLabel}>Longest streak</Text>
-                            </View>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.tasksDoneToday ?? 0}</Text>
-                                <Text style={styles.statLabel}>Tasks today</Text>
-                            </View>
-                        </View>
 
                         {/* XP progress */}
                         <View style={styles.sectionCard}>
@@ -269,7 +334,7 @@ export default function UserProfileScreen() {
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
-                                    onUpgradePress={() => setToastMsg("This User Dont have premium access.")}
+                                    onUpgradePress={() => setToastMsg("This user does not have an active coin pass.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                 />
 
@@ -284,7 +349,7 @@ export default function UserProfileScreen() {
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
-                                    onUpgradePress={() => setToastMsg("You don't have premium access.")}
+                                    onUpgradePress={() => setToastMsg("Use a coin pass to view this detail.")}
                                 />
                             </>
                         ) : (
@@ -337,6 +402,22 @@ export default function UserProfileScreen() {
                     </View>
                 )}
             </SmoothScrollView>
+            <FollowListModal
+                visible={followListKind !== null}
+                token={token}
+                userId={profile.id}
+                kind={followListKind ?? "followers"}
+                onClose={() => setFollowListKind(null)}
+                onUserPress={(followUserItem) => {
+                    setFollowListKind(null);
+                    if (followUserItem.userId !== profile.id) {
+                        navigation.push("UserProfile", {
+                            userId: followUserItem.userId,
+                            username: followUserItem.username,
+                        });
+                    }
+                }}
+            />
         </SafeAreaView>
     );
 }
@@ -400,6 +481,62 @@ const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 0,
         paddingBottom: 40,
         gap: 14,
+    },
+    profileSocialGroup: {
+        marginBottom: 0,
+    },
+    followButton: {
+        minHeight: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingHorizontal: 12,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+    },
+    followingButton: {
+        backgroundColor: "rgba(0, 0, 0, 0.48)",
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.42)",
+    },
+    followButtonText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+    followingButtonText: {
+        color: "#FFFFFF",
+    },
+    followStats: {
+        marginTop: -12,
+        minHeight: 64,
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    followStatButton: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 3,
+    },
+    followStatDivider: {
+        width: 1,
+        height: 30,
+        backgroundColor: colors.border,
+    },
+    followStatValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+    },
+    followStatLabel: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
     },
 
     heroCard: {

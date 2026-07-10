@@ -17,6 +17,8 @@ import {
 } from "../../db/workout.schema.js";
 import { workoutSessionFinishSchema } from "../../utils/workout.zod.js";
 
+export type WorkoutTrackingType = "strength" | "cardio";
+
 export type WorkoutSplitDetail = {
     id: string;
     title: string;
@@ -26,6 +28,7 @@ export type WorkoutSplitDetail = {
     exercises: Array<{
         id: string;
         exerciseCatalogId: string | null;
+        trackingType: WorkoutTrackingType;
         title: string;
         targetMuscle: string;
         orderIndex: number;
@@ -34,6 +37,8 @@ export type WorkoutSplitDetail = {
             setNumber: number;
             reps: number;
             weight: number;
+            distanceKm: number;
+            durationMinutes: number;
             createdAt: Date;
         }>;
         createdAt: Date;
@@ -45,12 +50,15 @@ export type NormalizedFinishSet = {
     setNumber: number;
     reps: number;
     weight: number;
+    distanceKm: number;
+    durationMinutes: number;
     isCompleted: boolean;
 };
 
 export type NormalizedFinishExercise = {
     workoutExerciseId: string | null;
     exerciseCatalogId: string | null;
+    trackingType: WorkoutTrackingType;
     nameSnapshot: string;
     targetMuscle: string;
     orderIndex: number;
@@ -60,6 +68,7 @@ export type NormalizedFinishExercise = {
 export type SnapshotExercise = {
     id: string;
     exerciseCatalogId: string | null;
+    trackingType: WorkoutTrackingType;
     title: string;
     targetMuscle: string;
     orderIndex: number;
@@ -68,6 +77,8 @@ export type SnapshotExercise = {
         setNumber: number;
         reps: number;
         weight: number;
+        distanceKm: number;
+        durationMinutes: number;
         completed: boolean;
     }>;
 };
@@ -80,6 +91,8 @@ export type WorkoutSnapshot = {
     totalSets: number;
     totalReps: number;
     totalVolume: number;
+    totalDistanceKm: number;
+    totalCardioMinutes: number;
     muscleGroups: Array<{
         name: string;
         sets: number;
@@ -91,6 +104,8 @@ export type WorkoutTotals = {
     totalSets: number;
     totalReps: number;
     totalVolume: number;
+    totalDistanceKm: number;
+    totalCardioMinutes: number;
 };
 
 export type DailySummaryTotals = {
@@ -127,6 +142,8 @@ export const isUniqueViolation = (error: unknown) =>
 const DEFAULT_MUSCLE_LABEL = "Unassigned";
 const getMuscleLabel = (targetMuscle: string | null | undefined) =>
     targetMuscle?.trim() || DEFAULT_MUSCLE_LABEL;
+const normalizeTrackingType = (trackingType: string | null | undefined): WorkoutTrackingType =>
+    trackingType === "cardio" ? "cardio" : "strength";
 
 export const getRangeStartDate = (range: "week" | "month" | "year") => {
     const date = new Date();
@@ -157,6 +174,8 @@ export const serializePlannedSet = (set: typeof workoutSets.$inferSelect) => ({
     setNumber: set.setNumber,
     reps: set.reps,
     weight: toNumber(set.weight),
+    distanceKm: toNumber(set.distanceKm),
+    durationMinutes: set.durationMinutes,
     createdAt: set.createdAt,
 });
 
@@ -177,21 +196,30 @@ export const calculateWorkoutTotals = (exercises: NormalizedFinishExercise[]): W
                 totals.totalSets += 1;
                 totals.totalReps += set.reps;
                 totals.totalVolume += set.reps * set.weight;
+                totals.totalDistanceKm += set.distanceKm;
+                totals.totalCardioMinutes += set.durationMinutes;
             });
 
             return totals;
         },
-        { totalSets: 0, totalReps: 0, totalVolume: 0 }
+        { totalSets: 0, totalReps: 0, totalVolume: 0, totalDistanceKm: 0, totalCardioMinutes: 0 }
     );
 };
 
 export const estimateCaloriesBurned = (durationMinutes: number, totals: WorkoutTotals) => {
-    if (durationMinutes === 0 && totals.totalVolume === 0) {
+    if (
+        durationMinutes === 0 &&
+        totals.totalVolume === 0 &&
+        totals.totalDistanceKm === 0 &&
+        totals.totalCardioMinutes === 0
+    ) {
         return 0;
     }
 
     return Math.round(
         durationMinutes * 6 +
+        totals.totalCardioMinutes * 4 +
+        totals.totalDistanceKm * 45 +
         Math.min(totals.totalVolume / 120, 180) +
         totals.totalSets * 2
     );
@@ -225,6 +253,8 @@ export const buildWorkoutSnapshot = (
         totalSets: totals.totalSets,
         totalReps: totals.totalReps,
         totalVolume: round2(totals.totalVolume),
+        totalDistanceKm: round2(totals.totalDistanceKm),
+        totalCardioMinutes: totals.totalCardioMinutes,
         muscleGroups: Array.from(muscleTotals, ([name, values]) => ({
             name,
             sets: round2(values.sets),
@@ -252,6 +282,24 @@ export const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSpl
         .where(eq(workoutSets.userId, userId))
         .orderBy(asc(workoutSets.setNumber), asc(workoutSets.createdAt));
 
+    const catalogIds = Array.from(new Set(
+        exercises
+            .map((exercise) => exercise.exerciseCatalogId)
+            .filter((id): id is string => Boolean(id))
+    ));
+    const catalogRows = catalogIds.length > 0
+        ? await db
+            .select({
+                id: exerciseCatalog.id,
+                trackingType: exerciseCatalog.trackingType,
+            })
+            .from(exerciseCatalog)
+            .where(inArray(exerciseCatalog.id, catalogIds))
+        : [];
+    const trackingTypeByCatalogId = new Map(
+        catalogRows.map((exercise) => [exercise.id, normalizeTrackingType(exercise.trackingType)])
+    );
+
     const setsByExerciseId = new Map<string, typeof sets>();
     sets.forEach((set) => {
         const current = setsByExerciseId.get(set.exerciseId) ?? [];
@@ -275,6 +323,9 @@ export const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSpl
         exercises: (exercisesBySplitId.get(split.id) ?? []).map((exercise) => ({
             id: exercise.id,
             exerciseCatalogId: exercise.exerciseCatalogId,
+            trackingType: exercise.exerciseCatalogId
+                ? trackingTypeByCatalogId.get(exercise.exerciseCatalogId) ?? "strength"
+                : "strength",
             title: exercise.title,
             targetMuscle: exercise.targetMuscle,
             orderIndex: exercise.orderIndex,
@@ -346,6 +397,26 @@ export const validateCatalogIds = async (exerciseIds: string[]) => {
         .where(inArray(exerciseCatalog.id, uniqueIds));
 
     return rows.length === uniqueIds.length;
+};
+
+export const getCatalogTrackingTypeMap = async (exerciseIds: string[]) => {
+    const uniqueIds = Array.from(new Set(exerciseIds));
+    if (uniqueIds.length === 0) {
+        return new Map<string, WorkoutTrackingType>();
+    }
+
+    const rows = await db
+        .select({
+            id: exerciseCatalog.id,
+            trackingType: exerciseCatalog.trackingType,
+        })
+        .from(exerciseCatalog)
+        .where(inArray(exerciseCatalog.id, uniqueIds));
+
+    return new Map(rows.map((exercise) => [
+        exercise.id,
+        normalizeTrackingType(exercise.trackingType),
+    ]));
 };
 
 export const getCatalogExercisesWithTargets = async (exerciseId?: string) => {
@@ -453,6 +524,13 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
         ))
         .orderBy(desc(workoutMuscleImpacts.volume));
 
+    const sessionCatalogIds = Array.from(new Set(
+        sessionExerciseRows
+            .map((exercise) => exercise.exerciseCatalogId)
+            .filter((id): id is string => Boolean(id))
+    ));
+    const sessionTrackingTypeByCatalogId = await getCatalogTrackingTypeMap(sessionCatalogIds);
+
     const setsBySessionExerciseId = new Map<string, typeof sessionSetRows>();
     sessionSetRows.forEach((set) => {
         const current = setsBySessionExerciseId.get(set.sessionExerciseId) ?? [];
@@ -477,9 +555,13 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
     return sessions.map((session) => {
         const exercises = (exercisesBySessionId.get(session.id) ?? []).map((exercise) => ({
             ...exercise,
+            trackingType: exercise.exerciseCatalogId
+                ? sessionTrackingTypeByCatalogId.get(exercise.exerciseCatalogId) ?? "strength"
+                : "strength",
             sets: (setsBySessionExerciseId.get(exercise.id) ?? []).map((set) => ({
                 ...set,
                 weight: toNumber(set.weight),
+                distanceKm: toNumber(set.distanceKm),
             })),
         }));
         const flatSets = exercises.flatMap((exercise) => exercise.sets);
@@ -487,6 +569,8 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
         const totalSets = completedSets.length;
         const totalReps = completedSets.reduce((sum, set) => sum + set.reps, 0);
         const totalVolume = completedSets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+        const totalDistanceKm = completedSets.reduce((sum, set) => sum + set.distanceKm, 0);
+        const totalCardioMinutes = completedSets.reduce((sum, set) => sum + set.durationMinutes, 0);
 
         return {
             ...serializeSession(session),
@@ -511,6 +595,8 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
             totalSets,
             totalReps,
             totalVolume: round2(totalVolume),
+            totalDistanceKm: round2(totalDistanceKm),
+            totalCardioMinutes,
         };
     });
 };
@@ -555,6 +641,7 @@ export const buildFinishExercises = async (
             return {
                 workoutExerciseId: exercise.workoutExerciseId ?? null,
                 exerciseCatalogId,
+                trackingType: "strength",
                 nameSnapshot: exercise.nameSnapshot,
                 targetMuscle: getMuscleLabel(plannedExercise?.targetMuscle),
                 orderIndex: exercise.orderIndex,
@@ -563,6 +650,8 @@ export const buildFinishExercises = async (
                     setNumber: set.setNumber,
                     reps: set.reps,
                     weight: set.weight,
+                    distanceKm: set.distanceKm,
+                    durationMinutes: set.durationMinutes,
                     isCompleted: set.isCompleted,
                 })),
             };
@@ -576,7 +665,17 @@ export const buildFinishExercises = async (
             return { error: "Catalog exercise not found" as const, exercises: [] };
         }
 
-        return { error: null, exercises: normalized };
+        const trackingTypeByCatalogId = await getCatalogTrackingTypeMap(catalogIds);
+
+        return {
+            error: null,
+            exercises: normalized.map((exercise) => ({
+                ...exercise,
+                trackingType: exercise.exerciseCatalogId
+                    ? trackingTypeByCatalogId.get(exercise.exerciseCatalogId) ?? "strength"
+                    : "strength",
+            })),
+        };
     }
 
     if (!session.splitId) {
@@ -595,16 +694,21 @@ export const buildFinishExercises = async (
         .map((exercise): NormalizedFinishExercise => ({
             workoutExerciseId: exercise.id,
             exerciseCatalogId: exercise.exerciseCatalogId,
+            trackingType: exercise.trackingType,
             nameSnapshot: exercise.title,
             targetMuscle: getMuscleLabel(exercise.targetMuscle),
             orderIndex: exercise.orderIndex,
             sets: exercise.sets
-                .filter((set) => completedIds ? completedIds.has(set.id) : set.reps > 0)
+                .filter((set) => completedIds
+                    ? completedIds.has(set.id)
+                    : set.reps > 0 || set.distanceKm > 0 || set.durationMinutes > 0)
                 .map((set) => ({
                     sourceSetId: set.id,
                     setNumber: set.setNumber,
                     reps: set.reps,
                     weight: set.weight,
+                    distanceKm: set.distanceKm,
+                    durationMinutes: set.durationMinutes,
                     isCompleted: true,
                 })),
         }))

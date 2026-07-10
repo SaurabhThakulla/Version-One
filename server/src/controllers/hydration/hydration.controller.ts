@@ -1,7 +1,7 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { ZodError } from "zod";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { z, ZodError } from "zod";
+import { and, asc, desc, eq, gt, lt, lte, gte, sql } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { waterHydration } from "../../db/hydration.schema.js";
@@ -13,6 +13,12 @@ export const hydrationRouter = express.Router();
 
 const WATER_STEP_ML = 200;
 const INCREMENT_ACTIONS = new Set(["increment", "increase", "add"]);
+const loggedDatesQuerySchema = z.object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+}).refine((query) => query.startDate <= query.endDate, {
+    message: "Invalid date range",
+});
 
 const getLatestHydrationGoal = async (
     userId: string,
@@ -126,6 +132,44 @@ const setWaterGoal = async (
 
     return updatedHydration!;
 };
+
+hydrationRouter.get("/logged-dates", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { startDate, endDate } = loggedDatesQuerySchema.parse(req.query);
+        const entries = await db
+            .select({ entryDate: waterHydration.entryDate })
+            .from(waterHydration)
+            .where(and(
+                eq(waterHydration.userId, userId),
+                gte(waterHydration.entryDate, startDate),
+                lte(waterHydration.entryDate, endDate),
+                gt(waterHydration.intakeMl, 0)
+            ))
+            .orderBy(asc(waterHydration.entryDate));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched logged hydration dates",
+            startDate,
+            endDate,
+            dates: Array.from(new Set(entries.map((entry) => entry.entryDate))),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid date range",
+            });
+        }
+
+        console.error("Failed to fetch hydration logged dates:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch hydration logged dates",
+        });
+    }
+});
 
 hydrationRouter.get("/", async (req: Request, res: Response) => {
     try {

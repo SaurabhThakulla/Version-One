@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Platform,
@@ -18,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Pedometer } from "expo-sensors";
 
 import { styles } from "../../styling/Page/stepsStyles";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import {
@@ -33,6 +34,7 @@ import {
     readStoredStepsForDateKey,
 } from "../../services/health/stepHistory";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
@@ -56,8 +58,8 @@ const STEP_RANGE_OPTIONS: StepRangeOption[] = [
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
-const CHART_LEFT_PADDING = 18;
-const CHART_RIGHT_PADDING = 14;
+const CHART_LEFT_PADDING = 22;
+const CHART_RIGHT_PADDING = 16;
 const CHART_VERTICAL_PADDING = 14;
 const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
@@ -103,6 +105,30 @@ function formatStepAxisValue(value: number) {
     }
 
     return steps.toString();
+}
+
+function getNiceStepCeiling(value: number) {
+    const steps = Math.max(1, Math.ceil(value));
+    const magnitude = 10 ** Math.floor(Math.log10(steps));
+    const normalized = steps / magnitude;
+    const niceNormalized =
+        normalized <= 1
+            ? 1
+            : normalized <= 2
+                ? 2
+                : normalized <= 2.5
+                    ? 2.5
+                    : normalized <= 5
+                        ? 5
+                        : 10;
+
+    return niceNormalized * magnitude;
+}
+
+function getChartMaxSteps(maxRecordSteps: number) {
+    const paddedMax = Math.max(1000, maxRecordSteps * 1.15);
+
+    return getNiceStepCeiling(paddedMax);
 }
 
 function getRecordType(date: Date, steps: number, goal: number): StepRecord["type"] {
@@ -156,6 +182,17 @@ function getRangeDateLabel(dateKey: string) {
         day: "numeric",
     });
 }
+
+const shiftMonth = (date: Date, numberOfMonths: number) =>
+    new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
+
+const formatDateLabel = (dateKey: string) => {
+    if (dateKey === getDateKey(new Date())) {
+        return "Today";
+    }
+
+    return getRangeDateLabel(dateKey);
+};
 
 async function readStepsForDay(date: Date, source: StepHistorySource): Promise<number> {
     if (source === "ios-pedometer") {
@@ -218,6 +255,14 @@ export default function StepCounterScreen() {
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
+    const [selectedDate, setSelectedDate] = useState(() => startOfLocalDay(new Date()));
+    const [selectedDateSteps, setSelectedDateSteps] = useState(0);
+    const [selectedPreviousDateSteps, setSelectedPreviousDateSteps] = useState(0);
+    const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(() =>
+        startOfLocalDay(new Date())
+    );
+    const [isCalendarVisible, setIsCalendarVisible] = useState(false);
+    const [calendarStepDateKeys, setCalendarStepDateKeys] = useState<string[]>([]);
     const [todaySteps, setTodaySteps] = useState(0);
     const [weekData, setWeekData] = useState<StepRecord[]>([]);
     const [rangeData, setRangeData] = useState<StepRecord[]>([]);
@@ -232,13 +277,19 @@ export default function StepCounterScreen() {
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const canUsePremiumRanges = profileQuery.data?.profile.role === "premium"
         || profileQuery.data?.profile.role === "admin";
+    const selectedDateKey = useMemo(() => getDateKey(selectedDate), [selectedDate]);
+    const isSelectedDateToday = isSameLocalDay(selectedDate, new Date());
 
     const loadStepGoal = useCallback(async () => {
-        const storedGoal = await AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY);
+        const [storedGoal, localPlan] = await Promise.all([
+            AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+            getLocalOnboardingPlan(),
+        ]);
         const parsedGoal = storedGoal === null ? NaN : Number(storedGoal);
+        const planGoal = localPlan?.stepGoal ?? DEFAULT_STEP_GOAL;
         const nextGoal = Number.isFinite(parsedGoal)
             ? Math.min(MAX_STEP_GOAL, Math.max(MIN_STEP_GOAL, Math.round(parsedGoal)))
-            : DEFAULT_STEP_GOAL;
+            : Math.min(MAX_STEP_GOAL, Math.max(MIN_STEP_GOAL, Math.round(planGoal)));
 
         stepGoalRef.current = nextGoal;
         setStepGoal(nextGoal);
@@ -438,6 +489,61 @@ export default function StepCounterScreen() {
         }, [loadStepGoal, refreshStepData, startLiveStepWatcher])
     );
 
+    useEffect(() => {
+        let isMounted = true;
+        const previousDate = addDays(selectedDate, -1);
+
+        void Promise.all([
+            readStepsForDay(selectedDate, historySource),
+            readStepsForDay(previousDate, historySource),
+        ]).then(([steps, previousSteps]) => {
+            if (!isMounted) {
+                return;
+            }
+
+            setSelectedDateSteps(steps);
+            setSelectedPreviousDateSteps(previousSteps);
+        });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [historySource, selectedDate, selectedDateKey]);
+
+    useEffect(() => {
+        if (!isCalendarVisible) {
+            return;
+        }
+
+        let isMounted = true;
+        const year = visibleCalendarMonth.getFullYear();
+        const month = visibleCalendarMonth.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const monthDates = Array.from(
+            { length: daysInMonth },
+            (_item, index) => new Date(year, month, index + 1)
+        );
+
+        void Promise.all(
+            monthDates.map(async (date) => {
+                const steps = await readStepsForDay(date, historySource);
+                return steps > 0 ? getDateKey(date) : null;
+            })
+        ).then((dateKeys) => {
+            if (!isMounted) {
+                return;
+            }
+
+            setCalendarStepDateKeys(
+                dateKeys.filter((dateKey): dateKey is string => Boolean(dateKey))
+            );
+        });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [historySource, isCalendarVisible, visibleCalendarMonth]);
+
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
 
@@ -492,7 +598,7 @@ export default function StepCounterScreen() {
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
         if (range.premium && !canUsePremiumRanges) {
-            setStatusMessage("Upgrade to premium to unlock month, 3-month, and year walking records.");
+            setStatusMessage("Use a coin pass to unlock month, 3-month, and year walking records.");
             return;
         }
 
@@ -500,13 +606,45 @@ export default function StepCounterScreen() {
         void loadRangeData(range.key, historySource, stepGoalRef.current);
     }, [canUsePremiumRanges, historySource, loadRangeData]);
 
-    const progressPercent = Math.min(100, Math.max(0, (todaySteps / stepGoal) * 100 || 0));
+    const displayedSteps = isSelectedDateToday ? todaySteps : selectedDateSteps;
+    const previousDisplaySteps = isSelectedDateToday
+        ? weekData.length >= 2 ? weekData[weekData.length - 2].steps : selectedPreviousDateSteps
+        : selectedPreviousDateSteps;
+    const progressPercent = Math.min(100, Math.max(0, (displayedSteps / stepGoal) * 100 || 0));
     const strokeDashoffset = circumference - (circumference * progressPercent) / 100;
-    const yesterdaySteps = weekData.length >= 2 ? weekData[weekData.length - 2].steps : 0;
-    const caloriesBurned = estimateCalories(todaySteps);
-    const distanceWalked = estimateDistanceKm(todaySteps);
+    const caloriesBurned = estimateCalories(displayedSteps);
+    const distanceWalked = estimateDistanceKm(displayedSteps);
     const selectedRange = getStepRangeOption(selectedRangeKey);
     const chartRecords = rangeData.length > 0 ? rangeData : weekData;
+    const highlightedStepDates = useMemo(() => {
+        const dates = new Set(calendarStepDateKeys);
+        if (displayedSteps > 0) {
+            dates.add(selectedDateKey);
+        } else {
+            dates.delete(selectedDateKey);
+        }
+
+        return Array.from(dates).sort();
+    }, [calendarStepDateKeys, displayedSteps, selectedDateKey]);
+
+    const handleOpenCalendar = () => {
+        setVisibleCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+        setIsCalendarVisible(true);
+    };
+
+    const handleSelectCalendarDate = (dateKey: string) => {
+        const date = parseDateKey(dateKey);
+        setSelectedDate(date);
+        setVisibleCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+        setIsCalendarVisible(false);
+    };
+
+    const handleJumpToToday = () => {
+        const today = startOfLocalDay(new Date());
+        setSelectedDate(today);
+        setVisibleCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+        setIsCalendarVisible(false);
+    };
 
     return (
         <SafeAreaView style={styles.container}>
@@ -532,6 +670,19 @@ export default function StepCounterScreen() {
                     <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
                         Steps Details
                     </Text>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open steps calendar"
+                        style={styles.datePill}
+                        onPress={handleOpenCalendar}
+                    >
+                        <Ionicons name="calendar-outline" size={14} color={colors.accent} />
+                        <Text style={styles.datePillText} numberOfLines={1} ellipsizeMode="tail">
+                            {formatDateLabel(selectedDateKey)}
+                        </Text>
+                        <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+                    </TouchableOpacity>
                 </View>
 
                 {statusMessage && (
@@ -567,8 +718,10 @@ export default function StepCounterScreen() {
                             <Circle cx="100" cy="100" r={radius} stroke={colors.accent} strokeWidth="3" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} fill="none" />
                         </Svg>
                         <View style={styles.ringInner}>
-                            {isLoading ? <ActivityIndicator color={colors.accent} /> : <Text style={styles.ringSteps}>{formatNumber(todaySteps)}</Text>}
-                            <Text style={styles.ringLabel}>steps today</Text>
+                            {isLoading ? <ActivityIndicator color={colors.accent} /> : <Text style={styles.ringSteps}>{formatNumber(displayedSteps)}</Text>}
+                            <Text style={styles.ringLabel}>
+                                {isSelectedDateToday ? "steps today" : "steps logged"}
+                            </Text>
                             <Text style={styles.ringGoal}>Goal: {formatNumber(stepGoal)}</Text>
                         </View>
                     </View>
@@ -582,11 +735,12 @@ export default function StepCounterScreen() {
                                 keyboardType="number-pad"
                                 placeholder="10000"
                                 placeholderTextColor={colors.textTertiary}
-                                style={{ height: 42, borderRadius: radii.input, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, color: colors.text, fontFamily: fonts.bodyStrong, backgroundColor: colors.background }}
+                                style={{ minHeight: 42, borderRadius: radii.input, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, color: colors.text, fontFamily: fonts.bodyStrong, backgroundColor: colors.background }}
+                                numberOfLines={1}
                             />
                         </View>
-                        <TouchableOpacity onPress={saveGoal} style={{ height: 42, marginTop: 18, paddingHorizontal: spacing.lg, borderRadius: radii.input, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}>
-                            <Text style={{ color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13 }}>Save</Text>
+                        <TouchableOpacity onPress={saveGoal} style={{ minHeight: 42, marginTop: 18, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radii.input, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}>
+                            <Text style={{ color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13, textAlign: "center" }} numberOfLines={1} ellipsizeMode="tail">Save</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -601,8 +755,8 @@ export default function StepCounterScreen() {
 
                 <Text style={styles.sectionLabel}>Activity stats</Text>
                 <View style={styles.statsGrid}>
-                    <StatCard icon="flame" value={formatNumber(caloriesBurned)} unit="kcal" label="Calories burned" delta={getDeltaText(caloriesBurned, estimateCalories(yesterdaySteps), "kcal")} />
-                    <StatCard icon="location" value={String(distanceWalked)} unit="km" label="Distance walked" delta={getDeltaText(distanceWalked, estimateDistanceKm(yesterdaySteps), "km")} />
+                    <StatCard icon="flame" value={formatNumber(caloriesBurned)} unit="kcal" label="Calories burned" delta={getDeltaText(caloriesBurned, estimateCalories(previousDisplaySteps), "kcal")} />
+                    <StatCard icon="location" value={String(distanceWalked)} unit="km" label="Distance walked" delta={getDeltaText(distanceWalked, estimateDistanceKm(previousDisplaySteps), "km")} />
                 </View>
 
                 <View style={styles.walkingRecordsCard}>
@@ -631,7 +785,7 @@ export default function StepCounterScreen() {
                                 <TouchableOpacity
                                     key={range.key}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isLocked ? `${range.label}, Premium only` : range.label}
+                                    accessibilityLabel={isLocked ? `${range.label}, coin pass only` : range.label}
                                     activeOpacity={0.78}
                                     style={[
                                         styles.rangeTab,
@@ -651,7 +805,7 @@ export default function StepCounterScreen() {
                                     {isLocked ? (
                                         <View style={styles.rangePremiumPill}>
                                             <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>Premium</Text>
+                                            <Text style={styles.rangePremiumText}>Pass</Text>
                                         </View>
                                     ) : null}
                                 </TouchableOpacity>
@@ -682,6 +836,19 @@ export default function StepCounterScreen() {
                     </Text>
                 </View>
             </ScrollView>
+            <AppCalendarModal
+                visible={isCalendarVisible}
+                eyebrow="Steps history"
+                visibleMonth={visibleCalendarMonth}
+                selectedDateKey={selectedDateKey}
+                highlightedDateKeys={highlightedStepDates}
+                onClose={() => setIsCalendarVisible(false)}
+                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                onToday={handleJumpToToday}
+                onSelectDate={handleSelectCalendarDate}
+                selectLabel="Open steps for"
+            />
         </SafeAreaView>
     );
 }
@@ -702,7 +869,7 @@ function WalkingRecordGraph({
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
     const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
-    const chartMaxSteps = Math.max(1, Math.ceil(maxRecordSteps * 1.15));
+    const chartMaxSteps = getChartMaxSteps(maxRecordSteps);
     const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
     const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
     const chartPoints = records.map((record, index) => {

@@ -11,7 +11,7 @@ export default function ProfileScreenSkeleton({ variant = "self" }: Props) {
     return (
         <SkeletonPulse>
             <View style={styles.profileCard}>
-                <SkeletonBlock style={styles.banner} radius={0} />
+                <SkeletonBlock style={styles.banner} radius={8} />
                 <View style={styles.profileContent}>
                     <View style={styles.identityRow}>
                         <View style={styles.avatarShell}>
@@ -23,19 +23,20 @@ export default function ProfileScreenSkeleton({ variant = "self" }: Props) {
                                 <SkeletonBlock style={styles.badge} radius={999} />
                                 <SkeletonBlock style={styles.badgeWide} radius={999} />
                             </View>
-                            <SkeletonBlock style={styles.detailLine} />
                         </View>
-                    </View>
-
-                    <View style={styles.xpWrap}>
-                        <View style={styles.xpLabelRow}>
-                            <SkeletonBlock style={styles.xpLabel} />
-                            <SkeletonBlock style={styles.xpValue} />
-                        </View>
-                        <SkeletonBlock style={styles.xpTrack} radius={999} />
                     </View>
                 </View>
             </View>
+
+            {variant === "self" ? (
+                <View style={styles.xpWrap}>
+                    <View style={styles.xpLabelRow}>
+                        <SkeletonBlock style={styles.xpLabel} />
+                        <SkeletonBlock style={styles.xpValue} />
+                    </View>
+                    <SkeletonBlock style={styles.xpTrack} radius={999} />
+                </View>
+            ) : null}
 
             {variant === "public" ? <PublicProfileSkeleton /> : <SelfProfileSkeleton />}
         </SkeletonPulse>
@@ -152,47 +153,58 @@ function WeeklyCardSkeleton() {
 
 const styles = createThemedStyles((colors) => ({
     profileCard: {
+        position: "relative",
         overflow: "hidden",
-        borderRadius: 0,
+        borderRadius: 8,
         borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.homeCardSurface,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.surfaceMuted,
+        minHeight: 180,
         marginBottom: 12,
     },
     banner: {
-        height: 116,
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
         width: "100%",
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
+        height: "100%",
     },
     profileContent: {
-        backgroundColor: colors.homeCardSurface,
-        paddingHorizontal: 14,
-        paddingBottom: 14,
+        position: "absolute",
+        top: 0,
+        right: 12,
+        bottom: 0,
+        left: 12,
+        justifyContent: "center",
+        transform: [{ translateY: 10 }],
     },
     identityRow: {
         flexDirection: "row",
-        alignItems: "flex-end",
-        gap: 13,
-        marginTop: -30,
+        alignItems: "center",
+        gap: 12,
     },
     avatarShell: {
         padding: 3,
         borderRadius: 999,
         backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.warning,
     },
     avatar: {
-        width: 76,
-        height: 76,
+        width: 70,
+        height: 70,
     },
     identityCopy: {
         flex: 1,
-        paddingBottom: 2,
+        minWidth: 0,
     },
     nameLine: {
         width: "54%",
         height: 20,
-        marginBottom: 10,
+        marginTop: 8,
+        marginBottom: 7,
     },
     badgeRow: {
         flexDirection: "row",
@@ -207,13 +219,9 @@ const styles = createThemedStyles((colors) => ({
         width: 98,
         height: 24,
     },
-    detailLine: {
-        width: "44%",
-        height: 11,
-        marginTop: 9,
-    },
     xpWrap: {
-        marginTop: 16,
+        marginBottom: 12,
+        paddingHorizontal: 12,
     },
     xpLabelRow: {
         flexDirection: "row",
@@ -229,7 +237,7 @@ const styles = createThemedStyles((colors) => ({
         height: 10,
     },
     xpTrack: {
-        height: 3,
+        height: 8,
         width: "100%",
     },
     miniGrid: {

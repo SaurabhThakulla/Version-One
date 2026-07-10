@@ -88,7 +88,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     searchBox: {
-        height: 48,
+        minHeight: 48,
         borderRadius: radii.input,
         backgroundColor: colors.surface,
         borderWidth: 1,
@@ -96,6 +96,7 @@ export const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         paddingHorizontal: 16,
+        paddingVertical: 8,
         gap: 12,
     },
 
@@ -120,8 +121,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     smallPostButton: {
-        height: 34,
+        minHeight: 34,
         paddingHorizontal: 12,
+        paddingVertical: 7,
         borderRadius: 999,
         flexDirection: "row",
         alignItems: "center",
@@ -133,9 +135,11 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     smallPostButtonText: {
+        flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 12,
+        textAlign: "center",
     },
 
     storiesHint: {
@@ -214,6 +218,44 @@ export const styles = createThemedStyles((colors) => ({
         height: 96,
         alignItems: "center",
         justifyContent: "center",
+    },
+
+    feedTabs: {
+        flexDirection: "row",
+        alignSelf: "flex-start",
+        gap: 6,
+        marginTop: 22,
+        marginBottom: 18,
+        padding: 4,
+        borderRadius: 999,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    feedTab: {
+        minHeight: 36,
+        minWidth: 96,
+        paddingHorizontal: 16,
+        borderRadius: 999,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+    },
+
+    feedTabActive: {
+        backgroundColor: colors.accent,
+    },
+
+    feedTabText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
+    feedTabTextActive: {
+        color: colors.onAccent,
     },
 
     sectionHeader: {

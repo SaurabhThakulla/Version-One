@@ -21,7 +21,15 @@
       "android": {
         "buildType": "apk"
       },
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_ADS": "true",
+        "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-8170456273158574~1027354200",
+        "EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID": "ca-app-pub-8170456273158574/7244212535",
+        "EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID": "ca-app-pub-8170456273158574/8174150828",
+        "EXPO_PUBLIC_ADMOB_REWARDED_AD_UNIT_ID": "ca-app-pub-8170456273158574/4917432093",
+        "EXPO_PUBLIC_ADMOB_NATIVE_AD_UNIT_ID": "ca-app-pub-8170456273158574/8653461730"
+      }
     },
     "test-ads-apk": {
       "autoIncrement": true,
@@ -44,7 +52,15 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_ADS": "true",
+        "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-8170456273158574~1027354200",
+        "EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID": "ca-app-pub-8170456273158574/7244212535",
+        "EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID": "ca-app-pub-8170456273158574/8174150828",
+        "EXPO_PUBLIC_ADMOB_REWARDED_AD_UNIT_ID": "ca-app-pub-8170456273158574/4917432093",
+        "EXPO_PUBLIC_ADMOB_NATIVE_AD_UNIT_ID": "ca-app-pub-8170456273158574/8653461730"
+      }
     }
   },
   "submit": {

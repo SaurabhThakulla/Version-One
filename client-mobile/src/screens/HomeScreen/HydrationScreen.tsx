@@ -17,9 +17,13 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { useAuthStore } from "../../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
-import { useHydrationQuery } from "../../hooks/queries/useHydrationQuery";
+import {
+    useHydrationLoggedDatesMonthQuery,
+    useHydrationQuery,
+} from "../../hooks/queries/useHydrationQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useSetHydrationGoalMutation,
@@ -37,6 +41,7 @@ import { createClientMutationId } from "../../db/sqlite";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalDateKey } from "../../utils/date";
+import { syncLoggedDatesMonthCache } from "../../utils/loggedDatesCache";
 import { styles } from "../../styling/Page/hydrationStyles.css";
 import { colors } from "../../styling/theme";
 
@@ -51,6 +56,25 @@ const STEP_ML = 200;
 const FLUSH_DELAY_MS = 1000;
 
 const formatLiters = (ml: number) => (ml / 1000).toFixed(1);
+
+const parseDateKey = (dateKey: string) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    return new Date(year, month - 1, day);
+};
+
+const shiftMonth = (date: Date, numberOfMonths: number) =>
+    new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
+
+const formatDateLabel = (dateKey: string) => {
+    if (dateKey === getLocalDateKey()) {
+        return "Today";
+    }
+
+    return parseDateKey(dateKey).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+    });
+};
 
 type StatCardProps = {
     icon: React.ComponentProps<typeof Ionicons>["name"];
@@ -78,9 +102,22 @@ export default function HydrationScreen() {
     const userId = useAuthStore((state) => state.user?.id);
     const { isPremiumUser } = useAdEligibility();
     const canUseOffline = Boolean(isPremiumUser && userId);
-    const hydrationQuery = useHydrationQuery();
-    const updateHydrationMutation = useUpdateHydrationMutation();
-    const setHydrationGoalMutation = useSetHydrationGoalMutation();
+    const [selectedDateKey, setSelectedDateKey] = useState(getLocalDateKey);
+    const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(() =>
+        parseDateKey(getLocalDateKey())
+    );
+    const [isCalendarVisible, setIsCalendarVisible] = useState(false);
+    const visibleMonthKey = useMemo(
+        () => getLocalDateKey(visibleCalendarMonth).slice(0, 7),
+        [visibleCalendarMonth]
+    );
+    const hydrationQuery = useHydrationQuery(selectedDateKey);
+    const hydrationLoggedDatesQuery = useHydrationLoggedDatesMonthQuery(
+        visibleMonthKey,
+        isCalendarVisible
+    );
+    const updateHydrationMutation = useUpdateHydrationMutation(selectedDateKey);
+    const setHydrationGoalMutation = useSetHydrationGoalMutation(selectedDateKey);
     const [offlineHydration, setOfflineHydration] = useState<Hydration | null>(null);
     const hydration = offlineHydration ?? hydrationQuery.data?.hydration ?? null;
     const [goalInput, setGoalInput] = useState("");
@@ -89,6 +126,7 @@ export default function HydrationScreen() {
     const [isOnline, setIsOnline] = useState(true);
     const [offlineSaving, setOfflineSaving] = useState(false);
     const hydrationRef = useRef<Hydration | null>(null);
+    const appliedLocalPlanGoalRef = useRef(false);
     const loading = hydrationQuery.isLoading;
     const saving = setHydrationGoalMutation.isPending || offlineSaving;
 
@@ -103,6 +141,14 @@ export default function HydrationScreen() {
         pendingStepsRef.current = next;
         setPendingSteps(next);
     }, []);
+
+    useEffect(() => {
+        setPending(0);
+    }, [selectedDateKey, setPending]);
+
+    useEffect(() => {
+        setOfflineHydration(null);
+    }, [selectedDateKey]);
 
     const goalMl = hydration?.goalMl && hydration.goalMl > 0
         ? hydration.goalMl
@@ -201,12 +247,12 @@ export default function HydrationScreen() {
             return;
         }
 
-        void getLocalHydration(userId, getLocalDateKey()).then((localHydration) => {
+        void getLocalHydration(userId, selectedDateKey).then((localHydration) => {
             if (localHydration) {
                 setOfflineHydration(localHydration);
             }
         });
-    }, [canUseOffline, isOnline, userId]);
+    }, [canUseOffline, isOnline, selectedDateKey, userId]);
 
     useEffect(() => {
         if (!canUseOffline || !userId || !hydrationQuery.data?.hydration) {
@@ -220,8 +266,14 @@ export default function HydrationScreen() {
     }, [canUseOffline, hydrationQuery.data?.hydration, isOnline, userId]);
 
     useEffect(() => {
-        setGoalInput(hydration?.goalMl ? String(hydration.goalMl) : "");
-    }, [hydration?.goalMl]);
+        setGoalInput(
+            hydration?.goalMl
+                ? String(hydration.goalMl)
+                : localPlan?.hydrationGoalMl
+                    ? String(localPlan.hydrationGoalMl)
+                    : ""
+        );
+    }, [hydration?.goalMl, localPlan?.hydrationGoalMl]);
 
     useEffect(() => {
         if (hydrationQuery.isError) {
@@ -233,16 +285,24 @@ export default function HydrationScreen() {
 
     const cacheHydrationResponse = useCallback((response: { hydration: Hydration }) => {
         queryClient.setQueryData(
-            [...queryKeys.hydration, response.hydration.entryDate],
+            queryKeys.hydration.byDate(response.hydration.entryDate),
             {
                 success: true,
                 message: "Hydration updated",
                 hydration: response.hydration,
             }
         );
+        syncLoggedDatesMonthCache(
+            queryClient,
+            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
+            userId,
+            "hydration",
+            response.hydration.entryDate,
+            response.hydration.intakeMl > 0
+        );
         void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
-    }, [queryClient]);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
+    }, [queryClient, userId]);
 
     const buildOptimisticHydration = useCallback((
         action: HydrationAction | "goal",
@@ -250,7 +310,7 @@ export default function HydrationScreen() {
     ): Hydration => {
         const now = new Date().toISOString();
         const current = hydrationRef.current;
-        const entryDate = getLocalDateKey();
+        const entryDate = selectedDateKey;
         const baseGoal = current?.goalMl && current.goalMl > 0
             ? current.goalMl
             : localPlan?.hydrationGoalMl ?? 0;
@@ -274,7 +334,7 @@ export default function HydrationScreen() {
             createdAt: current?.createdAt ?? now,
             updatedAt: now,
         };
-    }, [localPlan?.hydrationGoalMl]);
+    }, [localPlan?.hydrationGoalMl, selectedDateKey]);
 
     // When online we write straight to the server (so the background sync in
     // useOfflineSync has nothing to replay and can't double-count). We only fall
@@ -380,6 +440,52 @@ export default function HydrationScreen() {
         }
     }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, token, userId]);
 
+    useEffect(() => {
+        const planGoal = localPlan?.hydrationGoalMl ?? 0;
+
+        if (
+            appliedLocalPlanGoalRef.current ||
+            !token ||
+            planGoal <= 0 ||
+            selectedDateKey !== getLocalDateKey() ||
+            hydrationQuery.isLoading ||
+            hydrationQuery.isError ||
+            saving
+        ) {
+            return;
+        }
+
+        if ((hydration?.goalMl ?? 0) > 0) {
+            appliedLocalPlanGoalRef.current = true;
+            return;
+        }
+
+        if (!isOnline && !canUseOffline) {
+            return;
+        }
+
+        appliedLocalPlanGoalRef.current = true;
+        const saveGoal = canUseOffline
+            ? savePremiumHydrationGoal(planGoal)
+            : setHydrationGoalMutation.mutateAsync(planGoal);
+
+        void saveGoal.catch(() => {
+            appliedLocalPlanGoalRef.current = false;
+        });
+    }, [
+        canUseOffline,
+        hydration?.goalMl,
+        hydrationQuery.isError,
+        hydrationQuery.isLoading,
+        isOnline,
+        localPlan?.hydrationGoalMl,
+        savePremiumHydrationGoal,
+        saving,
+        selectedDateKey,
+        setHydrationGoalMutation,
+        token,
+    ]);
+
     const flushHydration = useCallback(async () => {
         if (isFlushingRef.current || !token) return;
 
@@ -412,7 +518,7 @@ export default function HydrationScreen() {
         if (!token) return;
 
         if (!isOnline && !canUseOffline) {
-            setFeedback("Offline mode is available in Premium.");
+            setFeedback("Offline mode is available with a coin pass.");
             return;
         }
 
@@ -460,7 +566,7 @@ export default function HydrationScreen() {
         setFeedback("");
 
         if (!isOnline && !canUseOffline) {
-            setFeedback("Offline mode is available in Premium.");
+            setFeedback("Offline mode is available with a coin pass.");
             return;
         }
 
@@ -481,6 +587,35 @@ export default function HydrationScreen() {
         setGoalInput(value.replace(/\D/g, ""));
     };
 
+    const handleOpenCalendar = () => {
+        setVisibleCalendarMonth(parseDateKey(selectedDateKey));
+        setIsCalendarVisible(true);
+    };
+
+    const handleSelectCalendarDate = (dateKey: string) => {
+        setSelectedDateKey(dateKey);
+        setVisibleCalendarMonth(parseDateKey(dateKey));
+        setIsCalendarVisible(false);
+    };
+
+    const handleJumpToToday = () => {
+        const todayKey = getLocalDateKey();
+        setSelectedDateKey(todayKey);
+        setVisibleCalendarMonth(parseDateKey(todayKey));
+        setIsCalendarVisible(false);
+    };
+
+    const highlightedHydrationDates = useMemo(() => {
+        const dates = new Set(hydrationLoggedDatesQuery.data?.dates ?? []);
+        if (intakeMl > 0) {
+            dates.add(selectedDateKey);
+        } else {
+            dates.delete(selectedDateKey);
+        }
+
+        return Array.from(dates).sort();
+    }, [hydrationLoggedDatesQuery.data?.dates, intakeMl, selectedDateKey]);
+
     return (
         <SafeAreaView style={styles.container}>
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
@@ -494,12 +629,34 @@ export default function HydrationScreen() {
                     </TouchableOpacity>
 
                     <View style={styles.headerCopy}>
-                        <Text style={styles.eyebrow}>Water Intake</Text>
-                        <Text style={styles.title}>Hydration</Text>
+                        <Text style={styles.eyebrow} numberOfLines={1} ellipsizeMode="tail">
+                            Water Intake
+                        </Text>
+                        <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                            Hydration
+                        </Text>
                     </View>
 
-                    <View style={styles.statusPill}>
-                        <Text style={styles.statusPillText}>{statusText}</Text>
+                    <View style={styles.headerActions}>
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open hydration calendar"
+                            style={styles.datePill}
+                            onPress={handleOpenCalendar}
+                        >
+                            <Ionicons name="calendar-outline" size={14} color={colors.accent} />
+                            <Text style={styles.datePillText} numberOfLines={1} ellipsizeMode="tail">
+                                {formatDateLabel(selectedDateKey)}
+                            </Text>
+                            <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+                        </TouchableOpacity>
+
+                        <View style={styles.statusPill}>
+                            <Text style={styles.statusPillText} numberOfLines={1} ellipsizeMode="tail">
+                                {statusText}
+                            </Text>
+                        </View>
                     </View>
                 </View>
 
@@ -621,6 +778,7 @@ export default function HydrationScreen() {
                                 placeholder="2500"
                                 placeholderTextColor={colors.textSecondary}
                                 style={styles.goalInput}
+                                numberOfLines={1}
                             />
                             <Text style={styles.goalUnit}>ml</Text>
                         </View>
@@ -637,7 +795,9 @@ export default function HydrationScreen() {
                             {saving ? (
                                 <ActivityIndicator size="small" color={colors.onAccent} />
                             ) : (
-                                <Text style={styles.saveGoalText}>Save</Text>
+                                <Text style={styles.saveGoalText} numberOfLines={1} ellipsizeMode="tail">
+                                    Save
+                                </Text>
                             )}
                         </TouchableOpacity>
                     </View>
@@ -672,6 +832,19 @@ export default function HydrationScreen() {
                     />
                 </View>
             </SmoothScrollView>
+            <AppCalendarModal
+                visible={isCalendarVisible}
+                eyebrow="Hydration history"
+                visibleMonth={visibleCalendarMonth}
+                selectedDateKey={selectedDateKey}
+                highlightedDateKeys={highlightedHydrationDates}
+                onClose={() => setIsCalendarVisible(false)}
+                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                onToday={handleJumpToToday}
+                onSelectDate={handleSelectCalendarDate}
+                selectLabel="Open hydration for"
+            />
         </SafeAreaView>
     );
 }

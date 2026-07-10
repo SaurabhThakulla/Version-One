@@ -28,6 +28,14 @@ export type TaskResponse = {
     message: string;
 };
 
+export type TaskLoggedDatesResponse = {
+    success: boolean;
+    message: string;
+    startDate: string;
+    endDate: string;
+    dates: string[];
+};
+
 export const getTasks = async (
     token: string,
     categoryId: string,
@@ -38,6 +46,24 @@ export const getTasks = async (
         headers: { Authorization: `Bearer ${token}` },
         params: date ? { date, currentDate } : undefined,
     });
+    return response.data;
+};
+
+export const getTaskLoggedDates = async (
+    token: string,
+    startDate: string,
+    endDate: string,
+    categoryId?: string | null
+): Promise<TaskLoggedDatesResponse> => {
+    const response = await api.get("/tasks/logged-dates", {
+        headers: { Authorization: `Bearer ${token}` },
+        params: {
+            startDate,
+            endDate,
+            ...(categoryId ? { categoryId } : {}),
+        },
+    });
+
     return response.data;
 };
 

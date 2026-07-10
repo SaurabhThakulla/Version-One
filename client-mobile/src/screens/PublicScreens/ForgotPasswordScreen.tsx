@@ -67,8 +67,10 @@ export default function ForgotPasswordScreen() {
                         <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
                     </TouchableOpacity>
                     <View style={styles.headerContent}>
-                        <Text style={styles.headerTitle}>Forgot Password?</Text>
-                        <Text style={styles.headerSubtitle}>
+                        <Text style={styles.headerTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Forgot Password?
+                        </Text>
+                        <Text style={styles.headerSubtitle} numberOfLines={2} ellipsizeMode="tail">
                             Enter your email and we'll send you a reset code
                         </Text>
                     </View>
@@ -80,8 +82,10 @@ export default function ForgotPasswordScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Reset Password</Text>
-                        <Text style={styles.cardSubtitle}>
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Reset Password
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={3} ellipsizeMode="tail">
                             We'll send a 6-digit code to your email to reset your password.
                         </Text>
 
@@ -103,9 +107,11 @@ export default function ForgotPasswordScreen() {
                         </View>
 
                         <View style={styles.footerRow}>
-                            <Text style={styles.footerText}>Remember your password?</Text>
+                            <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                                Remember your password?
+                            </Text>
                             <TouchableOpacity onPress={() => navigation.navigate("Login")}>
-                                <Text style={styles.footerLink}> Log in</Text>
+                                <Text style={styles.footerLink} numberOfLines={1}> Log in</Text>
                             </TouchableOpacity>
                         </View>
                     </SmoothScrollView>
@@ -177,6 +183,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginTop: 24,
     },
     footerText: {

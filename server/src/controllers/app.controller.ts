@@ -11,6 +11,7 @@ import { getNutritionSummaryPayload } from "./food/diary.controller.js";
 import { getOwnProfilePayload } from "./profile.controller.js";
 import { getTaskSummary } from "../services/task-summary.service.js";
 import { resolveDateKey } from "../utils/date.js";
+import { awardDailyXpReward } from "../services/daily-xp-reward.service.js";
 
 const resetDailyTasksIfNeeded = async (userId: string, today: string) => db.transaction(
     async (tx) => {
@@ -45,6 +46,7 @@ export const getStartupSync = async (req: Request, res: Response) => {
         const today = resolveDateKey(req.query.date);
 
         const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
+        const xpReward = await awardDailyXpReward(db, userId, "daily_login", today);
 
         const [profile, hydration, nutritionSummary, taskSummary] = await Promise.all([
             getOwnProfilePayload(userId, today),
@@ -61,6 +63,7 @@ export const getStartupSync = async (req: Request, res: Response) => {
             success: true,
             message: dailyTasksReset ? "Tasks reset for the day" : "Startup sync complete",
             dailyTasksReset,
+            xpReward,
             profile,
             hydration: toHydrationPayload(hydration),
             nutritionSummary,

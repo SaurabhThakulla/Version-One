@@ -1,15 +1,21 @@
 import api from "./axios";
+import type { DailyXpReward } from "./xp";
 
 export type WorkoutSet = {
     id: string;
     setNumber: number;
     reps: number;
     weight: number;
+    distanceKm: number;
+    durationMinutes: number;
 };
+
+export type WorkoutTrackingType = "strength" | "cardio";
 
 export type WorkoutExercise = {
     id: string;
     exerciseCatalogId: string | null;
+    trackingType: WorkoutTrackingType;
     title: string;
     targetMuscle: string;
     orderIndex: number;
@@ -56,6 +62,7 @@ export type WorkoutCatalogExercise = {
     name: string;
     slug: string;
     equipment: string;
+    trackingType: WorkoutTrackingType;
     description: string;
     instructions: string[];
     createdBy: string | null;
@@ -80,6 +87,8 @@ export type CompletedWorkoutSnapshot = {
     totalSets: number;
     totalReps: number;
     totalVolume: number;
+    totalDistanceKm: number;
+    totalCardioMinutes: number;
     muscleGroups: Array<{
         name: string;
         sets: number;
@@ -90,6 +99,8 @@ export type CompletedWorkoutSnapshot = {
 export type CompletedWorkoutSession = WorkoutSession & {
     snapshot: CompletedWorkoutSnapshot | null;
     totalVolume: number;
+    totalDistanceKm: number;
+    totalCardioMinutes: number;
 };
 
 type WorkoutSplitsResponse = {
@@ -114,6 +125,7 @@ type WorkoutSessionResponse = {
     success: boolean;
     message: string;
     session: WorkoutSession;
+    xpReward?: DailyXpReward;
 };
 
 type CompletedWorkoutHistoryResponse = {
@@ -193,7 +205,7 @@ export const updateWorkoutExercise = async (
 export const createWorkoutSet = async (
     token: string,
     exerciseId: string,
-    payload: { setNumber: number; reps: number; weight?: number }
+    payload: { setNumber: number; reps?: number; weight?: number; distanceKm?: number; durationMinutes?: number }
 ): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
     const response = await api.post(
         `/workouts/exercises/${exerciseId}/sets`,
@@ -206,7 +218,7 @@ export const createWorkoutSet = async (
 export const updateWorkoutSet = async (
     token: string,
     setId: string,
-    payload: { setNumber?: number; reps?: number; weight?: number }
+    payload: { setNumber?: number; reps?: number; weight?: number; distanceKm?: number; durationMinutes?: number }
 ): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
     const response = await api.put(
         `/workouts/sets/${setId}`,
@@ -281,6 +293,7 @@ export const finishWorkoutSession = async (
     payload: {
         durationMinutes?: number;
         notes?: string;
+        localDate?: string;
         completedSetIds?: string[];
     } = {}
 ): Promise<WorkoutSessionResponse> => {

@@ -38,10 +38,10 @@ export default function CustomButton({
                 onPressOut={() => {
                     scale.value = withSpring(1, { damping: 20, stiffness: 400 });
                 }}
-                style={styles.button}
+                style={[styles.button, disabled && styles.buttonDisabled]}
                 activeOpacity={0.88}
             >
-                <Text style={styles.text}>
+                <Text style={styles.text} numberOfLines={1} ellipsizeMode="tail">
                     {title}
                 </Text>
             </TouchableOpacity>
@@ -51,8 +51,10 @@ export default function CustomButton({
 
 const styles = createThemedStyles((colors) => ({
     button: {
-        height: 52,
+        minHeight: 52,
         minWidth: 120,
+        paddingHorizontal: 18,
+        paddingVertical: 12,
         backgroundColor: colors.accent,
         borderRadius: radii.button,
 
@@ -60,9 +62,14 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
 
+    buttonDisabled: {
+        opacity: 0.55,
+    },
+
     text: {
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 15,
+        textAlign: "center",
     },
 }));

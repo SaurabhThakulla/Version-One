@@ -7,6 +7,7 @@ import {
     Modal,
     ActivityIndicator,
     ScrollView,
+    useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -23,6 +24,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/taskStyles";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
@@ -30,7 +32,12 @@ import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
 import { Category } from "../../api/categories";
 import { Task, type TasksResponse } from "../../api/tasks";
-import { useCategoriesQuery, useTasksQuery } from "../../hooks/queries/useTasksQuery";
+import {
+    getTaskLoggedDateScope,
+    useCategoriesQuery,
+    useTaskLoggedDatesMonthQuery,
+    useTasksQuery,
+} from "../../hooks/queries/useTasksQuery";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
@@ -41,6 +48,7 @@ import {
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 import { getLocalDateKey } from "../../utils/date";
+import { syncLoggedDatesMonthCache } from "../../utils/loggedDatesCache";
 
 type NavigationProp = NativeStackNavigationProp<any>;
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -57,15 +65,6 @@ type WeekDay = {
     label: string;
     dateNumber: number;
     date: Date;
-    isToday: boolean;
-    isSelected: boolean;
-};
-
-type CalendarDay = {
-    dateKey: string;
-    dayNumber: number;
-    date: Date;
-    isCurrentMonth: boolean;
     isToday: boolean;
     isSelected: boolean;
 };
@@ -102,7 +101,7 @@ const ICON_RULES: IconRule[] = [
     { keywords: ["streak", "goal", "target"], icon: "flag-outline" },
     { keywords: ["xp", "level", "achievement", "badge"], icon: "trophy-outline" },
     { keywords: ["coin", "reward", "points"], icon: "wallet-outline" },
-    { keywords: ["subscription", "membership", "payment"], icon: "card-outline" },
+    { keywords: ["membership", "bill", "card"], icon: "card-outline" },
     { keywords: ["calendar", "schedule", "plan"], icon: "calendar-outline" },
     { keywords: ["notification", "reminder", "alert"], icon: "notifications-outline" },
     { keywords: ["friend", "community", "social"], icon: "people-outline" },
@@ -118,11 +117,18 @@ const ICON_RULES: IconRule[] = [
     { keywords: ["bike", "cycle", "cycling"], icon: "bicycle-outline" },
 ];
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
-const CALENDAR_WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const DATE_STRIP_SIDE_DAYS = 14;
+const DATE_STRIP_DAY_WIDTH = 50;
+const DATE_STRIP_DAY_GAP = 8;
+const DATE_STRIP_HORIZONTAL_PADDING = 10;
 
 const isSameDate = (left: Date, right: Date) => getLocalDateKey(left) === getLocalDateKey(right);
+
+const parseDateKey = (dateKey: string) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    return new Date(year, month - 1, day);
+};
 
 const getWeekDays = (selectedDate: Date, today: Date): WeekDay[] => {
     const start = new Date(selectedDate);
@@ -162,38 +168,8 @@ const getDatePillLabel = (selectedDate: Date, today: Date) => {
     return `${MONTH_LABELS[selectedDate.getMonth()]} ${selectedDate.getDate()}`;
 };
 
-const formatCalendarMonthLabel = (date: Date) =>
-    date.toLocaleDateString(undefined, {
-        month: "long",
-        year: "numeric",
-    });
-
 const shiftMonth = (date: Date, numberOfMonths: number) =>
     new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
-
-const getCalendarDays = (
-    visibleMonth: Date,
-    selectedDate: Date,
-    today: Date
-): CalendarDay[] => {
-    const monthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
-    const gridStart = new Date(monthStart);
-    gridStart.setDate(monthStart.getDate() - monthStart.getDay());
-
-    return Array.from({ length: 42 }, (_, index) => {
-        const date = new Date(gridStart);
-        date.setDate(gridStart.getDate() + index);
-
-        return {
-            dateKey: getLocalDateKey(date),
-            dayNumber: date.getDate(),
-            date,
-            isCurrentMonth: date.getMonth() === visibleMonth.getMonth(),
-            isToday: isSameDate(date, today),
-            isSelected: isSameDate(date, selectedDate),
-        };
-    });
-};
 
 const DEFAULT_TASK_ICON: IoniconName = "checkmark-done-outline";
 
@@ -340,7 +316,10 @@ export default function TaskScreen() {
     const route = useRoute<any>();
     const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id);
     const queryClient = useQueryClient();
+    const { width: screenWidth } = useWindowDimensions();
+    const weekStripRef = React.useRef<ScrollView>(null);
     const today = useMemo(() => new Date(), []);
 
     const [selectedDate, setSelectedDate] = useState(today);
@@ -359,7 +338,16 @@ export default function TaskScreen() {
     const categoriesQuery = useCategoriesQuery();
     const currentDateKey = useMemo(() => getLocalDateKey(today), [today]);
     const selectedDateKey = useMemo(() => getLocalDateKey(selectedDate), [selectedDate]);
+    const visibleMonthKey = useMemo(
+        () => getLocalDateKey(visibleCalendarMonth).slice(0, 7),
+        [visibleCalendarMonth]
+    );
     const tasksQuery = useTasksQuery(selectedCategoryId, selectedDateKey, currentDateKey);
+    const taskLoggedDatesQuery = useTaskLoggedDatesMonthQuery(
+        selectedCategoryId,
+        visibleMonthKey,
+        isCalendarVisible
+    );
     const addTaskMutation = useAddTaskMutation();
     const updateTaskMutation = useUpdateTaskMutation();
     const deleteTaskMutation = useDeleteTaskMutation();
@@ -381,11 +369,17 @@ export default function TaskScreen() {
     const headerTitle = getHeaderTitle(selectedDate, today);
     const headerDate = getHeaderDate(selectedDate);
     const datePillLabel = getDatePillLabel(selectedDate, today);
-    const calendarDays = useMemo(
-        () => getCalendarDays(visibleCalendarMonth, selectedDate, today),
-        [selectedDate, today, visibleCalendarMonth]
-    );
     const canCreateTask = Boolean(token && selectedCategoryId);
+    const highlightedTaskDateKeys = useMemo(() => {
+        const dates = new Set(taskLoggedDatesQuery.data?.dates ?? []);
+        if (completedCount > 0) {
+            dates.add(selectedDateKey);
+        } else {
+            dates.delete(selectedDateKey);
+        }
+
+        return Array.from(dates).sort();
+    }, [completedCount, selectedDateKey, taskLoggedDatesQuery.data?.dates]);
 
     const visibleTasks = useMemo(() => {
         if (taskFilter === "active") {
@@ -401,6 +395,47 @@ export default function TaskScreen() {
 
     useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
     useRefreshOnFocus(tasksQuery.refetch, Boolean(token && selectedCategoryId));
+
+    useEffect(() => {
+        if (!selectedCategoryId || !userId || !tasksQuery.data) {
+            return;
+        }
+
+        syncLoggedDatesMonthCache(
+            queryClient,
+            queryKeys.tasks.loggedDatesMonth(selectedCategoryId, selectedDateKey.slice(0, 7)),
+            userId,
+            getTaskLoggedDateScope(selectedCategoryId),
+            selectedDateKey,
+            completedCount > 0
+        );
+    }, [
+        completedCount,
+        queryClient,
+        selectedCategoryId,
+        selectedDateKey,
+        tasksQuery.data,
+        userId,
+    ]);
+
+    useEffect(() => {
+        const selectedIndex = weekDays.findIndex((day) => day.isSelected);
+
+        if (selectedIndex < 0 || screenWidth <= 0) {
+            return;
+        }
+
+        const selectedCenter =
+            DATE_STRIP_HORIZONTAL_PADDING +
+            selectedIndex * (DATE_STRIP_DAY_WIDTH + DATE_STRIP_DAY_GAP) +
+            DATE_STRIP_DAY_WIDTH / 2;
+        const targetX = Math.max(0, selectedCenter - screenWidth / 2);
+        const frame = requestAnimationFrame(() => {
+            weekStripRef.current?.scrollTo({ x: targetX, animated: true });
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [screenWidth, selectedDateKey, weekDays]);
 
     useEffect(() => {
         if (selectedCategoryId && categories.some((category) => category.id === selectedCategoryId)) {
@@ -522,7 +557,8 @@ export default function TaskScreen() {
         setIsCalendarVisible(true);
     };
 
-    const handleSelectCalendarDate = (date: Date) => {
+    const handleSelectCalendarDate = (dateKey: string) => {
+        const date = parseDateKey(dateKey);
         setSelectedDate(date);
         setVisibleCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
         setIsCalendarVisible(false);
@@ -611,9 +647,13 @@ export default function TaskScreen() {
                             </TouchableOpacity>
                         ) : null}
 
-                        <View>
-                            <Text style={styles.headerTitle}>{headerTitle}</Text>
-                            <Text style={styles.headerDate}>{headerDate}</Text>
+                        <View style={styles.headerCopy}>
+                            <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">
+                                {headerTitle}
+                            </Text>
+                            <Text style={styles.headerDate} numberOfLines={1} ellipsizeMode="tail">
+                                {headerDate}
+                            </Text>
                         </View>
                     </View>
 
@@ -626,7 +666,7 @@ export default function TaskScreen() {
                             accessibilityLabel="Open task calendar"
                         >
                             <Ionicons name="calendar-outline" size={14} color={colors.accent} />
-                            <Text style={styles.headerDatePillText} numberOfLines={1}>
+                            <Text style={styles.headerDatePillText} numberOfLines={1} ellipsizeMode="tail">
                                 {datePillLabel}
                             </Text>
                             <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
@@ -646,6 +686,7 @@ export default function TaskScreen() {
 
                 <View style={styles.weekPanel}>
                     <ScrollView
+                        ref={weekStripRef}
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.weekStripContent}
@@ -655,22 +696,51 @@ export default function TaskScreen() {
                                 key={day.key}
                                 style={[
                                     styles.weekDay,
+                                    day.isToday && styles.weekDayToday,
                                     day.isSelected && styles.weekDaySelected,
                                 ]}
                                 onPress={() => setSelectedDate(day.date)}
                                 activeOpacity={0.8}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${day.label} ${day.dateNumber}`}
+                                accessibilityLabel={`${day.label} ${day.dateNumber}${day.isToday ? ", today" : ""}`}
                             >
-                                <Text style={[styles.weekLabel, day.isSelected && styles.weekLabelSelected]}>
+                                <Text
+                                    style={[
+                                        styles.weekLabel,
+                                        day.isToday && styles.weekLabelToday,
+                                        day.isSelected && styles.weekLabelSelected,
+                                    ]}
+                                    numberOfLines={1}
+                                    ellipsizeMode="tail"
+                                >
                                     {day.label}
                                 </Text>
-                                <View style={[styles.weekDateBubble, day.isSelected && styles.weekDateBubbleSelected]}>
-                                    <Text style={[styles.weekDate, day.isSelected && styles.weekDateSelected]}>
+                                <View
+                                    style={[
+                                        styles.weekDateBubble,
+                                        day.isToday && styles.weekDateBubbleToday,
+                                        day.isSelected && styles.weekDateBubbleSelected,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.weekDate,
+                                            day.isToday && styles.weekDateToday,
+                                            day.isSelected && styles.weekDateSelected,
+                                        ]}
+                                        numberOfLines={1}
+                                        ellipsizeMode="tail"
+                                    >
                                         {day.dateNumber}
                                     </Text>
                                 </View>
-                                <View style={[styles.weekIndicator, day.isSelected && styles.weekIndicatorSelected]} />
+                                <View
+                                    style={[
+                                        styles.weekIndicator,
+                                        day.isToday && styles.weekIndicatorToday,
+                                        day.isSelected && styles.weekIndicatorSelected,
+                                    ]}
+                                />
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
@@ -700,7 +770,11 @@ export default function TaskScreen() {
                                         color={selected ? colors.onAccent : colors.textMuted}
                                     />
                                 ) : null}
-                                <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>
+                                <Text
+                                    style={[styles.filterChipText, selected && styles.filterChipTextActive]}
+                                    numberOfLines={1}
+                                    ellipsizeMode="tail"
+                                >
                                     {option.label}
                                 </Text>
                             </TouchableOpacity>
@@ -817,103 +891,19 @@ export default function TaskScreen() {
                 )}
             />
 
-            <Modal
+            <AppCalendarModal
                 visible={isCalendarVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setIsCalendarVisible(false)}
-            >
-                <View style={styles.calendarBackdrop}>
-                    <View style={styles.calendarCard}>
-                        <View style={styles.calendarHeader}>
-                            <View>
-                                <Text style={styles.calendarEyebrow}>Task calendar</Text>
-                                <Text style={styles.calendarTitle}>
-                                    {formatCalendarMonthLabel(visibleCalendarMonth)}
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity
-                                style={styles.calendarCloseButton}
-                                onPress={() => setIsCalendarVisible(false)}
-                                activeOpacity={0.78}
-                                accessibilityRole="button"
-                                accessibilityLabel="Close task calendar"
-                            >
-                                <Ionicons name="close" size={19} color={colors.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.calendarControls}>
-                            <TouchableOpacity
-                                style={styles.calendarNavButton}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
-                                activeOpacity={0.78}
-                                accessibilityRole="button"
-                                accessibilityLabel="Previous month"
-                            >
-                                <Ionicons name="chevron-back" size={18} color={colors.text} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.calendarTodayButton}
-                                onPress={handleJumpToToday}
-                                activeOpacity={0.82}
-                                accessibilityRole="button"
-                                accessibilityLabel="Go to today"
-                            >
-                                <Text style={styles.calendarTodayText}>Today</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.calendarNavButton}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
-                                activeOpacity={0.78}
-                                accessibilityRole="button"
-                                accessibilityLabel="Next month"
-                            >
-                                <Ionicons name="chevron-forward" size={18} color={colors.text} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.calendarWeekdayRow}>
-                            {CALENDAR_WEEKDAY_LABELS.map((weekday) => (
-                                <Text key={weekday} style={styles.calendarWeekdayText}>
-                                    {weekday}
-                                </Text>
-                            ))}
-                        </View>
-
-                        <View style={styles.calendarGrid}>
-                            {calendarDays.map((day) => (
-                                <TouchableOpacity
-                                    key={day.dateKey}
-                                    style={[
-                                        styles.calendarDay,
-                                        !day.isCurrentMonth && styles.calendarDayMuted,
-                                        day.isToday && styles.calendarDayToday,
-                                        day.isSelected && styles.calendarDaySelected,
-                                    ]}
-                                    onPress={() => handleSelectCalendarDate(day.date)}
-                                    activeOpacity={0.82}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Open tasks for ${day.dateKey}`}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.calendarDayText,
-                                            !day.isCurrentMonth && styles.calendarDayMutedText,
-                                            day.isSelected && styles.calendarDaySelectedText,
-                                        ]}
-                                    >
-                                        {day.dayNumber}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+                eyebrow="Task calendar"
+                visibleMonth={visibleCalendarMonth}
+                selectedDateKey={selectedDateKey}
+                highlightedDateKeys={highlightedTaskDateKeys}
+                onClose={() => setIsCalendarVisible(false)}
+                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                onToday={handleJumpToToday}
+                onSelectDate={handleSelectCalendarDate}
+                selectLabel="Open tasks for"
+            />
 
             <Modal
                 visible={!!pendingDelete}

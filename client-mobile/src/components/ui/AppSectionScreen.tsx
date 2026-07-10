@@ -59,11 +59,11 @@ export default function AppSectionScreen({
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
             >
-                <Text style={styles.eyebrow}>
+                <Text style={styles.eyebrow} numberOfLines={1} ellipsizeMode="tail">
                     {eyebrow}
                 </Text>
 
-                <Text style={styles.title}>
+                <Text style={styles.title} numberOfLines={2} ellipsizeMode="tail">
                     {title}
                 </Text>
 
@@ -74,11 +74,11 @@ export default function AppSectionScreen({
                 <View style={styles.heroCard}>
                     <View style={styles.heroTopRow}>
                         <View style={styles.heroCopy}>
-                            <Text style={styles.heroTitle}>
+                            <Text style={styles.heroTitle} numberOfLines={2} ellipsizeMode="tail">
                                 {heroTitle}
                             </Text>
 
-                            <Text style={styles.heroDescription}>
+                            <Text style={styles.heroDescription} numberOfLines={3} ellipsizeMode="tail">
                                 {heroDescription}
                             </Text>
                         </View>
@@ -92,7 +92,7 @@ export default function AppSectionScreen({
                         activeOpacity={0.86}
                         style={styles.heroButton}
                     >
-                        <Text style={styles.heroButtonText}>
+                        <Text style={styles.heroButtonText} numberOfLines={1} ellipsizeMode="tail">
                             {heroAction}
                         </Text>
                     </TouchableOpacity>
@@ -113,11 +113,11 @@ export default function AppSectionScreen({
                                 {item.icon}
                             </View>
 
-                            <Text style={styles.insightLabel}>
+                            <Text style={styles.insightLabel} numberOfLines={1} ellipsizeMode="tail">
                                 {item.label}
                             </Text>
 
-                            <Text style={styles.insightValue}>
+                            <Text style={styles.insightValue} numberOfLines={1} ellipsizeMode="tail">
                                 {item.value}
                             </Text>
 
@@ -126,6 +126,8 @@ export default function AppSectionScreen({
                                     styles.insightNote,
                                     { color: item.accentText },
                                 ]}
+                                numberOfLines={2}
+                                ellipsizeMode="tail"
                             >
                                 {item.note}
                             </Text>
@@ -136,11 +138,11 @@ export default function AppSectionScreen({
                 <View style={styles.summaryCard}>
                     <View style={styles.summaryHeader}>
                         <View style={styles.summaryCopy}>
-                            <Text style={styles.summaryTitle}>
+                            <Text style={styles.summaryTitle} numberOfLines={2} ellipsizeMode="tail">
                                 {summaryTitle}
                             </Text>
 
-                            <Text style={styles.summaryDescription}>
+                            <Text style={styles.summaryDescription} numberOfLines={3} ellipsizeMode="tail">
                                 {summaryDescription}
                             </Text>
                         </View>
@@ -154,7 +156,7 @@ export default function AppSectionScreen({
                         activeOpacity={0.86}
                         style={styles.summaryButton}
                     >
-                        <Text style={styles.summaryButtonText}>
+                        <Text style={styles.summaryButtonText} numberOfLines={1} ellipsizeMode="tail">
                             {summaryAction}
                         </Text>
                     </TouchableOpacity>
@@ -287,11 +289,15 @@ const styles = createThemedStyles((colors) => ({
     insightsRow: {
         marginTop: 16,
         flexDirection: "row",
+        flexWrap: "wrap",
         gap: 12,
     },
 
     insightCard: {
-        flex: 1,
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 142,
+        minWidth: 0,
         padding: 16,
         minHeight: 148,
         borderRadius: 24,
@@ -346,6 +352,7 @@ const styles = createThemedStyles((colors) => ({
 
     summaryCopy: {
         flex: 1,
+        minWidth: 0,
     },
 
     summaryTitle: {

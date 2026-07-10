@@ -135,7 +135,7 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
 
             {nativeAd.callToAction ? (
                 <NativeAsset assetType={NativeAssetType.CALL_TO_ACTION}>
-                    <Text style={styles.callToAction}>
+                    <Text style={styles.callToAction} numberOfLines={1} ellipsizeMode="tail">
                         {nativeAd.callToAction}
                     </Text>
                 </NativeAsset>
@@ -202,6 +202,7 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
     adBadge: {
+        flexShrink: 0,
         paddingHorizontal: 7,
         paddingVertical: 4,
         borderRadius: 6,

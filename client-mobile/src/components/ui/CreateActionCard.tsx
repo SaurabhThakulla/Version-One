@@ -53,6 +53,11 @@ type Props = {
     titleOptions?: readonly string[];
     descriptionLabel?: string;
     descriptionPlaceholder?: string;
+    /**
+     * When provided, the description becomes a fixed dropdown selection instead
+     * of a free-text input. The chosen option is passed back as `description`.
+     */
+    descriptionOptions?: readonly string[];
     titleMaxLength?: number;
     descriptionMaxLength?: number;
     submitText?: string;
@@ -84,6 +89,7 @@ export default function CreateActionCard({
     titleOptions,
     descriptionLabel = "Description",
     descriptionPlaceholder = "Add a short description",
+    descriptionOptions,
     titleMaxLength = 40,
     descriptionMaxLength = 120,
     submitText = "Create",
@@ -105,6 +111,7 @@ export default function CreateActionCard({
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
     const isTagMode = !!titleOptions && titleOptions.length > 0;
+    const isDescriptionOptionMode = !!descriptionOptions && descriptionOptions.length > 0;
 
     const resetForm = () => {
         setTitleValue("");
@@ -172,6 +179,11 @@ export default function CreateActionCard({
             return;
         }
 
+        if (isDescriptionOptionMode && !descriptionValue.trim()) {
+            setToastMsg(`Please select a ${descriptionLabel.toLowerCase()}.`);
+            return;
+        }
+
         try {
             setLoading(true);
             await onCreate?.(titleValue.trim(), descriptionValue.trim(), attachedImage);
@@ -188,7 +200,8 @@ export default function CreateActionCard({
         }
     };
 
-    const canSubmit = titleValue.trim().length > 0;
+    const canSubmit = titleValue.trim().length > 0
+        && (!isDescriptionOptionMode || descriptionValue.trim().length > 0);
 
     const renderActionIcon = (size: number, color: string, imageStyle = standardStyles.image) => (
         image ? (
@@ -244,9 +257,15 @@ export default function CreateActionCard({
                 </View>
 
                 <View style={standardStyles.copyWrap}>
-                    <Text style={standardStyles.eyebrow}>{eyebrow}</Text>
-                    <Text style={standardStyles.title}>{title}</Text>
-                    <Text style={standardStyles.description}>{description}</Text>
+                    <Text style={standardStyles.eyebrow} numberOfLines={1} ellipsizeMode="tail">
+                        {eyebrow}
+                    </Text>
+                    <Text style={standardStyles.title} numberOfLines={2} ellipsizeMode="tail">
+                        {title}
+                    </Text>
+                    <Text style={standardStyles.description} numberOfLines={3} ellipsizeMode="tail">
+                        {description}
+                    </Text>
                 </View>
             </View>
 
@@ -259,7 +278,9 @@ export default function CreateActionCard({
                 </View>
 
                 <View style={[standardStyles.button, { backgroundColor: accentColor }]}>
-                    <Text style={standardStyles.buttonText}>{buttonText}</Text>
+                    <Text style={standardStyles.buttonText} numberOfLines={1} ellipsizeMode="tail">
+                        {buttonText}
+                    </Text>
                     <Ionicons name="arrow-forward" size={15} color={colors.onAccent} />
                 </View>
             </View>
@@ -299,7 +320,7 @@ export default function CreateActionCard({
 
                     <KeyboardAvoidingView
                         style={modalStyles.keyboardAvoid}
-                        behavior={Platform.OS === "ios" ? "padding" : "height"}
+                        behavior={Platform.OS === "ios" ? "padding" : undefined}
                         pointerEvents="box-none"
                     >
                         <View style={modalStyles.sheet}>
@@ -332,7 +353,9 @@ export default function CreateActionCard({
                                     {loading ? (
                                         <ActivityIndicator color={colors.onAccent} size="small" />
                                     ) : (
-                                        <Text style={modalStyles.postBtnText}>{submitText}</Text>
+                                        <Text style={modalStyles.postBtnText} numberOfLines={1} ellipsizeMode="tail">
+                                            {submitText}
+                                        </Text>
                                     )}
                                 </TouchableOpacity>
                             </View>
@@ -350,11 +373,15 @@ export default function CreateActionCard({
                                     <View style={[modalStyles.identityAvatar, { backgroundColor: accentColor }]}> 
                                         {renderActionIcon(20, colors.onAccent, modalStyles.identityImage)}
                                     </View>
-                                    <View>
-                                        <Text style={modalStyles.identityName}>{title}</Text>
+                                    <View style={modalStyles.identityCopy}>
+                                        <Text style={modalStyles.identityName} numberOfLines={1} ellipsizeMode="tail">
+                                            {title}
+                                        </Text>
                                         <View style={modalStyles.identityMeta}>
                                             <Ionicons name="pricetag" size={11} color={colors.textTertiary} />
-                                            <Text style={modalStyles.identityMetaText}>{eyebrow}</Text>
+                                            <Text style={modalStyles.identityMetaText} numberOfLines={1} ellipsizeMode="tail">
+                                                {eyebrow}
+                                            </Text>
                                         </View>
                                     </View>
                                 </View>
@@ -370,11 +397,13 @@ export default function CreateActionCard({
                                                 color={accentColor}
                                             />
                                         </View>
-                                        <Text style={modalStyles.fieldLabel}>{titleLabel}</Text>
+                                        <Text style={modalStyles.fieldLabel} numberOfLines={1} ellipsizeMode="tail">
+                                            {titleLabel}
+                                        </Text>
                                         {!isTagMode && (
-                                            <Text style={modalStyles.charCount}>
-                                                {titleValue.length}/{titleMaxLength}
-                                            </Text>
+                                        <Text style={modalStyles.charCount} numberOfLines={1}>
+                                            {titleValue.length}/{titleMaxLength}
+                                        </Text>
                                         )}
                                     </View>
                                     {isTagMode ? (
@@ -403,24 +432,43 @@ export default function CreateActionCard({
                                 <View style={modalStyles.fieldBox}>
                                     <View style={modalStyles.fieldHeader}>
                                         <View style={modalStyles.fieldIconWrap}>
-                                            <Ionicons name="document-text" size={14} color={accentColor} />
+                                            <Ionicons
+                                                name={isDescriptionOptionMode ? "list" : "document-text"}
+                                                size={14}
+                                                color={accentColor}
+                                            />
                                         </View>
-                                        <Text style={modalStyles.fieldLabel}>{descriptionLabel}</Text>
-                                        <Text style={modalStyles.charCount}>
+                                        <Text style={modalStyles.fieldLabel} numberOfLines={1} ellipsizeMode="tail">
+                                            {descriptionLabel}
+                                        </Text>
+                                        {!isDescriptionOptionMode && (
+                                        <Text style={modalStyles.charCount} numberOfLines={1}>
                                             {descriptionValue.length}/{descriptionMaxLength}
                                         </Text>
+                                        )}
                                     </View>
-                                    <TextInput
-                                        style={modalStyles.descriptionInput}
-                                        placeholder={descriptionPlaceholder}
-                                        placeholderTextColor={colors.textTertiary}
-                                        value={descriptionValue}
-                                        onChangeText={setDescriptionValue}
-                                        editable={!loading}
-                                        maxLength={descriptionMaxLength}
-                                        multiline
-                                        textAlignVertical="top"
-                                    />
+                                    {isDescriptionOptionMode ? (
+                                        <TagSelector
+                                            options={descriptionOptions!}
+                                            value={descriptionValue || null}
+                                            onChange={setDescriptionValue}
+                                            disabled={loading}
+                                            placeholder={descriptionPlaceholder}
+                                            accentColor={accentColor}
+                                        />
+                                    ) : (
+                                        <TextInput
+                                            style={modalStyles.descriptionInput}
+                                            placeholder={descriptionPlaceholder}
+                                            placeholderTextColor={colors.textTertiary}
+                                            value={descriptionValue}
+                                            onChangeText={setDescriptionValue}
+                                            editable={!loading}
+                                            maxLength={descriptionMaxLength}
+                                            multiline
+                                            textAlignVertical="top"
+                                        />
+                                    )}
                                 </View>
 
                                 {/* Image preview, if one is attached */}
@@ -460,7 +508,9 @@ export default function CreateActionCard({
 
                             {/* Attach bar — image & emoji, like FB's add-to-post row */}
                             <View style={modalStyles.attachBar}>
-                                <Text style={modalStyles.attachLabel}>Add to your action</Text>
+                                <Text style={modalStyles.attachLabel} numberOfLines={1} ellipsizeMode="tail">
+                                    Add to your action
+                                </Text>
                                 <View style={modalStyles.attachActions}>
                                     {enableImageAttachment && (
                                         <TouchableOpacity
@@ -534,6 +584,7 @@ const standardStyles = createThemedStyles((colors) => ({
     },
     copyWrap: {
         flex: 1,
+        minWidth: 0,
     },
     eyebrow: {
         ...type.label,
@@ -580,9 +631,11 @@ const standardStyles = createThemedStyles((colors) => ({
         fontSize: 10,
     },
     button: {
-        height: 36,
+        minHeight: 36,
         minWidth: 104,
+        maxWidth: "48%",
         paddingHorizontal: 12,
+        paddingVertical: 8,
         borderRadius: radii.button,
         flexDirection: "row",
         alignItems: "center",
@@ -590,9 +643,11 @@ const standardStyles = createThemedStyles((colors) => ({
         gap: 6,
     },
     buttonText: {
+        flexShrink: 1,
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
+        textAlign: "center",
     },
 }));
 
@@ -702,6 +757,7 @@ const modalStyles = createThemedStyles((colors) => ({
         maxHeight: "88%",
         paddingTop: spacing.md,
         flexDirection: "column",
+        overflow: "hidden",
     },
     header: {
         flexDirection: "row",
@@ -727,9 +783,10 @@ const modalStyles = createThemedStyles((colors) => ({
         marginHorizontal: spacing.sm,
     },
     postBtn: {
-        height: 36,
+        minHeight: 36,
         minWidth: 76,
         paddingHorizontal: 16,
+        paddingVertical: 8,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
@@ -738,9 +795,11 @@ const modalStyles = createThemedStyles((colors) => ({
         opacity: 0.4,
     },
     postBtnText: {
+        maxWidth: "100%",
         fontFamily: fonts.button,
         fontSize: 13,
         color: colors.onAccent,
+        textAlign: "center",
     },
     headerDivider: {
         height: 1,
@@ -749,6 +808,7 @@ const modalStyles = createThemedStyles((colors) => ({
     },
     body: {
         paddingHorizontal: spacing.lg,
+        flexShrink: 1,
     },
     bodyContent: {
         paddingBottom: spacing.lg,
@@ -758,6 +818,10 @@ const modalStyles = createThemedStyles((colors) => ({
         alignItems: "center",
         gap: spacing.sm,
         marginBottom: spacing.md,
+    },
+    identityCopy: {
+        flex: 1,
+        minWidth: 0,
     },
     identityAvatar: {
         width: 44,
@@ -780,6 +844,7 @@ const modalStyles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
+        maxWidth: "100%",
         backgroundColor: colors.elevated,
         borderRadius: radii.small,
         paddingHorizontal: 8,
@@ -787,6 +852,8 @@ const modalStyles = createThemedStyles((colors) => ({
         alignSelf: "flex-start",
     },
     identityMetaText: {
+        flexShrink: 1,
+        minWidth: 0,
         fontSize: 11,
         color: colors.textTertiary,
         fontFamily: fonts.labelStrong,
@@ -821,8 +888,9 @@ const modalStyles = createThemedStyles((colors) => ({
     titleInput: {
         ...inputStyle,
         backgroundColor: colors.card,
-        height: 48,
+        minHeight: 48,
         paddingHorizontal: 14,
+        paddingVertical: 10,
         fontFamily: fonts.heading,
         fontSize: 16,
         color: colors.text,
@@ -898,6 +966,8 @@ const modalStyles = createThemedStyles((colors) => ({
         paddingBottom: spacing.lg,
     },
     attachLabel: {
+        flex: 1,
+        minWidth: 0,
         ...type.label,
         color: colors.textTertiary,
     },

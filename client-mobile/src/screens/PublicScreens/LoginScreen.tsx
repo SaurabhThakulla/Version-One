@@ -20,7 +20,7 @@ import TopToast from "../../components/TopToast";
 import axios from "axios";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -32,6 +32,7 @@ export default function LoginScreen() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const accessToken = useAuthStore((state) => state.accessToken);
@@ -55,6 +56,10 @@ export default function LoginScreen() {
 
     const handleLogin = async () => {
         if (isSubmitting) return;
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
         if (!email || !password) {
             setToastMsg("Please fill in email and password.");
             return;
@@ -83,6 +88,15 @@ export default function LoginScreen() {
         }
     };
 
+    const handleGoogleSignIn = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        void googleSignIn();
+    };
+
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_BLUE }}>
             <StatusBar barStyle="light-content" backgroundColor={BRAND_BLUE} />
@@ -93,12 +107,16 @@ export default function LoginScreen() {
                         style={styles.topRightBtn}
                         onPress={() => navigation.navigate("Signup")}
                     >
-                        <Text style={styles.topRightText}>New here?</Text>
+                        <Text style={styles.topRightText} numberOfLines={1} ellipsizeMode="tail">
+                            New here?
+                        </Text>
                     </TouchableOpacity>
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax.Fit</Text>
+                        <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
                     </View>
                 </View>
 
@@ -109,8 +127,12 @@ export default function LoginScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Welcome Back</Text>
-                        <Text style={styles.cardSubtitle}>Login to continue your journey</Text>
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Welcome Back
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
+                            Use Google or your email and password
+                        </Text>
 
                         <View style={styles.inputsGap}>
                             <CustomInput
@@ -133,30 +155,34 @@ export default function LoginScreen() {
                         <CustomButton
                             title={isSubmitting ? "Logging in..." : "Login"}
                             onPress={handleLogin}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !hasAcceptedTerms}
                         />
 
                         <TouchableOpacity
                             style={styles.forgotBtn}
                             onPress={() => navigation.navigate("ForgotPassword")}
                         >
-                            <Text style={styles.forgotText}>Forgot password?</Text>
+                            <Text style={styles.forgotText} numberOfLines={1} ellipsizeMode="tail">
+                                Forgot password?
+                            </Text>
                         </TouchableOpacity>
 
                         <View style={styles.dividerRow}>
                             <View style={styles.dividerLine} />
-                            <Text style={styles.dividerText}>or connect with</Text>
+                            <Text style={styles.dividerText} numberOfLines={1}>
+                                or connect with
+                            </Text>
                             <View style={styles.dividerLine} />
                         </View>
 
                         <View style={styles.socialRow}>
                             <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={googleSignIn}
+                                style={[styles.socialCircle, (!hasAcceptedTerms || googleLoading) && styles.socialDisabled]}
+                                onPress={handleGoogleSignIn}
                                 disabled={googleLoading}
                             >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel}>
+                                <Text style={styles.socialLabel} numberOfLines={1} ellipsizeMode="tail">
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
@@ -166,28 +192,19 @@ export default function LoginScreen() {
                             */}
                         </View>
 
-                        <Text style={styles.termsText}>
-                            By signing in, I agree to the{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
-                            , including usage of Cookies
-                        </Text>
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_BLUE}
+                        />
 
                         <View style={styles.footerRow}>
-                            <Text style={styles.footerText}>Don't have an account?</Text>
+                            <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                                Don't have an account?
+                            </Text>
                             <TouchableOpacity onPress={() => navigation.navigate("Signup")}>
-                                <Text style={styles.footerLink}> Sign Up</Text>
+                                <Text style={styles.footerLink} numberOfLines={1}> Sign Up</Text>
                             </TouchableOpacity>
                         </View>
 
@@ -217,6 +234,7 @@ const styles = createThemedStyles((colors) => ({
         top: 8,
         paddingVertical: 4,
         paddingHorizontal: 2,
+        maxWidth: "45%",
     },
     topRightText: {
         color: "rgba(255,255,255,0.90)",
@@ -229,6 +247,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         gap: 12,
         marginTop: 22,
+        maxWidth: "100%",
     },
     logo: {
         width: 48,
@@ -236,6 +255,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
     },
     appName: {
+        flexShrink: 1,
         color: "#FFFFFF",
         fontSize: 30,
         fontFamily: fonts.display,
@@ -289,6 +309,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.border,
     },
     dividerText: {
+        flexShrink: 0,
         fontSize: 13,
         fontFamily: fonts.body,
         color: colors.textMuted,
@@ -317,6 +338,10 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
     },
 
+    socialDisabled: {
+        opacity: 0.55,
+    },
+
     termsText: {
         textAlign: "center",
         fontSize: 11.5,
@@ -335,6 +360,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginBottom: 14,
     },
     footerText: {

@@ -284,8 +284,12 @@ function QuickAction({
                 <Ionicons name={icon} size={20} color={color} />
             </View>
             <View style={styles.quickActionCopy}>
-                <Text style={styles.quickActionTitle}>{title}</Text>
-                <Text style={styles.quickActionSubtitle}>{subtitle}</Text>
+                <Text style={styles.quickActionTitle} numberOfLines={1} ellipsizeMode="tail">
+                    {title}
+                </Text>
+                <Text style={styles.quickActionSubtitle} numberOfLines={2} ellipsizeMode="tail">
+                    {subtitle}
+                </Text>
             </View>
         </TouchableOpacity>
     );
@@ -390,39 +394,67 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         ? "--"
         : formattedCaloriesRemaining;
     const nutritionCardRemainingLabel = calorieGoal > 0 ? "remaining calories" : "set calorie goal";
-    const hydrationProgress = Math.max(0, Math.min(hydration?.progressPercent ?? 0, 100));
+    const planHydrationGoalMl = localPlan?.hydrationGoalMl ?? 0;
+    const hydrationGoalMl = hydration?.goalMl && hydration.goalMl > 0
+        ? hydration.goalMl
+        : planHydrationGoalMl;
+    const hydrationProgress = hydrationGoalMl > 0
+        ? Math.max(
+            0,
+            Math.min(
+                hydration?.progressPercent ?? Math.round(((hydration?.intakeMl ?? 0) / hydrationGoalMl) * 100),
+                100
+            )
+        )
+        : 0;
     const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
     const hydrationGoalText = hydrationLoading
         ? "syncing"
-        : hydration?.goalMl
-            ? `of ${formatLiters(hydration.goalMl)} L`
+        : hydrationGoalMl > 0
+            ? `of ${formatLiters(hydrationGoalMl)} L`
             : "set goal";
     const hydrationMetaText = hydrationLoading
         ? "Syncing water"
-        : hydration?.goalMl
+        : hydrationGoalMl > 0
             ? `${hydrationProgress}% hydrated`
             : "Set your goal";
 
     const loadTodaySteps = useCallback(async () => {
         try {
-            const [rawSteps, rawGoal] = await Promise.all([
+            const [rawSteps, rawGoal, plan] = await Promise.all([
                 AsyncStorage.getItem(getStepStorageKey()),
                 AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
+                getLocalOnboardingPlan(),
             ]);
 
             const parsedSteps = rawSteps != null ? Number(rawSteps) : NaN;
             const parsedGoal = rawGoal != null ? Number(rawGoal) : NaN;
+            const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
 
             setTodaySteps(Number.isFinite(parsedSteps) ? Math.max(0, Math.round(parsedSteps)) : null);
             setStepGoal(
                 Number.isFinite(parsedGoal) && parsedGoal > 0
                     ? Math.round(parsedGoal)
-                    : DEFAULT_STEP_GOAL
+                    : fallbackStepGoal
             );
         } catch {
             setTodaySteps(null);
             setStepGoal(DEFAULT_STEP_GOAL);
         }
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void getLocalOnboardingPlan().then((plan) => {
+            if (isMounted) {
+                setLocalPlan(plan);
+            }
+        });
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
     useEffect(() => {
@@ -589,7 +621,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         Let's crush your goals today
                     </Text>
 
-                    {isAdmin ? (
+                    {/* {isAdmin ? ( */}
                         <TouchableOpacity
                             activeOpacity={0.86}
                             style={styles.adminOnboardingButton}
@@ -604,7 +636,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 View onboarding
                             </Text>
                         </TouchableOpacity>
-                    ) : null}
+                    {/* ) : null} */}
                 </View>
 
                 <View style={styles.heroCard}>
@@ -695,18 +727,22 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={styles.workoutFeatureContent}>
                             <View style={styles.workoutFeatureCopyBlock}>
                                 <Text style={styles.workoutFeatureTitle}>TODAY'S WORKOUT</Text>
-                                <Text style={styles.workoutFeatureSubtitle}>
+                                <Text style={styles.workoutFeatureSubtitle} numberOfLines={3} ellipsizeMode="tail">
                                     Start your personalized training session and stay on track.
                                 </Text>
 
                                 <View style={styles.workoutPillRow}>
                                     <View style={styles.workoutPill}>
                                         <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText}>Strength</Text>
+                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
+                                            Strength
+                                        </Text>
                                     </View>
                                     <View style={styles.workoutPill}>
                                         <Ionicons name="timer-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText}>Recovery</Text>
+                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
+                                            Recovery
+                                        </Text>
                                     </View>
                                 </View>
 
@@ -718,7 +754,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                     <View style={styles.workoutStartIcon}>
                                         <Ionicons name="arrow-up-outline" size={16} color={colors.inverseText} />
                                     </View>
-                                    <Text style={styles.workoutStartButtonText}>Start Workout</Text>
+                                    <Text style={styles.workoutStartButtonText} numberOfLines={1} ellipsizeMode="tail">
+                                        Start Workout
+                                    </Text>
                                 </TouchableOpacity>
                             </View>
 
@@ -873,12 +911,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <Text style={styles.chartTitle}>
+                        <Text style={styles.chartTitle} numberOfLines={1} ellipsizeMode="tail">
                             Activity Overview
                         </Text>
 
                         <View style={styles.overviewBadge}>
-                            <Text style={styles.overviewBadgeText}>Today</Text>
+                            <Text style={styles.overviewBadgeText} numberOfLines={1} ellipsizeMode="tail">
+                                Today
+                            </Text>
                         </View>
                     </View>
 
@@ -904,7 +944,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                         <Ionicons name={message.icon} size={18} color={message.color} />
                                     </View>
                                     <View style={styles.overviewMessageCopy}>
-                                        <Text style={styles.overviewMessageTitle}>{message.title}</Text>
+                                        <Text style={styles.overviewMessageTitle} numberOfLines={1} ellipsizeMode="tail">
+                                            {message.title}
+                                        </Text>
                                         {message.progress != null ? (
                                             <View style={styles.overviewMessageBarTrack}>
                                                 <View
@@ -918,7 +960,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                                 />
                                             </View>
                                         ) : null}
-                                        <Text style={styles.overviewMessageDetail}>{message.detail}</Text>
+                                        <Text style={styles.overviewMessageDetail} numberOfLines={2} ellipsizeMode="tail">
+                                            {message.detail}
+                                        </Text>
                                     </View>
                                     {message.onPress ? (
                                         <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />

@@ -17,21 +17,24 @@ export const styles = createThemedStyles((colors) => ({
 
     row: {
         flexDirection: "row",
-        alignItems: "flex-end",
+        alignItems: "center",
         justifyContent: "space-between",
-        gap: spacing.xs,
-        minHeight: 62,
-        paddingHorizontal: spacing.lg,
+        minHeight: 60,
+        paddingHorizontal: spacing.md,
         paddingTop: spacing.sm,
         paddingBottom: spacing.sm,
         backgroundColor: "transparent",
     },
 
     navItem: {
-        flex: 1,
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 0,
+        minWidth: 0,
         alignItems: "center",
         justifyContent: "center",
         gap: spacing.xs,
+        paddingHorizontal: 2,
         paddingBottom: spacing.xs,
     },
 
@@ -56,17 +59,26 @@ export const styles = createThemedStyles((colors) => ({
     activeText: {
         color: colors.accent,
         fontFamily: fonts.labelStrong,
-        fontSize: 10,
+        fontSize: 9,
+        lineHeight: 11,
+        maxWidth: "100%",
+        textAlign: "center",
     },
 
     inactiveText: {
         color: colors.accent,
         fontFamily: fonts.label,
-        fontSize: 10,
+        fontSize: 9,
+        lineHeight: 11,
+        maxWidth: "100%",
+        textAlign: "center",
     },
 
     centerSlot: {
-        flex: 1,
+        flexGrow: 0,
+        flexShrink: 0,
+        flexBasis: 62,
+        minWidth: 62,
         alignItems: "center",
     },
 
