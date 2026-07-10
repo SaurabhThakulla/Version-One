@@ -31,6 +31,7 @@ async function upsertGoogleUser({ sub: googleId, email, name }: GoogleProfile): 
                 email: normalizedEmail,
                 googleId,
                 lastLoginAt: new Date(),
+                lastActiveAt: new Date(),
             }).returning();
             const created = inserted[0];
             if (!created) throw new Error("Failed to create user");
@@ -38,7 +39,7 @@ async function upsertGoogleUser({ sub: googleId, email, name }: GoogleProfile): 
         }
     }
 
-    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+    await db.update(users).set({ lastLoginAt: new Date(), lastActiveAt: new Date() }).where(eq(users.id, user.id));
 
     return { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
 }
@@ -316,6 +317,7 @@ export const facebookLogin = async (req: Request, res: Response) => {
                     email: emailToUse,
                     facebookId,
                     lastLoginAt: new Date(),
+                    lastActiveAt: new Date(),
                 }).returning();
                 const created = inserted[0];
                 if (!created) throw new Error("Failed to create user");
@@ -323,7 +325,7 @@ export const facebookLogin = async (req: Request, res: Response) => {
             }
         }
 
-        await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+        await db.update(users).set({ lastLoginAt: new Date(), lastActiveAt: new Date() }).where(eq(users.id, user.id));
         const responseUser = { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
         const authTokens = issueAuthTokens(responseUser);
 

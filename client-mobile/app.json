@@ -3,7 +3,7 @@
     "name": "Aurax.Fit",
     "slug": "aura-tracker",
     "description": "Aurax.Fit is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "backgroundColor": "#050B17",
@@ -32,7 +32,14 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "ACTIVITY_RECOGNITION",
-        "android.permission.health.READ_STEPS"
+        "android.permission.health.READ_STEPS",
+        "com.google.android.gms.permission.AD_ID"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "com.aurax.fit"
     },
@@ -54,7 +61,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and add products to your nutrition diary."
+          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and add products to your nutrition diary.",
+          "recordAudioAndroid": false
         }
       ],
       [

@@ -39,19 +39,31 @@ const macroSchema = z.object({
     protein: z.coerce.number().nonnegative(),
     carbs: z.coerce.number().nonnegative(),
     fat: z.coerce.number().nonnegative(),
+    fiber: z.coerce.number().nonnegative().optional(),
+    sodium: z.coerce.number().nonnegative().optional(),
+    addedSugar: z.coerce.number().nonnegative().optional(),
     saturatedFat: z.coerce.number().nonnegative().optional(),
     transFat: z.coerce.number().nonnegative().optional(),
     cholesterol: z.coerce.number().nonnegative().optional(),
 });
 
+const processingLevelSchema = z.enum(["whole", "processed", "ultra_processed"]);
+
 const mealItemSchema = macroSchema.extend({
     name: z.string().trim().min(1),
     quantity: z.string().trim().optional(),
+    processingLevel: processingLevelSchema.optional(),
+    isFried: z.boolean().optional(),
+});
+
+const mealTotalsSchema = macroSchema.extend({
+    processingLevel: processingLevelSchema.optional(),
+    isFried: z.boolean().optional(),
 });
 
 const parsedResultSchema = z.object({
     items: z.array(mealItemSchema).min(1),
-    totals: macroSchema,
+    totals: mealTotalsSchema,
     notes: z.string().trim().optional(),
 });
 
@@ -60,12 +72,16 @@ export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
-    "estimate calories (kcal), protein (g), carbs (g), fat (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), sodium (mg), addedSugar (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    "Estimate addedSugar when it is not explicitly labeled based on food type, ingredients, and preparation.",
+    "Classify processingLevel as \"whole\", \"processed\", or \"ultra_processed\" based on the dish; for example home-style dal is whole, packaged namkeen is ultra_processed.",
+    "Set isFried to true when an item is deep-fried, shallow-fried, or visibly fried in oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"saturatedFat":number,"transFat":number,"cholesterol":number},"notes":string}',
-    "totals must be the sum of the items. If the image contains no food, return an empty notes",
-    "explaining that and a single item with zeroed macros named \"unknown\".",
+    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],',
+    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}',
+    "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented in the meal, and totals.isFried should be true if any item is fried.",
+    "If a nutrient is genuinely unavailable, omit that optional field rather than inventing precision.",
+    "If the image contains no food, return an empty notes explaining that and a single item with zeroed macros named \"unknown\".",
 ].join(" ");
 
 const buildScanPrompt = (userHint?: string) => {

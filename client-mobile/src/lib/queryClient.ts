@@ -44,7 +44,7 @@ const importantReadDefaults = {
 [
     queryKeys.home.all,
     queryKeys.categories,
-    queryKeys.hydration,
+    queryKeys.hydration.all,
     queryKeys.profile,
     queryKeys.tasks.all,
     queryKeys.foodDiary.all,

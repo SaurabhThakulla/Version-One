@@ -285,7 +285,9 @@ export default function RewardedAdButton({
                 {isBusy ? (
                     <ActivityIndicator size="small" color={colors.onAccent} />
                 ) : null}
-                <Text style={styles.buttonText}>{buttonText}</Text>
+                <Text style={styles.buttonText} numberOfLines={1} ellipsizeMode="tail">
+                    {buttonText}
+                </Text>
             </TouchableOpacity>
         </View>
     );
@@ -294,10 +296,12 @@ export default function RewardedAdButton({
 const styles = createThemedStyles((colors) => ({
     wrapper: {
         alignItems: "flex-end",
+        maxWidth: "100%",
     },
     button: {
         minHeight: 40,
         paddingHorizontal: 16,
+        paddingVertical: 10,
         borderRadius: radii.button,
         flexDirection: "row",
         alignItems: "center",
@@ -309,9 +313,11 @@ const styles = createThemedStyles((colors) => ({
         opacity: 0.55,
     },
     buttonText: {
+        flexShrink: 1,
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 12,
         fontWeight: "900",
+        textAlign: "center",
     },
 }));

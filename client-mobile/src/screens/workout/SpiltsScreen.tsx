@@ -1,16 +1,17 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import CreateActionCard from "../../components/ui/CreateActionCard";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { useAuthStore } from "../../store/authStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
-import { WorkoutSplit } from "../../api/workout";
-import { useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import { CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
+import { useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useCreateWorkoutSplitMutation,
@@ -18,6 +19,65 @@ import {
     useStartWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
+
+const SPLIT_DESCRIPTION_OPTIONS = [
+    "Chest",
+    "Back",
+    "Legs",
+    "Pull",
+    "Push",
+    "Upper",
+    "Lower",
+    "Custom",
+] as const;
+
+const getCompletedAt = (session: CompletedWorkoutSession) =>
+    new Date(session.finishedAt ?? session.startedAt);
+
+const getDateKey = (date: Date) => {
+    const year = date.getFullYear();
+    const month = `${date.getMonth() + 1}`.padStart(2, "0");
+    const day = `${date.getDate()}`.padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
+const getMonthStart = (date = new Date()) =>
+    new Date(date.getFullYear(), date.getMonth(), 1);
+
+const shiftMonth = (date: Date, offset: number) =>
+    new Date(date.getFullYear(), date.getMonth() + offset, 1);
+
+const getLatestWorkoutMonth = (sessions: CompletedWorkoutSession[]) => {
+    let latestCompletedAt: Date | null = null;
+
+    sessions.forEach((session) => {
+        const completedAt = getCompletedAt(session);
+
+        if (Number.isNaN(completedAt.getTime())) {
+            return;
+        }
+
+        if (!latestCompletedAt || completedAt.getTime() > latestCompletedAt.getTime()) {
+            latestCompletedAt = completedAt;
+        }
+    });
+
+    return latestCompletedAt ? getMonthStart(latestCompletedAt) : null;
+};
+
+const getCompletedWorkoutDayCount = (sessions: CompletedWorkoutSession[]) => {
+    const completedDays = new Set<string>();
+
+    sessions.forEach((session) => {
+        const completedAt = getCompletedAt(session);
+
+        if (!Number.isNaN(completedAt.getTime())) {
+            completedDays.add(getDateKey(completedAt));
+        }
+    });
+
+    return completedDays.size;
+};
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
@@ -28,13 +88,37 @@ export default function WorkoutScreen() {
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
     const splitsQuery = useWorkoutSplitsQuery();
+    const historyQuery = useWorkoutHistoryQuery(Boolean(token));
     const createSplitMutation = useCreateWorkoutSplitMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
     const startSessionMutation = useStartWorkoutSessionMutation();
     const splits = splitsQuery.data?.splits ?? [];
+    const completedSessions = historyQuery.data?.success ? historyQuery.data.sessions : [];
+    const latestWorkoutMonth = useMemo(
+        () => getLatestWorkoutMonth(completedSessions),
+        [completedSessions]
+    );
+    const completedWorkoutDayCount = useMemo(
+        () => getCompletedWorkoutDayCount(completedSessions),
+        [completedSessions]
+    );
+    const completedWorkoutDateKeys = useMemo(() => {
+        const dateKeys = new Set<string>();
+
+        completedSessions.forEach((session) => {
+            const completedAt = getCompletedAt(session);
+            if (!Number.isNaN(completedAt.getTime())) {
+                dateKeys.add(getDateKey(completedAt));
+            }
+        });
+
+        return dateKeys;
+    }, [completedSessions]);
+    const [visibleWorkoutCalendarMonth, setVisibleWorkoutCalendarMonth] = useState(() => getMonthStart());
     const loading = splitsQuery.isLoading || createSplitMutation.isPending;
     const queryError = splitsQuery.isError ? "Failed to load workouts" : null;
     const [error, setError] = useState<string | null>(null);
+    const [calendarVisible, setCalendarVisible] = useState(false);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
@@ -48,6 +132,7 @@ export default function WorkoutScreen() {
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
+    useRefreshOnFocus(historyQuery.refetch, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || splits.length === 0) {
@@ -276,6 +361,13 @@ export default function WorkoutScreen() {
         setPendingDeleteSplit(split);
     };
 
+    const openWorkoutCalendar = () => {
+        if (latestWorkoutMonth) {
+            setVisibleWorkoutCalendarMonth(latestWorkoutMonth);
+        }
+        setCalendarVisible(true);
+    };
+
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.backgroundGlowTop} />
@@ -288,14 +380,29 @@ export default function WorkoutScreen() {
                         </TouchableOpacity>
                         <Text style={styles.sectionTitle}>Your Splits</Text>
                     </View>
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        style={styles.headerBreakdownButton}
-                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                    >
-                        <Ionicons name="analytics-outline" size={14} color={colors.onAccent} />
-                        <Text style={styles.headerBreakdownText}>Breakdown</Text>
-                    </TouchableOpacity>
+                    <View style={styles.headerActions}>
+                        {completedWorkoutDayCount > 0 ? (
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                accessibilityRole="button"
+                                accessibilityLabel="Open workout calendar"
+                                style={styles.headerCalendarButton}
+                                onPress={openWorkoutCalendar}
+                            >
+                                <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+                                <Text style={styles.headerCalendarText}>{completedWorkoutDayCount}</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                            activeOpacity={0.86}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open workout breakdown"
+                            style={styles.headerBreakdownButton}
+                            onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                        >
+                            <Ionicons name="analytics-outline" size={17} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <CreateActionCard
@@ -306,6 +413,11 @@ export default function WorkoutScreen() {
                     accentColor={colors.accent}
                     buttonText="Create Split"
                     submitText="Create"
+                    titleLabel="Split Name"
+                    titlePlaceholder="Enter split name"
+                    descriptionLabel="Split Type"
+                    descriptionPlaceholder="Select split type"
+                    descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
                     onCreate={handleCreateSplit}
                     style={styles.createSplitCard}
                 />
@@ -429,6 +541,16 @@ export default function WorkoutScreen() {
                         })}
                     </View>
                 )}
+                <AppCalendarModal
+                    visible={calendarVisible && completedWorkoutDayCount > 0}
+                    eyebrow="Workout history"
+                    visibleMonth={visibleWorkoutCalendarMonth}
+                    highlightedDateKeys={completedWorkoutDateKeys}
+                    onClose={() => setCalendarVisible(false)}
+                    onToday={() => setVisibleWorkoutCalendarMonth(getMonthStart())}
+                    onPreviousMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, -1))}
+                    onNextMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, 1))}
+                />
                 <Modal
                     visible={!!pendingStartSplit}
                     transparent

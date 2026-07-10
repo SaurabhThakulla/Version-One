@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { Text, TouchableOpacity } from "react-native";
 
 import type { ProfileImagePayload } from "../../api/profile";
-import { colors, createThemedStyles, fonts, radii } from "../../styling/theme";
+import { colors, createThemedStyles, fonts } from "../../styling/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -80,16 +80,17 @@ export default function ImageUploadButton({
 
 const styles = createThemedStyles((colors) => ({
     button: {
-        minHeight: 42,
+        flex: 1,
+        minHeight: 50,
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
-        gap: 7,
-        paddingHorizontal: 13,
-        borderRadius: radii.button,
+        justifyContent: "flex-start",
+        gap: 9,
+        paddingHorizontal: 14,
+        borderRadius: 12,
         borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.elevated,
     },
     buttonDisabled: {
         opacity: 0.55,
@@ -97,7 +98,7 @@ const styles = createThemedStyles((colors) => ({
     label: {
         color: colors.accent,
         fontFamily: fonts.labelStrong,
-        fontSize: 12,
+        fontSize: 13,
         fontWeight: "900",
     },
 }));

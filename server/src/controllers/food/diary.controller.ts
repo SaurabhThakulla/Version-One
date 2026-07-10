@@ -1,9 +1,14 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, asc, desc, eq, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
+import {
+    awardDailyXpReward,
+    formatXpRewardMessage,
+    type DailyXpRewardResult,
+} from "../../services/daily-xp-reward.service.js";
 import {
     customMealItems,
     customMeals,
@@ -23,6 +28,7 @@ import {
 } from "../../utils/food.validation.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
 import { claimMutation, readClientMutationId } from "../../utils/idempotency.js";
+import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
     createDiaryValues,
     FoodNotFoundError,
@@ -70,6 +76,13 @@ const dateQuerySchema = z.object({
     date: z.string().date().optional(),
 });
 
+const loggedDatesQuerySchema = z.object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+}).refine((query) => query.startDate <= query.endDate, {
+    message: "Invalid date range",
+});
+
 const selectedFoodSchema = z.discriminatedUnion("source", [
     z.object({
         source: z.literal("open_food_facts"),
@@ -112,6 +125,9 @@ const legacyDiarySchema = z.object({
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 const toNumber = (value: string | number | null | undefined) => Number(value ?? 0);
+const toDateKey = (value: string | Date) => (
+    value instanceof Date ? value.toISOString().slice(0, 10) : value
+);
 
 const getDiaryDate = (value?: string) => value ?? getTodayKey();
 
@@ -192,11 +208,17 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
     });
 };
 
-const getDiaryPayload = async (userId: string, diaryDate: string, message: string) => ({
+const getDiaryPayload = async (
+    userId: string,
+    diaryDate: string,
+    message: string,
+    xpReward?: DailyXpRewardResult
+) => ({
     success: true,
-    message,
+    message: formatXpRewardMessage(message, xpReward),
     date: diaryDate,
     meals: await getDiaryMeals(userId, diaryDate),
+    ...(xpReward ? { xpReward } : {}),
 });
 
 const getLatestNutritionGoal = async (userId: string, date: string) => {
@@ -358,6 +380,41 @@ diaryRouter.get("/diary", async (req: Request, res: Response) => {
     }
 });
 
+diaryRouter.get("/diary/logged-dates", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const query = loggedDatesQuerySchema.parse(req.query);
+        const entries = await db
+            .select({ diaryDate: foodDiary.diaryDate })
+            .from(foodDiary)
+            .where(and(
+                eq(foodDiary.userId, userId),
+                gte(foodDiary.diaryDate, query.startDate),
+                lte(foodDiary.diaryDate, query.endDate)
+            ))
+            .orderBy(asc(foodDiary.diaryDate));
+        const dates = Array.from(new Set(entries.map((entry) => toDateKey(entry.diaryDate))));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched logged diary dates",
+            startDate: query.startDate,
+            endDate: query.endDate,
+            dates,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid date range" });
+        }
+
+        console.error("Failed to fetch logged food diary dates:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch logged food diary dates",
+        });
+    }
+});
+
 diaryRouter.post("/diary", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
@@ -367,6 +424,8 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
         if (parsed.foodId && !await getAccessibleFood(userId, parsed.foodId)) {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
+
+        let xpReward: DailyXpRewardResult | undefined;
 
         await db.transaction(async (tx) => {
             const executor = tx as unknown as typeof db;
@@ -392,11 +451,14 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
                 fat: parsed.fat.toString(),
                 nutrientsSnapshot: parsed.nutrientsSnapshot,
             });
+
+            xpReward = await awardDailyXpReward(executor, userId, "meal_log", parsed.diaryDate);
+            await syncUserDailyStreakInTransaction(executor, userId, parsed.diaryDate);
         });
 
         return res
             .status(201)
-            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary"));
+            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary", xpReward));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
@@ -452,12 +514,20 @@ diaryRouter.put("/diary/:diaryId", async (req: Request<DiaryParams>, res: Respon
             updates.nutrientsSnapshot = parsed.nutrientsSnapshot;
         }
 
-        await db
-            .update(foodDiary)
-            .set(updates)
-            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
-
         const diaryDate = parsed.diaryDate ?? entry.diaryDate;
+        await db.transaction(async (tx) => {
+            const executor = tx as unknown as typeof db;
+            await tx
+                .update(foodDiary)
+                .set(updates)
+                .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+
+            await syncUserDailyStreakInTransaction(executor, userId, entry.diaryDate);
+            if (diaryDate !== entry.diaryDate) {
+                await syncUserDailyStreakInTransaction(executor, userId, diaryDate);
+            }
+        });
+
         return res
             .status(200)
             .json(await getDiaryPayload(userId, diaryDate, "Food diary entry updated"));
@@ -489,9 +559,16 @@ diaryRouter.delete("/diary/:diaryId", async (req: Request<DiaryParams>, res: Res
             return res.status(404).json({ success: false, message: "Diary entry not found" });
         }
 
-        await db
-            .delete(foodDiary)
-            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+        await db.transaction(async (tx) => {
+            await tx
+                .delete(foodDiary)
+                .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                entry.diaryDate
+            );
+        });
 
         return res
             .status(200)
@@ -819,31 +896,46 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
             { calories: 0, protein: 0, carbs: 0, fat: 0 }
         );
 
-        await db.insert(foodDiary).values({
-            userId,
-            foodId: null,
-            mealType: parsed.mealType,
-            diaryDate: parsed.diaryDate,
-            quantity: "1",
-            unit: "serving",
-            calories: totals.calories.toString(),
-            protein: totals.protein.toString(),
-            carbs: totals.carbs.toString(),
-            fat: totals.fat.toString(),
-            nutrientsSnapshot: {
-                name: meal.name,
-                ingredients: items.map((item) => ({
-                    name: item.food.name,
-                    quantity: toNumber(item.quantity),
-                    unit: item.unit,
-                })),
-                macro: totals,
-                micro: {},
-            },
+        const xpReward = await db.transaction(async (tx) => {
+            await tx.insert(foodDiary).values({
+                userId,
+                foodId: null,
+                mealType: parsed.mealType,
+                diaryDate: parsed.diaryDate,
+                quantity: "1",
+                unit: "serving",
+                calories: totals.calories.toString(),
+                protein: totals.protein.toString(),
+                carbs: totals.carbs.toString(),
+                fat: totals.fat.toString(),
+                nutrientsSnapshot: {
+                    name: meal.name,
+                    ingredients: items.map((item) => ({
+                        name: item.food.name,
+                        quantity: toNumber(item.quantity),
+                        unit: item.unit,
+                    })),
+                    macro: totals,
+                    micro: {},
+                },
+            });
+
+            const reward = await awardDailyXpReward(
+                tx as unknown as typeof db,
+                userId,
+                "meal_log",
+                parsed.diaryDate
+            );
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                parsed.diaryDate
+            );
+            return reward;
         });
 
         return res.status(201).json(
-            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`)
+            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`, xpReward)
         );
     } catch (error) {
         if (

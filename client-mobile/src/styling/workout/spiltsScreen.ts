@@ -58,23 +58,40 @@ export const styles = createThemedStyles((colors) => ({
     createSplitCard: {
         marginBottom: spacing.md,
     },
-    headerBreakdownButton: {
+    headerActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+    },
+    headerCalendarButton: {
         minHeight: 34,
-        paddingHorizontal: 11,
+        minWidth: 46,
+        paddingHorizontal: 9,
         paddingVertical: 7,
         borderRadius: radii.button,
-        backgroundColor: colors.accent,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
         flexDirection: "row",
-        gap: 6,
+        gap: 5,
     },
-    headerBreakdownText: {
-        color: colors.onAccent,
+    headerCalendarText: {
+        color: colors.text,
         fontFamily: fonts.button,
         fontSize: 12,
     },
-
+    headerBreakdownButton: {
+        width: 34,
+        height: 34,
+        borderRadius: radii.button,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+    },
     // ── Single stats pill bar ──
     statsPill: {
         flexDirection: "row",

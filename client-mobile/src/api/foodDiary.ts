@@ -1,4 +1,5 @@
 import api from "./axios";
+import type { DailyXpReward } from "./xp";
 
 export type FoodDiaryServingUnit =
     | "g"
@@ -84,6 +85,15 @@ export type FoodDiaryResponse = {
     message: string;
     date: string;
     meals: FoodDiaryMeal[];
+    xpReward?: DailyXpReward;
+};
+
+export type FoodDiaryLoggedDatesResponse = {
+    success: boolean;
+    message: string;
+    startDate: string;
+    endDate: string;
+    dates: string[];
 };
 
 export type NutritionSummaryResponse = {
@@ -282,6 +292,7 @@ export type SearchAddFoodDiaryResponse = {
             id: string;
         };
     };
+    xpReward?: DailyXpReward;
 };
 
 export type FoodDiaryCustomMealItem = {
@@ -367,6 +378,19 @@ export type BarcodeFoodDiaryResponse = {
 export async function getFoodDiary(token: string, date?: string): Promise<FoodDiaryResponse> {
     const response = await api.get("/foods/diary", {
         params: { date },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+}
+
+export async function getFoodDiaryLoggedDates(
+    token: string,
+    startDate: string,
+    endDate: string
+): Promise<FoodDiaryLoggedDatesResponse> {
+    const response = await api.get("/foods/diary/logged-dates", {
+        params: { startDate, endDate },
         headers: { Authorization: `Bearer ${token}` },
     });
 

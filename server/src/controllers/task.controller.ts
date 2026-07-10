@@ -1,18 +1,26 @@
 import { db } from "../db/index.js";
-import { category, streaks, tasklogs, tasks, users } from "../db/schema.js";
+import { category, tasklogs, tasks, users } from "../db/schema.js";
 import express from "express"
 import type { Request, Response } from "express"
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { EditTask, Task, UpdateTask } from "../utils/zod.js";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { resolveDateKey } from "../utils/date.js";
+import { syncUserDailyStreakInTransaction } from "../services/user-streak.service.js";
 
 export const TaskRouter = express.Router();
 
 const TASK_XP_AMOUNT = 5;
 const TASK_XP_DAILY_LIMIT = 20;
 const TASK_XP_COMPLETED_TASK_LIMIT = TASK_XP_DAILY_LIMIT / TASK_XP_AMOUNT;
+const loggedDatesQuerySchema = z.object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+    categoryId: z.string().uuid().optional(),
+}).refine((query) => query.startDate <= query.endDate, {
+    message: "Invalid date range",
+});
 
 const getTaskDateRange = (dateKey: string) => {
     const start = new Date(`${dateKey}T00:00:00.000Z`);
@@ -137,7 +145,7 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
         const isCurrentDate = dateKey === currentDateKey;
         const { start, end } = getTaskDateRange(dateKey);
 
-        // Status toggle touches four tables (tasks, tasklogs, users, streaks).
+        // Status toggle touches tasks, tasklogs, users, and the combined daily streak.
         // Run it all in one transaction so a mid-way failure can't desync them,
         // and so two rapid taps can't interleave their reads to farm XP.
         const result = await db.transaction(async (tx) => {
@@ -196,6 +204,11 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
 
             if (!isCurrentDate) {
                 await syncTaskLog();
+                await syncUserDailyStreakInTransaction(
+                    tx as unknown as typeof db,
+                    userId,
+                    dateKey
+                );
                 return { code: 200, body: { success: true, message: "Task log updated" } };
             }
 
@@ -204,6 +217,11 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
             // No change — do nothing, prevents XP farming
             if (previousStatus === status) {
                 await syncTaskLog();
+                await syncUserDailyStreakInTransaction(
+                    tx as unknown as typeof db,
+                    userId,
+                    dateKey
+                );
                 return { code: 200, body: { success: true, message: "No change" } };
             }
 
@@ -244,27 +262,6 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                         .where(eq(users.id, userId));
                 }
 
-                const existingStreak = await tx
-                    .select()
-                    .from(streaks)
-                    .where(and(eq(streaks.userId, userId), eq(streaks.taskId, id)));
-
-                if (existingStreak.length === 0) {
-                    await tx.insert(streaks).values({
-                        userId,
-                        taskId: id,
-                        currentStreak: 1,
-                        longestStreak: 1,
-                    });
-                } else {
-                    const current = existingStreak[0]!;
-                    const newStreak = current.currentStreak + 1;
-                    await tx.update(streaks).set({
-                        currentStreak: newStreak,
-                        longestStreak: Math.max(newStreak, current.longestStreak),
-                    }).where(eq(streaks.id, current.id));
-                }
-
             } else {
                 // Untick: deduct XP, floor at 0
                 if (shouldDeductTaskXp) {
@@ -275,19 +272,13 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                         })
                         .where(eq(users.id, userId));
                 }
-
-                // Reset current streak (not longest — that's a personal best)
-                const existingStreak = await tx
-                    .select()
-                    .from(streaks)
-                    .where(and(eq(streaks.userId, userId), eq(streaks.taskId, id)));
-
-                if (existingStreak.length > 0) {
-                    await tx.update(streaks).set({
-                        currentStreak: 0,
-                    }).where(eq(streaks.id, existingStreak[0]!.id));
-                }
             }
+
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                dateKey
+            );
 
             return { code: 200, body: { success: true, message: "Task updated" } };
         });
@@ -325,21 +316,39 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
         const shouldDeductTaskXp = existingTask.status
             && Number(completedTaskCount?.count ?? 0) <= TASK_XP_COMPLETED_TASK_LIMIT;
 
-        await db.delete(tasks).where(
-            and(
-                eq(tasks.userId, userId),
-                eq(tasks.id, id)
-            )
-        )
+        const affectedLogs = await db
+            .select({ createdAt: tasklogs.createdAt })
+            .from(tasklogs)
+            .where(and(eq(tasklogs.userId, userId), eq(tasklogs.taskId, id)));
+        const affectedDates = Array.from(new Set(
+            affectedLogs.map((log) => log.createdAt.toISOString().slice(0, 10))
+        ));
 
-        if (shouldDeductTaskXp) {
-            await db
-                .update(users)
-                .set({
-                    xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
-                })
-                .where(eq(users.id, userId));
-        }
+        await db.transaction(async (tx) => {
+            await tx.delete(tasks).where(
+                and(
+                    eq(tasks.userId, userId),
+                    eq(tasks.id, id)
+                )
+            );
+
+            if (shouldDeductTaskXp) {
+                await tx
+                    .update(users)
+                    .set({
+                        xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
+                    })
+                    .where(eq(users.id, userId));
+            }
+
+            for (const affectedDate of affectedDates) {
+                await syncUserDailyStreakInTransaction(
+                    tx as unknown as typeof db,
+                    userId,
+                    affectedDate
+                );
+            }
+        });
 
         return res.status(200).json({
             success: true,
@@ -354,6 +363,55 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
         })
     }
 })
+
+TaskRouter.get("/logged-dates", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { startDate, endDate, categoryId } = loggedDatesQuerySchema.parse(req.query);
+        const { start } = getTaskDateRange(startDate);
+        const { end } = getTaskDateRange(endDate);
+        const filters = categoryId
+            ? and(
+                eq(tasklogs.userId, userId),
+                eq(tasklogs.categoryId, categoryId),
+                gte(tasklogs.createdAt, start),
+                lt(tasklogs.createdAt, end)
+            )
+            : and(
+                eq(tasklogs.userId, userId),
+                gte(tasklogs.createdAt, start),
+                lt(tasklogs.createdAt, end)
+            );
+        const logList = await db
+            .select({ createdAt: tasklogs.createdAt })
+            .from(tasklogs)
+            .where(filters)
+            .orderBy(asc(tasklogs.createdAt));
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched logged task dates",
+            startDate,
+            endDate,
+            dates: Array.from(new Set(logList.map((log) => (
+                log.createdAt.toISOString().slice(0, 10)
+            )))),
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid date range",
+            });
+        }
+
+        console.error("Failed to fetch task logged dates:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch task logged dates",
+        });
+    }
+});
 
 TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>, res: Response) => {
     try {
@@ -414,7 +472,7 @@ TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>
 });
 
 // Reset all tasks for the authenticated user to incomplete (status = false)
-// This reset does NOT adjust XP or streaks — it only clears the `status` flag so
+// This reset does NOT adjust XP or the combined streak — it only clears the `status` flag so
 // users start a new day with tasks unchecked. Intended to be idempotent and
 // safe to call daily.
 TaskRouter.post("/reset-daily", async (req: Request, res: Response) => {

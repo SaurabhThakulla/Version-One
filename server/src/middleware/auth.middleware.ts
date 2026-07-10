@@ -1,8 +1,12 @@
 import jwt from "jsonwebtoken"
 import type { Request, Response, NextFunction } from "express"
+import { eq } from "drizzle-orm"
+
+import { db } from "../db/index.js"
+import { users } from "../db/schema.js"
 
 
-export const authmiddleware = (req: Request, res: Response, next: NextFunction) => {
+export const authmiddleware = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const authorization = req.headers.authorization;
         const [scheme, token] = authorization?.trim().split(/\s+/) ?? [];
@@ -37,6 +41,14 @@ export const authmiddleware = (req: Request, res: Response, next: NextFunction) 
                 return res.status(401).json({ success: false, message: "Invalid token" })
             }
             req.userId = { id: decoded.id }
+            try {
+                await db
+                    .update(users)
+                    .set({ lastActiveAt: new Date() })
+                    .where(eq(users.id, decoded.id));
+            } catch (activityError) {
+                console.error("Failed to update user API activity:", activityError);
+            }
             next();
         }
     } catch (error) {

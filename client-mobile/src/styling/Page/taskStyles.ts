@@ -43,6 +43,11 @@ export const styles = createThemedStyles((colors) => ({
         gap: spacing.md,
     },
 
+    headerCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+
     backButton: {
         width: 34,
         height: 34,
@@ -77,9 +82,10 @@ export const styles = createThemedStyles((colors) => ({
 
     headerDatePill: {
         maxWidth: 112,
-        height: 36,
+        minHeight: 36,
         borderRadius: 12,
         paddingHorizontal: 10,
+        paddingVertical: 8,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -137,6 +143,12 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.surfaceMuted,
     },
 
+    weekDayToday: {
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
     weekLabel: {
         color: colors.textMuted,
         fontFamily: fonts.bodyStrong,
@@ -145,13 +157,17 @@ export const styles = createThemedStyles((colors) => ({
         textTransform: "uppercase",
     },
 
+    weekLabelToday: {
+        color: colors.accent,
+    },
+
     weekLabelSelected: {
         color: colors.text,
     },
 
     weekDateBubble: {
         width: 34,
-        height: 34,
+        minHeight: 34,
         marginTop: 8,
         borderRadius: 17,
         alignItems: "center",
@@ -162,12 +178,22 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSecondary,
     },
 
+    weekDateBubbleToday: {
+        borderWidth: 1,
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+    },
+
     weekDate: {
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 16,
         lineHeight: 20,
         fontWeight: "900",
+    },
+
+    weekDateToday: {
+        color: colors.accent,
     },
 
     weekDateSelected: {
@@ -186,6 +212,11 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSecondary,
     },
 
+    weekIndicatorToday: {
+        width: 14,
+        backgroundColor: colors.accent,
+    },
+
     filterRail: {
         paddingTop: 12,
         paddingBottom: 9,
@@ -194,8 +225,9 @@ export const styles = createThemedStyles((colors) => ({
 
     filterChip: {
         minWidth: 92,
-        height: 40,
+        minHeight: 40,
         paddingHorizontal: 13,
+        paddingVertical: 9,
         borderRadius: 18,
         flexDirection: "row",
         alignItems: "center",
@@ -209,6 +241,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     filterChipText: {
+        flexShrink: 1,
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 12,
@@ -532,155 +565,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         lineHeight: 18,
         textAlign: "center",
-    },
-
-    calendarBackdrop: {
-        flex: 1,
-        justifyContent: "center",
-        padding: 18,
-        backgroundColor: colors.overlay,
-    },
-
-    calendarCard: {
-        borderRadius: 20,
-        padding: 16,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    calendarHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-    },
-
-    calendarEyebrow: {
-        color: colors.textTertiary,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 10,
-        lineHeight: 13,
-        fontWeight: "800",
-        textTransform: "uppercase",
-    },
-
-    calendarTitle: {
-        marginTop: 3,
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 19,
-        lineHeight: 25,
-        fontWeight: "900",
-    },
-
-    calendarCloseButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 11,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    calendarControls: {
-        marginTop: 16,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-    },
-
-    calendarNavButton: {
-        width: 38,
-        height: 34,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    calendarTodayButton: {
-        minHeight: 34,
-        borderRadius: 12,
-        paddingHorizontal: 18,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-
-    calendarTodayText: {
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 12,
-        lineHeight: 15,
-        fontWeight: "800",
-    },
-
-    calendarWeekdayRow: {
-        marginTop: 16,
-        flexDirection: "row",
-    },
-
-    calendarWeekdayText: {
-        width: "14.285%",
-        color: colors.textTertiary,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 11,
-        lineHeight: 15,
-        textAlign: "center",
-    },
-
-    calendarGrid: {
-        marginTop: 8,
-        flexDirection: "row",
-        flexWrap: "wrap",
-    },
-
-    calendarDay: {
-        width: "14.285%",
-        height: 40,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: "transparent",
-    },
-
-    calendarDayMuted: {
-        opacity: 0.42,
-    },
-
-    calendarDayToday: {
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-
-    calendarDaySelected: {
-        backgroundColor: colors.accentSecondary,
-        borderColor: colors.accentSecondary,
-    },
-
-    calendarDayText: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 13,
-        lineHeight: 17,
-        fontWeight: "800",
-    },
-
-    calendarDayMutedText: {
-        color: colors.textMuted,
-    },
-
-    calendarDaySelectedText: {
-        color: colors.onAccent,
     },
 
     deleteBackdrop: {

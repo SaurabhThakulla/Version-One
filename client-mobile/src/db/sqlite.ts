@@ -79,6 +79,27 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             updatedAt TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS food_diary_logged_month_cache (
+            userId TEXT NOT NULL,
+            monthKey TEXT NOT NULL,
+            datesJson TEXT NOT NULL,
+            isComplete INTEGER NOT NULL DEFAULT 0,
+            fetchedAt TEXT,
+            updatedAt TEXT NOT NULL,
+            PRIMARY KEY (userId, monthKey)
+        );
+
+        CREATE TABLE IF NOT EXISTS logged_dates_month_cache (
+            userId TEXT NOT NULL,
+            scopeKey TEXT NOT NULL,
+            monthKey TEXT NOT NULL,
+            datesJson TEXT NOT NULL,
+            isComplete INTEGER NOT NULL DEFAULT 0,
+            fetchedAt TEXT,
+            updatedAt TEXT NOT NULL,
+            PRIMARY KEY (userId, scopeKey, monthKey)
+        );
+
         CREATE INDEX IF NOT EXISTS sync_queue_synced_created_idx
             ON sync_queue (synced, createdAt);
         CREATE INDEX IF NOT EXISTS hydration_logs_user_date_synced_idx
@@ -90,6 +111,10 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             WHERE serverFoodId IS NOT NULL;
         CREATE INDEX IF NOT EXISTS food_logs_user_date_synced_idx
             ON food_logs_local (userId, diaryDate, synced, createdAt);
+        CREATE INDEX IF NOT EXISTS food_diary_logged_month_user_idx
+            ON food_diary_logged_month_cache (userId, monthKey);
+        CREATE INDEX IF NOT EXISTS logged_dates_month_user_scope_idx
+            ON logged_dates_month_cache (userId, scopeKey, monthKey);
     `);
 }
 

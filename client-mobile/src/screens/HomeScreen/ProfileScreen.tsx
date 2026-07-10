@@ -28,6 +28,7 @@ import type { ProfilePostListItem } from "../../components/profile/ProfilePostsL
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
+import FollowListModal from "../../components/profile/FollowListModal";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import type {
@@ -57,6 +58,7 @@ import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
+import type { FollowKind } from "../../api/follows";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -806,8 +808,8 @@ export function DetailChartCard({
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                    accessibilityLabel={isFreemium ? "More details, Premium only" : "More details"}
-                    accessibilityHint={isFreemium ? "Opens Rewards to view premium pass options." : undefined}
+                    accessibilityLabel={isFreemium ? "More details, coin pass only" : "More details"}
+                    accessibilityHint={isFreemium ? "Opens Rewards to view coin pass options." : undefined}
                     activeOpacity={0.82}
                     style={styles.moreDetailsButton}
                     onPress={() => {
@@ -830,7 +832,7 @@ export function DetailChartCard({
                                 color={colors.accent}
                             />
                             <Text style={styles.moreDetailsPremiumPillText}>
-                                Premium
+                                Coin pass
                             </Text>
                         </View>
                     ) : (
@@ -865,8 +867,8 @@ export function DetailChartCard({
                                 <TouchableOpacity
                                     key={timeframe}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, Premium only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view premium pass options." : undefined}
+                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, coin pass only` : timeframe}
+                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view coin pass options." : undefined}
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
@@ -901,7 +903,7 @@ export function DetailChartCard({
                                                     color={colors.accent}
                                                 />
                                                 <Text style={styles.premiumTimeframePillText}>
-                                                    Premium
+                                                    Coin pass
                                                 </Text>
                                             </View>
                                         ) : null}
@@ -973,6 +975,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
+    const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
@@ -1449,10 +1452,17 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             return;
         }
 
-        setToastMsg("Upgrade to premium to unlock longer profile detail history.");
+        setToastMsg("Use a coin pass to unlock longer profile detail history.");
     };
 
-    const xpPercent = profile ? (profile.xp / profile.xpForNextLevel) * 100 : 0;
+    const xpForNextLevel = profile?.xpForNextLevel ?? 100;
+    const rawXpPercent = profile && xpForNextLevel > 0
+        ? (profile.xp / xpForNextLevel) * 100
+        : 0;
+    const xpPercent = Number.isFinite(rawXpPercent)
+        ? Math.min(100, Math.max(0, rawXpPercent))
+        : 0;
+    const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
 
     const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
         return {
@@ -1526,40 +1536,63 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     />
                 }
             >
-                <ProfileCard
-                    username={profileName}
-                    role={profile?.role}
-                    avatarUrl={profile?.avatarUrl}
-                    bannerUrl={profile?.bannerUrl}
-                    activeFrame={profile?.activeFrame}
-                    initials={avatarInitials}
-                    level={userLevel}
-                    streak={profile?.currentStreak ?? 0}
-                    detailText={`${profile?.tasksDoneToday ?? 0} tasks done today`}
-                    rightAction={
+                <View style={styles.profileSocialGroup}>
+                    <ProfileCard
+                        username={profileName}
+                        role={profile?.role}
+                        avatarUrl={profile?.avatarUrl}
+                        bannerUrl={profile?.bannerUrl}
+                        activeFrame={profile?.activeFrame}
+                        initials={avatarInitials}
+                        level={userLevel}
+                        streak={profile?.currentStreak ?? 0}
+                        rightAction={
+                            <TouchableOpacity
+                                accessibilityLabel="Open profile settings"
+                                accessibilityRole="button"
+                                activeOpacity={0.84}
+                                style={styles.settingsButton}
+                                onPress={() => navigation.navigate("SettingsScreen")}
+                            >
+                                <Ionicons name="settings-outline" size={18} color={colors.accent} />
+                            </TouchableOpacity>
+                        }
+                    />
+
+                    <View style={styles.followStats}>
                         <TouchableOpacity
-                            accessibilityLabel="Open profile settings"
+                            style={styles.followStatButton}
                             accessibilityRole="button"
-                            activeOpacity={0.84}
-                            style={styles.settingsButton}
-                            onPress={() => navigation.navigate("SettingsScreen")}
+                            accessibilityLabel={`View ${profile?.followersCount ?? 0} followers`}
+                            onPress={() => setFollowListKind("followers")}
                         >
-                            <Ionicons name="settings-outline" size={18} color={colors.accent} />
+                            <Text style={styles.followStatValue}>{profile?.followersCount ?? 0}</Text>
+                            <Text style={styles.followStatLabel}>Followers</Text>
                         </TouchableOpacity>
-                    }
-                >
-                    <View style={styles.xpWrap}>
-                        <View style={styles.xpLabel}>
-                            <Text style={styles.xpText}>Profile Progress</Text>
-                            <Text style={styles.xpValue}>
-                                {profile?.xp ?? 0} / {profile?.xpForNextLevel ?? 100} XP
-                            </Text>
-                        </View>
-                        <View style={styles.xpTrack}>
-                            <View style={[styles.xpFill, { width: `${xpPercent}%` as any }]} />
-                        </View>
+                        <View style={styles.followStatDivider} />
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${profile?.followingCount ?? 0} following`}
+                            onPress={() => setFollowListKind("following")}
+                        >
+                            <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
+                            <Text style={styles.followStatLabel}>Following</Text>
+                        </TouchableOpacity>
                     </View>
-                </ProfileCard>
+                </View>
+
+                <View style={styles.xpWrap}>
+                    <View style={styles.xpLabel}>
+                        <Text style={styles.xpText}>Profile Progress</Text>
+                        <Text style={styles.xpValue}>
+                            {profile?.xp ?? 0} / {xpForNextLevel} XP
+                        </Text>
+                    </View>
+                    <View style={styles.xpTrack}>
+                        <View style={[styles.xpFill, { width: `${visibleXpPercent}%` as any }]} />
+                    </View>
+                </View>
 
                 <View style={styles.miniGrid}>
                     <View style={styles.miniCard}>
@@ -1615,6 +1648,25 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
+
+            {profile ? (
+                <FollowListModal
+                    visible={followListKind !== null}
+                    token={token}
+                    userId={profile.id}
+                    kind={followListKind ?? "followers"}
+                    onClose={() => setFollowListKind(null)}
+                    onUserPress={(followUserItem) => {
+                        setFollowListKind(null);
+                        if (followUserItem.userId !== profile.id) {
+                            navigation.navigate("UserProfile", {
+                                userId: followUserItem.userId,
+                                username: followUserItem.username,
+                            });
+                        }
+                    }}
+                />
+            ) : null}
 
         </SafeAreaView>
     );

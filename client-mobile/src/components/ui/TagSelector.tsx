@@ -48,6 +48,7 @@ export default function TagSelector({
                 <Text
                     style={[styles.triggerText, !value && styles.placeholderText]}
                     numberOfLines={1}
+                    ellipsizeMode="tail"
                 >
                     {value || placeholder}
                 </Text>
@@ -85,6 +86,8 @@ export default function TagSelector({
                                         styles.optionText,
                                         selected && { color: accentColor, fontFamily: fonts.labelStrong },
                                     ]}
+                                    numberOfLines={1}
+                                    ellipsizeMode="tail"
                                 >
                                     {option}
                                 </Text>
@@ -106,8 +109,9 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "space-between",
         gap: 8,
-        height: 48,
+        minHeight: 48,
         paddingHorizontal: 14,
+        paddingVertical: 10,
         borderRadius: radii.input,
         borderWidth: 1,
         borderColor: colors.border,
@@ -115,6 +119,7 @@ const styles = createThemedStyles((colors) => ({
     },
     triggerText: {
         flex: 1,
+        minWidth: 0,
         color: colors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 15,
@@ -144,6 +149,8 @@ const styles = createThemedStyles((colors) => ({
         borderTopColor: colors.borderSoft,
     },
     optionText: {
+        flex: 1,
+        minWidth: 0,
         color: colors.text,
         fontFamily: fonts.body,
         fontSize: 14,

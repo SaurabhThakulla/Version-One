@@ -47,6 +47,7 @@ export const exerciseCatalog = pgTable( "exercise_catalog",{
         name: text("name").notNull(),
         slug: text("slug").notNull(),
         equipment: text("equipment").notNull().default(""),
+        trackingType: text("tracking_type").notNull().default("strength"),
         description: text("description").notNull().default(""),
         instructions: jsonb("instructions").$type<string[]>().notNull().default([]),
         createdBy: uuid("created_by").references(() => users.id, {
@@ -137,6 +138,13 @@ export const workoutSets = pgTable("workout_sets", {
     })
         .notNull()
         .default("0"),
+    distanceKm: numeric("distance_km", {
+        precision: 8,
+        scale: 2,
+    })
+        .notNull()
+        .default("0"),
+    durationMinutes: integer("duration_minutes").notNull().default(0),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -162,6 +170,7 @@ export const workoutSessions = pgTable("workout_sessions", {
     snapshot: jsonb("snapshot"),
     startedAt: timestamp("started_at").notNull().defaultNow(),
     finishedAt: timestamp("finished_at"),
+    activityDate: date("activity_date"),
 });
 
 export const workoutSessionExercises = pgTable("workout_session_exercises", {
@@ -211,6 +220,13 @@ export const workoutSessionSets = pgTable(
         })
             .notNull()
             .default("0"),
+        distanceKm: numeric("distance_km", {
+            precision: 8,
+            scale: 2,
+        })
+            .notNull()
+            .default("0"),
+        durationMinutes: integer("duration_minutes").notNull().default(0),
         isCompleted: boolean("is_completed").notNull().default(true),
         createdAt: timestamp("created_at").notNull().defaultNow(),
     },

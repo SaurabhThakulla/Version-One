@@ -6,15 +6,20 @@ export type LocalOnboardingPlan = {
     carbsGoal: number;
     fatGoal: number;
     hydrationGoalMl: number;
+    stepGoal: number;
     goal: string;
     activity: string;
     generatedAt: string;
 };
 
 const KEY = "aurafix_local_onboarding_plan";
+const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 
 export async function saveLocalOnboardingPlan(plan: LocalOnboardingPlan) {
-    await AsyncStorage.setItem(KEY, JSON.stringify(plan));
+    await Promise.all([
+        AsyncStorage.setItem(KEY, JSON.stringify(plan)),
+        AsyncStorage.setItem(STEP_GOAL_STORAGE_KEY, String(plan.stepGoal)),
+    ]);
 }
 
 export async function getLocalOnboardingPlan() {

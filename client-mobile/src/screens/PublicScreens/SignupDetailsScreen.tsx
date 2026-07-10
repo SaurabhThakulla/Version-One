@@ -18,7 +18,7 @@ import TopToast from "../../components/TopToast";
 import { sendSignupOtp } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -35,10 +35,16 @@ export default function SignupDetailsScreen() {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const handleContinue = async () => {
         if (isSubmitting) return;
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
         const trimmedUsername = username.trim();
         if (trimmedUsername.length < 5) {
             setToastMsg("Username must be at least 5 characters.");
@@ -85,7 +91,9 @@ export default function SignupDetailsScreen() {
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax.Fit</Text>
+                        <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
                     </View>
                 </View>
 
@@ -96,9 +104,11 @@ export default function SignupDetailsScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Almost there!</Text>
-                        <Text style={styles.cardSubtitle}>
-                            Set up your username and password for{"\n"}
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Almost there!
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={3} ellipsizeMode="tail">
+                            Set up your username and password for{" "}
                             <Text style={styles.emailText}>{email}</Text>
                         </Text>
 
@@ -122,7 +132,7 @@ export default function SignupDetailsScreen() {
                         <CustomButton
                             title={isSubmitting ? "Sending code..." : "Continue"}
                             onPress={handleContinue}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !hasAcceptedTerms}
                         />
 
                         <View style={styles.stepRow}>
@@ -131,24 +141,16 @@ export default function SignupDetailsScreen() {
                             <View style={styles.stepDot} />
                         </View>
 
-                        <Text style={styles.stepLabel}>Step 2 of 3 — Set up profile</Text>
-
-                        <Text style={styles.termsText}>
-                            By creating your account, you agree to our{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
+                        <Text style={styles.stepLabel} numberOfLines={1} ellipsizeMode="tail">
+                            Step 2 of 3 - Set up profile
                         </Text>
+
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_TEAL}
+                        />
                     </SmoothScrollView>
                 </View>
             </SafeAreaView>
@@ -176,6 +178,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
+        maxWidth: "100%",
     },
     logo: {
         width: 44,
@@ -183,6 +186,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
     },
     appName: {
+        flexShrink: 1,
         color: "#FFFFFF",
         fontSize: 26,
         fontFamily: fonts.display,

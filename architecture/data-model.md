@@ -14,12 +14,15 @@
 - `category`: user-owned task categories.
 - `tasks`: user-owned tasks inside categories.
 - `tasklogs`: task log records.
-- `streaks`: task streak state per user/task.
+- `streaks`: legacy task streak state retained for compatibility.
+- `user_streak_days`: dates where task, workout, and food requirements all qualify.
+- `user_streak_stats`: summarized current/longest user streak.
 
 ## Community
 
 - `posts`: user-owned posts and vote counts.
 - `post_votes`: user/post vote records.
+- `user_follows`: directed follower/following relationships.
 
 ## Profile Customization
 

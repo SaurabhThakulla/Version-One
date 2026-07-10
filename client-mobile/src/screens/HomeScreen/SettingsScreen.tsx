@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
 import {
     ActivityIndicator,
     Image,
@@ -16,7 +17,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getMyVotedPosts, POST_TAGS, type Post } from "../../api/posts";
+import { getMyPosts, getMyVotedPosts, POST_TAGS, type Post } from "../../api/posts";
 import type { Profile, ProfileImagePayload } from "../../api/profile";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import PostCardWithAuthorBanner from "../../components/profile/PostCardWithAuthorBanner";
@@ -39,6 +40,7 @@ import {
 } from "../../hooks/mutations/useProfileMutation";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useProfileFramesQuery, useShopQuery } from "../../hooks/queries/useShopQuery";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { queryClient } from "../../lib/queryClient";
 import { useAuthStore } from "../../store/authStore";
 import { EMPTY_SAVED_POSTS, useSavedPostsStore } from "../../store/savedPostsStore";
@@ -55,6 +57,7 @@ import {
     startAuraReminderNotification,
     stopAuraReminderNotification,
 } from "../../services/notifications/auraReminderNotification";
+import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsView = "settings" | "activity";
@@ -123,6 +126,17 @@ export default function SettingsScreen() {
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
     const shopQuery = useShopQuery(isEditProfileVisible);
     const savingPost = editPostMutation.isPending;
+    const myPostsQuery = useQuery({
+        queryKey: [...queryKeys.posts, "my-posts"] as const,
+        enabled: Boolean(token && view === "activity" && activityPanel === "posts"),
+        queryFn: function () {
+            if (!token) {
+                throw new Error("Missing auth token");
+            }
+
+            return getMyPosts(token);
+        },
+    });
 
     useEffect(() => {
         if (typeof profile?.isPrivate === "boolean") {
@@ -460,7 +474,12 @@ export default function SettingsScreen() {
         }
     };
 
-    const myFeedPosts: Post[] = (profile?.posts ?? []).map((post) => ({
+    const myPostRecords = myPostsQuery.data?.posts ?? profile?.posts ?? [];
+    const getOwnedPostById = (postId: string) =>
+        myPostRecords.find((post) => post.id === postId) ??
+        profile?.posts.find((post) => post.id === postId) ??
+        null;
+    const myFeedPosts: Post[] = myPostRecords.map((post) => ({
         id: post.id,
         title: post.title,
         description: post.description,
@@ -479,6 +498,7 @@ export default function SettingsScreen() {
         createdAt: post.createdAt,
         updatedAt: post.updatedAt,
     }));
+    const myPostsCountLabel = `${myPostRecords.length} ${myPostRecords.length === 1 ? "post" : "posts"}`;
     const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
     const ownedBanners = (shopQuery.data?.shop.banners ?? []).filter((banner) => banner.owned);
     const activeOwnedBanner = ownedBanners.find(
@@ -908,7 +928,7 @@ export default function SettingsScreen() {
                                 <View style={styles.settingsActionCopy}>
                                     <Text style={styles.settingsActionTitle}>My posts</Text>
                                     <Text style={styles.settingsActionSubtitle}>
-                                        {profile?.posts.length ?? 0} posts
+                                        {myPostsCountLabel}
                                     </Text>
                                 </View>
                                 <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
@@ -987,10 +1007,19 @@ export default function SettingsScreen() {
                                     <View style={[styles.postsHeader, styles.settingsFeedHeader]}>
                                         <Text style={styles.postsTitle}>My Posts</Text>
                                         <Text style={styles.postsCount}>
-                                            {profile?.posts.length ?? 0} posts
+                                            {myPostsCountLabel}
                                         </Text>
                                     </View>
-                                    {myFeedPosts.length === 0 ? (
+                                    {myPostsQuery.isLoading && myFeedPosts.length === 0 ? (
+                                        <View style={styles.catalogLoadingRow}>
+                                            <ActivityIndicator color={colors.accent} size="small" />
+                                            <Text style={styles.catalogLoadingText}>Loading your posts</Text>
+                                        </View>
+                                    ) : myPostsQuery.isError && myFeedPosts.length === 0 ? (
+                                        <Text style={styles.activityStateText}>
+                                            {getMutationMessage(myPostsQuery.error, "Could not load your posts.")}
+                                        </Text>
+                                    ) : myFeedPosts.length === 0 ? (
                                         <Text style={styles.emptyText}>No posts yet</Text>
                                     ) : (
                                         myFeedPosts.map((post) => (
@@ -999,7 +1028,7 @@ export default function SettingsScreen() {
                                                     post={post}
                                                     initials={getInitials(post.username)}
                                                     onMore={() => {
-                                                        const ownedPost = profile?.posts.find((item) => item.id === post.id);
+                                                        const ownedPost = getOwnedPostById(post.id);
                                                         if (ownedPost) {
                                                             openEditPost(ownedPost);
                                                         }
@@ -1009,7 +1038,7 @@ export default function SettingsScreen() {
                                                     <TouchableOpacity
                                                         style={styles.postActionButton}
                                                         onPress={() => {
-                                                            const ownedPost = profile?.posts.find((item) => item.id === post.id);
+                                                            const ownedPost = getOwnedPostById(post.id);
                                                             if (ownedPost) {
                                                                 openEditPost(ownedPost);
                                                             }
@@ -1020,7 +1049,7 @@ export default function SettingsScreen() {
                                                     <TouchableOpacity
                                                         style={[styles.postActionButton, styles.deletePostButton]}
                                                         onPress={() => {
-                                                            const ownedPost = profile?.posts.find((item) => item.id === post.id);
+                                                            const ownedPost = getOwnedPostById(post.id);
                                                             if (ownedPost) {
                                                                 openDeletePost(ownedPost);
                                                             }
@@ -1147,6 +1176,15 @@ export default function SettingsScreen() {
                         <Text style={styles.deleteConfirmText}>
                             This will permanently delete your account and sign you out.
                         </Text>
+                        <TouchableOpacity
+                            accessibilityRole="link"
+                            onPress={() => openLegalLink(LEGAL_LINKS.accountDeletion)}
+                            hitSlop={8}
+                        >
+                            <Text style={styles.settingsTestAction}>
+                                Account deletion request page
+                            </Text>
+                        </TouchableOpacity>
                         <View style={styles.editActions}>
                             <TouchableOpacity
                                 style={styles.cancelEditButton}
@@ -1175,8 +1213,9 @@ export default function SettingsScreen() {
                 animationType="fade"
                 onRequestClose={closeEditProfile}
             >
-                <View style={styles.modalBackdrop}>
+                <View style={[styles.modalBackdrop, styles.editProfileBackdrop]}>
                     <View style={styles.editProfileCard}>
+                        <View style={styles.editProfileHandle} />
                         <View style={styles.editProfileHeader}>
                             <View>
                                 <Text style={styles.editProfileTitle}>Edit Profile</Text>
@@ -1231,31 +1270,31 @@ export default function SettingsScreen() {
                                             </Text>
                                         </View>
                                     </View>
-                                </View>
-                                <View style={styles.editPreviewBody}>
-                                    <View style={styles.editPreviewAvatarWrap}>
-                                        <AvatarWithFrame
-                                            avatarUrl={profile?.avatarUrl}
-                                            frame={profilePreviewFrame}
-                                            initials={profilePreviewInitials}
-                                            size={64}
-                                        />
-                                    </View>
-                                    <View style={styles.editPreviewCopy}>
-                                        <Text style={styles.editPreviewName} numberOfLines={1}>
-                                            {profilePreviewName}
-                                        </Text>
-                                        <Text style={styles.editPreviewMeta} numberOfLines={1}>
-                                            {profilePreviewEmail}
-                                        </Text>
-                                        <View style={styles.editPreviewStatRow}>
-                                            <View style={styles.editPreviewStat}>
-                                                <Text style={styles.editPreviewStatValue}>{ownedFrames.length}</Text>
-                                                <Text style={styles.editPreviewStatLabel}>Frames</Text>
-                                            </View>
-                                            <View style={styles.editPreviewStat}>
-                                                <Text style={styles.editPreviewStatValue}>{ownedBanners.length}</Text>
-                                                <Text style={styles.editPreviewStatLabel}>Banners</Text>
+                                    <View style={styles.editPreviewBody}>
+                                        <View style={styles.editPreviewAvatarWrap}>
+                                            <AvatarWithFrame
+                                                avatarUrl={profile?.avatarUrl}
+                                                frame={profilePreviewFrame}
+                                                initials={profilePreviewInitials}
+                                                size={64}
+                                            />
+                                        </View>
+                                        <View style={styles.editPreviewCopy}>
+                                            <Text style={styles.editPreviewName} numberOfLines={1}>
+                                                {profilePreviewName}
+                                            </Text>
+                                            <Text style={styles.editPreviewMeta} numberOfLines={1}>
+                                                {profilePreviewEmail}
+                                            </Text>
+                                            <View style={styles.editPreviewStatRow}>
+                                                <View style={styles.editPreviewStat}>
+                                                    <Text style={styles.editPreviewStatValue}>{ownedFrames.length}</Text>
+                                                    <Text style={styles.editPreviewStatLabel}>Frames</Text>
+                                                </View>
+                                                <View style={styles.editPreviewStat}>
+                                                    <Text style={styles.editPreviewStatValue}>{ownedBanners.length}</Text>
+                                                    <Text style={styles.editPreviewStatLabel}>Banners</Text>
+                                                </View>
                                             </View>
                                         </View>
                                     </View>
@@ -1302,7 +1341,7 @@ export default function SettingsScreen() {
                                     onError={setToastMsg}
                                 />
                                 {/* Banner uploading is web/admin-only (Rewards banners in
-                                    the dashboard); the app only equips purchased banners. */}
+                                    the dashboard); the app only equips owned banners. */}
                             </View>
 
                             <View style={styles.customizationSection}>
@@ -1540,7 +1579,7 @@ export default function SettingsScreen() {
                             </View>
                         </ScrollView>
 
-                        <View style={styles.editActions}>
+                        <View style={[styles.editActions, styles.editProfileActions]}>
                             <TouchableOpacity
                                 activeOpacity={0.88}
                                 style={styles.cancelEditButton}

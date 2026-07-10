@@ -20,7 +20,10 @@ import {
     updateFoodDiaryMeal,
     UpdateFoodDiaryMealPayload,
 } from "../../api/foodDiary";
+import type { DailyXpReward } from "../../api/xp";
 import { useAuthStore } from "../../store/authStore";
+import { syncFoodDiaryLoggedDateCache } from "../../utils/foodDiaryLoggedDatesCache";
+import { applyXpRewardToProfileCache } from "../../utils/xpReward";
 import { queryKeys } from "../queries/queryKeys";
 
 function requireToken(token: string | null) {
@@ -33,8 +36,23 @@ function requireToken(token: string | null) {
 
 function invalidateFoodDiaryData(
     queryClient: ReturnType<typeof useQueryClient>,
-    date?: string
+    date?: string,
+    xpReward?: DailyXpReward,
+    loggedDate?: {
+        userId?: string;
+        date?: string;
+        hasLoggedMeal: boolean;
+    }
 ) {
+    applyXpRewardToProfileCache(queryClient, xpReward);
+    if (loggedDate?.date) {
+        syncFoodDiaryLoggedDateCache(
+            queryClient,
+            loggedDate.userId,
+            loggedDate.date,
+            loggedDate.hasLoggedMeal
+        );
+    }
     void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.byDate(date) });
@@ -45,14 +63,21 @@ export function useAddFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (payload: FoodDiaryPayload) {
             return addFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
+                userId,
+                date: response.date,
+                hasLoggedMeal: response.meals.length > 0,
+            });
         },
     });
 }
@@ -61,14 +86,21 @@ export function useSearchAddFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (payload: SearchAddFoodDiaryPayload) {
             return searchAndAddFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response, payload) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
+                userId,
+                date: payload.diaryDate,
+                hasLoggedMeal: true,
+            });
         },
     });
 }
@@ -77,14 +109,21 @@ export function useAddSelectedFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (payload: AddSelectedFoodDiaryPayload) {
             return addSelectedFoodDiaryMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response, payload) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
+                userId,
+                date: payload.diaryDate,
+                hasLoggedMeal: true,
+            });
         },
     });
 }
@@ -132,14 +171,21 @@ export function useLogFoodDiaryCustomMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (payload: LogFoodDiaryCustomMealPayload) {
             return logFoodDiaryCustomMeal(requireToken(token), payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
+                userId,
+                date: response.date,
+                hasLoggedMeal: response.meals.length > 0,
+            });
         },
     });
 }
@@ -191,14 +237,21 @@ export function useUpdateFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (variables: { mealId: string; payload: UpdateFoodDiaryMealPayload }) {
             return updateFoodDiaryMeal(requireToken(token), variables.mealId, variables.payload);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, undefined, {
+                userId,
+                date: response.date,
+                hasLoggedMeal: response.meals.length > 0,
+            });
         },
     });
 }
@@ -207,14 +260,21 @@ export function useDeleteFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
     });
+    const userId = useAuthStore(function (state) {
+        return state.user?.id;
+    });
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: function (mealId: string) {
             return deleteFoodDiaryMeal(requireToken(token), mealId);
         },
-        onSuccess: function () {
-            invalidateFoodDiaryData(queryClient, date);
+        onSuccess: function (response) {
+            invalidateFoodDiaryData(queryClient, date, undefined, {
+                userId,
+                date: response.date,
+                hasLoggedMeal: response.meals.length > 0,
+            });
         },
     });
 }

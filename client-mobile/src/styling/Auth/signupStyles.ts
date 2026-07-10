@@ -68,12 +68,13 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     input: {
-        height: 56,
+        minHeight: 56,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
         borderRadius: 14,
         paddingHorizontal: 16,
+        paddingVertical: 12,
         color: colors.text,
         fontSize: 14,
     },
@@ -124,11 +125,13 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     primaryButton: {
-        height: 54,
+        minHeight: 54,
         borderRadius: 14,
         backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
     },
 
     primaryButtonText: {
@@ -164,7 +167,8 @@ export const styles = createThemedStyles((colors) => ({
 
     socialButton: {
         flex: 1,
-        height: 56,
+        minHeight: 56,
+        minWidth: 0,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -174,13 +178,16 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         gap: 8,
         paddingHorizontal: 14,
+        paddingVertical: spacing.sm,
     },
 
     socialText: {
+        flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.label,
         fontSize: 13,
         fontWeight: "500",
+        textAlign: "center",
     },
 
     footerWrapper: {

@@ -72,16 +72,16 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 function getPurchaseConfirmationCopy(confirmation: PurchaseConfirmation) {
     if (confirmation.type === "coin-pass") {
         return {
-            title: "Confirm coin purchase",
+            title: "Redeem coin pass",
             itemName: confirmation.pass.title,
             costLabel: `${formatCoins(confirmation.pass.priceCoins)} coins`,
-            detail: `Premium access for ${formatDuration(confirmation.pass.durationDays)}.`,
+            detail: `Coin pass access for ${formatDuration(confirmation.pass.durationDays)}.`,
         };
     }
 
     if (confirmation.type === "banner") {
         return {
-            title: "Confirm banner purchase",
+            title: "Unlock banner",
             itemName: confirmation.banner.title,
             costLabel: `${formatCoins(confirmation.banner.priceCoins)} coins`,
             detail: confirmation.banner.subtitle,
@@ -89,7 +89,7 @@ function getPurchaseConfirmationCopy(confirmation: PurchaseConfirmation) {
     }
 
     return {
-        title: "Confirm frame purchase",
+        title: "Unlock frame",
         itemName: confirmation.frame.name,
         costLabel: `${formatCoins(confirmation.frame.priceCoins)} coins`,
         detail: "Profile frame",
@@ -236,8 +236,8 @@ function CoinPassRow({
                 <Text style={styles.bannerTitle}>{pass.title}</Text>
                 <Text style={styles.bannerSubtitle}>
                     {isMonthlyLimitBlocked
-                        ? `Used this month · resets ${resetLabel}`
-                        : `Premium access for ${formatDuration(pass.durationDays)}`}
+                        ? `Used this month - resets ${resetLabel}`
+                        : `Coin pass access for ${formatDuration(pass.durationDays)}`}
                 </Text>
             </View>
             <TouchableOpacity
@@ -422,7 +422,7 @@ export default function ShopScreen() {
             });
             setToastMsg(response.message);
         } catch (error) {
-            setToastMsg(getErrorMessage(error, "Failed to buy premium pass."));
+            setToastMsg(getErrorMessage(error, "Failed to redeem coin pass."));
         } finally {
             setPendingCoinPassId(null);
         }
@@ -444,7 +444,7 @@ export default function ShopScreen() {
             });
             setToastMsg(response.message);
         } catch (error) {
-            setToastMsg(getErrorMessage(error, "Failed to purchase banner."));
+            setToastMsg(getErrorMessage(error, "Failed to unlock banner."));
         } finally {
             setPendingBannerId(null);
         }
@@ -463,7 +463,7 @@ export default function ShopScreen() {
             const response = await buyProfileFrameMutation.mutateAsync(frame.id);
             setToastMsg(response.message);
         } catch (error) {
-            setToastMsg(getErrorMessage(error, "Failed to purchase frame."));
+            setToastMsg(getErrorMessage(error, "Failed to unlock frame."));
         } finally {
             setPendingFrameId(null);
         }
@@ -549,8 +549,8 @@ export default function ShopScreen() {
                         <Text style={styles.eyebrow}>Aura Rewards</Text>
                         <Text style={styles.title}>Rewards</Text>
                         <Text style={styles.subtitle}>
-                            Earn coins, unlock premium features, and grow your best
-                            self.
+                            Earn coins from rewarded ads and redeem them inside
+                            Aurax.Fit.
                         </Text>
                     </View>
 
@@ -630,10 +630,9 @@ export default function ShopScreen() {
                         </View>
 
                         <View style={styles.sectionHeader}>
-                            <Text style={styles.sectionTitle}>Coin Purchase</Text>
+                            <Text style={styles.sectionTitle}>Coin Redemptions</Text>
                             <Text style={styles.sectionSubtitle}>
-                                Spend earned coins on passes, banners, and profile
-                                items.
+                                Use earned coins on passes, banners, and profile items.
                             </Text>
                         </View>
 
@@ -818,7 +817,7 @@ export default function ShopScreen() {
                             {purchaseConfirmationCopy?.title}
                         </Text>
                         <Text style={styles.confirmBody}>
-                            Buy{" "}
+                            Use earned coins for{" "}
                             <Text style={styles.confirmStrong}>
                                 {purchaseConfirmationCopy?.itemName}
                             </Text>{" "}

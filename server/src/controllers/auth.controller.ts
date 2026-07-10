@@ -71,6 +71,7 @@ export const signup = async (req: Request, res: Response) => {
                 email: normalizedEmail,
                 password: hashpassword,
                 lastLoginAt: new Date(),
+                lastActiveAt: new Date(),
             }).returning();
 
             const createdUser = newUser[0];
@@ -137,7 +138,7 @@ export const login = async (req: Request, res: Response) => {
 
         await db
             .update(users)
-            .set({ lastLoginAt: new Date() })
+            .set({ lastLoginAt: new Date(), lastActiveAt: new Date() })
             .where(eq(users.id, founduser.id));
 
         const authTokens = issueAuthTokens(founduser);

@@ -210,6 +210,7 @@ export const styles = createThemedStyles((colors) => ({
 
     quickActionCopy: {
         marginTop: 8,
+        minWidth: 0,
     },
 
     quickActionTitle: {
@@ -425,13 +426,15 @@ export const styles = createThemedStyles((colors) => ({
 
     workoutStartButton: {
         marginTop: 12,
-        height: 40,
+        minHeight: 40,
         maxWidth: 160,
         borderRadius: 20,
         backgroundColor: colors.accent,
         flexDirection: "row",
         alignItems: "center",
+        justifyContent: "center",
         paddingHorizontal: 9,
+        paddingVertical: 7,
         gap: 10,
         shadowColor: colors.accent,
         shadowOpacity: 0.35,
@@ -451,10 +454,12 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     workoutStartButtonText: {
+        flexShrink: 1,
         color: colors.onAccent,
         fontFamily: fonts.button,
         fontSize: 11,
         fontWeight: "800",
+        textAlign: "center",
     },
 
     workoutIllustration: {
@@ -1204,7 +1209,7 @@ export const styles = createThemedStyles((colors) => ({
         padding: 16,
         borderRadius: radii.card,
         backgroundColor: colors.homeCardSurface,
-        height: 320,
+        minHeight: 320,
         overflow: "hidden",
     },
 
@@ -1217,6 +1222,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     chartTitle: {
+        flexShrink: 1,
         color: colors.text,
         fontFamily: fonts.heading,
         fontSize: 18,

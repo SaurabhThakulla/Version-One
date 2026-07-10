@@ -107,17 +107,23 @@ export default function ResetOtpScreen() {
                         <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
                     </TouchableOpacity>
                     <View style={styles.headerContent}>
-                        <Text style={styles.headerTitle}>Check your email</Text>
-                        <Text style={styles.headerSubtitle}>
+                        <Text style={styles.headerTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Check your email
+                        </Text>
+                        <Text style={styles.headerSubtitle} numberOfLines={2} ellipsizeMode="tail">
                             We sent a {OTP_LENGTH}-digit code to
                         </Text>
-                        <Text style={styles.emailHighlight}>{email}</Text>
+                        <Text style={styles.emailHighlight} numberOfLines={1} ellipsizeMode="tail">
+                            {email}
+                        </Text>
                     </View>
                 </View>
 
                 <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Enter Reset Code</Text>
-                    <Text style={styles.cardSubtitle}>
+                    <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                        Enter Reset Code
+                    </Text>
+                    <Text style={styles.cardSubtitle} numberOfLines={3} ellipsizeMode="tail">
                         {isExpired
                             ? "Your code has expired. Tap Resend to get a new one."
                             : `Enter the 6-digit code sent to your email. Expires in ${minutes}:${seconds}.`}
@@ -174,15 +180,23 @@ export default function ResetOtpScreen() {
                                 styles.verifyBtnText,
                                 (otp.length < OTP_LENGTH || isSubmitting) && styles.verifyBtnTextDisabled,
                             ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
                         >
                             {isSubmitting ? "Verifying..." : "Verify Code"}
                         </Text>
                     </TouchableOpacity>
 
                     <View style={styles.resendRow}>
-                        <Text style={styles.resendText}>Didn't receive the code?</Text>
+                        <Text style={styles.resendText} numberOfLines={1} ellipsizeMode="tail">
+                            Didn't receive the code?
+                        </Text>
                         <TouchableOpacity onPress={handleResend} disabled={!canResend}>
-                            <Text style={[styles.resendLink, !canResend && styles.resendLinkDisabled]}>
+                            <Text
+                                style={[styles.resendLink, !canResend && styles.resendLinkDisabled]}
+                                numberOfLines={1}
+                                ellipsizeMode="tail"
+                            >
                                 {isResending
                                     ? " Sending..."
                                     : resendCooldown > 0
@@ -194,7 +208,9 @@ export default function ResetOtpScreen() {
 
                     <View style={styles.changeEmailRow}>
                         <TouchableOpacity onPress={() => navigation.goBack()}>
-                            <Text style={styles.changeEmailLink}>Change email address</Text>
+                            <Text style={styles.changeEmailLink} numberOfLines={1} ellipsizeMode="tail">
+                                Change email address
+                            </Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -265,12 +281,14 @@ const styles = createThemedStyles((colors) => ({
     otpRow: {
         flexDirection: "row",
         justifyContent: "center",
-        gap: 10,
+        gap: 6,
         marginBottom: 36,
     },
     otpBox: {
-        width: 48,
-        height: 56,
+        flex: 1,
+        maxWidth: 48,
+        minHeight: 54,
+        aspectRatio: 0.86,
         borderRadius: 12,
         borderWidth: 1.5,
         borderColor: colors.border,
@@ -303,11 +321,13 @@ const styles = createThemedStyles((colors) => ({
         height: 1,
     },
     verifyBtn: {
-        height: 54,
+        minHeight: 54,
         backgroundColor: BRAND_TEAL,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
+        paddingHorizontal: 16,
+        paddingVertical: 12,
         marginBottom: 20,
     },
     verifyBtnDisabled: {
@@ -328,6 +348,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginBottom: 12,
     },
     resendText: {

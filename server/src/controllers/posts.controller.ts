@@ -3,13 +3,16 @@ import express from "express"
 import type { Request, Response } from "express"
 import { ZodError } from "zod";
 import { Posts } from "../utils/zod.js";
-import { posts, users, postVotes, userProfile, profileFrames, streaks } from "../db/schema.js";
+import { posts, users, postVotes, userProfile, profileFrames, userFollows, userStreakStats } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
+import { resolveDateKey } from "../utils/date.js";
 
 
 export const PostsRouter = express.Router();
+
+const POST_VOTE_XP = 2;
 
 type PostParams = {
     id: string
@@ -18,12 +21,14 @@ type PostParams = {
 type GetPostsQuery = {
     limit?: string
     cursor?: string
+    feed?: string
 }
 
 type GetStreakStoriesQuery = {
     limit?: string
     cursor?: string
     seed?: string
+    date?: string
 }
 
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
@@ -201,13 +206,17 @@ PostsRouter.get("/streak-stories", async (req: Request<Record<string, never>, un
         const seed = typeof req.query.seed === "string" && req.query.seed.trim()
             ? req.query.seed.trim().slice(0, 80)
             : new Date().toISOString();
+        const currentDate = resolveDateKey(req.query.date);
         const streakSummary = db
             .select({
-                userId: streaks.userId,
-                currentStreak: sql<number>`MAX(${streaks.currentStreak})::int`.as("current_streak"),
+                userId: userStreakStats.userId,
+                currentStreak: sql<number>`CASE
+                    WHEN ${userStreakStats.lastQualifiedDate} >= ${currentDate}::date - 1
+                    THEN ${userStreakStats.currentStreak}
+                    ELSE 0
+                END`.as("current_streak"),
             })
-            .from(streaks)
-            .groupBy(streaks.userId)
+            .from(userStreakStats)
             .as("streak_summary");
 
         const storyRows = await db
@@ -273,6 +282,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
         const limit = Math.min(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 20, 100);
         const parsedCursor = req.query.cursor ? Number.parseFloat(req.query.cursor) : Number.NaN;
         const cursorScore = Number.isFinite(parsedCursor) ? parsedCursor : null;
+        const feed = req.query.feed === "following" ? "following" : "all";
 
         const scoreExpr = sql<number>`
             ${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5)
@@ -317,9 +327,22 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 )
             )
             .where(
-                cursorScore !== null
-                    ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
-                    : undefined
+                and(
+                    cursorScore !== null
+                        ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
+                        : undefined,
+                    feed === "following"
+                        ? sql`(
+                            ${posts.userId} = ${currentUserId}
+                            OR EXISTS (
+                                SELECT 1
+                                FROM ${userFollows}
+                                WHERE ${userFollows.followerId} = ${currentUserId}
+                                  AND ${userFollows.followingId} = ${posts.userId}
+                            )
+                        )`
+                        : undefined
+                )
             )
             .orderBy(
                 sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) DESC`
@@ -451,18 +474,18 @@ PostsRouter.put("/vote/:id", async (req: Request<PostParams>, res: Response) => 
                 await tx.update(posts)
                     .set({ votes: sql`${posts.votes} - 1` })
                     .where(eq(posts.id, id));
-                // Remove 5 XP from post owner
+                // Remove the XP previously awarded to the post owner.
                 await tx.update(users)
-                    .set({ xp: sql`GREATEST(${users.xp} - 5, 0)` })
+                    .set({ xp: sql`GREATEST(${users.xp} - ${POST_VOTE_XP}, 0)` })
                     .where(eq(users.id, postOwnerId));
             } else {
                 await tx.insert(postVotes).values({ postId: id, userId });
                 await tx.update(posts)
                     .set({ votes: sql`${posts.votes} + 1` })
                     .where(eq(posts.id, id));
-                //  Add 5 XP to post owner
+                // Award XP to the post owner.
                 await tx.update(users)
-                    .set({ xp: sql`${users.xp} + 5` })
+                    .set({ xp: sql`${users.xp} + ${POST_VOTE_XP}` })
                     .where(eq(users.id, postOwnerId));
             }
         });

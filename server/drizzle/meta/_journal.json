@@ -323,6 +323,76 @@
       "when": 1782910138962,
       "tag": "0045_processed_mutations_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1783347600000,
+      "tag": "0046_paddle_price_id_and_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1783347601000,
+      "tag": "0047_membership_currency_localization",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1783347602000,
+      "tag": "0048_onboarding_completed",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1783347603000,
+      "tag": "0049_user_api_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1783347604000,
+      "tag": "0050_cardio_exercise_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1783347605000,
+      "tag": "0051_cardio_muscle_target_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1783347606000,
+      "tag": "0052_cardio_distance_time_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1783347607000,
+      "tag": "0053_daily_xp_rewards",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1783699200000,
+      "tag": "0054_combined_daily_user_streaks",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1783699201000,
+      "tag": "0055_user_follows",
+      "breakpoints": true
     }
   ]
 }

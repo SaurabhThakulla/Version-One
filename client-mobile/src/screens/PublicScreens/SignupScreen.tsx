@@ -16,8 +16,8 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
-import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
+import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
@@ -27,6 +27,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function SignupScreen() {
     const [email, setEmail] = useState("");
+    const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
@@ -36,6 +37,11 @@ export default function SignupScreen() {
     }, [googleError]);
 
     const handleContinue = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
         const trimmed = email.trim();
         if (!trimmed) {
             setToastMsg("Please enter your email address.");
@@ -49,6 +55,15 @@ export default function SignupScreen() {
         navigation.navigate("SignupDetails", { email: trimmed });
     };
 
+    const handleGoogleSignIn = () => {
+        if (!hasAcceptedTerms) {
+            setToastMsg("Please accept the Terms and Privacy Policy to continue.");
+            return;
+        }
+
+        void googleSignIn();
+    };
+
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
             <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
@@ -59,12 +74,16 @@ export default function SignupScreen() {
                         style={styles.topRightBtn}
                         onPress={() => navigation.navigate("Login")}
                     >
-                        <Text style={styles.topRightText}>Already a user?</Text>
+                        <Text style={styles.topRightText} numberOfLines={1} ellipsizeMode="tail">
+                            Already a user?
+                        </Text>
                     </TouchableOpacity>
 
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
-                        <Text style={styles.appName}>Aurax.Fit</Text>
+                        <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
+                            Aurax.Fit
+                        </Text>
                     </View>
                 </View>
 
@@ -75,8 +94,10 @@ export default function SignupScreen() {
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
-                        <Text style={styles.cardTitle}>Let's Create Your Account</Text>
-                        <Text style={styles.cardSubtitle}>
+                        <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
+                            Let's Create Your Account
+                        </Text>
+                        <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
                             Enter your email to get started
                         </Text>
 
@@ -90,23 +111,29 @@ export default function SignupScreen() {
                         />
 
                         <View style={{ marginTop: 8 }}>
-                            <CustomButton title="Send Verification Code" onPress={handleContinue} />
+                            <CustomButton
+                                title="Send Verification Code"
+                                onPress={handleContinue}
+                                disabled={!hasAcceptedTerms}
+                            />
                         </View>
 
                         <View style={styles.dividerRow}>
                             <View style={styles.dividerLine} />
-                            <Text style={styles.dividerText}>or connect with</Text>
+                            <Text style={styles.dividerText} numberOfLines={1}>
+                                or connect with
+                            </Text>
                             <View style={styles.dividerLine} />
                         </View>
 
                         <View style={styles.socialRow}>
                             <TouchableOpacity
-                                style={styles.socialCircle}
-                                onPress={googleSignIn}
+                                style={[styles.socialCircle, (!hasAcceptedTerms || googleLoading) && styles.socialDisabled]}
+                                onPress={handleGoogleSignIn}
                                 disabled={googleLoading}
                             >
                                 <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel}>
+                                <Text style={styles.socialLabel} numberOfLines={1} ellipsizeMode="tail">
                                     {googleLoading ? "..." : "Google"}
                                 </Text>
                             </TouchableOpacity>
@@ -116,28 +143,19 @@ export default function SignupScreen() {
                             */}
                         </View>
 
-                        <Text style={styles.termsText}>
-                            By signing up, I agree to the{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.termsAndConditions)}
-                            >
-                                Terms and Conditions
-                            </Text>
-                            {" "}and{" "}
-                            <Text
-                                style={styles.termsLink}
-                                onPress={() => openLegalLink(LEGAL_LINKS.privacyPolicy)}
-                            >
-                                Privacy Policy
-                            </Text>
-                            , including usage of Cookies
-                        </Text>
+                        <AuthConsentCheckbox
+                            checked={hasAcceptedTerms}
+                            onChange={setHasAcceptedTerms}
+                            actionText="I agree to the"
+                            accentColor={BRAND_TEAL}
+                        />
 
                         <View style={styles.footerRow}>
-                            <Text style={styles.footerText}>Already have an account?</Text>
+                            <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
+                                Already have an account?
+                            </Text>
                             <TouchableOpacity onPress={() => navigation.navigate("Login")}>
-                                <Text style={styles.footerLink}> Login</Text>
+                                <Text style={styles.footerLink} numberOfLines={1}> Login</Text>
                             </TouchableOpacity>
                         </View>
 
@@ -167,6 +185,7 @@ const styles = createThemedStyles((colors) => ({
         top: 8,
         paddingVertical: 4,
         paddingHorizontal: 2,
+        maxWidth: "45%",
     },
     topRightText: {
         color: "rgba(255,255,255,0.90)",
@@ -179,6 +198,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         gap: 12,
         marginTop: 22,
+        maxWidth: "100%",
     },
     logo: {
         width: 48,
@@ -186,6 +206,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
     },
     appName: {
+        flexShrink: 1,
         color: "#FFFFFF",
         fontSize: 30,
         fontFamily: fonts.display,
@@ -234,6 +255,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.border,
     },
     dividerText: {
+        flexShrink: 0,
         fontSize: 13,
         fontFamily: fonts.body,
         color: colors.textMuted,
@@ -262,6 +284,10 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
     },
 
+    socialDisabled: {
+        opacity: 0.55,
+    },
+
     termsText: {
         textAlign: "center",
         fontSize: 11.5,
@@ -280,6 +306,7 @@ const styles = createThemedStyles((colors) => ({
         flexDirection: "row",
         justifyContent: "center",
         alignItems: "center",
+        flexWrap: "wrap",
         marginBottom: 14,
     },
     footerText: {

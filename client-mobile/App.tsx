@@ -1,3 +1,4 @@
+import "./src/config/textDefaults";
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -46,6 +47,9 @@ import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
 import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
+import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
+import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
+import { useToastStore } from "./src/store/toastStore";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -71,6 +75,9 @@ function App() {
   });
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [startupDateKey, setStartupDateKey] = useState(getLocalDateKey);
+  const globalToastMsg = useToastStore((state) => state.message);
+  const clearGlobalToast = useToastStore((state) => state.clearToast);
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -102,8 +109,16 @@ function App() {
       if (action === "add-water") {
         try {
           const response = await updateHydration(token, "increment", getLocalDateKey());
-          queryClient.setQueryData(queryKeys.hydration, response);
-          void queryClient.invalidateQueries({ queryKey: queryKeys.hydration });
+          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), response);
+          syncLoggedDatesMonthCache(
+            queryClient,
+            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
+            user?.id,
+            "hydration",
+            response.hydration.entryDate,
+            response.hydration.intakeMl > 0
+          );
+          void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
           setStatusMsg("Added 200 ml to today's water.");
         } catch (error) {
           console.warn("Unable to add water from the AURA reminder:", error);
@@ -116,7 +131,7 @@ function App() {
     }
 
     navigationRef.navigate("StepCounterScreen");
-  }, [token]);
+  }, [token, user?.id]);
 
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
@@ -208,6 +223,7 @@ function App() {
 
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        setStartupDateKey(getLocalDateKey());
         void ensurePushRegistration();
         void refreshAuraEngagementNotifications();
       }
@@ -281,16 +297,18 @@ function App() {
       return;
     }
 
-    if (startupSyncKeyRef.current === user.id) {
+    const startupSyncKey = `${user.id}:${startupDateKey}`;
+
+    if (startupSyncKeyRef.current === startupSyncKey) {
       return;
     }
 
-    startupSyncKeyRef.current = user.id;
+    startupSyncKeyRef.current = startupSyncKey;
     let isCancelled = false;
 
     const runStartupSync = async () => {
       try {
-        const response = await getStartupSync(token);
+        const response = await getStartupSync(token, startupDateKey);
 
         if (!response.success) {
           return;
@@ -303,12 +321,22 @@ function App() {
           });
         }
 
+        applyXpRewardToProfileCache(queryClient, response.xpReward);
+
         if (response.hydration) {
-          queryClient.setQueryData(queryKeys.hydration, {
+          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), {
             success: true,
             message: "Fetched hydration",
             hydration: response.hydration,
           });
+          syncLoggedDatesMonthCache(
+            queryClient,
+            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
+            user?.id,
+            "hydration",
+            response.hydration.entryDate,
+            response.hydration.intakeMl > 0
+          );
         }
 
         if (response.nutritionSummary) {
@@ -354,6 +382,7 @@ function App() {
     isReady,
     isThemeHydrated,
     soraLoaded,
+    startupDateKey,
     token,
     user?.id,
   ]);
@@ -401,7 +430,16 @@ function App() {
               visible={shouldShowActiveWorkoutBubble}
               onPress={handleContinueWorkout}
             />
-            <TopToast message={statusMsg} onHide={() => setStatusMsg(null)} />
+            <TopToast
+              message={statusMsg ?? globalToastMsg}
+              onHide={() => {
+                if (statusMsg) {
+                  setStatusMsg(null);
+                  return;
+                }
+                clearGlobalToast();
+              }}
+            />
           </NavigationContainer>
         </View>
       </SafeAreaProvider>
@@ -410,4 +448,3 @@ function App() {
 }
 
 export default App;
-

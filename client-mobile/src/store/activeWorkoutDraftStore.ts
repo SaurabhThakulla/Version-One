@@ -6,8 +6,12 @@ import type { WorkoutSplit } from "../api/workout";
 export type ActiveWorkoutSetDraft = {
     previousReps?: string;
     previousWeight?: string;
+    previousDistanceKm?: string;
+    previousDurationMinutes?: string;
     reps: string;
     weight: string;
+    distanceKm?: string;
+    durationMinutes?: string;
 };
 
 export type ActiveWorkoutRouteParams = {
