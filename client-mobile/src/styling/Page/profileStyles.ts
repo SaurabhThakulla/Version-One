@@ -15,6 +15,10 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 120,
     },
 
+    profileSocialGroup: {
+        marginBottom: 0,
+    },
+
     heroCard: {
         backgroundColor: colors.homeCardSurface,
         borderWidth: 1,
@@ -141,6 +145,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     followStats: {
+        marginTop: -12,
         minHeight: 62,
         marginBottom: 12,
         flexDirection: "row",

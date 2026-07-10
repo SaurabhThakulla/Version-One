@@ -210,6 +210,8 @@ export default function UserProfileScreen() {
         month: "long",
         year: "numeric",
     });
+    const followersCount = profile.followersCount ?? 0;
+    const followingCount = profile.followingCount ?? 0;
 
     // Weekly activity chart values (only when accessible)
     const activityMap: Record<string, number> = {};
@@ -241,83 +243,70 @@ export default function UserProfileScreen() {
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
-                <ProfileCard
-                    username={displayName}
-                    role={profile.role}
-                    avatarUrl={profile.avatarUrl}
-                    bannerUrl={profile.bannerUrl}
-                    activeFrame={profile.activeFrame}
-                    initials={getInitials(displayName)}
-                    level={profile.level}
-                    streak={profile.currentStreak}
-                    eyebrow="Profile"
-                    detailText={`Joined ${joinedLabel}`}
-                    rightAction={!profile.isOwnProfile ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={profile.isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
-                            activeOpacity={0.84}
-                            disabled={followPending}
-                            style={[
-                                styles.followButton,
-                                profile.isFollowing && styles.followingButton,
-                            ]}
-                            onPress={() => void handleToggleFollow()}
-                        >
-                            <Ionicons
-                                name={profile.isFollowing ? "checkmark" : "person-add-outline"}
-                                size={15}
-                                color={profile.isFollowing ? "#FFFFFF" : colors.onAccent}
-                            />
-                            <Text style={[
-                                styles.followButtonText,
-                                profile.isFollowing && styles.followingButtonText,
-                            ]}>
-                                {followPending ? "Please wait" : profile.isFollowing ? "Following" : "Follow"}
-                            </Text>
-                        </TouchableOpacity>
-                    ) : undefined}
-                />
+                <View style={styles.profileSocialGroup}>
+                    <ProfileCard
+                        username={displayName}
+                        role={profile.role}
+                        avatarUrl={profile.avatarUrl}
+                        bannerUrl={profile.bannerUrl}
+                        activeFrame={profile.activeFrame}
+                        initials={getInitials(displayName)}
+                        level={profile.level}
+                        streak={profile.currentStreak}
+                        eyebrow="Profile"
+                        detailText={`Joined ${joinedLabel}`}
+                        rightAction={!profile.isOwnProfile ? (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={profile.isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
+                                activeOpacity={0.84}
+                                disabled={followPending}
+                                style={[
+                                    styles.followButton,
+                                    profile.isFollowing && styles.followingButton,
+                                ]}
+                                onPress={() => void handleToggleFollow()}
+                            >
+                                <Ionicons
+                                    name={profile.isFollowing ? "checkmark" : "person-add-outline"}
+                                    size={15}
+                                    color={profile.isFollowing ? "#FFFFFF" : colors.onAccent}
+                                />
+                                <Text style={[
+                                    styles.followButtonText,
+                                    profile.isFollowing && styles.followingButtonText,
+                                ]}>
+                                    {followPending ? "Please wait" : profile.isFollowing ? "Following" : "Follow"}
+                                </Text>
+                            </TouchableOpacity>
+                        ) : undefined}
+                    />
 
-                <View style={styles.followStats}>
-                    <TouchableOpacity
-                        style={styles.followStatButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${profile.followersCount} followers`}
-                        onPress={() => setFollowListKind("followers")}
-                    >
-                        <Text style={styles.followStatValue}>{profile.followersCount}</Text>
-                        <Text style={styles.followStatLabel}>Followers</Text>
-                    </TouchableOpacity>
-                    <View style={styles.followStatDivider} />
-                    <TouchableOpacity
-                        style={styles.followStatButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${profile.followingCount} following`}
-                        onPress={() => setFollowListKind("following")}
-                    >
-                        <Text style={styles.followStatValue}>{profile.followingCount}</Text>
-                        <Text style={styles.followStatLabel}>Following</Text>
-                    </TouchableOpacity>
+                    <View style={styles.followStats}>
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${followersCount} followers`}
+                            onPress={() => setFollowListKind("followers")}
+                        >
+                            <Text style={styles.followStatValue}>{followersCount}</Text>
+                            <Text style={styles.followStatLabel}>Followers</Text>
+                        </TouchableOpacity>
+                        <View style={styles.followStatDivider} />
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${followingCount} following`}
+                            onPress={() => setFollowListKind("following")}
+                        >
+                            <Text style={styles.followStatValue}>{followingCount}</Text>
+                            <Text style={styles.followStatLabel}>Following</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 {profile.isAccessible ? (
                     <>
-                        {/* Stats grid */}
-                        <View style={styles.statsGrid}>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.currentStreak}</Text>
-                                <Text style={styles.statLabel}>Current streak</Text>
-                            </View>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.longestStreak ?? 0}</Text>
-                                <Text style={styles.statLabel}>Longest streak</Text>
-                            </View>
-                            <View style={styles.statCard}>
-                                <Text style={styles.statValue}>{profile.tasksDoneToday ?? 0}</Text>
-                                <Text style={styles.statLabel}>Tasks today</Text>
-                            </View>
-                        </View>
 
                         {/* XP progress */}
                         <View style={styles.sectionCard}>
@@ -493,6 +482,9 @@ const styles = createThemedStyles((colors) => ({
         paddingBottom: 40,
         gap: 14,
     },
+    profileSocialGroup: {
+        marginBottom: 0,
+    },
     followButton: {
         minHeight: 34,
         flexDirection: "row",
@@ -517,6 +509,7 @@ const styles = createThemedStyles((colors) => ({
         color: "#FFFFFF",
     },
     followStats: {
+        marginTop: -12,
         minHeight: 64,
         flexDirection: "row",
         alignItems: "center",

@@ -1536,48 +1536,50 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     />
                 }
             >
-                <ProfileCard
-                    username={profileName}
-                    role={profile?.role}
-                    avatarUrl={profile?.avatarUrl}
-                    bannerUrl={profile?.bannerUrl}
-                    activeFrame={profile?.activeFrame}
-                    initials={avatarInitials}
-                    level={userLevel}
-                    streak={profile?.currentStreak ?? 0}
-                    rightAction={
-                        <TouchableOpacity
-                            accessibilityLabel="Open profile settings"
-                            accessibilityRole="button"
-                            activeOpacity={0.84}
-                            style={styles.settingsButton}
-                            onPress={() => navigation.navigate("SettingsScreen")}
-                        >
-                            <Ionicons name="settings-outline" size={18} color={colors.accent} />
-                        </TouchableOpacity>
-                    }
-                />
+                <View style={styles.profileSocialGroup}>
+                    <ProfileCard
+                        username={profileName}
+                        role={profile?.role}
+                        avatarUrl={profile?.avatarUrl}
+                        bannerUrl={profile?.bannerUrl}
+                        activeFrame={profile?.activeFrame}
+                        initials={avatarInitials}
+                        level={userLevel}
+                        streak={profile?.currentStreak ?? 0}
+                        rightAction={
+                            <TouchableOpacity
+                                accessibilityLabel="Open profile settings"
+                                accessibilityRole="button"
+                                activeOpacity={0.84}
+                                style={styles.settingsButton}
+                                onPress={() => navigation.navigate("SettingsScreen")}
+                            >
+                                <Ionicons name="settings-outline" size={18} color={colors.accent} />
+                            </TouchableOpacity>
+                        }
+                    />
 
-                <View style={styles.followStats}>
-                    <TouchableOpacity
-                        style={styles.followStatButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${profile?.followersCount ?? 0} followers`}
-                        onPress={() => setFollowListKind("followers")}
-                    >
-                        <Text style={styles.followStatValue}>{profile?.followersCount ?? 0}</Text>
-                        <Text style={styles.followStatLabel}>Followers</Text>
-                    </TouchableOpacity>
-                    <View style={styles.followStatDivider} />
-                    <TouchableOpacity
-                        style={styles.followStatButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View ${profile?.followingCount ?? 0} following`}
-                        onPress={() => setFollowListKind("following")}
-                    >
-                        <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
-                        <Text style={styles.followStatLabel}>Following</Text>
-                    </TouchableOpacity>
+                    <View style={styles.followStats}>
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${profile?.followersCount ?? 0} followers`}
+                            onPress={() => setFollowListKind("followers")}
+                        >
+                            <Text style={styles.followStatValue}>{profile?.followersCount ?? 0}</Text>
+                            <Text style={styles.followStatLabel}>Followers</Text>
+                        </TouchableOpacity>
+                        <View style={styles.followStatDivider} />
+                        <TouchableOpacity
+                            style={styles.followStatButton}
+                            accessibilityRole="button"
+                            accessibilityLabel={`View ${profile?.followingCount ?? 0} following`}
+                            onPress={() => setFollowListKind("following")}
+                        >
+                            <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
+                            <Text style={styles.followStatLabel}>Following</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <View style={styles.xpWrap}>
