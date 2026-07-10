@@ -170,6 +170,7 @@ export const workoutSessions = pgTable("workout_sessions", {
     snapshot: jsonb("snapshot"),
     startedAt: timestamp("started_at").notNull().defaultNow(),
     finishedAt: timestamp("finished_at"),
+    activityDate: date("activity_date"),
 });
 
 export const workoutSessionExercises = pgTable("workout_session_exercises", {

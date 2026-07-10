@@ -210,6 +210,58 @@ export const streaks = pgTable("streaks", {
     ]
 );
 
+export const userStreakDays = pgTable(
+    "user_streak_days",
+    {
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        streakDate: date("streak_date").notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.userId, table.streakDate] }),
+        index("user_streak_days_date_idx").on(table.streakDate),
+    ]
+);
+
+export const userStreakStats = pgTable(
+    "user_streak_stats",
+    {
+        userId: uuid("user_id")
+            .primaryKey()
+            .references(() => users.id, { onDelete: "cascade" }),
+        currentStreak: integer("current_streak").notNull().default(0),
+        longestStreak: integer("longest_streak").notNull().default(0),
+        lastQualifiedDate: date("last_qualified_date"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        check("user_streak_stats_current_nonnegative", sql`${table.currentStreak} >= 0`),
+        check("user_streak_stats_longest_nonnegative", sql`${table.longestStreak} >= 0`),
+        index("user_streak_stats_last_qualified_idx").on(table.lastQualifiedDate),
+    ]
+);
+
+
+export const userFollows = pgTable("user_follows",{
+        followerId: uuid("follower_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        followingId: uuid("following_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        createdAt: timestamp("created_at").defaultNow().notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.followerId, table.followingId] }),
+        check("user_follows_not_self", sql`${table.followerId} <> ${table.followingId}`),
+        index("user_follows_follower_idx").on(table.followerId),
+        index("user_follows_following_idx").on(table.followingId),
+    ]
+);
+
 export * from "./workout.schema.js";
 export * from "./hydration.schema.js";
 export * from "./food.schema.js";

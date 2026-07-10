@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import { awardDailyXpReward } from "../../services/daily-xp-reward.service.js";
+import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
     exerciseMuscleTargets,
     muscleGroups,
@@ -272,6 +273,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         const totals = calculateWorkoutTotals(normalizedExercises);
         const finishedAt = new Date();
         const finishedDate = toDateKey(finishedAt);
+        const workoutDate = payload.localDate ?? finishedDate;
         const split = existingSession.splitId
             ? await getOwnedSplit(userId, existingSession.splitId)
             : null;
@@ -432,7 +434,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 .insert(workoutDailySummaries)
                 .values({
                     userId,
-                    summaryDate: finishedDate,
+                    summaryDate: workoutDate,
                     totalSessions: 1,
                     totalDurationMinutes: payload.durationMinutes,
                     totalCaloriesBurned: caloriesBurned.toString(),
@@ -462,6 +464,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                     caloriesBurned: caloriesBurned.toString(),
                     snapshot,
                     finishedAt,
+                    activityDate: workoutDate,
                 })
                 .where(and(
                     eq(workoutSessions.id, sessionId),
@@ -478,7 +481,13 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 tx as unknown as typeof db,
                 userId,
                 "workout_session",
-                payload.localDate ?? finishedDate
+                workoutDate
+            );
+
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                workoutDate
             );
 
             return { session, xpReward };
@@ -536,7 +545,8 @@ workoutSessionsRouter.delete("/sessions/:sessionId", async (
             totalReps: completedSets.reduce((sum, set) => sum + set.reps, 0),
             totalVolume: completedSets.reduce((sum, set) => sum + set.reps * toNumber(set.weight), 0),
         };
-        const summaryDate = session.finishedAt ? toDateKey(session.finishedAt) : null;
+        const summaryDate = session.activityDate
+            ?? (session.finishedAt ? toDateKey(session.finishedAt) : null);
 
         await db.transaction(async (tx) => {
             if (session.status === "completed" && summaryDate) {
@@ -560,6 +570,14 @@ workoutSessionsRouter.delete("/sessions/:sessionId", async (
             await tx
                 .delete(workoutSessions)
                 .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId)));
+
+            if (summaryDate) {
+                await syncUserDailyStreakInTransaction(
+                    tx as unknown as typeof db,
+                    userId,
+                    summaryDate
+                );
+            }
         });
 
         return res.status(200).json({ success: true, message: "Workout session deleted" });

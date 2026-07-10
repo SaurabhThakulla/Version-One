@@ -28,6 +28,7 @@ import {
 } from "../../utils/food.validation.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
 import { claimMutation, readClientMutationId } from "../../utils/idempotency.js";
+import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
     createDiaryValues,
     FoodNotFoundError,
@@ -452,6 +453,7 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
             });
 
             xpReward = await awardDailyXpReward(executor, userId, "meal_log", parsed.diaryDate);
+            await syncUserDailyStreakInTransaction(executor, userId, parsed.diaryDate);
         });
 
         return res
@@ -512,12 +514,20 @@ diaryRouter.put("/diary/:diaryId", async (req: Request<DiaryParams>, res: Respon
             updates.nutrientsSnapshot = parsed.nutrientsSnapshot;
         }
 
-        await db
-            .update(foodDiary)
-            .set(updates)
-            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
-
         const diaryDate = parsed.diaryDate ?? entry.diaryDate;
+        await db.transaction(async (tx) => {
+            const executor = tx as unknown as typeof db;
+            await tx
+                .update(foodDiary)
+                .set(updates)
+                .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+
+            await syncUserDailyStreakInTransaction(executor, userId, entry.diaryDate);
+            if (diaryDate !== entry.diaryDate) {
+                await syncUserDailyStreakInTransaction(executor, userId, diaryDate);
+            }
+        });
+
         return res
             .status(200)
             .json(await getDiaryPayload(userId, diaryDate, "Food diary entry updated"));
@@ -549,9 +559,16 @@ diaryRouter.delete("/diary/:diaryId", async (req: Request<DiaryParams>, res: Res
             return res.status(404).json({ success: false, message: "Diary entry not found" });
         }
 
-        await db
-            .delete(foodDiary)
-            .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+        await db.transaction(async (tx) => {
+            await tx
+                .delete(foodDiary)
+                .where(and(eq(foodDiary.id, diaryId), eq(foodDiary.userId, userId)));
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                entry.diaryDate
+            );
+        });
 
         return res
             .status(200)
@@ -903,12 +920,18 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
                 },
             });
 
-            return awardDailyXpReward(
+            const reward = await awardDailyXpReward(
                 tx as unknown as typeof db,
                 userId,
                 "meal_log",
                 parsed.diaryDate
             );
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                parsed.diaryDate
+            );
+            return reward;
         });
 
         return res.status(201).json(

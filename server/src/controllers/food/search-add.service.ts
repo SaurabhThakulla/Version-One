@@ -9,6 +9,7 @@ import {
 import { users } from "../../db/schema.js";
 import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
 import { logWarning } from "../../utils/logger.js";
+import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
     convertMassToGrams,
     isMassUnit,
@@ -704,10 +705,22 @@ export const addSelectedFoodToDiary = async (
 ) => {
     const food = await resolveSelectedFood(userId, input.food);
     const values = await createDiaryValues(userId, food, input);
-    const [diaryEntry] = await db
-        .insert(foodDiary)
-        .values(values)
-        .returning();
+    const diaryEntry = await db.transaction(async (tx) => {
+        const [createdEntry] = await tx
+            .insert(foodDiary)
+            .values(values)
+            .returning();
+
+        if (createdEntry) {
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                input.diaryDate
+            );
+        }
+
+        return createdEntry;
+    });
 
     if (!diaryEntry) {
         throw new Error("Could not persist food diary entry");
@@ -727,10 +740,22 @@ export const searchAndAddFoodToDiary = async (
     const [storedFood] = await searchAccessibleFoods(userId, input.query);
     if (storedFood) {
         const values = await createDiaryValues(userId, storedFood, input);
-        const [diaryEntry] = await db
-            .insert(foodDiary)
-            .values(values)
-            .returning();
+        const diaryEntry = await db.transaction(async (tx) => {
+            const [createdEntry] = await tx
+                .insert(foodDiary)
+                .values(values)
+                .returning();
+
+            if (createdEntry) {
+                await syncUserDailyStreakInTransaction(
+                    tx as unknown as typeof db,
+                    userId,
+                    input.diaryDate
+                );
+            }
+
+            return createdEntry;
+        });
 
         if (!diaryEntry) {
             throw new Error("Could not persist food diary entry");
@@ -750,10 +775,22 @@ export const searchAndAddFoodToDiary = async (
 
     const food = await saveOpenFoodFactsFoodToStorage(userId, openFood);
     const values = await createDiaryValues(userId, food, input);
-    const [diaryEntry] = await db
-        .insert(foodDiary)
-        .values(values)
-        .returning();
+    const diaryEntry = await db.transaction(async (tx) => {
+        const [createdEntry] = await tx
+            .insert(foodDiary)
+            .values(values)
+            .returning();
+
+        if (createdEntry) {
+            await syncUserDailyStreakInTransaction(
+                tx as unknown as typeof db,
+                userId,
+                input.diaryDate
+            );
+        }
+
+        return createdEntry;
+    });
 
     if (!diaryEntry) {
         throw new Error("Could not persist food diary entry");
