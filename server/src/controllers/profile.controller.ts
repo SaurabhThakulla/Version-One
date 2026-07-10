@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { users, tasks, posts, streaks, postVotes } from "../db/schema.js";
+import { users, tasks, posts, postVotes } from "../db/schema.js";
 import { foodDiary, userNutritionGoals } from "../db/food.schema.js";
 import {
     muscleGroups,
@@ -11,6 +11,8 @@ import type { Request, Response } from "express";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
+import { getUserStreak } from "../services/user-streak.service.js";
+import { getFollowSummary } from "../services/follow.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
@@ -656,20 +658,8 @@ async function getWeeklyActivity(userId: string) {
 }
 
 // Current + longest streak for a user
-async function getStreaks(userId: string) {
-    const result = await db
-        .select({
-            currentStreak: sql<number>`MAX(${streaks.currentStreak})`,
-            longestStreak: sql<number>`MAX(${streaks.longestStreak})`,
-        })
-        .from(streaks)
-        .where(eq(streaks.userId, userId));
-
-    return {
-        currentStreak: Number(result[0]?.currentStreak || 0),
-        longestStreak: Number(result[0]?.longestStreak || 0),
-    };
-}
+const getStreaks = (userId: string, currentDate?: string) =>
+    getUserStreak(userId, currentDate);
 
 export const getOwnProfilePayload = async (userId: string, dateKey: string = getTodayKey()) => {
     await syncUserMembershipRole(userId);
@@ -699,10 +689,11 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         userPosts,
         customization,
         details,
+        followSummary,
     ] = await Promise.all([
         getTasksDoneToday(user.id),
         getWeeklyActivity(user.id),
-        getStreaks(user.id),
+        getStreaks(user.id, dateKey),
         db
             .select({
                 id: posts.id,
@@ -719,6 +710,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
             .limit(10),
         getProfileCustomization(user.id),
         getPublicProfileDetails(user.id, dateKey),
+        getFollowSummary(user.id, user.id),
     ]);
 
     const xpForNextLevel = user.level * 100;
@@ -740,6 +732,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         longestStreak: streakResult.longestStreak,
         weeklyActivity,
         posts: userPosts,
+        ...followSummary,
         ...details,
     };
 };
@@ -1004,8 +997,12 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             : !viewerIsPremium && !isOwnProfile
                 ? "viewer_not_premium"
                 : null;
-        const { currentStreak, longestStreak } = await getStreaks(user.id);
-        const customization = await getProfileCustomization(user.id);
+        const profileDateKey = resolveDateKey(req.query.date);
+        const [{ currentStreak, longestStreak }, customization, followSummary] = await Promise.all([
+            getStreaks(user.id, profileDateKey),
+            getProfileCustomization(user.id),
+            getFollowSummary(viewerId, user.id),
+        ]);
 
         // Always-visible baseline (shown even for private accounts)
         const baseProfile = {
@@ -1020,6 +1017,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             isPrivate: user.isPrivate,
             isOwnProfile,
             joinedAt: user.createdAt,
+            ...followSummary,
         };
 
         // Private and not the owner → return the limited view only
@@ -1033,7 +1031,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         // Public (or own) → return the full profile
         const xpForNextLevel = user.level * 100;
         // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
-        const dietDateKey = resolveDateKey(req.query.date);
+        const dietDateKey = profileDateKey;
         const [tasksDoneToday, weeklyActivity, userPosts, details] = await Promise.all([
             getTasksDoneToday(user.id),
             getWeeklyActivity(user.id),
