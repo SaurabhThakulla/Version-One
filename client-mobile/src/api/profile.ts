@@ -56,6 +56,9 @@ export type Profile = {
     tasksDoneToday: number;
     currentStreak: number;
     longestStreak: number;
+    followersCount: number;
+    followingCount: number;
+    isFollowing: boolean;
     weeklyActivity: WeeklyDay[];
     posts: ProfilePost[];
     exerciseDetail?: ProfileDetailMetrics;
@@ -79,6 +82,9 @@ export type PublicProfile = {
     currentStreak: number;
     isPrivate: boolean;
     isOwnProfile: boolean;
+    followersCount: number;
+    followingCount: number;
+    isFollowing: boolean;
     isAccessible: boolean;
     joinedAt: string;
     // Present only when isAccessible

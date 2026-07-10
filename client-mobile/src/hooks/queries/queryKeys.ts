@@ -17,6 +17,9 @@ export const queryKeys = {
     },
     profile: ["profile", "detail-timeframes-v3"] as const,
     posts: ["posts"] as const,
+    postsFeed: function (feed: "all" | "following") {
+        return ["posts", "feed", feed] as const;
+    },
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {

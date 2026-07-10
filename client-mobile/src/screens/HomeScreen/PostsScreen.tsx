@@ -36,6 +36,7 @@ import {
     POST_TAGS,
     votePost,
     type Post,
+    type PostFeed,
     type PostsResponse,
     type StreakStoriesResponse,
     type StreakStory,
@@ -325,6 +326,8 @@ export default function FeedScreen() {
     const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
+    const [feedMode, setFeedMode] = useState<PostFeed>("all");
+    const postsQueryKey = queryKeys.postsFeed(feedMode);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
@@ -346,10 +349,10 @@ export default function FeedScreen() {
         PostsResponse,
         Error,
         PostsInfiniteData,
-        typeof queryKeys.posts,
+        ReturnType<typeof queryKeys.postsFeed>,
         string | null
     >({
-        queryKey: queryKeys.posts,
+        queryKey: postsQueryKey,
         enabled: Boolean(token),
         initialPageParam: null,
         queryFn: ({ pageParam }) => {
@@ -357,7 +360,7 @@ export default function FeedScreen() {
                 throw new Error("Missing auth token");
             }
 
-            return getPosts(token, pageParam);
+            return getPosts(token, pageParam, feedMode);
         },
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     });
@@ -461,9 +464,9 @@ export default function FeedScreen() {
             updatedAt: now,
         };
 
-        await queryClient.cancelQueries({ queryKey: queryKeys.posts });
+        await queryClient.cancelQueries({ queryKey: postsQueryKey });
         queryClient.setQueryData<PostsInfiniteData>(
-            queryKeys.posts,
+            postsQueryKey,
             (currentData) => prependPostToPages(currentData, optimisticPost)
         );
 
@@ -481,14 +484,14 @@ export default function FeedScreen() {
                 void refetch();
             } else {
                 queryClient.setQueryData<PostsInfiniteData>(
-                    queryKeys.posts,
+                    postsQueryKey,
                     (currentData) => removePostFromPages(currentData, optimisticPost.id)
                 );
                 setToastMsg(response.message || "Failed to create post");
             }
         } catch (error) {
             queryClient.setQueryData<PostsInfiniteData>(
-                queryKeys.posts,
+                postsQueryKey,
                 (currentData) => removePostFromPages(currentData, optimisticPost.id)
             );
             const message = error instanceof Error ? error.message : "Failed to create post";
@@ -583,9 +586,9 @@ export default function FeedScreen() {
 
         setVotePending(postId, true);
 
-        void queryClient.cancelQueries({ queryKey: queryKeys.posts });
+        void queryClient.cancelQueries({ queryKey: postsQueryKey });
         queryClient.setQueryData<PostsInfiniteData>(
-            queryKeys.posts,
+            postsQueryKey,
             (currentData) => updatePostInPages(currentData, postId, (post) => ({
                 ...post,
                 userVoted: !post.userVoted,
@@ -599,7 +602,7 @@ export default function FeedScreen() {
 
                 if (!response.success) {
                     queryClient.setQueryData<PostsInfiniteData>(
-                        queryKeys.posts,
+                        postsQueryKey,
                         (currentData) => updatePostInPages(currentData, postId, () => postToVote)
                     );
                     setToastMsg(response.message || "Failed to vote");
@@ -610,7 +613,7 @@ export default function FeedScreen() {
                     const serverUserVoted = response.userVoted;
 
                     queryClient.setQueryData<PostsInfiniteData>(
-                        queryKeys.posts,
+                        postsQueryKey,
                         (currentData) => updatePostInPages(currentData, postId, (post) => {
                             const voteChange = serverUserVoted === post.userVoted
                                 ? 0
@@ -628,7 +631,7 @@ export default function FeedScreen() {
                 }
             } catch (error) {
                 queryClient.setQueryData<PostsInfiniteData>(
-                    queryKeys.posts,
+                    postsQueryKey,
                     (currentData) => updatePostInPages(currentData, postId, () => postToVote)
                 );
                 const message = error instanceof Error ? error.message : "Failed to vote";
@@ -739,26 +742,38 @@ export default function FeedScreen() {
                 accessibilityRole="tablist"
                 accessibilityLabel="Post feed sections"
             >
-                <View
-                    style={[styles.feedTab, styles.feedTabActive]}
+                <TouchableOpacity
+                    style={[styles.feedTab, feedMode === "all" && styles.feedTabActive]}
                     accessibilityRole="tab"
-                    accessibilityState={{ selected: true }}
+                    accessibilityState={{ selected: feedMode === "all" }}
+                    onPress={() => setFeedMode("all")}
                 >
-                    <Ionicons name="globe-outline" size={16} color={colors.onAccent} />
-                    <Text style={[styles.feedTabText, styles.feedTabTextActive]}>All</Text>
-                </View>
-                <View
-                    style={styles.feedTab}
+                    <Ionicons
+                        name="globe-outline"
+                        size={16}
+                        color={feedMode === "all" ? colors.onAccent : colors.textSecondary}
+                    />
+                    <Text style={[styles.feedTabText, feedMode === "all" && styles.feedTabTextActive]}>All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.feedTab, feedMode === "following" && styles.feedTabActive]}
                     accessibilityRole="tab"
-                    accessibilityState={{ selected: false }}
+                    accessibilityState={{ selected: feedMode === "following" }}
+                    onPress={() => setFeedMode("following")}
                 >
-                    <Ionicons name="people-outline" size={16} color={colors.textSecondary} />
-                    <Text style={styles.feedTabText}>Following</Text>
-                </View>
+                    <Ionicons
+                        name="people-outline"
+                        size={16}
+                        color={feedMode === "following" ? colors.onAccent : colors.textSecondary}
+                    />
+                    <Text style={[styles.feedTabText, feedMode === "following" && styles.feedTabTextActive]}>Following</Text>
+                </TouchableOpacity>
             </View>
 
             <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Hot Posts</Text>
+                <Text style={styles.sectionTitle}>
+                    {feedMode === "following" ? "Following Posts" : "Hot Posts"}
+                </Text>
                 <View style={styles.trendingBadge}>
                     <Text style={styles.trendingText}>
                         {isInitialLoading ? "Loading..." : "Trending Now"}
@@ -808,7 +823,9 @@ export default function FeedScreen() {
                     <Text style={styles.emptyStateText}>
                         {normalizedQuery
                             ? "No posts match your search."
-                            : "No posts yet. Be the first to share!"}
+                            : feedMode === "following"
+                                ? "Follow people to see their posts here."
+                                : "No posts yet. Be the first to share!"}
                     </Text>
                 </View>
             )}

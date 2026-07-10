@@ -2,6 +2,7 @@ import api from "./axios";
 
 import type { ProfileCatalogItem, ProfilePost } from "./profile";
 import type { UserRole } from "../types/user";
+import { getLocalDateKey } from "../utils/date";
 
 /**
  * Fixed set of post tags. A post no longer has a free-text title — the user
@@ -61,6 +62,8 @@ export type PostsResponse = {
     hasNextPage: boolean;
 };
 
+export type PostFeed = "all" | "following";
+
 export type StreakStory = {
     userId: string;
     username: string;
@@ -93,10 +96,12 @@ export type UserPostsResponse = {
 // GET /posts/get-posts
 export const getPosts = async (
     token: string,
-    cursor?: string | null
+    cursor?: string | null,
+    feed: PostFeed = "all"
 ): Promise<PostsResponse> => {
     const params = new URLSearchParams();
     params.append("limit", "20");
+    params.append("feed", feed);
     if (cursor) params.append("cursor", cursor);
 
     const response = await api.get(`/posts/get-posts?${params.toString()}`, {
@@ -113,6 +118,7 @@ export const getStreakStories = async (
     const params = new URLSearchParams();
     params.append("limit", "5");
     params.append("seed", seed);
+    params.append("date", getLocalDateKey());
     if (cursor) params.append("cursor", cursor);
 
     const response = await api.get(`/posts/streak-stories?${params.toString()}`, {

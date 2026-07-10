@@ -28,6 +28,7 @@ import type { ProfilePostListItem } from "../../components/profile/ProfilePostsL
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
+import FollowListModal from "../../components/profile/FollowListModal";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import type {
@@ -57,6 +58,7 @@ import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
+import type { FollowKind } from "../../api/follows";
 import {
     createNotificationChannel,
     getAuraReminderStatus,
@@ -973,6 +975,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
+    const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
@@ -1555,6 +1558,28 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     }
                 />
 
+                <View style={styles.followStats}>
+                    <TouchableOpacity
+                        style={styles.followStatButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${profile?.followersCount ?? 0} followers`}
+                        onPress={() => setFollowListKind("followers")}
+                    >
+                        <Text style={styles.followStatValue}>{profile?.followersCount ?? 0}</Text>
+                        <Text style={styles.followStatLabel}>Followers</Text>
+                    </TouchableOpacity>
+                    <View style={styles.followStatDivider} />
+                    <TouchableOpacity
+                        style={styles.followStatButton}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${profile?.followingCount ?? 0} following`}
+                        onPress={() => setFollowListKind("following")}
+                    >
+                        <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
+                        <Text style={styles.followStatLabel}>Following</Text>
+                    </TouchableOpacity>
+                </View>
+
                 <View style={styles.xpWrap}>
                     <View style={styles.xpLabel}>
                         <Text style={styles.xpText}>Profile Progress</Text>
@@ -1621,6 +1646,25 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
+
+            {profile ? (
+                <FollowListModal
+                    visible={followListKind !== null}
+                    token={token}
+                    userId={profile.id}
+                    kind={followListKind ?? "followers"}
+                    onClose={() => setFollowListKind(null)}
+                    onUserPress={(followUserItem) => {
+                        setFollowListKind(null);
+                        if (followUserItem.userId !== profile.id) {
+                            navigation.navigate("UserProfile", {
+                                userId: followUserItem.userId,
+                                username: followUserItem.username,
+                            });
+                        }
+                    }}
+                />
+            ) : null}
 
         </SafeAreaView>
     );

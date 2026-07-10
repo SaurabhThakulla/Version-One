@@ -140,6 +140,41 @@ export const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 12,
     },
 
+    followStats: {
+        minHeight: 62,
+        marginBottom: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    followStatButton: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 3,
+    },
+
+    followStatDivider: {
+        width: 1,
+        height: 30,
+        backgroundColor: colors.border,
+    },
+
+    followStatValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+    },
+
+    followStatLabel: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
     xpLabel: {
         flexDirection: "row",
         justifyContent: "space-between",
