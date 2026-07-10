@@ -220,6 +220,44 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
 
+    feedTabs: {
+        flexDirection: "row",
+        alignSelf: "flex-start",
+        gap: 6,
+        marginTop: 22,
+        marginBottom: 18,
+        padding: 4,
+        borderRadius: 999,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    feedTab: {
+        minHeight: 36,
+        minWidth: 96,
+        paddingHorizontal: 16,
+        borderRadius: 999,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+    },
+
+    feedTabActive: {
+        backgroundColor: colors.accent,
+    },
+
+    feedTabText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+    },
+
+    feedTabTextActive: {
+        color: colors.onAccent,
+    },
+
     sectionHeader: {
         flexDirection: "row",
         alignItems: "center",

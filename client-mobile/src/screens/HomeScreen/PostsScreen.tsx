@@ -734,6 +734,29 @@ export default function FeedScreen() {
                 ) : null}
             </View>
 
+            <View
+                style={styles.feedTabs}
+                accessibilityRole="tablist"
+                accessibilityLabel="Post feed sections"
+            >
+                <View
+                    style={[styles.feedTab, styles.feedTabActive]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: true }}
+                >
+                    <Ionicons name="globe-outline" size={16} color={colors.onAccent} />
+                    <Text style={[styles.feedTabText, styles.feedTabTextActive]}>All</Text>
+                </View>
+                <View
+                    style={styles.feedTab}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: false }}
+                >
+                    <Ionicons name="people-outline" size={16} color={colors.textSecondary} />
+                    <Text style={styles.feedTabText}>Following</Text>
+                </View>
+            </View>
+
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Hot Posts</Text>
                 <View style={styles.trendingBadge}>
