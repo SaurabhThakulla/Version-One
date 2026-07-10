@@ -13,6 +13,8 @@ XP, level, streaks, weekly activity, and recent posts.
 - `GET /profile/:userId`
 - `POST /profile/avatar`, `POST /profile/banner`, `POST /profile/frame/equip`
   (see `profile-customization.md`)
+- `POST /follows/:userId`, `DELETE /follows/:userId`
+- `GET /follows/:userId/followers`, `GET /follows/:userId/following`
 
 ## Server File
 
@@ -22,7 +24,9 @@ XP, level, streaks, weekly activity, and recent posts.
 
 - `users`
 - `tasks`
-- `streaks`
+- `user_streak_days`
+- `user_streak_stats`
+- `user_follows`
 - `posts`
 - `post_votes`
 
@@ -33,7 +37,10 @@ XP, level, streaks, weekly activity, and recent posts.
 - Privacy is stored in `users.is_private`.
 - Public profile reads return limited data when the target profile is private
   and the viewer is not the owner.
-- Public/full profiles include task activity, streaks, XP, level, and posts.
+- A streak day qualifies only when the user completes a task, completes a
+  workout, and logs food on the same local calendar date.
+- Profiles include follower/following counts and the viewer's follow status.
+- Public/full profiles include activity, streaks, XP, level, and posts.
 - Profile reads also include customization (avatar, banner, active frame); see
   `profile-customization.md`.
 
