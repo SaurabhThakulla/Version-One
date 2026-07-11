@@ -243,12 +243,12 @@ const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
     workoutShowcase: {
         label: "Goal organization",
         title: "Organize your goals",
-        subtitle: "Create categories and keep every task organized in one place.",
+        subtitle: "Create tasks and keep your daily priorities organized in one place.",
         image: onboardingCategoryTasksImage,
         icon: "grid-outline",
         metric: "2",
         metricLabel: "simple steps",
-        chips: ["Categories", "Tasks", "Habits"],
+        chips: ["Tasks", "Daily goals", "Progress"],
     },
     stepsShowcase: {
         label: "Quick actions",

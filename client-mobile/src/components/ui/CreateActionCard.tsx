@@ -53,6 +53,7 @@ type Props = {
     titleOptions?: readonly string[];
     descriptionLabel?: string;
     descriptionPlaceholder?: string;
+    showDescription?: boolean;
     /**
      * When provided, the description becomes a fixed dropdown selection instead
      * of a free-text input. The chosen option is passed back as `description`.
@@ -89,6 +90,7 @@ export default function CreateActionCard({
     titleOptions,
     descriptionLabel = "Description",
     descriptionPlaceholder = "Add a short description",
+    showDescription = true,
     descriptionOptions,
     titleMaxLength = 40,
     descriptionMaxLength = 120,
@@ -179,7 +181,7 @@ export default function CreateActionCard({
             return;
         }
 
-        if (isDescriptionOptionMode && !descriptionValue.trim()) {
+        if (showDescription && isDescriptionOptionMode && !descriptionValue.trim()) {
             setToastMsg(`Please select a ${descriptionLabel.toLowerCase()}.`);
             return;
         }
@@ -429,7 +431,7 @@ export default function CreateActionCard({
                                 </View>
 
                                 {/* Description field — boxed with leading icon */}
-                                <View style={modalStyles.fieldBox}>
+                                {showDescription ? <View style={modalStyles.fieldBox}>
                                     <View style={modalStyles.fieldHeader}>
                                         <View style={modalStyles.fieldIconWrap}>
                                             <Ionicons
@@ -469,7 +471,7 @@ export default function CreateActionCard({
                                             textAlignVertical="top"
                                         />
                                     )}
-                                </View>
+                                </View> : null}
 
                                 {/* Image preview, if one is attached */}
                                 {attachedImage && (

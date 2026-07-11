@@ -24,7 +24,6 @@ import {
     registerPushNotificationToken,
     unregisterPushNotificationToken,
 } from "./controllers/notification.controller.js";
-import { categoriesRouter } from "./controllers/category.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
@@ -43,7 +42,7 @@ import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, categoryRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
 
@@ -121,7 +120,6 @@ app.get("/auth/google/start", authRateLimiter, googleAuthStart);
 app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
 app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
-app.use("/categories", authmiddleware, apiRateLimiter, categoryRateLimiter, readRateLimiter, writeRateLimiter, categoriesRouter);
 app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, readRateLimiter, writeRateLimiter, workoutRouter);
 app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, readRateLimiter, writeRateLimiter, hydrationRouter);

@@ -351,7 +351,7 @@ function InfoChip({
 }
 
 type HomeScreenProps = {
-    onTabPress?: (tab: "Category") => void;
+    onTabPress?: (tab: "Tasks") => void;
 };
 
 export default function HomeScreen({ onTabPress }: HomeScreenProps) {
@@ -477,7 +477,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         navigation.navigate("DiaryScreen");
     };
     const handleTaskChipPress = () => {
-        onTabPress?.("Category");
+        onTabPress?.("Tasks");
     };
     const handleAdminOnboardingPress = () => {
         navigation.navigate("PreSignup");

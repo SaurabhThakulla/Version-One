@@ -20,7 +20,7 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
 import PostsScreen from "../screens/HomeScreen/PostsScreen";
-import CategoriesScreen from "../screens/HomeScreen/CategoryScreen";
+import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
@@ -102,7 +102,7 @@ type TabScreenConfig = {
 const REGULAR_SCREENS: TabScreenConfig[] = [
     { key: "Home", component: HomeScreen },
     { key: "Posts", component: PostsScreen },
-    { key: "Category", component: CategoriesScreen },
+    { key: "Tasks", component: TaskScreen },
     { key: "Profile", component: ProfileScreen },
     { key: "Shop", component: ShopScreen },
 ];

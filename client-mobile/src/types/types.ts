@@ -4,7 +4,7 @@ import { FoodDiaryMeal } from "../api/foodDiary";
 
 export type MainTabKey =
     | "Home"
-    | "Category"
+    | "Tasks"
     | "Posts"
     | "Profile"
     | "Shop";
@@ -60,9 +60,7 @@ export type RootStackParamList = {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
     };
-    Tasks: {
-        categoryId: string;
-    };
+    Tasks: undefined;
     SettingsScreen: undefined;
     UserProfile: {
         userId: string;

@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
-import { category, posts, postVotes, users } from "../db/schema.js";
+import { posts, postVotes, tasks, users } from "../db/schema.js";
 import { workoutSessions } from "../db/workout.schema.js";
 
 type DashboardRole = "admin" | "premium" | "freemium";
@@ -113,9 +113,9 @@ async function getAdminStats() {
 }
 
 async function getUserStats(userId: string) {
-    const [postRows, categoryRows, votesReceivedRows, votesSubmittedRows, sessionRows] = await Promise.all([
+    const [postRows, taskRows, votesReceivedRows, votesSubmittedRows, sessionRows] = await Promise.all([
         db.select({ count: sql<number>`count(*)::int` }).from(posts).where(eq(posts.userId, userId)),
-        db.select({ count: sql<number>`count(*)::int` }).from(category).where(eq(category.userid, userId)),
+        db.select({ count: sql<number>`count(*)::int` }).from(tasks).where(eq(tasks.userId, userId)),
         db
             .select({ total: sql<number>`coalesce(sum(${posts.votes}), 0)::int` })
             .from(posts)
@@ -133,7 +133,7 @@ async function getUserStats(userId: string) {
 
     return {
         totalPosts: readCount(postRows),
-        totalCategories: readCount(categoryRows),
+        totalTasks: readCount(taskRows),
         totalVotes: readTotal(votesReceivedRows) + readCount(votesSubmittedRows),
         workoutStreak: computeWorkoutStreak(sessionRows),
     };

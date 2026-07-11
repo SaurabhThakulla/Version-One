@@ -13,7 +13,6 @@
     tags: [
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
-        { name: "Categories", description: "Task categories" },
         { name: "Tasks", description: "Daily tasks and XP" },
         { name: "Posts", description: "Community feed" },
         { name: "Hydration", description: "Water intake tracking" },
@@ -140,23 +139,13 @@
                     activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
                 },
             },
-            Category: {
-                type: "object",
-                properties: {
-                    id: { type: "string", format: "uuid" },
-                    title: { type: "string" },
-                    userid: { type: "string", format: "uuid" },
-                },
-            },
             Task: {
                 type: "object",
                 properties: {
                     id: { type: "string", format: "uuid" },
                     title: { type: "string" },
-                    description: { type: "string" },
                     status: { type: "boolean" },
                     userId: { type: "string", format: "uuid" },
-                    categoryId: { type: "string", format: "uuid" },
                     createdAt: { type: "string", format: "date-time" },
                 },
             },
@@ -792,7 +781,6 @@
             },
         },
 
-        // -- Categories ----------
         "/profile/me/privacy": {
             patch: {
                 tags: ["Profile"],
@@ -950,76 +938,11 @@
                 },
             },
         },
-        "/categories/get-categories": {
-            get: {
-                tags: ["Categories"],
-                summary: "List all categories for the current user",
-                responses: {
-                    200: {
-                        description: "Category list",
-                        content: {
-                            "application/json": {
-                                schema: {
-                                    type: "object",
-                                    properties: {
-                                        success: { type: "boolean" },
-                                        categories: { type: "array", items: { $ref: "#/components/schemas/Category" } },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-        },
-        "/categories/add-categories": {
-            post: {
-                tags: ["Categories"],
-                summary: "Create a category",
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
-                },
-                responses: {
-                    201: { description: "Category created" },
-                    409: { description: "Category already exists" },
-                },
-            },
-        },
-        "/categories/update-categories/{id}": {
-            put: {
-                tags: ["Categories"],
-                summary: "Rename a category",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
-                },
-                responses: {
-                    200: { description: "Category updated" },
-                    404: { description: "Not found" },
-                    409: { description: "Duplicate title" },
-                },
-            },
-        },
-        "/categories/delete-categories/{id}": {
-            delete: {
-                tags: ["Categories"],
-                summary: "Delete a category",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: {
-                    200: { description: "Deleted" },
-                    404: { description: "Not found" },
-                },
-            },
-        },
-
         // -- Tasks ----------
-        "/tasks/get-tasks/{categoryId}": {
+        "/tasks/get-tasks": {
             get: {
                 tags: ["Tasks"],
-                summary: "List tasks for a category",
-                parameters: [{ name: "categoryId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                summary: "List tasks for the current user",
                 responses: {
                     200: {
                         description: "Task list",
@@ -1048,11 +971,9 @@
                         "application/json": {
                             schema: {
                                 type: "object",
-                                required: ["title", "categoryId"],
+                                required: ["title"],
                                 properties: {
                                     title: { type: "string" },
-                                    description: { type: "string" },
-                                    categoryId: { type: "string", format: "uuid" },
                                 },
                             },
                         },
@@ -1060,14 +981,13 @@
                 },
                 responses: {
                     201: { description: "Task created" },
-                    404: { description: "Category not found" },
                 },
             },
         },
         "/tasks/edit-task/{id}": {
             put: {
                 tags: ["Tasks"],
-                summary: "Edit task title / description",
+                summary: "Edit task title",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1078,7 +998,6 @@
                                 required: ["title"],
                                 properties: {
                                     title: { type: "string" },
-                                    description: { type: "string" },
                                 },
                             },
                         },
