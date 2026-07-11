@@ -16,6 +16,7 @@ import {
     workoutSplits,
 } from "../../db/workout.schema.js";
 import { workoutSessionFinishSchema } from "../../utils/workout.zod.js";
+import { posts } from "../../db/schema.js";
 
 export type WorkoutTrackingType = "strength" | "cardio";
 
@@ -524,6 +525,22 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
         ))
         .orderBy(desc(workoutMuscleImpacts.volume));
 
+    const sharedPostRows = await db
+        .select({
+            postId: posts.id,
+            sessionId: posts.workoutSessionId,
+        })
+        .from(posts)
+        .where(and(
+            eq(posts.userId, userId),
+            inArray(posts.workoutSessionId, sessionIds)
+        ));
+    const sharedPostIdBySessionId = new Map(
+        sharedPostRows.flatMap((post) =>
+            post.sessionId ? [[post.sessionId, post.postId] as const] : []
+        )
+    );
+
     const sessionCatalogIds = Array.from(new Set(
         sessionExerciseRows
             .map((exercise) => exercise.exerciseCatalogId)
@@ -597,6 +614,7 @@ export const getSessionDetails = async (userId: string, sessions: Array<typeof w
             totalVolume: round2(totalVolume),
             totalDistanceKm: round2(totalDistanceKm),
             totalCardioMinutes,
+            sharedPostId: sharedPostIdBySessionId.get(session.id) ?? null,
         };
     });
 };

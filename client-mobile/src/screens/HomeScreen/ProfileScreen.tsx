@@ -29,6 +29,7 @@ import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
+import TagSelector from "../../components/ui/TagSelector";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import type {
@@ -37,7 +38,7 @@ import type {
     ProfileDetailTimeframe,
     ProfileImagePayload,
 } from "../../api/profile";
-import { getMyVotedPosts } from "../../api/posts";
+import { getMyVotedPosts, POST_TAGS } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -48,6 +49,7 @@ import {
     useDeleteAccountMutation,
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
+    useEditWorkoutCaptionMutation,
     useEquipProfileFrameMutation,
     useUpdateProfileMutation,
     useUpdatePrivacyMutation,
@@ -942,6 +944,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
     const editPostMutation = useEditProfilePostMutation();
+    const editWorkoutCaptionMutation = useEditWorkoutCaptionMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
@@ -950,7 +953,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
-    const savingPost = editPostMutation.isPending;
+    const savingPost = editPostMutation.isPending || editWorkoutCaptionMutation.isPending;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
     const [editTitle, setEditTitle] = useState("");
@@ -1330,6 +1333,26 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         const nextTitle = editTitle.trim();
         const nextDescription = editDescription.trim();
 
+        if (editingPost.postType === "workout") {
+            try {
+                const response = await editWorkoutCaptionMutation.mutateAsync({
+                    postId: editingPost.id,
+                    caption: editDescription,
+                });
+                if (!response.success) {
+                    setToastMsg(response.message || "Failed to edit workout caption");
+                    return;
+                }
+                setToastMsg("Workout caption updated");
+                setEditingPost(null);
+                setEditTitle("");
+                setEditDescription("");
+            } catch (error) {
+                setToastMsg(error instanceof Error ? error.message : "Failed to edit workout caption");
+            }
+            return;
+        }
+
         if (!nextTitle || !nextDescription) {
             setToastMsg("Post title and description are required");
             return;
@@ -1648,6 +1671,61 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
+
+            <Modal
+                visible={Boolean(editingPost)}
+                transparent
+                animationType="fade"
+                onRequestClose={closeEditPost}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.editModalCard}>
+                        <Text style={styles.editModalTitle}>
+                            {editingPost?.postType === "workout" ? "Edit Workout Caption" : "Edit Post"}
+                        </Text>
+                        <Text style={styles.editFieldLabel}>Tag</Text>
+                        {editingPost?.postType === "workout" ? (
+                            <View style={styles.editTagSelector}>
+                                <Text style={styles.editFieldLabel}>Workout (locked)</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.editTagSelector}>
+                                <TagSelector
+                                    options={POST_TAGS}
+                                    value={editTitle || null}
+                                    onChange={setEditTitle}
+                                    disabled={savingPost}
+                                />
+                            </View>
+                        )}
+                        <TextInput
+                            value={editDescription}
+                            onChangeText={setEditDescription}
+                            placeholder={editingPost?.postType === "workout" ? "Workout caption" : "Post description"}
+                            placeholderTextColor={colors.textSecondary}
+                            style={[styles.editInput, { minHeight: 112, textAlignVertical: "top" }]}
+                            multiline
+                            maxLength={editingPost?.postType === "workout" ? 500 : undefined}
+                            editable={!savingPost}
+                        />
+                        {editingPost?.postType === "workout" ? (
+                            <Text style={styles.editFieldLabel}>{editDescription.length}/500</Text>
+                        ) : null}
+                        <View style={styles.editActions}>
+                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditPost} disabled={savingPost}>
+                                <Text style={styles.cancelEditText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.saveEditButton, savingPost && styles.saveEditButtonDisabled]}
+                                onPress={() => void handleSavePost()}
+                                disabled={savingPost}
+                            >
+                                <Text style={styles.saveEditText}>{savingPost ? "Saving..." : "Save"}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             {profile ? (
                 <FollowListModal

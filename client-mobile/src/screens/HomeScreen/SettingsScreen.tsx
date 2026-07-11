@@ -31,6 +31,7 @@ import {
     useDeleteAccountMutation,
     useDeleteProfilePostMutation,
     useEditProfilePostMutation,
+    useEditWorkoutCaptionMutation,
     useEquipProfileBannerMutation,
     useEquipProfileFrameMutation,
     useUpdatePrivacyMutation,
@@ -93,6 +94,7 @@ export default function SettingsScreen() {
     const profile = profileQuery.data?.profile ?? null;
     const deleteAccountMutation = useDeleteAccountMutation();
     const editPostMutation = useEditProfilePostMutation();
+    const editWorkoutCaptionMutation = useEditWorkoutCaptionMutation();
     const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
@@ -125,7 +127,7 @@ export default function SettingsScreen() {
     const [votedPostsError, setVotedPostsError] = useState<string | null>(null);
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
     const shopQuery = useShopQuery(isEditProfileVisible);
-    const savingPost = editPostMutation.isPending;
+    const savingPost = editPostMutation.isPending || editWorkoutCaptionMutation.isPending;
     const myPostsQuery = useQuery({
         queryKey: [...queryKeys.posts, "my-posts"] as const,
         enabled: Boolean(token && view === "activity" && activityPanel === "posts"),
@@ -375,6 +377,26 @@ export default function SettingsScreen() {
         const nextTitle = editTitle.trim();
         const nextDescription = editDescription.trim();
 
+        if (editingPost.postType === "workout") {
+            try {
+                const response = await editWorkoutCaptionMutation.mutateAsync({
+                    postId: editingPost.id,
+                    caption: editDescription,
+                });
+                if (!response.success) {
+                    setToastMsg(response.message || "Failed to edit workout caption");
+                    return;
+                }
+                setToastMsg("Workout caption updated");
+                setEditingPost(null);
+                setEditTitle("");
+                setEditDescription("");
+            } catch (error) {
+                setToastMsg(error instanceof Error ? error.message : "Failed to edit workout caption");
+            }
+            return;
+        }
+
         if (!nextTitle || !nextDescription) {
             setToastMsg("Post title and description are required");
             return;
@@ -484,6 +506,8 @@ export default function SettingsScreen() {
         title: post.title,
         description: post.description,
         imageUrl: post.imageUrl,
+        postType: post.postType,
+        workoutSummary: post.workoutSummary,
         userId: profile?.id ?? "",
         username: profile?.username ?? "You",
         authorRole: profile?.role ?? null,
@@ -1100,21 +1124,28 @@ export default function SettingsScreen() {
                     <View style={styles.editModalCard}>
                         <Text style={styles.editModalTitle}>Edit Post</Text>
                         <Text style={styles.editFieldLabel}>Tag</Text>
-                        <View style={styles.editTagSelector}>
-                            <TagSelector
-                                options={POST_TAGS}
-                                value={editTitle || null}
-                                onChange={setEditTitle}
-                                disabled={savingPost}
-                            />
-                        </View>
+                        {editingPost?.postType === "workout" ? (
+                            <View style={styles.editTagSelector}>
+                                <Text style={styles.editFieldLabel}>Workout (locked)</Text>
+                            </View>
+                        ) : (
+                            <View style={styles.editTagSelector}>
+                                <TagSelector
+                                    options={POST_TAGS}
+                                    value={editTitle || null}
+                                    onChange={setEditTitle}
+                                    disabled={savingPost}
+                                />
+                            </View>
+                        )}
                         <TextInput
                             value={editDescription}
                             onChangeText={setEditDescription}
-                            placeholder="Post description"
+                            placeholder={editingPost?.postType === "workout" ? "Workout caption" : "Post description"}
                             placeholderTextColor={colors.textSecondary}
                             style={[styles.editInput, styles.editTextArea]}
                             multiline
+                            maxLength={editingPost?.postType === "workout" ? 500 : undefined}
                             textAlignVertical="top"
                         />
                         <View style={styles.editActions}>

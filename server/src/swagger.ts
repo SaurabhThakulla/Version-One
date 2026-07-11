@@ -166,6 +166,11 @@
                     id: { type: "string", format: "uuid" },
                     title: { type: "string" },
                     description: { type: "string" },
+                    postType: { type: "string", enum: ["community", "workout"] },
+                    workoutSummary: {
+                        allOf: [{ $ref: "#/components/schemas/WorkoutPostSummary" }],
+                        nullable: true,
+                    },
                     userId: { type: "string", format: "uuid" },
                     votes: { type: "integer" },
                     score: { type: "number", description: "HN-style decay score" },
@@ -176,6 +181,42 @@
                     createdAt: { type: "string", format: "date-time" },
                     updatedAt: { type: "string", format: "date-time" },
                 },
+            },
+            WorkoutPostSummary: {
+                type: "object",
+                properties: {
+                    workoutTitle: { type: "string" },
+                    durationMinutes: { type: "integer", minimum: 0 },
+                    caloriesBurned: { type: "number", minimum: 0 },
+                    totalSets: { type: "integer", minimum: 1 },
+                    totalVolume: { type: "number", minimum: 0 },
+                    totalDistanceKm: { type: "number", minimum: 0 },
+                    completedExerciseCount: { type: "integer", minimum: 1 },
+                },
+            },
+            SharedWorkout: {
+                allOf: [
+                    { $ref: "#/components/schemas/WorkoutPostSummary" },
+                    {
+                        type: "object",
+                        properties: {
+                            category: { type: "string" },
+                            totalReps: { type: "integer", minimum: 0 },
+                            totalCardioMinutes: { type: "integer", minimum: 0 },
+                            finishedAt: { type: "string", format: "date-time" },
+                            activityDate: { type: "string", format: "date", nullable: true },
+                            exercises: {
+                                type: "array",
+                                description: "Completed exercises containing completed sets only",
+                                items: { type: "object" },
+                            },
+                            muscleGroups: {
+                                type: "array",
+                                items: { type: "object" },
+                            },
+                        },
+                    },
+                ],
             },
             Hydration: {
                 type: "object",
@@ -1149,6 +1190,85 @@
                 responses: {
                     201: { description: "Post created" },
                     409: { description: "Duplicate post title" },
+                },
+            },
+        },
+        "/posts/share-workout": {
+            post: {
+                tags: ["Posts"],
+                summary: "Share a completed workout to the feed",
+                description: "Metrics and the expanded log are copied from the owned completed server-side session. Retrying an already shared session returns its existing post.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["sessionId"],
+                                properties: {
+                                    sessionId: { type: "string", format: "uuid" },
+                                    caption: { type: "string", maxLength: 500 },
+                                    image: { type: "string", description: "Optional base64 image" },
+                                    mimeType: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Workout shared" },
+                    200: { description: "Workout was already shared; existing post returned" },
+                    400: { description: "Invalid input or no completed set" },
+                    404: { description: "Owned completed workout session not found" },
+                },
+            },
+        },
+        "/posts/workout/{postId}/caption": {
+            patch: {
+                tags: ["Posts"],
+                summary: "Edit a workout post caption",
+                description: "Owner-only. Empty text restores the generated caption; workout metrics and tag remain immutable.",
+                parameters: [{ name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["caption"],
+                                properties: { caption: { type: "string", maxLength: 500 } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Caption updated" },
+                    400: { description: "Invalid caption or non-workout post" },
+                    404: { description: "Owned post not found" },
+                },
+            },
+        },
+        "/posts/{postId}/workout-details": {
+            get: {
+                tags: ["Posts"],
+                summary: "Get a workout post's frozen completed log",
+                parameters: [{ name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: {
+                        description: "Frozen workout details",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        workout: { $ref: "#/components/schemas/SharedWorkout" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    404: { description: "Post not found" },
                 },
             },
         },

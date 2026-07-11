@@ -55,3 +55,14 @@ export const Posts = z.object({
     image: z.string().trim().min(1).optional(),
     mimeType: z.string().trim().max(100).optional(),
 })
+
+export const WorkoutPostShare = z.object({
+    sessionId: z.string().uuid(),
+    caption: z.string().trim().max(500).optional(),
+    image: z.string().trim().min(1).optional(),
+    mimeType: z.string().trim().max(100).optional(),
+}).strict();
+
+export const WorkoutPostCaption = z.object({
+    caption: z.string().trim().max(500),
+}).strict();

@@ -393,6 +393,13 @@
       "when": 1783699201000,
       "tag": "0055_user_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1783785600000,
+      "tag": "0056_workout_feed_posts",
+      "breakpoints": true
     }
   ]
 }

@@ -449,6 +449,8 @@ export default function FeedScreen() {
             // Preview the local image immediately; the server returns the
             // hosted Cloudinary URL once the refetch reconciles this post.
             imageUrl: image?.uri ?? null,
+            postType: "community",
+            workoutSummary: null,
             userId: user?.id ?? "",
             username: user?.username ?? "You",
             authorRole: user?.role ?? null,

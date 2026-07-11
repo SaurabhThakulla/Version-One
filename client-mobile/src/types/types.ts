@@ -20,7 +20,10 @@ export type RootStackParamList = {
     ResetOtp: { email: string };
     NewPassword: { resetToken: string; email: string };
     WorkoutScreen: undefined;
-    WorkoutBreakdownScreen: undefined;
+    WorkoutBreakdownScreen: {
+        completedSessionId?: string;
+        promptShare?: boolean;
+    } | undefined;
     StepCounterScreen: undefined;
     HydrationScreen: undefined;
     DiaryScreen: undefined;

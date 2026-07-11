@@ -20,7 +20,8 @@
 
 ## Community
 
-- `posts`: user-owned posts and vote counts.
+- `posts`: user-owned community/workout posts and vote counts. Workout posts can
+  reference a completed session and keep a frozen JSON workout snapshot.
 - `post_votes`: user/post vote records.
 - `user_follows`: directed follower/following relationships.
 

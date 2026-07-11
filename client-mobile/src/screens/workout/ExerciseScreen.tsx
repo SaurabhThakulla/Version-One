@@ -1050,7 +1050,10 @@ export default function WorkoutLogScreen() {
                 isFreeUser,
                 userId
             );
-            navigation.replace("WorkoutBreakdownScreen");
+            navigation.replace("WorkoutBreakdownScreen", {
+                completedSessionId: response.session.id,
+                promptShare: true,
+            });
         } catch (finishError) {
             console.error("Failed to finish workout:", finishError);
             setError("Failed to finish workout");
