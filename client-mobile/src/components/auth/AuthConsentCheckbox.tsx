@@ -18,25 +18,26 @@ export default function AuthConsentCheckbox({
     accentColor,
 }: Props) {
     return (
-        <TouchableOpacity
-            activeOpacity={0.82}
-            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked }}
-            accessibilityLabel={`${actionText} Terms and Conditions and Privacy Policy`}
-            style={styles.row}
-            onPress={() => onChange(!checked)}
-        >
-            <View
-                style={[
-                    styles.box,
-                    checked
-                        ? { borderColor: accentColor, backgroundColor: accentColor }
-                        : styles.boxUnchecked,
-                ]}
+        <View style={styles.row}>
+            <TouchableOpacity
+                activeOpacity={0.82}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                accessibilityLabel={`${actionText} Terms and Conditions and Privacy Policy`}
+                style={styles.toggle}
+                onPress={() => onChange(!checked)}
             >
-                {checked ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
-            </View>
+                <View
+                    style={[
+                        styles.box,
+                        checked
+                            ? { borderColor: accentColor, backgroundColor: accentColor }
+                            : styles.boxUnchecked,
+                    ]}
+                >
+                    {checked ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                </View>
+            </TouchableOpacity>
             <Text style={styles.text}>
                 {actionText}{" "}
                 <Text
@@ -53,7 +54,7 @@ export default function AuthConsentCheckbox({
                     Privacy Policy
                 </Text>
             </Text>
-        </TouchableOpacity>
+        </View>
     );
 }
 
@@ -61,10 +62,17 @@ const styles = createThemedStyles((colors) => ({
     row: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
+        gap: 4,
         marginBottom: 18,
         paddingHorizontal: spacing.xs,
         paddingVertical: 4,
+    },
+    toggle: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
     },
     box: {
         width: 20,
