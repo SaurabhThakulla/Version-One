@@ -42,6 +42,7 @@ import {
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
     useFinishWorkoutSessionMutation,
+    useStartWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 
@@ -147,6 +148,7 @@ export default function WorkoutLogScreen() {
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
     const finishSessionMutation = useFinishWorkoutSessionMutation();
+    const startSessionMutation = useStartWorkoutSessionMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
     const [saving, setSaving] = useState(false);
     // Key (`${exerciseId}-${draftIndex}`) of the draft set currently being
@@ -1158,6 +1160,62 @@ export default function WorkoutLogScreen() {
     const totalDistance = isReadOnly ? latestCompletedSession?.totalDistanceKm ?? 0 : activeDistance;
     const showDistanceMetric = totalDistance > 0;
 
+    const handleStartFromDetails = async () => {
+        if (!token || !userId || !split || startSessionMutation.isPending) return;
+
+        const currentDraft = activeDraftRef.current;
+        const currentWorkout = activeWorkoutRef.current;
+        const activeSplitId = currentDraft?.userId === userId
+            ? currentDraft.splitId
+            : currentWorkout.splitId;
+
+        if (activeSplitId && activeSplitId !== split.id) {
+            setToastMsg("Finish or discard your active workout before starting this split.");
+            return;
+        }
+
+        try {
+            let sessionId = currentDraft?.splitId === split.id
+                ? currentDraft.sessionId
+                : currentWorkout.splitId === split.id
+                    ? currentWorkout.sessionId
+                    : null;
+            let startedAt = currentDraft?.splitId === split.id
+                ? currentDraft.startedAt
+                : currentWorkout.splitId === split.id
+                    ? currentWorkout.startedAt
+                    : null;
+
+            if (!sessionId || !startedAt) {
+                const response = await startSessionMutation.mutateAsync({ splitId: split.id });
+                if (!response.success) {
+                    setToastMsg(response.message || "Failed to start workout.");
+                    return;
+                }
+                sessionId = response.session.id;
+                startedAt = response.session.startedAt;
+            }
+
+            setActiveWorkout({ splitId: split.id, splitTitle: split.title, sessionId, startedAt });
+            await startWorkoutDraft({
+                userId,
+                splitId: split.id,
+                splitTitle: split.title,
+                sessionId,
+                startedAt,
+                split,
+            });
+            navigation.replace("WorkoutLogScreen", {
+                splitId: split.id,
+                splitTitle: split.title,
+                mode: "active",
+            });
+        } catch (startError) {
+            console.error("Failed to start workout from split details:", startError);
+            setToastMsg("Failed to start workout.");
+        }
+    };
+
     return (
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -1166,6 +1224,20 @@ export default function WorkoutLogScreen() {
                     <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>{isReadOnly ? "Split Details" : "Log Workout"}</Text>
+                {isReadOnly && (
+                    <TouchableOpacity
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="Start workout"
+                        style={[styles.finishBtn, startSessionMutation.isPending && { opacity: 0.65 }]}
+                        disabled={!split || startSessionMutation.isPending}
+                        onPress={() => void handleStartFromDetails()}
+                    >
+                        <Text style={styles.finishBtnText}>
+                            {startSessionMutation.isPending ? "Starting..." : "Start"}
+                        </Text>
+                    </TouchableOpacity>
+                )}
                 {!isReadOnly && (
                     <View style={styles.headerRightActions}>
                         <TouchableOpacity
