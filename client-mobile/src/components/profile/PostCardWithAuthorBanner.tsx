@@ -55,6 +55,31 @@ const formatRelativeTime = (iso: string) => {
 const formatVotes = (votes: number) =>
     `${votes.toLocaleString()} ${votes === 1 ? "vote" : "votes"}`;
 
+const DEFAULT_MEDIA_ASPECT_RATIO = 1.35;
+const MIN_MEDIA_ASPECT_RATIO = 0.65;
+const MAX_MEDIA_ASPECT_RATIO = 2;
+
+function PostMedia({ uri }: { uri: string }) {
+    const [aspectRatio, setAspectRatio] = useState(DEFAULT_MEDIA_ASPECT_RATIO);
+
+    return (
+        <Image
+            source={{ uri }}
+            style={[styles.media, { aspectRatio }]}
+            resizeMode="contain"
+            onLoad={(event) => {
+                const { width, height } = event.nativeEvent.source;
+                if (width > 0 && height > 0) {
+                    setAspectRatio(Math.min(
+                        MAX_MEDIA_ASPECT_RATIO,
+                        Math.max(MIN_MEDIA_ASPECT_RATIO, width / height)
+                    ));
+                }
+            }}
+        />
+    );
+}
+
 export default function PostCardWithAuthorBanner({
     post,
     initials,
@@ -173,11 +198,7 @@ export default function PostCardWithAuthorBanner({
             ) : null}
 
             {post.imageUrl ? (
-                <Image
-                    source={{ uri: post.imageUrl }}
-                    style={styles.media}
-                    resizeMode="cover"
-                />
+                <PostMedia uri={post.imageUrl} />
             ) : null}
 
             <View style={styles.socialSummary}>
@@ -392,7 +413,6 @@ const styles = createThemedStyles((colors) => ({
     },
     media: {
         width: "100%",
-        aspectRatio: 1.35,
         backgroundColor: colors.surfaceMuted,
         borderTopWidth: 1,
         borderBottomWidth: 1,
