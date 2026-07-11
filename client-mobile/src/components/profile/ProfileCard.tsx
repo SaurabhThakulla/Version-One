@@ -37,18 +37,22 @@ export default function ProfileCard({
     rightAction,
     children,
 }: Props) {
+    const hasBanner = Boolean(bannerUrl);
+
     return (
-        <View style={styles.card}>
+        <View style={[styles.card, !hasBanner && styles.emptyCard]}>
             <ProfileBanner bannerUrl={bannerUrl} height={180}>
                 <View style={styles.cardFill}>
                     <View style={styles.bannerTopRow}>
-                        <Text style={styles.eyebrow}>{eyebrow}</Text>
+                        <Text style={[styles.eyebrow, !hasBanner && styles.emptyEyebrow]}>
+                            {eyebrow}
+                        </Text>
                         {rightAction}
                     </View>
 
                     <View style={styles.bannerBody}>
                         <View style={styles.bannerIdentityRow}>
-                            <View style={styles.avatarShell}>
+                            <View style={[styles.avatarShell, !hasBanner && styles.emptyAvatarShell]}>
                                 <AvatarWithFrame
                                     avatarUrl={avatarUrl}
                                     frame={activeFrame}
@@ -58,15 +62,22 @@ export default function ProfileCard({
                             </View>
                             <View style={styles.identityCopy}>
                                 <View style={styles.badgeRow}>
-                                    <View style={styles.badge}>
-                                        <Text style={styles.badgeText}>Level {level}</Text>
+                                    <View style={[styles.badge, !hasBanner && styles.emptyBadge]}>
+                                        <Text style={[styles.badgeText, !hasBanner && styles.emptyBadgeText]}>
+                                            Level {level}
+                                        </Text>
                                     </View>
-                                    <View style={styles.badge}>
-                                        <Text style={styles.badgeText}>{streak} day streak</Text>
+                                    <View style={[styles.badge, !hasBanner && styles.emptyBadge]}>
+                                        <Text style={[styles.badgeText, !hasBanner && styles.emptyBadgeText]}>
+                                            {streak} day streak
+                                        </Text>
                                     </View>
                                 </View>
                                 <View style={styles.nameRow}>
-                                    <Text style={styles.name} numberOfLines={1}>
+                                    <Text
+                                        style={[styles.name, !hasBanner && styles.emptyName]}
+                                        numberOfLines={1}
+                                    >
                                         {username}
                                     </Text>
                                     <PremiumVerificationTick role={role} size={18} />
@@ -76,7 +87,11 @@ export default function ProfileCard({
 
                         {detailText || children ? (
                             <View style={styles.content}>
-                                {detailText ? <Text style={styles.detailText}>{detailText}</Text> : null}
+                                {detailText ? (
+                                    <Text style={[styles.detailText, !hasBanner && styles.emptyDetailText]}>
+                                        {detailText}
+                                    </Text>
+                                ) : null}
                                 {children}
                             </View>
                         ) : null}
@@ -95,6 +110,10 @@ const styles = createThemedStyles((colors) => ({
         borderColor: colors.accentBorder,
         backgroundColor: colors.surfaceMuted,
         marginBottom: 12,
+    },
+    emptyCard: {
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
     },
     cardFill: {
         position: "relative",
@@ -129,6 +148,9 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 10,
         textTransform: "uppercase",
     },
+    emptyEyebrow: {
+        color: colors.accent,
+    },
     bannerIdentityRow: {
         flexDirection: "row",
         alignItems: "center",
@@ -143,6 +165,10 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "rgba(0, 0, 0, 0.58)",
         borderWidth: 1,
         borderColor: colors.warning,
+    },
+    emptyAvatarShell: {
+        backgroundColor: colors.elevated,
+        borderColor: colors.accentBorder,
     },
     identityCopy: {
         flex: 1,
@@ -161,6 +187,9 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 20,
         fontWeight: "900",
     },
+    emptyName: {
+        color: colors.text,
+    },
     badgeRow: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -174,11 +203,18 @@ const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderColor: colors.warningBorder,
     },
+    emptyBadge: {
+        backgroundColor: colors.accentSoft,
+        borderColor: colors.accentBorder,
+    },
     badgeText: {
         color: colors.warning,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "800",
+    },
+    emptyBadgeText: {
+        color: colors.accent,
     },
     detailText: {
         color: "rgba(255, 255, 255, 0.84)",
@@ -189,5 +225,10 @@ const styles = createThemedStyles((colors) => ({
         textShadowColor: "rgba(0, 0, 0, 0.72)",
         textShadowOffset: { width: 0, height: 1 },
         textShadowRadius: 4,
+    },
+    emptyDetailText: {
+        color: colors.textSecondary,
+        textShadowColor: "transparent",
+        textShadowRadius: 0,
     },
 }));
