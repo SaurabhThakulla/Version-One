@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
@@ -11,9 +11,13 @@ import { Ionicons } from "@expo/vector-icons";
 
 import {
     getFollowList,
+    unfollowUser,
     type FollowKind,
     type FollowUser,
 } from "../../api/follows";
+import { useAuthStore } from "../../store/authStore";
+import { queryClient } from "../../lib/queryClient";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import AvatarWithFrame from "./AvatarWithFrame";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
@@ -30,6 +34,12 @@ type Props = {
 const getInitials = (username: string) =>
     username.trim().slice(0, 1).toUpperCase() || "U";
 
+const mergeUniqueUsers = (current: FollowUser[], incoming: FollowUser[]) => {
+    const usersById = new Map(current.map((user) => [user.userId, user]));
+    incoming.forEach((user) => usersById.set(user.userId, user));
+    return Array.from(usersById.values());
+};
+
 export default function FollowListModal({
     visible,
     token,
@@ -43,19 +53,47 @@ export default function FollowListModal({
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState(false);
+    const [pendingUnfollowId, setPendingUnfollowId] = useState<string | null>(null);
+    const inFlightCursorRef = useRef<string | null | undefined>(undefined);
+    const currentUserId = useAuthStore((state) => state.user?.id ?? null);
+    const canUnfollow = kind === "following" && currentUserId === userId;
+
+    const handleUnfollow = async (targetUserId: string) => {
+        if (!token || !canUnfollow || pendingUnfollowId) return;
+        setPendingUnfollowId(targetUserId);
+        try {
+            const response = await unfollowUser(token, targetUserId);
+            if (response.success) {
+                setUsers((current) => current.filter((user) => user.userId !== targetUserId));
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            }
+        } catch {
+            // Keep the current list intact when the request fails.
+        } finally {
+            setPendingUnfollowId(null);
+        }
+    };
 
     const load = useCallback(async (cursor?: string | null) => {
         if (!token || !visible) return;
+        const requestCursor = cursor ?? null;
+        if (inFlightCursorRef.current === requestCursor) return;
+        inFlightCursorRef.current = requestCursor;
 
         cursor ? setLoadingMore(true) : setLoading(true);
         setError(false);
         try {
             const response = await getFollowList(token, userId, kind, cursor);
-            setUsers((current) => cursor ? [...current, ...response.users] : response.users);
+            setUsers((current) => cursor
+                ? mergeUniqueUsers(current, response.users)
+                : mergeUniqueUsers([], response.users));
             setNextCursor(response.nextCursor);
         } catch {
             setError(true);
         } finally {
+            if (inFlightCursorRef.current === requestCursor) {
+                inFlightCursorRef.current = undefined;
+            }
             setLoading(false);
             setLoadingMore(false);
         }
@@ -63,6 +101,7 @@ export default function FollowListModal({
 
     useEffect(() => {
         if (!visible) return;
+        inFlightCursorRef.current = undefined;
         setUsers([]);
         setNextCursor(null);
         void load(null);
@@ -104,30 +143,52 @@ export default function FollowListModal({
                             data={users}
                             keyExtractor={(item) => item.userId}
                             contentContainerStyle={users.length === 0 ? styles.emptyList : styles.list}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity
-                                    style={styles.userRow}
-                                    activeOpacity={0.82}
-                                    onPress={() => onUserPress(item)}
-                                >
-                                    <AvatarWithFrame
-                                        avatarUrl={item.avatarUrl}
-                                        frame={item.activeFrame}
-                                        initials={getInitials(item.username)}
-                                        size={46}
-                                    />
-                                    <View style={styles.userCopy}>
-                                        <View style={styles.nameRow}>
-                                            <Text style={styles.username} numberOfLines={1}>{item.username}</Text>
-                                            <PremiumVerificationTick role={item.role} size={15} />
-                                        </View>
-                                        <Text style={styles.userHandle} numberOfLines={1}>
-                                            @{item.username.trim().toLowerCase().replace(/\s+/g, "_")}
-                                        </Text>
+                            renderItem={({ item }) => {
+                                const isUnfollowing = pendingUnfollowId === item.userId;
+                                return (
+                                    <View style={styles.userRow}>
+                                        <TouchableOpacity
+                                            style={styles.userProfileAction}
+                                            activeOpacity={0.82}
+                                            onPress={() => onUserPress(item)}
+                                        >
+                                            <AvatarWithFrame
+                                                avatarUrl={item.avatarUrl}
+                                                frame={item.activeFrame}
+                                                initials={getInitials(item.username)}
+                                                size={46}
+                                            />
+                                            <View style={styles.userCopy}>
+                                                <View style={styles.nameRow}>
+                                                    <Text style={styles.username} numberOfLines={1}>{item.username}</Text>
+                                                    <PremiumVerificationTick role={item.role} size={15} />
+                                                </View>
+                                                <Text style={styles.userHandle} numberOfLines={1}>
+                                                    @{item.username.trim().toLowerCase().replace(/\s+/g, "_")}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                        {canUnfollow ? (
+                                            <TouchableOpacity
+                                                style={styles.unfollowButton}
+                                                activeOpacity={0.78}
+                                                disabled={Boolean(pendingUnfollowId)}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`Unfollow ${item.username}`}
+                                                onPress={() => void handleUnfollow(item.userId)}
+                                            >
+                                                {isUnfollowing ? (
+                                                    <ActivityIndicator size="small" color={colors.danger} />
+                                                ) : (
+                                                    <Text style={styles.unfollowButtonText}>Unfollow</Text>
+                                                )}
+                                            </TouchableOpacity>
+                                        ) : (
+                                            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                                        )}
                                     </View>
-                                    <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                                </TouchableOpacity>
-                            )}
+                                );
+                            }}
                             ListEmptyComponent={<Text style={styles.stateText}>No {title.toLowerCase()} yet.</Text>}
                             ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.accent} /> : null}
                             onEndReached={() => {
@@ -194,7 +255,10 @@ const styles = createThemedStyles((colors) => ({
         borderBottomColor: colors.borderSoft,
     },
     userCopy: { flex: 1, minWidth: 0 },
+    userProfileAction: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
     username: { flexShrink: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 14 },
     userHandle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 11, marginTop: 2 },
+    unfollowButton: { minWidth: 76, minHeight: 34, paddingHorizontal: 10, borderRadius: radii.button, borderWidth: 1, borderColor: colors.danger, alignItems: "center", justifyContent: "center" },
+    unfollowButtonText: { color: colors.danger, fontFamily: fonts.labelStrong, fontSize: 11 },
 }));

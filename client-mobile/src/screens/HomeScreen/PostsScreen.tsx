@@ -58,6 +58,24 @@ const STORY_CARD_WIDTH = 82;
 
 const getInitials = (username: string) => username.substring(0, 1).toUpperCase();
 
+const uniqueById = <T extends { id: string }>(items: T[]): T[] => {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+    });
+};
+
+const uniqueStoriesByUser = (stories: StreakStory[]): StreakStory[] => {
+    const seen = new Set<string>();
+    return stories.filter((story) => {
+        if (seen.has(story.userId)) return false;
+        seen.add(story.userId);
+        return true;
+    });
+};
+
 const createOptimisticPostsPage = (post: Post): PostsResponse => ({
     success: true,
     message: "Fetched posts",
@@ -392,11 +410,11 @@ export default function FeedScreen() {
     });
 
     const fetchedPosts = useMemo(
-        () => postsData?.pages.flatMap((page) => page.posts) ?? [],
+        () => uniqueById(postsData?.pages.flatMap((page) => page.posts) ?? []),
         [postsData]
     );
     const streakStories = useMemo(
-        () => streakStoriesData?.pages.flatMap((page) => page.stories) ?? [],
+        () => uniqueStoriesByUser(streakStoriesData?.pages.flatMap((page) => page.stories) ?? []),
         [streakStoriesData]
     );
 
