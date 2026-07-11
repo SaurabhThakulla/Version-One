@@ -37,8 +37,6 @@ export default function ProfileCard({
     rightAction,
     children,
 }: Props) {
-    const handle = `@${username.trim().toLowerCase().replace(/\s+/g, "_") || "user"}`;
-
     return (
         <View style={styles.card}>
             <ProfileBanner bannerUrl={bannerUrl} height={180}>
@@ -73,9 +71,6 @@ export default function ProfileCard({
                                     </Text>
                                     <PremiumVerificationTick role={role} size={18} />
                                 </View>
-                                <Text style={styles.handleText} numberOfLines={1}>
-                                    {handle}
-                                </Text>
                             </View>
                         </View>
 
@@ -184,11 +179,6 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "800",
-    },
-    handleText: {
-        color: "rgba(255, 255, 255, 0.78)",
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
     },
     detailText: {
         color: "rgba(255, 255, 255, 0.84)",

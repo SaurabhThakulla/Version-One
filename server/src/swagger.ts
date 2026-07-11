@@ -1221,7 +1221,7 @@
         "/posts/vote/{id}": {
             put: {
                 tags: ["Posts"],
-                summary: "Toggle vote on a post (also awards / deducts 5 XP from the author)",
+                summary: "Toggle vote on a post (also awards / deducts 2 XP from the author)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
                     200: {

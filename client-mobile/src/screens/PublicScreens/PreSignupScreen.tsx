@@ -51,7 +51,7 @@ type StepKey =
     | "building"
     | "ready";
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
-type SexKey = "male" | "female" | "other";
+type SexKey = "male" | "female" | "prefer not to say";
 type ActivityKey = "sedentary" | "light" | "moderate" | "very";
 type FitnessLevelKey = "beginner" | "intermediate" | "advanced";
 type WorkoutTypeKey =
@@ -121,7 +121,7 @@ const themeOptions: Array<{ key: ColorScheme; title: string; subtitle: string; i
 const sexOptions: Array<{ key: SexKey; title: string; subtitle: string; icon: IconName }> = [
     { key: "male", title: "Male", subtitle: "Used only for calorie estimates", icon: "male-outline" },
     { key: "female", title: "Female", subtitle: "Used only for calorie estimates", icon: "female-outline" },
-    { key: "other", title: "Other", subtitle: "Use a balanced estimate", icon: "person-outline" },
+    { key: "prefer not to say", title: "Prefer not to say", subtitle: "Use a balanced estimate", icon: "person-outline" },
 ];
 
 const goals: Array<{ key: GoalKey; title: string; subtitle: string; icon: IconName }> = [
@@ -143,7 +143,7 @@ const dietOptions: Array<{ key: DietKey; title: string; subtitle: string; icon: 
 ];
 
 const activityOptions: Array<{ key: ActivityKey; title: string; subtitle: string; icon: IconName }> = [
-    { key: "sedentary", title: "Sedentary", subtitle: "Mostly sitting day to day", icon: "desktop-outline" },
+    { key: "sedentary", title: "Not active", subtitle: "Mostly sitting day to day", icon: "desktop-outline" },
     { key: "light", title: "Lightly Active", subtitle: "Walks or light movement", icon: "walk-outline" },
     { key: "moderate", title: "Moderately Active", subtitle: "Training a few days per week", icon: "accessibility-outline" },
     { key: "very", title: "Very Active", subtitle: "Hard training or active work", icon: "barbell-outline" },
