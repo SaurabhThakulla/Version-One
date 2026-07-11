@@ -1,4 +1,3 @@
-import "./src/config/textDefaults";
 import {
   createNavigationContainerRef,
   NavigationContainer,
