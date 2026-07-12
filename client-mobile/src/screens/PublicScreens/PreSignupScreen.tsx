@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { RootStackParamList } from "../../types/types";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
+import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../../styling/theme";
 import type { ColorScheme } from "../../styling/theme";
@@ -632,6 +633,7 @@ export default function PreSignupScreen() {
     const reviewFade = useRef(new Animated.Value(1)).current;
     const buildingProgress = useRef(new Animated.Value(0)).current;
     const isAnimatingRef = useRef(false);
+    const onboardingStartedRef = useRef(false);
 
     const currentStep = steps[stepIndex];
     const visibleSteps = useMemo(() => getVisibleSteps(), []);
@@ -657,6 +659,17 @@ export default function PreSignupScreen() {
         inputRange: [0, 1],
         outputRange: ["8%", "100%"],
     });
+
+    useEffect(() => {
+        if (!onboardingStartedRef.current) {
+            onboardingStartedRef.current = true;
+            void logAnalyticsEvent("onboarding_started");
+        }
+        void logAnalyticsEvent("onboarding_step_viewed", {
+            step_number: currentVisibleIndex + 1,
+            step_name: currentStep,
+        });
+    }, [currentStep, currentVisibleIndex]);
 
     const planSummary = useMemo(() => {
         const effectiveActivity = activity ?? "moderate";
@@ -854,6 +867,9 @@ export default function PreSignupScreen() {
 
     const finishOnboarding = async () => {
         successHaptic();
+        void logAnalyticsEvent("onboarding_completed", {
+            step_count: visibleSteps.length,
+        });
         await saveLocalOnboardingPlan({
             ...planSummary,
             goal: primaryGoal ?? "healthy",

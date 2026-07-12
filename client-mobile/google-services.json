@@ -1,0 +1,35 @@
+{
+  "project_info": {
+    "project_number": "726369311130",
+    "project_id": "festive-radar-417305",
+    "storage_bucket": "festive-radar-417305.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:726369311130:android:251bbc6c8b2850c8c58223",
+        "android_client_info": { "package_name": "com.aurax.fit" }
+      },
+      "oauth_client": [
+        {
+          "client_id": "726369311130-0vja0st72levm4uvaq0kcrkub5kracf0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        { "current_key": "AIzaSyAk_UZ_W3DVZoURqi7JGnVrGHsDrPCez9o" }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "726369311130-0vja0st72levm4uvaq0kcrkub5kracf0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

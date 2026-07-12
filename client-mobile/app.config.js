@@ -335,6 +335,7 @@ module.exports = ({ config }) => {
     }
 
     resolvedPlugins.push(googleSignInPlugin);
+    resolvedPlugins.push("@react-native-firebase/app");
 
     return withHealthConnectManifest(withAndroidFontScaleClamp(withHealthConnectPermissionDelegate(withAndroidGradleMemory({
         ...config,

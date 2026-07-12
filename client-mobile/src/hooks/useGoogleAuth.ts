@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import { Platform } from "react-native";
 
 import { getAuthAccessToken, googleLogin } from "../api/auth";
+import { signInToFirebaseWithGoogle } from "../services/firebaseAuth";
+import { logAnalyticsEvent } from "../services/analytics";
 import { useAuthStore } from "../store/authStore";
 
 type GoogleSignInModule = typeof import("@react-native-google-signin/google-signin");
@@ -151,6 +153,9 @@ export function useGoogleAuth() {
 				return;
 			}
 
+			// Keep the existing API session while also establishing Firebase Auth.
+			await signInToFirebaseWithGoogle(idToken);
+			void logAnalyticsEvent("login", { method: "google" });
 			const response = await googleLogin({ idToken });
 			await persistAuthResponse(response, setAuthSession);
 		} catch (error) {

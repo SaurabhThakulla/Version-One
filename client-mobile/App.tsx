@@ -49,6 +49,7 @@ import { getLocalDateKey } from "./src/utils/date";
 import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
 import { useToastStore } from "./src/store/toastStore";
+import { logAnalyticsScreen } from "./src/services/analytics";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -415,13 +416,17 @@ function App() {
             ref={navigationRef}
             theme={navigationTheme}
             onReady={() => {
-              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+              const routeName = navigationRef.getCurrentRoute()?.name;
+              setCurrentRouteName(routeName);
+              if (routeName) void logAnalyticsScreen(routeName);
               if (pendingReminderAction.current) {
                 void handleAuraReminderAction(pendingReminderAction.current);
               }
             }}
             onStateChange={() => {
-              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+              const routeName = navigationRef.getCurrentRoute()?.name;
+              setCurrentRouteName(routeName);
+              if (routeName) void logAnalyticsScreen(routeName);
             }}
           >
             <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />
