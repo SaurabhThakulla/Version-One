@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    KeyboardAvoidingView,
     Modal,
-    Platform,
     StatusBar,
     Text,
     TextInput,
@@ -39,6 +37,7 @@ import {
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { FoodDiaryMeal } from "../../api/foodDiary";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import {
@@ -376,7 +375,7 @@ const DiaryScreen: React.FC = () => {
 
     const handleOpenAddFood = (
         mealType: MealType,
-        initialTab: "all" | "meals" | "recipes" | "foods" = "all"
+        initialTab: "all" | "recipes" | "foods" = "all"
     ) => {
         navigation.navigate("SelectMealScreen", {
             mealType,
@@ -993,17 +992,17 @@ const DiaryScreen: React.FC = () => {
             </Modal>
 
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={editingFood !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={handleCloseEditFood}
+                onClose={handleCloseEditFood}
+                sheetStyle={[styles.modalCard, styles.sequencedModalCard]}
+                containerStyle={styles.sequencedModalContainer}
+                backdropColor={colors.overlay}
+                position="center"
+                avoidKeyboard
             >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
+                {(closeSheet) => (
+                    <>
                         <View style={styles.modalHeader}>
                             <View>
                                 <Text style={styles.modalEyebrow}>{editingFood?.mealType ?? "Food"}</Text>
@@ -1013,7 +1012,7 @@ const DiaryScreen: React.FC = () => {
                             <TouchableOpacity
                                 style={styles.modalCloseBtn}
                                 disabled={updateFoodMutation.isPending}
-                                onPress={handleCloseEditFood}
+                                onPress={closeSheet}
                             >
                                 <X color={colors.textSecondary} size={19} />
                             </TouchableOpacity>
@@ -1061,7 +1060,7 @@ const DiaryScreen: React.FC = () => {
                             <TouchableOpacity
                                 style={styles.cancelBtn}
                                 disabled={updateFoodMutation.isPending}
-                                onPress={handleCloseEditFood}
+                                onPress={closeSheet}
                             >
                                 <Text style={styles.cancelBtnText}>Cancel</Text>
                             </TouchableOpacity>
@@ -1080,21 +1079,21 @@ const DiaryScreen: React.FC = () => {
                                 )}
                             </TouchableOpacity>
                         </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={isCalorieGoalModalVisible}
-                transparent
-                animationType="slide"
-                onRequestClose={handleCloseCalorieGoal}
+                onClose={handleCloseCalorieGoal}
+                sheetStyle={[styles.modalCard, styles.sequencedModalCard]}
+                containerStyle={styles.sequencedModalContainer}
+                backdropColor={colors.overlay}
+                position="center"
+                avoidKeyboard
             >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
+                {(closeSheet) => (
+                    <>
                         <View style={styles.modalHeader}>
                             <View>
                                 <Text style={styles.modalEyebrow}>
@@ -1106,7 +1105,7 @@ const DiaryScreen: React.FC = () => {
                             <TouchableOpacity
                                 style={styles.modalCloseBtn}
                                 disabled={setCalorieGoalMutation.isPending}
-                                onPress={handleCloseCalorieGoal}
+                                onPress={closeSheet}
                             >
                                 <X color={colors.textSecondary} size={19} />
                             </TouchableOpacity>
@@ -1197,7 +1196,7 @@ const DiaryScreen: React.FC = () => {
                             <TouchableOpacity
                                 style={styles.cancelBtn}
                                 disabled={setCalorieGoalMutation.isPending}
-                                onPress={handleCloseCalorieGoal}
+                                onPress={closeSheet}
                             >
                                 <Text style={styles.cancelBtnText}>Cancel</Text>
                             </TouchableOpacity>
@@ -1217,9 +1216,9 @@ const DiaryScreen: React.FC = () => {
                                 )}
                             </TouchableOpacity>
                         </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
 
             <Modal
                 visible={pendingDeleteFood !== null}
