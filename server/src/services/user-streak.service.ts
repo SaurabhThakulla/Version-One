@@ -23,6 +23,53 @@ const getDateRange = (dateKey: string) => {
 const dateNumber = (dateKey: string) =>
     Math.floor(Date.parse(`${dateKey}T00:00:00.000Z`) / ONE_DAY_MS);
 
+const dateKeyFromNumber = (day: number) =>
+    new Date(day * ONE_DAY_MS).toISOString().slice(0, 10);
+
+const weekStartForDay = (day: number) => {
+    const weekday = new Date(day * ONE_DAY_MS).getUTCDay();
+    return day - weekday;
+};
+
+const getNextSunday = (currentDay: number) =>
+    dateKeyFromNumber(
+        currentDay + (() => {
+            const weekday = new Date(currentDay * ONE_DAY_MS).getUTCDay();
+            return weekday === 0 ? 7 : 7 - weekday;
+        })()
+    );
+
+export const calculateWeeklyGraceStreak = (dateKeys: string[], currentDate: string) => {
+    const qualifiedDays = new Set(dateKeys.map(dateNumber));
+    const currentDay = dateNumber(currentDate);
+    const earliestDay = Math.min(...Array.from(qualifiedDays), currentDay);
+    const usedByWeek = new Map<number, number>();
+    let currentStreak = 0;
+    let day = currentDay;
+
+    while (day >= earliestDay) {
+        if (qualifiedDays.has(day)) {
+            currentStreak += 1;
+        } else {
+            const weekStart = weekStartForDay(day);
+            const used = usedByWeek.get(weekStart) ?? 0;
+            if (used >= 2) break;
+            usedByWeek.set(weekStart, used + 1);
+            currentStreak += 1;
+        }
+        day -= 1;
+    }
+
+    const currentWeekStart = weekStartForDay(currentDay);
+    const weekday = new Date(currentDay * ONE_DAY_MS).getUTCDay();
+    const resetsUsed = weekday === 0 ? 0 : (usedByWeek.get(currentWeekStart) ?? 0);
+    return {
+        currentStreak,
+        resetsRemaining: Math.max(0, 2 - resetsUsed),
+        resetDate: getNextSunday(currentDay),
+    };
+};
+
 export const calculateStreakStats = (dateKeys: string[]) => {
     const orderedDates = Array.from(new Set(dateKeys)).sort();
     let currentStreak = 0;
@@ -162,17 +209,30 @@ export const getUserStreak = async (
         .limit(1);
 
     if (!stats) {
-        return { currentStreak: 0, longestStreak: 0 };
+        return {
+            currentStreak: 0,
+            longestStreak: 0,
+            resetsRemaining: 2,
+            resetDate: getNextSunday(currentDay),
+        };
     }
+
+    const days = await db
+        .select({ streakDate: userStreakDays.streakDate })
+        .from(userStreakDays)
+        .where(eq(userStreakDays.userId, userId));
+    const grace = calculateWeeklyGraceStreak(
+        days.map((row) => row.streakDate),
+        currentDate
+    );
 
     const lastQualifiedDay = stats.lastQualifiedDate
         ? dateNumber(stats.lastQualifiedDate)
         : null;
-    const isCurrent = lastQualifiedDay !== null
-        && (lastQualifiedDay === currentDay || lastQualifiedDay === currentDay - 1);
-
     return {
-        currentStreak: isCurrent ? stats.currentStreak : 0,
+        currentStreak: lastQualifiedDay !== null ? grace.currentStreak : 0,
         longestStreak: stats.longestStreak,
+        resetsRemaining: grace.resetsRemaining,
+        resetDate: grace.resetDate,
     };
 };

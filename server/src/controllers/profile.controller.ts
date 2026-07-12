@@ -746,6 +746,8 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         tasksDoneToday,
         currentStreak: streakResult.currentStreak,
         longestStreak: streakResult.longestStreak,
+        streakResetsRemaining: streakResult.resetsRemaining,
+        streakResetDate: streakResult.resetDate,
         weeklyActivity,
         posts: userPosts,
         ...followSummary,
@@ -1014,7 +1016,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 ? "viewer_not_premium"
                 : null;
         const profileDateKey = resolveDateKey(req.query.date);
-        const [{ currentStreak, longestStreak }, customization, followSummary] = await Promise.all([
+        const [{ currentStreak, longestStreak, resetsRemaining, resetDate }, customization, followSummary] = await Promise.all([
             getStreaks(user.id, profileDateKey),
             getProfileCustomization(user.id),
             getFollowSummary(viewerId, user.id),
@@ -1029,7 +1031,9 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             bannerUrl: customization.bannerUrl,
             activeFrame: customization.activeFrame,
             level: user.level,
-            currentStreak,
+                currentStreak,
+                streakResetsRemaining: resetsRemaining,
+                streakResetDate: resetDate,
             isPrivate: user.isPrivate,
             isOwnProfile,
             joinedAt: user.createdAt,
@@ -1079,6 +1083,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 xp: user.xp,
                 xpForNextLevel,
                 longestStreak,
+                streakResetsRemaining: resetsRemaining,
+                streakResetDate: resetDate,
                 tasksDoneToday,
                 weeklyActivity,
                 posts: userPosts,

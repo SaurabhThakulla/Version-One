@@ -58,6 +58,8 @@ export type Profile = {
     tasksDoneToday: number;
     currentStreak: number;
     longestStreak: number;
+    streakResetsRemaining?: number;
+    streakResetDate?: string;
     followersCount: number;
     followingCount: number;
     isFollowing: boolean;
