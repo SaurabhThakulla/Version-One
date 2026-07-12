@@ -66,6 +66,7 @@ export type WorkoutCatalogExercise = {
     trackingType: WorkoutTrackingType;
     description: string;
     instructions: string[];
+    workoutGif: string | null;
     createdBy: string | null;
     createdAt: string;
     updatedAt: string;
