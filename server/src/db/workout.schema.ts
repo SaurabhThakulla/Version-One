@@ -50,6 +50,7 @@ export const exerciseCatalog = pgTable( "exercise_catalog",{
         trackingType: text("tracking_type").notNull().default("strength"),
         description: text("description").notNull().default(""),
         instructions: jsonb("instructions").$type<string[]>().notNull().default([]),
+        workoutGif: text("workout_gif"),
         createdBy: uuid("created_by").references(() => users.id, {
             onDelete: "set null",
         }),

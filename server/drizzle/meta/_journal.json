@@ -407,6 +407,13 @@
       "when": 1783785601000,
       "tag": "0057_remove_task_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1783872000000,
+      "tag": "0058_exercise_gif",
+      "breakpoints": true
     }
   ]
 }

@@ -42,6 +42,7 @@ import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
+import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
 import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
@@ -100,6 +101,7 @@ app.use(globalRateLimiter);
 app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
 app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
+app.use("/admin/exercises", express.json({ limit: "25mb" }));
 app.use(["/posts/add-post", "/posts/share-workout"], express.json({ limit: "10mb" }));
 app.use(express.json());
 
@@ -160,6 +162,7 @@ app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adm
 app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
+app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminExerciseGifRouter);
 
 app.get("/health", async (_req, res) => {
     try {

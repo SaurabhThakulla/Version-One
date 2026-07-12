@@ -2688,6 +2688,35 @@
                 responses: { 200: { description: "Post deleted" } },
             },
         },
+        "/admin/exercises/{exerciseId}/gif": {
+            post: {
+                tags: ["Admin"],
+                summary: "Upload an animated GIF for one exercise",
+                description: "Admin-only. Uploads an image/gif to Cloudinary and stores its URL in exercise_catalog.workout_gif. Body limit is 25mb.",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["gif"],
+                                properties: {
+                                    gif: { type: "string", description: "Base64 GIF or data:image/gif;base64 data URL" },
+                                    mimeType: { type: "string", enum: ["image/gif"], default: "image/gif" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Exercise GIF uploaded" },
+                    400: { description: "Invalid exercise id or GIF" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Exercise not found" },
+                },
+            },
+        },
         "/admin/profile-frames": {
             post: {
                 tags: ["Admin"],
