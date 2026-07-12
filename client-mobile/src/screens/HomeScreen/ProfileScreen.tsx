@@ -1446,6 +1446,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const weeklyActivitySeries = buildWeeklyActivitySeries(profile?.weeklyActivity);
     const values = weeklyActivitySeries.values;
     const currentStreakDays = profile?.currentStreak ?? 0;
+    const streakResetsRemaining = profile?.streakResetsRemaining ?? 2;
+    const streakResetLabel = profile?.streakResetDate
+        ? new Date(`${profile.streakResetDate}T00:00:00`).toLocaleDateString("en-IN", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+        })
+        : "Sunday";
     const recoveryScore = calculateProfileRecoveryScore(
         workoutHistoryQuery.data?.sessions ?? [],
         nutritionSummaryQuery.data,
@@ -1626,6 +1634,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.cardLabel}>Daily Streak</Text>
                         <Text style={styles.cardValue}>{currentStreakDays}</Text>
                         <Text style={styles.subText}>days in a row</Text>
+                        <Text style={styles.subText}>
+                            {streakResetsRemaining} reset{streakResetsRemaining === 1 ? "" : "s"} left · resets {streakResetLabel}
+                        </Text>
                     </View>
                 </View>
 

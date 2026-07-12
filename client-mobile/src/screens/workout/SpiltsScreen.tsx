@@ -11,12 +11,15 @@ import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore"
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
 import { CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
-import { useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
+import {
+    useWorkoutCatalogQuery,
+    useWorkoutHistoryQuery,
+    useWorkoutSplitsQuery,
+} from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useCreateWorkoutSplitMutation,
     useDeleteWorkoutSplitMutation,
-    useStartWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
 
@@ -88,10 +91,10 @@ export default function WorkoutScreen() {
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
     const splitsQuery = useWorkoutSplitsQuery();
+    useWorkoutCatalogQuery(Boolean(token));
     const historyQuery = useWorkoutHistoryQuery(Boolean(token));
     const createSplitMutation = useCreateWorkoutSplitMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
-    const startSessionMutation = useStartWorkoutSessionMutation();
     const splits = splitsQuery.data?.splits ?? [];
     const completedSessions = historyQuery.data?.success ? historyQuery.data.sessions : [];
     const latestWorkoutMonth = useMemo(
@@ -149,27 +152,21 @@ export default function WorkoutScreen() {
             return;
         }
 
-        try {
-            const response = await startSessionMutation.mutateAsync({ splitId: split.id });
-            if (response.success) {
-                setActiveWorkout({
-                    splitId: split.id,
-                    splitTitle: split.title,
-                    sessionId: response.session.id,
-                    startedAt: response.session.startedAt,
-                });
-                await startWorkoutDraft({
-                    userId,
-                    splitId: split.id,
-                    splitTitle: split.title,
-                    sessionId: response.session.id,
-                    startedAt: response.session.startedAt,
-                    split,
-                });
-            }
-        } catch (startError) {
-            console.error("Failed to start workout session:", startError);
-        }
+        const startedAt = new Date().toISOString();
+        setActiveWorkout({ splitId: split.id, splitTitle: split.title, sessionId: null, startedAt });
+        await startWorkoutDraft({
+            userId,
+            splitId: split.id,
+            splitTitle: split.title,
+            sessionId: null,
+            startedAt,
+            split,
+        });
+        navigation.navigate("WorkoutLogScreen", {
+            splitId: split.id,
+            splitTitle: split.title,
+            mode: "active",
+        });
     };
 
     const handleStartRoutine = async (split: WorkoutSplit) => {
@@ -177,32 +174,22 @@ export default function WorkoutScreen() {
             return false;
         }
 
-        try {
-            const response = await startSessionMutation.mutateAsync({ splitId: split.id });
-            if (response.success) {
-                setActiveWorkout({
-                    splitId: split.id,
-                    splitTitle: split.title,
-                    sessionId: response.session.id,
-                    startedAt: response.session.startedAt,
-                });
-                await startWorkoutDraft({
-                    userId,
-                    splitId: split.id,
-                    splitTitle: split.title,
-                    sessionId: response.session.id,
-                    startedAt: response.session.startedAt,
-                    split,
-                });
-                return true;
-            }
-            setError(response.message || "Failed to start routine");
-        } catch (startError) {
-            console.error("Failed to start routine:", startError);
-            setError("Failed to start routine");
-        }
-
-        return false;
+        const startedAt = new Date().toISOString();
+        setActiveWorkout({ splitId: split.id, splitTitle: split.title, sessionId: null, startedAt });
+        await startWorkoutDraft({
+            userId,
+            splitId: split.id,
+            splitTitle: split.title,
+            sessionId: null,
+            startedAt,
+            split,
+        });
+        navigation.navigate("WorkoutLogScreen", {
+            splitId: split.id,
+            splitTitle: split.title,
+            mode: "active",
+        });
+        return true;
     };
 
     const openActiveWorkout = () => {
@@ -232,19 +219,12 @@ export default function WorkoutScreen() {
             return;
         }
 
-        const started = await handleStartRoutine(split);
-        if (started) {
-            navigation.navigate("WorkoutLogScreen", {
-                splitId: split.id,
-                splitTitle: split.title,
-                mode: "active",
-            });
-        }
+        await handleStartRoutine(split);
     };
 
     const handleDiscardAndStartRoutine = async () => {
         const split = pendingStartSplit;
-        if (!split || startSessionMutation.isPending) {
+        if (!split) {
             return;
         }
 
@@ -254,14 +234,7 @@ export default function WorkoutScreen() {
         resetActiveWorkout();
         setPendingStartSplit(null);
 
-        const started = await handleStartRoutine(split);
-        if (started) {
-            navigation.navigate("WorkoutLogScreen", {
-                splitId: split.id,
-                splitTitle: split.title,
-                mode: "active",
-            });
-        }
+        await handleStartRoutine(split);
     };
 
     const handleViewRoutine = (split: WorkoutSplit) => {
@@ -492,8 +465,8 @@ export default function WorkoutScreen() {
                                         <View style={styles.rowActions}>
                                             <TouchableOpacity
                                                 activeOpacity={0.86}
-                                                style={[styles.rowPlay, (isTemp || isMutating || startSessionMutation.isPending) && styles.rowPlayDisabled]}
-                                                disabled={isTemp || isMutating || startSessionMutation.isPending}
+                                                style={[styles.rowPlay, (isTemp || isMutating) && styles.rowPlayDisabled]}
+                                                disabled={isTemp || isMutating}
                                                 onPress={async () => {
                                                     await requestStartRoutine(split);
                                                 }}
@@ -577,8 +550,7 @@ export default function WorkoutScreen() {
                                     onPress={() => {
                                         void handleDiscardAndStartRoutine();
                                     }}
-                                    disabled={startSessionMutation.isPending}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", opacity: startSessionMutation.isPending ? 0.65 : 1 }}
+                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center" }}
                                 >
                                     <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Discard & Start</Text>
                                 </TouchableOpacity>

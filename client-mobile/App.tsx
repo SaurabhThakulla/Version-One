@@ -135,16 +135,16 @@ function App() {
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
       pendingCount === 1
-        ? "Syncing 1 offline update..."
-        : `Syncing ${pendingCount} offline updates...`
+        ? "Syncing 1 offline task..."
+        : `Syncing ${pendingCount} offline tasks...`
     );
   }, []);
 
   const handleOfflineSyncComplete = useCallback((syncedCount: number) => {
     setStatusMsg(
       syncedCount === 1
-        ? "Offline update synced."
-        : `${syncedCount} offline updates synced.`
+        ? "1 offline task synced."
+        : `${syncedCount} offline tasks synced.`
     );
   }, []);
 

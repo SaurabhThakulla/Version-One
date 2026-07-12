@@ -100,6 +100,8 @@
                     tasksDoneToday: { type: "integer" },
                     currentStreak: { type: "integer" },
                     longestStreak: { type: "integer" },
+                    streakResetsRemaining: { type: "integer", minimum: 0, maximum: 2 },
+                    streakResetDate: { type: "string", format: "date" },
                     weeklyActivity: {
                         type: "array",
                         items: {
