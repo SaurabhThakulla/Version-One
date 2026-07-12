@@ -231,27 +231,26 @@ const TaskRow = memo(function TaskRow({
 
     return (
         <View style={styles.taskTimelineRow}>
-            <TouchableOpacity
-                style={[
-                    styles.checkButton,
-                    item.status && styles.checkButtonDone,
-                    isMutating && styles.checkButtonMuted,
-                ]}
-                onPress={handlePress}
-                disabled={isMutating || item.id.startsWith("temp-")}
-                activeOpacity={0.78}
-                accessibilityRole="button"
-                accessibilityLabel={item.status ? "Mark task pending" : "Mark task finished"}
-            >
-                <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
-                {item.status ? (
-                    <Animated.View style={animatedCheckStyle}>
-                        <Ionicons name="checkmark" size={19} color={colors.onAccent} />
-                    </Animated.View>
-                ) : null}
-            </TouchableOpacity>
-
             <View style={[styles.taskCard, item.status && styles.taskDone]}>
+                <TouchableOpacity
+                    style={[
+                        styles.checkButton,
+                        item.status && styles.checkButtonDone,
+                        isMutating && styles.checkButtonMuted,
+                    ]}
+                    onPress={handlePress}
+                    disabled={isMutating || item.id.startsWith("temp-")}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.status ? "Mark task pending" : "Mark task finished"}
+                >
+                    <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
+                    {item.status ? (
+                        <Animated.View style={animatedCheckStyle}>
+                            <Ionicons name="checkmark" size={19} color={colors.onAccent} />
+                        </Animated.View>
+                    ) : null}
+                </TouchableOpacity>
                 <View style={styles.taskIconBox}>
                     <Ionicons
                         name={iconName}

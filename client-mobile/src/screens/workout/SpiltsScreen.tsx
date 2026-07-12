@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Modal, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -126,6 +126,9 @@ export default function WorkoutScreen() {
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
+    const [search, setSearch] = useState("");
+    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("plans");
+    const [showCreateSplit, setShowCreateSplit] = useState(false);
     const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
     const totalSets = splits.reduce(
         (count, split) => count + split.exercises.reduce((setCount, exercise) => setCount + exercise.sets.length, 0),
@@ -133,6 +136,12 @@ export default function WorkoutScreen() {
     );
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
+    const visibleSplits = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return query
+            ? splits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
+            : splits;
+    }, [search, splits]);
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
     useRefreshOnFocus(historyQuery.refetch, Boolean(token));
@@ -351,7 +360,7 @@ export default function WorkoutScreen() {
                         <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
                             <Ionicons name="arrow-back-outline" size={21} color={colors.text} />
                         </TouchableOpacity>
-                        <Text style={styles.sectionTitle}>Your Splits</Text>
+                        <Text style={styles.sectionTitle}>Workouts</Text>
                     </View>
                     <View style={styles.headerActions}>
                         {completedWorkoutDayCount > 0 ? (
@@ -366,19 +375,48 @@ export default function WorkoutScreen() {
                                 <Text style={styles.headerCalendarText}>{completedWorkoutDayCount}</Text>
                             </TouchableOpacity>
                         ) : null}
-                        <TouchableOpacity
-                            activeOpacity={0.86}
-                            accessibilityRole="button"
-                            accessibilityLabel="Open workout breakdown"
-                            style={styles.headerBreakdownButton}
-                            onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                        >
-                            <Ionicons name="analytics-outline" size={17} color={colors.text} />
-                        </TouchableOpacity>
                     </View>
                 </View>
 
-                <CreateActionCard
+                <View style={styles.searchBar}>
+                    <Ionicons name="search-outline" size={24} color={colors.textTertiary} />
+                    <TextInput
+                        value={search}
+                        onChangeText={setSearch}
+                        placeholder="Search workouts..."
+                        placeholderTextColor={colors.textMuted}
+                        style={styles.searchInput}
+                    />
+                </View>
+                <View style={styles.tabBar}>
+                    {(["plans", "templates", "breakdown"] as const).map((tab) => (
+                        <TouchableOpacity
+                            key={tab}
+                            style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
+                            onPress={() => {
+                                if (tab === "breakdown") {
+                                    navigation.navigate("WorkoutBreakdownScreen");
+                                    return;
+                                }
+                                setActiveTab(tab);
+                            }}
+                        >
+                            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+                                {tab === "plans" ? "My plans" : tab === "templates" ? "Templates" : "Breakdown"}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+                <View style={styles.actionRow}>
+                    <TouchableOpacity style={styles.outlineAction} onPress={() => setShowCreateSplit((value) => !value)}>
+                        <Text style={styles.outlineActionText}>{showCreateSplit ? "Close" : "New plan"}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.outlineAction} onPress={() => setSearch("")}>
+                        <Ionicons name="options-outline" size={18} color={colors.text} />
+                        <Text style={styles.outlineActionText}>Empty Workout</Text>
+                    </TouchableOpacity>
+                </View>
+                {showCreateSplit && <CreateActionCard
                     title="Add Split"
                     description="Create a workout split (e.g., Push, Pull, Legs)."
                     eyebrow="Workout Split"
@@ -393,7 +431,7 @@ export default function WorkoutScreen() {
                     descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
                     onCreate={handleCreateSplit}
                     style={styles.createSplitCard}
-                />
+                />}
                 <View style={styles.statsPill}>
                     <View style={styles.statSegment}>
                         <Text style={styles.statSegmentValue}>{splits.length}</Text>
@@ -432,7 +470,7 @@ export default function WorkoutScreen() {
                     </View>
                 ) : (
                     <View style={styles.routineList}>
-                        {splits.map((split) => {
+                        {visibleSplits.map((split) => {
                             const exerciseCount = split.exercises.length;
                             const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
                             const exerciseLabel = exerciseCount === 1 ? "exercise" : "exercises";
@@ -449,11 +487,15 @@ export default function WorkoutScreen() {
                                             disabled={isTemp || isMutating}
                                             onPress={() => handleViewRoutine(split)}
                                         >
-                                            <View style={styles.rowIconTile}>
-                                                <Ionicons name="barbell-outline" size={22} color={colors.accent} />
-                                            </View>
                                             <View style={styles.rowCopy}>
                                                 <Text style={styles.rowTitle} numberOfLines={1}>{split.title}</Text>
+                                                <View style={styles.tagRow}>
+                                                    {(split.description || "Workout").split(/[,/]/).slice(0, 3).map((tag) => (
+                                                        <View key={`${split.id}-${tag}`} style={styles.tagChip}>
+                                                            <Text style={styles.tagText}>{tag.trim().toUpperCase()}</Text>
+                                                        </View>
+                                                    ))}
+                                                </View>
                                                 <Text style={styles.rowMeta} numberOfLines={1}>
                                                     {exerciseCount} {exerciseLabel}
                                                     <Text style={styles.rowMetaDot}>  ·  </Text>

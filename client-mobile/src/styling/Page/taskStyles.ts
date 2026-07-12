@@ -286,9 +286,6 @@ export const styles = createThemedStyles((colors) => ({
 
     taskTimelineRow: {
         minHeight: 72,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
         marginBottom: 8,
     },
 
@@ -302,6 +299,10 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         backgroundColor: colors.background,
         overflow: "hidden",
+        position: "absolute",
+        top: 10,
+        right: 46,
+        zIndex: 2,
     },
 
     checkButtonDone: {
@@ -318,9 +319,10 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     taskCard: {
-        flex: 1,
+        width: "100%",
         minHeight: 64,
         paddingHorizontal: 12,
+        paddingRight: 86,
         paddingVertical: 9,
         borderRadius: 16,
         backgroundColor: colors.homeCardSurface,
@@ -386,6 +388,9 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 14,
         alignItems: "center",
         justifyContent: "center",
+        position: "absolute",
+        right: 10,
+        top: 10,
     },
 
     createHabitButton: {
