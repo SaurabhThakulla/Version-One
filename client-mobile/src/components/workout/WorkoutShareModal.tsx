@@ -2,9 +2,6 @@ import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
     ScrollView,
     Text,
     TextInput,
@@ -16,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { CompletedWorkoutSession } from "../../api/workout";
 import type { CreateActionImage } from "../ui/CreateActionCard";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 
 type Props = {
     visible: boolean;
@@ -73,17 +71,15 @@ export default function WorkoutShareModal({
     ).length ?? 0;
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView
-                style={styles.backdrop}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-            >
-                <TouchableOpacity
-                    style={styles.dismissArea}
-                    activeOpacity={1}
-                    onPress={loading ? undefined : onClose}
-                />
-                <View style={styles.sheet}>
+        <SequencedBottomSheetModal
+            visible={visible}
+            onClose={onClose}
+            sheetStyle={styles.sheet}
+            dismissOnBackdropPress={!loading}
+            avoidKeyboard
+        >
+            {(closeSheet) => (
+                <>
                     <View style={styles.handle} />
                     <View style={styles.header}>
                         <View>
@@ -95,7 +91,7 @@ export default function WorkoutShareModal({
                             accessibilityRole="button"
                             accessibilityLabel="Not now"
                             disabled={loading}
-                            onPress={onClose}
+                            onPress={closeSheet}
                         >
                             <Ionicons name="close" size={22} color={colors.text} />
                         </TouchableOpacity>
@@ -173,7 +169,7 @@ export default function WorkoutShareModal({
                             <TouchableOpacity
                                 style={styles.secondaryButton}
                                 disabled={loading}
-                                onPress={onClose}
+                                onPress={closeSheet}
                             >
                                 <Text style={styles.secondaryButtonText}>Not now</Text>
                             </TouchableOpacity>
@@ -193,16 +189,15 @@ export default function WorkoutShareModal({
                             </TouchableOpacity>
                         </View>
                     </ScrollView>
-                </View>
-            </KeyboardAvoidingView>
-        </Modal>
+                </>
+            )}
+        </SequencedBottomSheetModal>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
-    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.62)" },
-    dismissArea: { flex: 1 },
     sheet: {
+        width: "100%",
         maxHeight: "88%",
         backgroundColor: colors.background,
         borderTopLeftRadius: 24,

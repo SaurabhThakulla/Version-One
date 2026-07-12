@@ -366,6 +366,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     timeframeSheet: {
+        width: "100%",
         paddingHorizontal: spacing.lg,
         paddingTop: spacing.md,
         paddingBottom: 28,

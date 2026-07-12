@@ -30,6 +30,7 @@ import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
 import TagSelector from "../../components/ui/TagSelector";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import type {
@@ -847,18 +848,13 @@ export function DetailChartCard({
                 </TouchableOpacity>
             ) : null}
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={isTimeframePickerOpen}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setIsTimeframePickerOpen(false)}
+                onClose={() => setIsTimeframePickerOpen(false)}
+                sheetStyle={styles.timeframeSheet}
             >
-                <View style={styles.timeframeModalRoot}>
-                    <Pressable
-                        style={styles.timeframeBackdrop}
-                        onPress={() => setIsTimeframePickerOpen(false)}
-                    />
-                    <View style={styles.timeframeSheet}>
+                {() => (
+                    <>
                         <View style={styles.timeframeHandle} />
                         <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
                         {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
@@ -920,9 +916,9 @@ export function DetailChartCard({
                                 </TouchableOpacity>
                             );
                         })}
-                    </View>
-                </View>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </View>
     );
 }

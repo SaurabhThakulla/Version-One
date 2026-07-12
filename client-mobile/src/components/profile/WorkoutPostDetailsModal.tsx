@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
-    Modal,
     ScrollView,
     Text,
     TouchableOpacity,
@@ -12,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getWorkoutPostDetails, type SharedWorkoutSnapshot } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 
 type Props = {
     visible: boolean;
@@ -61,17 +61,20 @@ export default function WorkoutPostDetailsModal({ visible, postId, onClose }: Pr
     }, [load, visible]);
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.backdrop}>
-                <TouchableOpacity style={styles.dismissArea} activeOpacity={1} onPress={onClose} />
-                <View style={styles.sheet}>
+        <SequencedBottomSheetModal
+            visible={visible}
+            onClose={onClose}
+            sheetStyle={styles.sheet}
+        >
+            {(closeSheet) => (
+                <>
                     <View style={styles.handle} />
                     <View style={styles.header}>
                         <View style={styles.headerCopy}>
                             <Text style={styles.eyebrow}>Shared workout</Text>
                             <Text style={styles.title}>Workout log</Text>
                         </View>
-                        <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+                        <TouchableOpacity style={styles.closeButton} onPress={closeSheet}>
                             <Ionicons name="close" size={22} color={colors.text} />
                         </TouchableOpacity>
                     </View>
@@ -154,16 +157,14 @@ export default function WorkoutPostDetailsModal({ visible, postId, onClose }: Pr
                             ) : null}
                         </ScrollView>
                     ) : null}
-                </View>
-            </View>
-        </Modal>
+                </>
+            )}
+        </SequencedBottomSheetModal>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
-    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.62)" },
-    dismissArea: { flex: 1 },
-    sheet: { maxHeight: "88%", minHeight: "60%", backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.border },
+    sheet: { width: "100%", maxHeight: "88%", minHeight: "60%", backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.border },
     handle: { width: 44, height: 4, borderRadius: 999, alignSelf: "center", marginTop: 10, backgroundColor: colors.border },
     header: { minHeight: 70, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: colors.border },
     headerCopy: { flex: 1, minWidth: 0 },

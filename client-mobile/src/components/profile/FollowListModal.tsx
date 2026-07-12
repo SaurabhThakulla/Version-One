@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
-    Modal,
     Text,
     TouchableOpacity,
     View,
@@ -21,6 +20,7 @@ import { queryKeys } from "../../hooks/queries/queryKeys";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import AvatarWithFrame from "./AvatarWithFrame";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
+import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 
 type Props = {
     visible: boolean;
@@ -110,10 +110,14 @@ export default function FollowListModal({
     const title = kind === "followers" ? "Followers" : "Following";
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.backdrop}>
-                <TouchableOpacity style={styles.dismissArea} activeOpacity={1} onPress={onClose} />
-                <View style={styles.sheet}>
+        <SequencedBottomSheetModal
+            visible={visible}
+            onClose={onClose}
+            sheetStyle={styles.sheet}
+            backdropColor="rgba(0,0,0,0.58)"
+        >
+            {(closeSheet) => (
+                <>
                     <View style={styles.handle} />
                     <View style={styles.header}>
                         <Text style={styles.title}>{title}</Text>
@@ -121,7 +125,7 @@ export default function FollowListModal({
                             accessibilityRole="button"
                             accessibilityLabel={`Close ${title}`}
                             style={styles.closeButton}
-                            onPress={onClose}
+                            onPress={closeSheet}
                         >
                             <Ionicons name="close" size={22} color={colors.text} />
                         </TouchableOpacity>
@@ -197,16 +201,15 @@ export default function FollowListModal({
                             onEndReachedThreshold={0.5}
                         />
                     )}
-                </View>
-            </View>
-        </Modal>
+                </>
+            )}
+        </SequencedBottomSheetModal>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
-    backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.58)" },
-    dismissArea: { flex: 1 },
     sheet: {
+        width: "100%",
         minHeight: "55%",
         maxHeight: "82%",
         backgroundColor: colors.background,
