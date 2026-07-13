@@ -438,26 +438,43 @@ export default function TaskScreen() {
         setPendingToggleIds(nextPendingToggleIds);
     }, []);
 
-    const handleCreateTask = async (title: string, _description: string) => {
+    const handleCreateTask = (title: string, _description: string) => {
         if (!title.trim() || !token) return;
 
-        const pendingId = `create-${Date.now()}`;
+        const taskTitle = title.trim();
+        const pendingId = `temp-${Date.now()}`;
+        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
+        const optimisticTask: Task = {
+            id: pendingId,
+            title: taskTitle,
+            status: false,
+            userId: userId ?? "",
+            createdAt: new Date().toISOString(),
+            completedAt: null,
+        };
 
-        try {
-            setMutatingTaskId(pendingId);
-            const response = await addTaskMutation.mutateAsync({
-                title: title.trim(),
-            });
-            if (response.success) {
-                setToastMsg(`Task "${title}" created.`);
-            } else {
-                setToastMsg(response.message || "Failed to create task");
+        queryClient.setQueryData<TasksResponse>(tasksQueryKey, (currentData) => ({
+            success: true,
+            message: currentData?.message ?? "Task created locally",
+            tasks: [...(currentData?.tasks ?? []), optimisticTask],
+        }));
+
+        void (async () => {
+            try {
+                const response = await addTaskMutation.mutateAsync({ title: taskTitle });
+                if (!response.success) {
+                    throw new Error(response.message || "Failed to create task");
+                }
+                setToastMsg(`Task "${taskTitle}" created.`);
+            } catch (error) {
+                queryClient.setQueryData<TasksResponse>(tasksQueryKey, (currentData) => ({
+                    success: currentData?.success ?? true,
+                    message: currentData?.message ?? "Task creation rolled back",
+                    tasks: (currentData?.tasks ?? []).filter((task) => task.id !== pendingId),
+                }));
+                setToastMsg(error instanceof Error ? error.message : "Failed to create task");
             }
-        } catch (error) {
-            setToastMsg("Failed to create task");
-        } finally {
-            setMutatingTaskId(null);
-        }
+        })();
     };
 
     const handleToggleTask = (taskToToggle: Task) => {
@@ -531,22 +548,32 @@ export default function TaskScreen() {
         setEditTitle(task.title);
     };
 
-    const handleSaveTask = async () => {
+    const handleSaveTask = () => {
         if (!editingTask || !editTitle.trim() || editTaskMutation.isPending) return;
-        try {
-            const response = await editTaskMutation.mutateAsync({
-                taskId: editingTask.id,
-                title: editTitle.trim(),
-            });
-            if (response.success) {
+        const originalTask = editingTask;
+        const nextTitle = editTitle.trim();
+        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
+
+        queryClient.setQueryData<TasksResponse>(tasksQueryKey, (currentData) =>
+            updateTaskInResponse(currentData, originalTask.id, (task) => ({ ...task, title: nextTitle }))
+        );
+        setEditingTask(null);
+
+        void (async () => {
+            try {
+                const response = await editTaskMutation.mutateAsync({
+                    taskId: originalTask.id,
+                    title: nextTitle,
+                });
+                if (!response.success) throw new Error(response.message || "Failed to update task");
                 setToastMsg("Task updated.");
-                setEditingTask(null);
-            } else {
-                setToastMsg(response.message || "Failed to update task");
+            } catch (error) {
+                queryClient.setQueryData<TasksResponse>(tasksQueryKey, (currentData) =>
+                    updateTaskInResponse(currentData, originalTask.id, () => originalTask)
+                );
+                setToastMsg(error instanceof Error ? error.message : "Failed to update task");
             }
-        } catch {
-            setToastMsg("Failed to update task");
-        }
+        })();
     };
 
     const handleOpenCalendar = () => {
@@ -569,29 +596,32 @@ export default function TaskScreen() {
         setIsCalendarVisible(false);
     };
 
-    const confirmDeleteTask = async () => {
+    const confirmDeleteTask = () => {
         if (!token || !pendingDelete) return;
 
         const taskToDelete = pendingDelete;
+        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
+        const previousData = queryClient.getQueryData<TasksResponse>(tasksQueryKey);
 
-        setMutatingTaskId(taskToDelete.id);
+        queryClient.setQueryData<TasksResponse>(tasksQueryKey, (currentData) => ({
+            success: currentData?.success ?? true,
+            message: currentData?.message ?? "Task deleted locally",
+            tasks: (currentData?.tasks ?? []).filter((task) => task.id !== taskToDelete.id),
+        }));
+        setPendingDelete(null);
 
-        try {
-            if (!taskToDelete.id.startsWith("temp-")) {
-                const response = await deleteTaskMutation.mutateAsync(taskToDelete.id);
-                if (!response.success) {
-                    setToastMsg(response.message || "Failed to delete task");
-                    return;
+        void (async () => {
+            try {
+                if (!taskToDelete.id.startsWith("temp-")) {
+                    const response = await deleteTaskMutation.mutateAsync(taskToDelete.id);
+                    if (!response.success) throw new Error(response.message || "Failed to delete task");
                 }
+                setToastMsg(`Task "${taskToDelete.title}" deleted.`);
+            } catch (error) {
+                if (previousData) queryClient.setQueryData(tasksQueryKey, previousData);
+                setToastMsg(error instanceof Error ? error.message : "Failed to delete task");
             }
-
-            setToastMsg(`Task "${taskToDelete.title}" deleted.`);
-        } catch (error) {
-            setToastMsg("Failed to delete task");
-        } finally {
-            setPendingDelete(null);
-            setMutatingTaskId(null);
-        }
+        })();
     };
 
 
@@ -760,6 +790,8 @@ export default function TaskScreen() {
                                 <Text
                                     style={[styles.filterChipText, selected && styles.filterChipTextActive]}
                                     numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.7}
                                     ellipsizeMode="tail"
                                 >
                                     {option.label}
@@ -771,11 +803,11 @@ export default function TaskScreen() {
 
                 <View style={styles.sectionHeaderRow}>
                     <View>
-                        <Text style={styles.sectionTitle}>
+                        <Text style={styles.sectionTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                             {taskFilter === "finished" ? "FINISHED" : taskFilter === "active" ? "ACTIVE" : "ANYTIME"}
                         </Text>
                     </View>
-                    <Text style={styles.sectionCount}>{completedCount}/{tasks.length}</Text>
+                    <Text style={styles.sectionCount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{completedCount}/{tasks.length}</Text>
                 </View>
             </View>
         );

@@ -390,7 +390,10 @@ TaskRouter.get("/get-tasks", async (req: Request, res: Response) => {
             db
             .select()
             .from(tasks)
-            .where(eq(tasks.userId, userId)),
+            .where(eq(tasks.userId, userId))
+            // Always return tasks in their creation order. Status changes must
+            // not reshuffle cards after an optimistic update is reconciled.
+            .orderBy(asc(tasks.createdAt), asc(tasks.id)),
             db
                 .select({
                     taskId: tasklogs.taskId,

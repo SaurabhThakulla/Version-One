@@ -224,7 +224,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     filterChip: {
-        minWidth: 92,
+        minWidth: 0,
         minHeight: 40,
         paddingHorizontal: 13,
         paddingVertical: 9,
@@ -242,6 +242,7 @@ export const styles = createThemedStyles((colors) => ({
 
     filterChipText: {
         flexShrink: 1,
+        minWidth: 0,
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 12,
