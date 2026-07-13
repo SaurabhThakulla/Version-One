@@ -1,7 +1,7 @@
 import { createThemedStyles } from "../styling/theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     Animated,
     Easing,
@@ -20,7 +20,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
 import { useHydrationQuery } from "../hooks/queries/useHydrationQuery";
-import { useWorkoutHistoryQuery } from "../hooks/queries/useWorkoutQuery";
 import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
@@ -35,7 +34,7 @@ type QuickActionModalProps = {
     onClose: () => void;
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
-    onOpenHome: () => void;
+    onOpenHabits: () => void;
     onOpenSteps: () => void;
     onOpenHydration: () => void;
     onOpenBarcodeScan: () => void;
@@ -76,15 +75,12 @@ const formatLiters = (milliliters: number) => {
 const formatScanCount = (count: number) =>
     `${count} scan${count === 1 ? "" : "s"} left`;
 
-const getSessionDateKey = (startedAt: string, finishedAt: string | null) =>
-    getLocalDateKey(new Date(finishedAt ?? startedAt));
-
 export default function QuickActionModal({
     visible,
     onClose,
     onOpenDiary,
     onOpenWorkout,
-    onOpenHome,
+    onOpenHabits,
     onOpenSteps,
     onOpenHydration,
     onOpenBarcodeScan,
@@ -96,7 +92,6 @@ export default function QuickActionModal({
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const hydrationQuery = useHydrationQuery();
-    const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const mealScanUsageQuery = useQuery({
         queryKey: ["meal-scan", "usage", todayDate],
         enabled: Boolean(token),
@@ -111,7 +106,6 @@ export default function QuickActionModal({
     const { refetch: refetchFoodDiary } = foodDiaryQuery;
     const { refetch: refetchNutritionSummary } = nutritionSummaryQuery;
     const { refetch: refetchHydration } = hydrationQuery;
-    const { refetch: refetchWorkoutHistory } = workoutHistoryQuery;
     const { refetch: refetchMealScanUsage } = mealScanUsageQuery;
     const [isClosing, setIsClosing] = useState(false);
     const [todaySteps, setTodaySteps] = useState(0);
@@ -183,14 +177,12 @@ export default function QuickActionModal({
         void refetchHydration();
         void refetchFoodDiary();
         void refetchNutritionSummary();
-        void refetchWorkoutHistory();
         void refetchMealScanUsage();
 
         const interval = setInterval(() => {
             void refetchHydration();
             void refetchFoodDiary();
             void refetchNutritionSummary();
-            void refetchWorkoutHistory();
             void refetchMealScanUsage();
         }, 15_000);
 
@@ -200,7 +192,6 @@ export default function QuickActionModal({
         refetchHydration,
         refetchMealScanUsage,
         refetchNutritionSummary,
-        refetchWorkoutHistory,
         visible,
     ]);
 
@@ -246,22 +237,6 @@ export default function QuickActionModal({
     const nutritionSummary = nutritionSummaryQuery.data;
     const hydration = hydrationQuery.data?.hydration;
     const mealScanUsage = mealScanUsageQuery.data?.data;
-    const sessionsToday = useMemo(
-        () =>
-            (workoutHistoryQuery.data?.sessions ?? []).filter(
-                (session) =>
-                    getSessionDateKey(session.startedAt, session.finishedAt) === todayDate
-            ),
-        [todayDate, workoutHistoryQuery.data?.sessions]
-    );
-    const workoutMinutesToday = sessionsToday.reduce(
-        (sum, session) => sum + Math.max(0, session.durationMinutes),
-        0
-    );
-    const workoutCaloriesToday = sessionsToday.reduce(
-        (sum, session) => sum + Math.max(0, session.caloriesBurned),
-        0
-    );
     const consumedCalories = nutritionSummary?.caloriesConsumed ?? 0;
     const calorieGoal = nutritionSummary?.calorieGoal ?? 0;
     const remainingCalories = Math.max(0, calorieGoal - consumedCalories);
@@ -347,16 +322,12 @@ export default function QuickActionModal({
             action: onOpenSteps,
         },
         {
-            title: "Exercise",
-            subtitle: sessionsToday.length > 0
-                ? `${workoutMinutesToday} min | ${workoutCaloriesToday} kcal`
-                : "Start your workout",
-            value: sessionsToday.length > 0
-                ? `${sessionsToday.length} done today`
-                : "Burn Some Calories",
-            icon: "flame",
+            title: "Your habits",
+            subtitle: "Daily habits and tasks",
+            value: "View habits",
+            icon: "checkbox-outline",
             color: colors.accent,
-            action: onOpenWorkout,
+            action: onOpenHabits,
         },
     ];
 
