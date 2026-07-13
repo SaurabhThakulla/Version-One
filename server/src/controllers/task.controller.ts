@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { category, tasklogs, tasks, users } from "../db/schema.js";
+import { tasklogs, tasks, users } from "../db/schema.js";
 import express from "express"
 import type { Request, Response } from "express"
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
@@ -17,7 +17,6 @@ const TASK_XP_COMPLETED_TASK_LIMIT = TASK_XP_DAILY_LIMIT / TASK_XP_AMOUNT;
 const loggedDatesQuerySchema = z.object({
     startDate: z.string().date(),
     endDate: z.string().date(),
-    categoryId: z.string().uuid().optional(),
 }).refine((query) => query.startDate <= query.endDate, {
     message: "Invalid date range",
 });
@@ -36,37 +35,14 @@ type TaskParams = {
     id: string
 }
 
-type TaskCategoryParams = {
-    categoryId: string
-}
-
 TaskRouter.post("/add-task",async (req: Request, res: Response) => {
     try {
         const parse = Task.parse(req.body)
-        const { title, description, categoryId } = parse;
+        const { title } = parse;
         const userId = req.userId!.id
-        const foundCategory = await db
-            .select()
-            .from(category)
-            .where(
-                and(
-                    eq(category.id, categoryId),
-                    eq(category.userid, userId)
-                )
-            );
-
-        const existingCategory = foundCategory[0];
-        if (!existingCategory) {
-            return res.status(404).json({
-                success: false,
-                message: "Category not found"
-            });
-        }
          await db.insert(tasks).values({
             title,
-            description: description ?? "",
             userId: userId,
-            categoryId
         })
         return res.status(201).json({
             success: true,
@@ -91,14 +67,14 @@ TaskRouter.post("/add-task",async (req: Request, res: Response) => {
 TaskRouter.put("/edit-task/:id", async (req: Request<TaskParams>, res: Response) => {
     try {
         const parse = EditTask.parse(req.body)
-        const { title, description } = parse
+        const { title } = parse
         const id = parseUuidParam(req.params.id);
         if (!id) {
             return res.status(400).json({ success: false, message: "Invalid id" });
         }
 
         const userId = req.userId!.id;
-        const updated = await db.update(tasks).set({ title, description }).where(
+        const updated = await db.update(tasks).set({ title }).where(
             and(
                 eq(tasks.userId, userId),
                 eq(tasks.id, id),
@@ -153,7 +129,6 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
             const [existing] = await tx
                 .select({
                     status: tasks.status,
-                    categoryId: tasks.categoryId,
                     title: tasks.title,
                 })
                 .from(tasks)
@@ -171,7 +146,6 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                         .from(tasklogs)
                         .where(and(
                             eq(tasklogs.userId, userId),
-                            eq(tasklogs.categoryId, existing.categoryId),
                             eq(tasklogs.taskId, id),
                             gte(tasklogs.createdAt, start),
                             lt(tasklogs.createdAt, end)
@@ -181,7 +155,6 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                     if (!existingLog) {
                         await tx.insert(tasklogs).values({
                             userId,
-                            categoryId: existing.categoryId,
                             taskId: id,
                             log: existing.title,
                             createdAt: getTaskLogTimestamp(dateKey),
@@ -195,7 +168,6 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                     .delete(tasklogs)
                     .where(and(
                         eq(tasklogs.userId, userId),
-                        eq(tasklogs.categoryId, existing.categoryId),
                         eq(tasklogs.taskId, id),
                         gte(tasklogs.createdAt, start),
                         lt(tasklogs.createdAt, end)
@@ -367,17 +339,10 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
 TaskRouter.get("/logged-dates", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        const { startDate, endDate, categoryId } = loggedDatesQuerySchema.parse(req.query);
+        const { startDate, endDate } = loggedDatesQuerySchema.parse(req.query);
         const { start } = getTaskDateRange(startDate);
         const { end } = getTaskDateRange(endDate);
-        const filters = categoryId
-            ? and(
-                eq(tasklogs.userId, userId),
-                eq(tasklogs.categoryId, categoryId),
-                gte(tasklogs.createdAt, start),
-                lt(tasklogs.createdAt, end)
-            )
-            : and(
+        const filters = and(
                 eq(tasklogs.userId, userId),
                 gte(tasklogs.createdAt, start),
                 lt(tasklogs.createdAt, end)
@@ -413,13 +378,8 @@ TaskRouter.get("/logged-dates", async (req: Request, res: Response) => {
     }
 });
 
-TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>, res: Response) => {
+TaskRouter.get("/get-tasks", async (req: Request, res: Response) => {
     try {
-        const categoryId = parseUuidParam(req.params.categoryId);
-        if (!categoryId) {
-            return res.status(400).json({ success: false, message: "Invalid id" });
-        }
-
         const userId = req.userId!.id;
         const dateKey = resolveDateKey(req.query.date);
         const currentDateKey = resolveDateKey(req.query.currentDate);
@@ -430,12 +390,7 @@ TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>
             db
             .select()
             .from(tasks)
-            .where(
-                and(
-                    eq(tasks.userId, userId),
-                    eq(tasks.categoryId, categoryId)
-                )
-            ),
+            .where(eq(tasks.userId, userId)),
             db
                 .select({
                     taskId: tasklogs.taskId,
@@ -444,7 +399,6 @@ TaskRouter.get("/get-tasks/:categoryId", async (req: Request<TaskCategoryParams>
                 .from(tasklogs)
                 .where(and(
                     eq(tasklogs.userId, userId),
-                    eq(tasklogs.categoryId, categoryId),
                     gte(tasklogs.createdAt, start),
                     lt(tasklogs.createdAt, end)
                 )),

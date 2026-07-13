@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test tests/workout-post.service.test.ts",
     "dev": "tsx watch --import ./src/instrument.ts src/server.ts",
     "build": "tsc",
     "start": "node --import ./dist/src/instrument.js dist/src/server.js",

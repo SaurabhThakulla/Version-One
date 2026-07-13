@@ -35,6 +35,8 @@ export type Post = {
     title: string;
     description: string;
     imageUrl: string | null;
+    postType: "community" | "workout";
+    workoutSummary: WorkoutPostSummary | null;
     userId: string;
     username: string;
     authorRole: UserRole | null;
@@ -62,6 +64,53 @@ export type PostsResponse = {
     hasNextPage: boolean;
 };
 
+export type WorkoutPostSummary = {
+    workoutTitle: string;
+    durationMinutes: number;
+    caloriesBurned: number;
+    totalSets: number;
+    totalVolume: number;
+    totalDistanceKm: number;
+    completedExerciseCount: number;
+};
+
+export type SharedWorkoutSet = {
+    id: string;
+    setNumber: number;
+    reps: number;
+    weight: number;
+    distanceKm: number;
+    durationMinutes: number;
+    completed: boolean;
+};
+
+export type SharedWorkoutExercise = {
+    id: string;
+    exerciseCatalogId: string | null;
+    trackingType: "strength" | "cardio";
+    title: string;
+    targetMuscle: string;
+    orderIndex: number;
+    sets: SharedWorkoutSet[];
+};
+
+export type SharedWorkoutSnapshot = {
+    workoutTitle: string;
+    category: string;
+    durationMinutes: number;
+    caloriesBurned: number;
+    totalSets: number;
+    totalReps: number;
+    totalVolume: number;
+    totalDistanceKm: number;
+    totalCardioMinutes: number;
+    completedExerciseCount: number;
+    finishedAt: string;
+    activityDate: string | null;
+    exercises: SharedWorkoutExercise[];
+    muscleGroups: Array<{ name: string; sets: number; volume: number }>;
+};
+
 export type PostFeed = "all" | "following";
 
 export type StreakStory = {
@@ -85,6 +134,20 @@ export type PostResponse = {
     success: boolean;
     message: string;
     userVoted?: boolean;
+    description?: string;
+};
+
+export type WorkoutPostShareResponse = {
+    success: boolean;
+    message: string;
+    postId: string | null;
+    alreadyShared: boolean;
+};
+
+export type WorkoutPostDetailsResponse = {
+    success: boolean;
+    message: string;
+    workout: SharedWorkoutSnapshot;
 };
 
 export type UserPostsResponse = {
@@ -150,6 +213,44 @@ export const addPost = async (token: string, data: PostPayload): Promise<PostRes
     const response = await api.post("/posts/add-post", data, {
         headers: { Authorization: `Bearer ${token}` },
     });
+    return response.data;
+};
+
+export const shareWorkoutToFeed = async (
+    token: string,
+    data: {
+        sessionId: string;
+        caption?: string;
+        image?: string;
+        mimeType?: string;
+    }
+): Promise<WorkoutPostShareResponse> => {
+    const response = await api.post("/posts/share-workout", data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const getWorkoutPostDetails = async (
+    token: string,
+    postId: string
+): Promise<WorkoutPostDetailsResponse> => {
+    const response = await api.get(`/posts/${postId}/workout-details`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const updateWorkoutPostCaption = async (
+    token: string,
+    postId: string,
+    caption: string
+): Promise<PostResponse> => {
+    const response = await api.patch(
+        `/posts/workout/${postId}/caption`,
+        { caption },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
     return response.data;
 };
 

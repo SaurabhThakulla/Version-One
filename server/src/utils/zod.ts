@@ -15,18 +15,11 @@ export const refreshTokenSchema = z.object({
     refreshToken: z.string().trim().min(1),
 })
 
-export const Category = z.object({
-    title:z.string().trim().min(2).max(20)
-})
-
 export const Task = z.object({
     title: z.string().trim().min(2).max(20),
-    description: z.string().trim().min(2).max(50).optional(), 
-    categoryId: z.string().uuid(),
 })
 export const EditTask = z.object({
     title: z.string().trim().min(2).max(20),
-    description: z.string().trim().min(2).max(50),
 })
 export const UpdateTask = z.object({
     status: z.boolean(),
@@ -55,3 +48,14 @@ export const Posts = z.object({
     image: z.string().trim().min(1).optional(),
     mimeType: z.string().trim().max(100).optional(),
 })
+
+export const WorkoutPostShare = z.object({
+    sessionId: z.string().uuid(),
+    caption: z.string().trim().max(500).optional(),
+    image: z.string().trim().min(1).optional(),
+    mimeType: z.string().trim().max(100).optional(),
+}).strict();
+
+export const WorkoutPostCaption = z.object({
+    caption: z.string().trim().max(500),
+}).strict();

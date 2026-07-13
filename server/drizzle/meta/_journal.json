@@ -393,6 +393,27 @@
       "when": 1783699201000,
       "tag": "0055_user_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1783785600000,
+      "tag": "0056_workout_feed_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1783785601000,
+      "tag": "0057_remove_task_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1783872000000,
+      "tag": "0058_exercise_gif",
+      "breakpoints": true
     }
   ]
 }

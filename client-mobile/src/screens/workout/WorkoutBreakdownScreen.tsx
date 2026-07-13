@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Animated,
@@ -27,6 +28,11 @@ import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
+import WorkoutShareModal from "../../components/workout/WorkoutShareModal";
+import { shareWorkoutToFeed } from "../../api/posts";
+import type { CreateActionImage } from "../../components/ui/CreateActionCard";
+import type { RootStackParamList } from "../../types/types";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -470,6 +476,8 @@ function SkeletonState() {
 
 export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
+    const route = useRoute<RouteProp<RootStackParamList, "WorkoutBreakdownScreen">>();
+    const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const historyQuery = useWorkoutHistoryQuery();
@@ -478,6 +486,10 @@ export default function WorkoutBreakdownScreen() {
     const [usingCache, setUsingCache] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
+    const [shareSession, setShareSession] = useState<CompletedWorkoutSession | null>(null);
+    const [sharingToFeed, setSharingToFeed] = useState(false);
+    const [shareError, setShareError] = useState<string | null>(null);
+    const promptedSessionRef = useRef<string | null>(null);
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
     const loading = historyQuery.isLoading && sessions.length === 0;
     const refreshing = historyQuery.isRefetching;
@@ -539,6 +551,26 @@ export default function WorkoutBreakdownScreen() {
     }, [historyQuery.error, historyQuery.isError]);
 
     useRefreshOnFocus(refreshHistory, Boolean(token));
+
+    useEffect(() => {
+        const completedSessionId = route.params?.completedSessionId;
+        if (
+            !route.params?.promptShare
+            || !completedSessionId
+            || promptedSessionRef.current === completedSessionId
+        ) {
+            return;
+        }
+
+        const completedSession = sessions.find((session) => session.id === completedSessionId);
+        if (!completedSession) return;
+
+        promptedSessionRef.current = completedSessionId;
+        if (!completedSession.sharedPostId) {
+            setShareError(null);
+            setShareSession(completedSession);
+        }
+    }, [route.params?.completedSessionId, route.params?.promptShare, sessions]);
 
     const analytics = useMemo(() => {
         const buckets = buildBuckets(sessions, timeframe);
@@ -612,6 +644,60 @@ export default function WorkoutBreakdownScreen() {
             ].join("\n"),
         });
     }, [analytics.latest]);
+
+    const openFeedShare = useCallback((session: CompletedWorkoutSession | null) => {
+        if (!session) return;
+        if (session.sharedPostId) {
+            setSavedMessage("Workout already shared to your feed");
+            setTimeout(() => setSavedMessage(null), 2200);
+            return;
+        }
+        setShareError(null);
+        setShareSession(session);
+    }, []);
+
+    const handleFeedShare = useCallback(async (
+        caption: string,
+        image: CreateActionImage | null
+    ) => {
+        if (!token || !shareSession || sharingToFeed) return;
+
+        setSharingToFeed(true);
+        setShareError(null);
+        try {
+            const response = await shareWorkoutToFeed(token, {
+                sessionId: shareSession.id,
+                caption,
+                ...(image ? { image: image.base64, mimeType: image.mimeType } : {}),
+            });
+            if (!response.success || !response.postId) {
+                setShareError(response.message || "Could not share workout");
+                return;
+            }
+
+            const nextSessions = sessions.map((session) =>
+                session.id === shareSession.id
+                    ? { ...session, sharedPostId: response.postId }
+                    : session
+            );
+            setSessions(nextSessions);
+            await AsyncStorage.setItem(cacheKey, JSON.stringify(nextSessions));
+            setShareSession(null);
+            setSavedMessage(response.alreadyShared
+                ? "Workout was already shared"
+                : "Workout shared to your feed");
+            setTimeout(() => setSavedMessage(null), 2400);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.history });
+        } catch (shareFailure) {
+            setShareError(shareFailure instanceof Error
+                ? shareFailure.message
+                : "Could not share workout");
+        } finally {
+            setSharingToFeed(false);
+        }
+    }, [cacheKey, queryClient, sessions, shareSession, sharingToFeed, token]);
 
     const handleSaveToHistory = useCallback(async () => {
         await AsyncStorage.setItem(cacheKey, JSON.stringify(sessions));
@@ -721,6 +807,20 @@ export default function WorkoutBreakdownScreen() {
                                     <Text style={styles.secondaryActionText}>Save History</Text>
                                 </TouchableOpacity>
                             </View>
+                            <TouchableOpacity
+                                style={styles.feedShareAction}
+                                disabled={!analytics.latest}
+                                onPress={() => openFeedShare(analytics.latest)}
+                            >
+                                <Ionicons
+                                    name={analytics.latest?.sharedPostId ? "checkmark-circle-outline" : "people-outline"}
+                                    size={17}
+                                    color={colors.accent}
+                                />
+                                <Text style={styles.feedShareActionText}>
+                                    {analytics.latest?.sharedPostId ? "Shared to Feed" : "Share to Feed"}
+                                </Text>
+                            </TouchableOpacity>
                         </View>
 
                         <View style={styles.summaryCard}>
@@ -832,6 +932,18 @@ export default function WorkoutBreakdownScreen() {
                                             {getCompletedAt(session).toLocaleDateString()} | {formatDuration(session.durationMinutes)} | {formatCompact(session.totalVolume)} kg
                                         </Text>
                                     </View>
+                                    <TouchableOpacity
+                                        style={styles.timelineShareButton}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={session.sharedPostId ? "Workout shared" : "Share workout to feed"}
+                                        onPress={() => openFeedShare(session)}
+                                    >
+                                        <Ionicons
+                                            name={session.sharedPostId ? "checkmark-circle" : "paper-plane-outline"}
+                                            size={18}
+                                            color={session.sharedPostId ? colors.success : colors.accent}
+                                        />
+                                    </TouchableOpacity>
                                 </View>
                             ))}
                             {analytics.visibleSessions.length === 0 && (
@@ -855,6 +967,18 @@ export default function WorkoutBreakdownScreen() {
                     </>
                 )}
             </SmoothScrollView>
+            <WorkoutShareModal
+                visible={Boolean(shareSession)}
+                session={shareSession}
+                loading={sharingToFeed}
+                error={shareError}
+                onClose={() => {
+                    if (sharingToFeed) return;
+                    setShareSession(null);
+                    setShareError(null);
+                }}
+                onShare={handleFeedShare}
+            />
         </SafeAreaView>
     );
 }

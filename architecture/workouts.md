@@ -56,6 +56,13 @@ impact summaries, and profile summaries.
 - Starting a session requires an owned split.
 - Finishing a session snapshots performed work, writes session exercises/sets,
   calculates totals, writes muscle impacts, and upserts daily summaries.
+- Completed history includes `sharedPostId` when a workout has already been
+  published to the feed.
+- Completing a workout navigates to the breakdown screen with the session ID and
+  opens one share prompt. Dismissing it leaves a manual `Share to Feed` action in
+  the breakdown/history UI, while system sharing remains separate.
+- Feed workout metrics are recalculated on the server from completed sets and
+  copied into the post; workout notes and unfinished sets are not shared.
 - Deleting a completed session reverses daily summary totals.
 
 ## Clients

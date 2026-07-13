@@ -3,9 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Keyboard,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
     ScrollView,
     StatusBar,
     Text,
@@ -35,6 +32,7 @@ import FoodDiaryOptionPicker, {
     FoodDiaryPickerOption,
 } from "../../components/foodDiary/FoodDiaryOptionPicker";
 import TopToast from "../../components/TopToast";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     FoodDiaryCustomMeal,
     FoodDiaryMeal,
@@ -68,13 +66,12 @@ import { colors, fonts, getStatusBarStyle, radii, spacing, type } from "../../st
 
 type Props = NativeStackScreenProps<RootStackParamList, "SelectMealScreen">;
 type MealType = FoodDiaryMeal["mealType"];
-type FoodTab = "all" | "recent" | "meals" | "recipes" | "foods";
+type FoodTab = "all" | "recent" | "recipes" | "foods";
 type ServingOptionPickerValue = string;
 
 const TABS: Array<{ key: FoodTab; label: string }> = [
     { key: "all", label: "All" },
     { key: "recent", label: "Recent" },
-    { key: "meals", label: "My Meals" },
     { key: "recipes", label: "My Recipes" },
     { key: "foods", label: "My Foods" },
 ];
@@ -192,9 +189,12 @@ const toRecentFoodResult = (meal: FoodDiaryMeal): FoodDiarySearchResult | null =
 
 export default function SelectMealScreen({ navigation, route }: Props) {
     const { mealType: initialMealType, diaryDate, initialTab = "all", initialQuery = "", autoSelectFoodId } = route.params;
+    const normalizedInitialTab: FoodTab = (initialTab as string) === "meals"
+        ? "recipes"
+        : initialTab;
     const queryClient = useQueryClient();
     const [selectedMealType, setSelectedMealType] = useState<MealType>(initialMealType);
-    const [activeTab, setActiveTab] = useState<FoodTab>(initialTab);
+    const [activeTab, setActiveTab] = useState<FoodTab>(normalizedInitialTab);
     const [searchValue, setSearchValue] = useState(initialQuery);
     const [hasFocusedSearch, setHasFocusedSearch] = useState(Boolean(initialQuery || autoSelectFoodId));
     const contentScrollRef = useRef<ScrollView>(null);
@@ -292,7 +292,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
             return 0;
         }
 
-        if (activeTab === "meals" || activeTab === "recipes") {
+        if (activeTab === "recipes") {
             return visibleMeals.length;
         }
 
@@ -822,15 +822,6 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     );
 
     const renderTabContent = () => {
-        if (activeTab === "meals") {
-            return renderMealCollection(
-                "My Meals",
-                "Saved combined meals",
-                "No saved meals yet",
-                "Create meals such as oats + banana + milk, then reuse them here."
-            );
-        }
-
         if (activeTab === "recipes") {
             return renderMealCollection(
                 "My Recipes",
@@ -1060,7 +1051,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                             setSearchValue(value);
                             setFeedback("");
                         }}
-                        placeholder={activeTab === "meals" || activeTab === "recipes"
+                        placeholder={activeTab === "recipes"
                             ? "Search saved meals"
                             : "Search any food..."}
                         placeholderTextColor={colors.textMuted}
@@ -1080,17 +1071,17 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 {renderTabContent()}
             </ScrollView>
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={selectedFood !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={closeFoodServingSelector}
+                onClose={closeFoodServingSelector}
+                sheetStyle={styles.modalCard}
+                containerStyle={styles.modalContainer}
+                backdropColor={colors.overlay}
+                position="center"
+                avoidKeyboard
             >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
+                {(closeSheet) => (
+                    <>
                         <View style={styles.modalHeader}>
                             <View style={styles.modalTitleCopy}>
                                 <Text style={styles.modalEyebrow}>Add to {MEAL_LABELS[selectedMealType]}</Text>
@@ -1114,7 +1105,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                                 accessibilityLabel="Close serving selector"
                                 style={styles.modalCloseButton}
                                 disabled={addFoodMutation.isPending}
-                                onPress={closeFoodServingSelector}
+                                onPress={closeSheet}
                             >
                                 <X color={colors.textSecondary} size={19} />
                             </TouchableOpacity>
@@ -1178,9 +1169,9 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                                 )}
                             </TouchableOpacity>
                         </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
@@ -1678,13 +1669,11 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 12,
         fontWeight: "700",
     },
-    modalBackdrop: {
-        flex: 1,
-        justifyContent: "center",
+    modalContainer: {
         padding: spacing.lg,
-        backgroundColor: colors.overlay,
     },
     modalCard: {
+        width: "100%",
         borderRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,

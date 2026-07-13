@@ -366,6 +366,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     timeframeSheet: {
+        width: "100%",
         paddingHorizontal: spacing.lg,
         paddingTop: spacing.md,
         paddingBottom: 28,
@@ -958,7 +959,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     editPreviewBanner: {
-        minHeight: 210,
+        minHeight: 14,
         justifyContent: "flex-end",
         backgroundColor: colors.elevated,
     },
@@ -976,7 +977,7 @@ export const styles = createThemedStyles((colors) => ({
 
     editPreviewBannerEmpty: {
         flex: 1,
-        minHeight: 210,
+        minHeight: 14,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -1031,8 +1032,8 @@ export const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         gap: 12,
         paddingHorizontal: 14,
-        paddingTop: 62,
-        paddingBottom: 14,
+        paddingTop: 50,
+        paddingBottom: 12,
     },
 
     editPreviewAvatarWrap: {

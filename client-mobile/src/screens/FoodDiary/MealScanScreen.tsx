@@ -3,8 +3,6 @@ import {
     ActivityIndicator,
     Image,
     Linking,
-    Modal,
-    Pressable,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -44,6 +42,7 @@ import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryM
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     colors,
     createThemedStyles,
@@ -806,15 +805,15 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 </View>
             )}
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={pendingScanImage !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={handleCloseHintPrompt}
+                onClose={handleCloseHintPrompt}
+                sheetStyle={styles.sheet}
+                containerStyle={styles.sheetContainer}
+                backdropColor={colors.overlay}
             >
-                <View style={styles.sheetBackdrop}>
-                    <Pressable style={StyleSheet.absoluteFill} onPress={handleCloseHintPrompt} />
-                    <View style={styles.sheet}>
+                {() => (
+                    <>
                         <View style={styles.sheetHandle} />
                         <Text style={styles.sheetEyebrow}>Optional context</Text>
                         <Text style={styles.sheetTitle}>Add a note for AI?</Text>
@@ -844,9 +843,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                 <Text style={styles.primaryButtonText}>Analyse</Text>
                             </TouchableOpacity>
                         </View>
-                    </View>
-                </View>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
@@ -1337,13 +1336,11 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
         textAlign: "center",
     },
-    sheetBackdrop: {
-        flex: 1,
-        justifyContent: "flex-end",
+    sheetContainer: {
         padding: spacing.lg,
-        backgroundColor: colors.overlay,
     },
     sheet: {
+        width: "100%",
         borderRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,

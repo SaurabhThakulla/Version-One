@@ -7,6 +7,7 @@ import {
     Modal,
     ActivityIndicator,
     ScrollView,
+    TextInput,
     useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,8 +20,6 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigation, useRoute } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/taskStyles";
@@ -30,11 +29,9 @@ import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import TopToast from "../../components/TopToast";
 import { useAuthStore } from "../../store/authStore";
-import { Category } from "../../api/categories";
 import { Task, type TasksResponse } from "../../api/tasks";
 import {
     getTaskLoggedDateScope,
-    useCategoriesQuery,
     useTaskLoggedDatesMonthQuery,
     useTasksQuery,
 } from "../../hooks/queries/useTasksQuery";
@@ -43,6 +40,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useAddTaskMutation,
     useDeleteTaskMutation,
+    useEditTaskMutation,
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
 import { colors } from "../../styling/theme";
@@ -50,7 +48,6 @@ import { useThemeStore } from "../../store/themeStore";
 import { getLocalDateKey } from "../../utils/date";
 import { syncLoggedDatesMonthCache } from "../../utils/loggedDatesCache";
 
-type NavigationProp = NativeStackNavigationProp<any>;
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 type TaskFilter = "all" | "active" | "finished";
 
@@ -73,6 +70,7 @@ type TaskRowProps = {
     item: Task;
     isMutating: boolean;
     onDelete: (taskId: string, taskTitle: string) => void;
+    onEdit: (task: Task) => void;
     onToggle: (task: Task) => void;
 };
 
@@ -174,7 +172,7 @@ const shiftMonth = (date: Date, numberOfMonths: number) =>
 const DEFAULT_TASK_ICON: IoniconName = "checkmark-done-outline";
 
 const getTaskIconName = (task: Task): IoniconName => {
-    const value = `${task.title} ${task.description ?? ""}`.toLowerCase();
+    const value = task.title.toLowerCase();
 
     for (const rule of ICON_RULES) {
         if (rule.keywords.some((keyword) => value.includes(keyword))) {
@@ -203,6 +201,7 @@ const TaskRow = memo(function TaskRow({
     item,
     isMutating,
     onDelete,
+    onEdit,
     onToggle,
 }: TaskRowProps) {
     useThemeStore((state) => state.scheme);
@@ -232,27 +231,26 @@ const TaskRow = memo(function TaskRow({
 
     return (
         <View style={styles.taskTimelineRow}>
-            <TouchableOpacity
-                style={[
-                    styles.checkButton,
-                    item.status && styles.checkButtonDone,
-                    isMutating && styles.checkButtonMuted,
-                ]}
-                onPress={handlePress}
-                disabled={isMutating || item.id.startsWith("temp-")}
-                activeOpacity={0.78}
-                accessibilityRole="button"
-                accessibilityLabel={item.status ? "Mark habit pending" : "Mark habit finished"}
-            >
-                <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
-                {item.status ? (
-                    <Animated.View style={animatedCheckStyle}>
-                        <Ionicons name="checkmark" size={19} color={colors.onAccent} />
-                    </Animated.View>
-                ) : null}
-            </TouchableOpacity>
-
             <View style={[styles.taskCard, item.status && styles.taskDone]}>
+                <TouchableOpacity
+                    style={[
+                        styles.checkButton,
+                        item.status && styles.checkButtonDone,
+                        isMutating && styles.checkButtonMuted,
+                    ]}
+                    onPress={handlePress}
+                    disabled={isMutating || item.id.startsWith("temp-")}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.status ? "Mark task pending" : "Mark task finished"}
+                >
+                    <Animated.View style={[styles.checkButtonFill, animatedFillStyle]} />
+                    {item.status ? (
+                        <Animated.View style={animatedCheckStyle}>
+                            <Ionicons name="checkmark" size={19} color={colors.onAccent} />
+                        </Animated.View>
+                    ) : null}
+                </TouchableOpacity>
                 <View style={styles.taskIconBox}>
                     <Ionicons
                         name={iconName}
@@ -282,11 +280,11 @@ const TaskRow = memo(function TaskRow({
 
                 <TouchableOpacity
                     style={styles.taskMoreButton}
-                    onPress={() => onDelete(item.id, item.title)}
+                    onPress={() => onEdit(item)}
                     disabled={isMutating}
                     activeOpacity={0.72}
                     accessibilityRole="button"
-                    accessibilityLabel="Delete habit"
+                    accessibilityLabel="Edit task"
                     hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                 >
                     <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
@@ -312,9 +310,6 @@ function TaskRowSkeleton() {
 }
 
 export default function TaskScreen() {
-    const navigation = useNavigation<NavigationProp>();
-    const route = useRoute<any>();
-    const categoryIdFromRoute = route.params?.categoryId;
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
     const queryClient = useQueryClient();
@@ -328,39 +323,34 @@ export default function TaskScreen() {
     );
     const [isCalendarVisible, setIsCalendarVisible] = useState(false);
     const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
-    const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(categoryIdFromRoute || null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+    const [editingTask, setEditingTask] = useState<Task | null>(null);
+    const [editTitle, setEditTitle] = useState("");
     const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
     const pendingToggleIdsRef = React.useRef<Set<string>>(new Set());
     const [pendingToggleIds, setPendingToggleIds] = useState<Set<string>>(() => new Set());
 
-    const categoriesQuery = useCategoriesQuery();
     const currentDateKey = useMemo(() => getLocalDateKey(today), [today]);
     const selectedDateKey = useMemo(() => getLocalDateKey(selectedDate), [selectedDate]);
     const visibleMonthKey = useMemo(
         () => getLocalDateKey(visibleCalendarMonth).slice(0, 7),
         [visibleCalendarMonth]
     );
-    const tasksQuery = useTasksQuery(selectedCategoryId, selectedDateKey, currentDateKey);
+    const tasksQuery = useTasksQuery(selectedDateKey, currentDateKey);
     const taskLoggedDatesQuery = useTaskLoggedDatesMonthQuery(
-        selectedCategoryId,
         visibleMonthKey,
         isCalendarVisible
     );
     const addTaskMutation = useAddTaskMutation();
     const updateTaskMutation = useUpdateTaskMutation();
     const deleteTaskMutation = useDeleteTaskMutation();
-    const categories = useMemo(function () {
-        return categoriesQuery.data?.categories ?? [];
-    }, [categoriesQuery.data?.categories]);
+    const editTaskMutation = useEditTaskMutation();
     const tasks = tasksQuery.data?.tasks ?? [];
-    const selectedCategory = categories.find((category: Category) => category.id === selectedCategoryId);
     const completedCount = tasks.filter((task) => task.status).length;
     const progressPercent = tasks.length > 0
         ? Math.round((completedCount / tasks.length) * 100)
         : 0;
-    const loadingCategories = categoriesQuery.isLoading;
     const loadingTasks = tasksQuery.isLoading;
     const weekDays = useMemo(
         () => getWeekDays(selectedDate, today),
@@ -369,7 +359,7 @@ export default function TaskScreen() {
     const headerTitle = getHeaderTitle(selectedDate, today);
     const headerDate = getHeaderDate(selectedDate);
     const datePillLabel = getDatePillLabel(selectedDate, today);
-    const canCreateTask = Boolean(token && selectedCategoryId);
+    const canCreateTask = Boolean(token);
     const highlightedTaskDateKeys = useMemo(() => {
         const dates = new Set(taskLoggedDatesQuery.data?.dates ?? []);
         if (completedCount > 0) {
@@ -393,26 +383,24 @@ export default function TaskScreen() {
         return tasks;
     }, [taskFilter, tasks]);
 
-    useRefreshOnFocus(categoriesQuery.refetch, Boolean(token));
-    useRefreshOnFocus(tasksQuery.refetch, Boolean(token && selectedCategoryId));
+    useRefreshOnFocus(tasksQuery.refetch, Boolean(token));
 
     useEffect(() => {
-        if (!selectedCategoryId || !userId || !tasksQuery.data) {
+        if (!userId || !tasksQuery.data) {
             return;
         }
 
         syncLoggedDatesMonthCache(
             queryClient,
-            queryKeys.tasks.loggedDatesMonth(selectedCategoryId, selectedDateKey.slice(0, 7)),
+            queryKeys.tasks.loggedDatesMonth(selectedDateKey.slice(0, 7)),
             userId,
-            getTaskLoggedDateScope(selectedCategoryId),
+            getTaskLoggedDateScope(),
             selectedDateKey,
             completedCount > 0
         );
     }, [
         completedCount,
         queryClient,
-        selectedCategoryId,
         selectedDateKey,
         tasksQuery.data,
         userId,
@@ -437,16 +425,6 @@ export default function TaskScreen() {
         return () => cancelAnimationFrame(frame);
     }, [screenWidth, selectedDateKey, weekDays]);
 
-    useEffect(() => {
-        if (selectedCategoryId && categories.some((category) => category.id === selectedCategoryId)) {
-            return;
-        }
-
-        if (categories.length > 0) {
-            setSelectedCategoryId(categories[0].id);
-        }
-    }, [categories, selectedCategoryId]);
-
     const setTaskTogglePending = useCallback((taskId: string, isPending: boolean) => {
         const nextPendingToggleIds = new Set(pendingToggleIdsRef.current);
 
@@ -460,8 +438,8 @@ export default function TaskScreen() {
         setPendingToggleIds(nextPendingToggleIds);
     }, []);
 
-    const handleCreateTask = async (title: string, description: string) => {
-        if (!title.trim() || !selectedCategoryId || !token) return;
+    const handleCreateTask = async (title: string, _description: string) => {
+        if (!title.trim() || !token) return;
 
         const pendingId = `create-${Date.now()}`;
 
@@ -469,26 +447,24 @@ export default function TaskScreen() {
             setMutatingTaskId(pendingId);
             const response = await addTaskMutation.mutateAsync({
                 title: title.trim(),
-                description: description.trim(),
-                categoryId: selectedCategoryId,
             });
             if (response.success) {
-                setToastMsg(`Habit "${title}" created.`);
+                setToastMsg(`Task "${title}" created.`);
             } else {
-                setToastMsg(response.message || "Failed to create habit");
+                setToastMsg(response.message || "Failed to create task");
             }
         } catch (error) {
-            setToastMsg("Failed to create habit");
+            setToastMsg("Failed to create task");
         } finally {
             setMutatingTaskId(null);
         }
     };
 
     const handleToggleTask = (taskToToggle: Task) => {
-        if (!token || !selectedCategoryId) return;
+        if (!token) return;
 
         if (taskToToggle.id.startsWith("temp-")) {
-            setToastMsg("Please wait for habit sync");
+            setToastMsg("Please wait for task sync");
             return;
         }
 
@@ -497,7 +473,7 @@ export default function TaskScreen() {
         }
 
         const nextStatus = !taskToToggle.status;
-        const tasksQueryKey = queryKeys.tasks.byCategory(selectedCategoryId, selectedDateKey);
+        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
 
         setTaskTogglePending(taskToToggle.id, true);
         void queryClient.cancelQueries({ queryKey: tasksQueryKey });
@@ -528,7 +504,7 @@ export default function TaskScreen() {
                             () => taskToToggle
                         )
                     );
-                    setToastMsg(response.message || "Failed to update habit");
+                    setToastMsg(response.message || "Failed to update task");
                 }
             } catch (error) {
                 queryClient.setQueryData<TasksResponse>(
@@ -539,7 +515,7 @@ export default function TaskScreen() {
                         () => taskToToggle
                     )
                 );
-                setToastMsg("Failed to update habit");
+                setToastMsg("Failed to update task");
             } finally {
                 setTaskTogglePending(taskToToggle.id, false);
             }
@@ -548,6 +524,29 @@ export default function TaskScreen() {
 
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
         setPendingDelete({ id: taskId, title: taskTitle });
+    };
+
+    const handleEditTask = (task: Task) => {
+        setEditingTask(task);
+        setEditTitle(task.title);
+    };
+
+    const handleSaveTask = async () => {
+        if (!editingTask || !editTitle.trim() || editTaskMutation.isPending) return;
+        try {
+            const response = await editTaskMutation.mutateAsync({
+                taskId: editingTask.id,
+                title: editTitle.trim(),
+            });
+            if (response.success) {
+                setToastMsg("Task updated.");
+                setEditingTask(null);
+            } else {
+                setToastMsg(response.message || "Failed to update task");
+            }
+        } catch {
+            setToastMsg("Failed to update task");
+        }
     };
 
     const handleOpenCalendar = () => {
@@ -581,14 +580,14 @@ export default function TaskScreen() {
             if (!taskToDelete.id.startsWith("temp-")) {
                 const response = await deleteTaskMutation.mutateAsync(taskToDelete.id);
                 if (!response.success) {
-                    setToastMsg(response.message || "Failed to delete habit");
+                    setToastMsg(response.message || "Failed to delete task");
                     return;
                 }
             }
 
-            setToastMsg(`Habit "${taskToDelete.title}" deleted.`);
+            setToastMsg(`Task "${taskToDelete.title}" deleted.`);
         } catch (error) {
-            setToastMsg("Failed to delete habit");
+            setToastMsg("Failed to delete task");
         } finally {
             setPendingDelete(null);
             setMutatingTaskId(null);
@@ -601,7 +600,7 @@ export default function TaskScreen() {
     const renderCreateButton = (openCreateModal: () => void) => {
         const handleOpenCreate = () => {
             if (!canCreateTask) {
-                setToastMsg("No task category available yet.");
+                setToastMsg("Tasks are not ready yet.");
                 return;
             }
 
@@ -614,9 +613,9 @@ export default function TaskScreen() {
                 onPress={handleOpenCreate}
                 activeOpacity={0.86}
                 accessibilityRole="button"
-                accessibilityLabel="Create a new habit"
+                accessibilityLabel="Create a new task"
             >
-                <Text style={styles.createHabitButtonText}>Create a New Habit</Text>
+                <Text style={styles.createHabitButtonText}>Create a New Task</Text>
             </TouchableOpacity>
         );
     };
@@ -624,7 +623,7 @@ export default function TaskScreen() {
     const renderListHeader = (openCreateModal: () => void) => {
         const handleOpenCreate = () => {
             if (!canCreateTask) {
-                setToastMsg("No task category available yet.");
+                setToastMsg("Tasks are not ready yet.");
                 return;
             }
 
@@ -635,18 +634,6 @@ export default function TaskScreen() {
             <View style={styles.listHeader}>
                 <View style={styles.topHeader}>
                     <View style={styles.headerLeft}>
-                        {categoryIdFromRoute ? (
-                            <TouchableOpacity
-                                style={styles.backButton}
-                                onPress={() => navigation.goBack()}
-                                activeOpacity={0.74}
-                                accessibilityRole="button"
-                                accessibilityLabel="Go back"
-                            >
-                                <Ionicons name="chevron-back" size={22} color={colors.text} />
-                            </TouchableOpacity>
-                        ) : null}
-
                         <View style={styles.headerCopy}>
                             <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">
                                 {headerTitle}
@@ -677,7 +664,7 @@ export default function TaskScreen() {
                             onPress={handleOpenCreate}
                             activeOpacity={0.82}
                             accessibilityRole="button"
-                            accessibilityLabel="Create a new habit"
+                            accessibilityLabel="Create a new task"
                         >
                             <Ionicons name="add" size={24} color={colors.onAccent} />
                         </TouchableOpacity>
@@ -761,7 +748,7 @@ export default function TaskScreen() {
                                 onPress={() => setTaskFilter(option.key)}
                                 activeOpacity={0.82}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${option.label} habits`}
+                                accessibilityLabel={`${option.label} tasks`}
                             >
                                 {option.key !== "all" ? (
                                     <Ionicons
@@ -787,11 +774,6 @@ export default function TaskScreen() {
                         <Text style={styles.sectionTitle}>
                             {taskFilter === "finished" ? "FINISHED" : taskFilter === "active" ? "ACTIVE" : "ANYTIME"}
                         </Text>
-                        {selectedCategory ? (
-                            <Text style={styles.sectionSubtitle} numberOfLines={1}>
-                                {selectedCategory.title}
-                            </Text>
-                        ) : null}
                     </View>
                     <Text style={styles.sectionCount}>{completedCount}/{tasks.length}</Text>
                 </View>
@@ -806,7 +788,7 @@ export default function TaskScreen() {
                     <View style={styles.emptyIconWrap}>
                         <Ionicons name="cloud-offline-outline" size={28} color={colors.textMuted} />
                     </View>
-                    <Text style={styles.emptyStateTitle}>Couldn't load habits</Text>
+                    <Text style={styles.emptyStateTitle}>Couldn't load tasks</Text>
                     <Text style={styles.emptyStateSubtitle}>
                         Reopen this screen to try again.
                     </Text>
@@ -825,10 +807,10 @@ export default function TaskScreen() {
         }
 
         const emptyCopy = taskFilter === "finished"
-            ? { title: "Nothing finished yet", subtitle: "Check off a habit and it'll show up here." }
+            ? { title: "Nothing finished yet", subtitle: "Check off a task and it'll show up here." }
             : taskFilter === "active"
-                ? { title: "All caught up", subtitle: "No active habits left for this day." }
-                : { title: "No habits here yet", subtitle: "Create your first habit to start building a routine." };
+                ? { title: "All caught up", subtitle: "No active tasks left for this day." }
+                : { title: "No tasks here yet", subtitle: "Create your first task to get started." };
 
         return (
             <View style={styles.emptyState}>
@@ -841,30 +823,23 @@ export default function TaskScreen() {
         );
     };
 
-    if (loadingCategories) {
-        return (
-            <SafeAreaView style={[styles.container, styles.centered]}>
-                <ActivityIndicator color={colors.accent} />
-            </SafeAreaView>
-        );
-    }
-
     return (
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <CreateActionCard
-                title="Create a New Habit"
-                description={`Add it to ${selectedCategory?.title ?? "today"}.`}
+                title="Create a New Task"
+                description="Add a task for today."
                 iconName="plus-circle-outline"
-                buttonText="Create Habit"
+                buttonText="Create Task"
                 eyebrow="Task Log"
-                helperText="Daily habit"
-                modalTitle="Create a New Habit"
-                titleLabel="Habit"
+                helperText="Daily task"
+                modalTitle="Create a New Task"
+                titleLabel="Task"
                 titlePlaceholder="Drink 8 cups of water"
-                descriptionLabel="Notes"
-                descriptionPlaceholder="Optional details"
+                descriptionLabel=""
+                descriptionPlaceholder=""
+                showDescription={false}
                 submitText="Create"
                 accentColor={colors.accent}
                 onCreate={handleCreateTask}
@@ -884,6 +859,7 @@ export default function TaskScreen() {
                                 item={item}
                                 isMutating={mutatingTaskId === item.id || pendingToggleIds.has(item.id)}
                                 onDelete={handleDeleteTask}
+                                onEdit={handleEditTask}
                                 onToggle={handleToggleTask}
                             />
                         )}
@@ -906,6 +882,48 @@ export default function TaskScreen() {
             />
 
             <Modal
+                visible={!!editingTask}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setEditingTask(null)}
+            >
+                <View style={styles.deleteBackdrop}>
+                    <View style={styles.deleteDialog}>
+                        <Text style={styles.deleteTitle}>Edit Task</Text>
+                        <TextInput
+                            value={editTitle}
+                            onChangeText={setEditTitle}
+                            placeholder="Task name"
+                            placeholderTextColor={colors.textMuted}
+                            style={{ color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, minHeight: 44, marginTop: 12 }}
+                        />
+                        <View style={styles.deleteActions}>
+                            <TouchableOpacity
+                                style={styles.deleteCancelButton}
+                                onPress={() => {
+                                    if (!editingTask) return;
+                                    setEditingTask(null);
+                                    void handleDeleteTask(editingTask.id, editingTask.title);
+                                }}
+                            >
+                                <Text style={[styles.deleteCancelText, { color: colors.danger }]}>Delete</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.deleteCancelButton} onPress={() => setEditingTask(null)}>
+                                <Text style={styles.deleteCancelText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.deleteConfirmButton}
+                                onPress={() => void handleSaveTask()}
+                                disabled={!editTitle.trim() || editTaskMutation.isPending}
+                            >
+                                <Text style={styles.deleteConfirmText}>{editTaskMutation.isPending ? "Saving..." : "Save"}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
                 visible={!!pendingDelete}
                 transparent
                 animationType="fade"
@@ -913,7 +931,7 @@ export default function TaskScreen() {
             >
                 <View style={styles.deleteBackdrop}>
                     <View style={styles.deleteDialog}>
-                        <Text style={styles.deleteTitle}>Delete Habit</Text>
+                        <Text style={styles.deleteTitle}>Delete Task</Text>
                         <Text style={styles.deleteMessage}>
                             Delete "{pendingDelete?.title}"?
                         </Text>

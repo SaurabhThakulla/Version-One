@@ -5,7 +5,6 @@ export const queryKeys = {
             return ["home", "summary", date ?? "today"] as const;
         },
     },
-    categories: ["categories"] as const,
     hydration: {
         all: ["hydration"] as const,
         byDate: function (date?: string | null) {
@@ -24,11 +23,11 @@ export const queryKeys = {
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {
         all: ["tasks"] as const,
-        byCategory: function (categoryId?: string | null, date?: string | null) {
-            return ["tasks", "category", categoryId ?? "none", date ?? "today"] as const;
+        byDate: function (date?: string | null) {
+            return ["tasks", "date", date ?? "today"] as const;
         },
-        loggedDatesMonth: function (categoryId?: string | null, monthKey?: string | null) {
-            return ["tasks", "logged-dates", categoryId ?? "all", monthKey ?? "current"] as const;
+        loggedDatesMonth: function (monthKey?: string | null) {
+            return ["tasks", "logged-dates", monthKey ?? "current"] as const;
         },
         summary: ["tasks", "summary"] as const,
     },

@@ -1,7 +1,9 @@
-import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean, index, primaryKey, check, date } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, timestamp, integer, boolean, index, uniqueIndex, primaryKey, check, date, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { workoutSessions } from "./workout.schema.js";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
+export const postType = pgEnum("post_type", ["community", "workout"]);
 
 export const users = pgTable("users", {
         id: uuid("id").primaryKey().defaultRandom(),
@@ -71,6 +73,11 @@ export const posts = pgTable("posts", {
         title: text("title").notNull(),
         description: text("description").notNull(),
         imageUrl: text("image_url"),
+        postType: postType("post_type").notNull().default("community"),
+        workoutSessionId: uuid("workout_session_id").references(() => workoutSessions.id, {
+            onDelete: "set null",
+        }),
+        workoutSnapshot: jsonb("workout_snapshot"),
         votes: integer("votes").notNull().default(0),
         createdAt: timestamp("created_at").defaultNow().notNull(),
         updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -79,6 +86,13 @@ export const posts = pgTable("posts", {
         index("posts_user_idx").on(table.userId),
         index("posts_created_at_idx").on(table.createdAt),
         index("posts_user_created_at_idx").on(table.userId, table.createdAt),
+        uniqueIndex("posts_workout_session_unique")
+            .on(table.workoutSessionId)
+            .where(sql`${table.workoutSessionId} IS NOT NULL`),
+        check(
+            "posts_workout_snapshot_required",
+            sql`${table.postType} <> 'workout' OR ${table.workoutSnapshot} IS NOT NULL`
+        ),
     ]
 );
 
@@ -143,37 +157,17 @@ export const userOwnedFrames = pgTable(
     ]
 );
 
-export const category = pgTable("category", {
-        id: uuid("category_id").primaryKey().defaultRandom(),
-        userid: uuid("user_id")
-            .references(() => users.id, { onDelete: "cascade" })
-            .notNull(),
-        title: text("title").notNull(),
-        createdAt: timestamp("created_at").notNull().defaultNow(),
-    },
-    (table) => [
-        index("category_user_idx").on(table.userid),
-        index("category_user_created_at_idx").on(table.userid, table.createdAt),
-    ]
-);
-
-
 export const tasks = pgTable("tasks", {
         id: uuid("task_id").primaryKey().defaultRandom(),
         userId: uuid("user_id")
             .references(() => users.id, { onDelete: "cascade" })
             .notNull(),
-        categoryId: uuid("category_id")
-            .references(() => category.id, { onDelete: "cascade" })
-            .notNull(),
         title: text("title").notNull(),
-        description: text("description").notNull(),
         status: boolean("done").default(false).notNull(),
         createdAt: timestamp("created_at").notNull().defaultNow(),
     },
     (table) => [
         index("tasks_user_idx").on(table.userId),
-        index("tasks_category_idx").on(table.categoryId),
         index("tasks_user_status_idx").on(table.userId, table.status),
     ]
 );
@@ -182,9 +176,6 @@ export const tasklogs = pgTable("tasklogs", {
     id: uuid("tasklog_id").primaryKey().defaultRandom(),
     userId: uuid("user_id")
         .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    categoryId: uuid("category_id")
-        .references(() => category.id, { onDelete: "cascade" }) 
         .notNull(),
     taskId: uuid("task_id")
         .references(() => tasks.id, { onDelete: "cascade" }) 

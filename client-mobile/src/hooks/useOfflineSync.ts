@@ -10,6 +10,11 @@ import {
 } from "../api/foodDiary";
 import { setHydrationGoal, updateHydration } from "../api/hydration";
 import {
+    finishWorkoutSession,
+    startWorkoutSession,
+    updateWorkoutSet,
+} from "../api/workout";
+import {
     FoodLogLocalRow,
     getUnsyncedFoodLogs,
     markFoodLogSynced,
@@ -24,6 +29,13 @@ import { queryKeys } from "./queries/queryKeys";
 import { useAdEligibility } from "./useAdEligibility";
 import { syncLoggedDatesMonthCache } from "../utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "../utils/xpReward";
+import {
+    getUnsyncedWorkoutCompletions,
+    markWorkoutCompletionSynced,
+    saveWorkoutCompletionSessionId,
+    subscribeOfflineWorkoutSync,
+    type OfflineWorkoutCompletionPayload,
+} from "../db/offlineWorkout";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -65,7 +77,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
     const isSyncingRef = useRef(false);
 
     const syncNow = useCallback(async () => {
-        if (!token || !userId || !isPremiumUser || !isOnline || isSyncingRef.current) {
+        if (!token || !userId || !isOnline || isSyncingRef.current) {
             return;
         }
 
@@ -73,9 +85,10 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
         setIsSyncing(true);
 
         try {
-            const hydrationLogs = await getUnsyncedHydrationLogs(userId);
-            const foodLogs = await getUnsyncedFoodLogs(userId);
-            const pendingCount = hydrationLogs.length + foodLogs.length;
+            const hydrationLogs = isPremiumUser ? await getUnsyncedHydrationLogs(userId) : [];
+            const foodLogs = isPremiumUser ? await getUnsyncedFoodLogs(userId) : [];
+            const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
+            const pendingCount = hydrationLogs.length + foodLogs.length + workoutCompletions.length;
 
             if (pendingCount === 0) {
                 return;
@@ -169,11 +182,51 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                 }
             }
 
+            for (const completion of workoutCompletions) {
+                try {
+                    const payload = JSON.parse(
+                        completion.payloadJson
+                    ) as OfflineWorkoutCompletionPayload;
+                    let sessionId = completion.serverSessionId ?? payload.sessionId;
+
+                    if (!sessionId) {
+                        const started = await startWorkoutSession(token, completion.splitId);
+                        sessionId = started.session.id;
+                        await saveWorkoutCompletionSessionId(
+                            completion.clientMutationId,
+                            sessionId
+                        );
+                    }
+
+                    for (const setUpdate of payload.setUpdates) {
+                        await updateWorkoutSet(token, setUpdate.id, {
+                            reps: setUpdate.reps,
+                            weight: setUpdate.weight,
+                            distanceKm: setUpdate.distanceKm,
+                            durationMinutes: setUpdate.durationMinutes,
+                        });
+                    }
+
+                    const response = await finishWorkoutSession(token, sessionId, {
+                        durationMinutes: payload.durationMinutes,
+                        localDate: payload.localDate,
+                        completedSetIds: payload.completedSetIds,
+                    });
+                    await markWorkoutCompletionSynced(completion.clientMutationId);
+                    applyXpRewardToProfileCache(queryClient, response.xpReward);
+                } catch (error) {
+                    console.warn("Workout offline sync failed:", error);
+                    hasSyncFailure = true;
+                    break;
+                }
+            }
+
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });
 
             if (!hasSyncFailure) {
                 onSyncComplete?.(pendingCount);
@@ -216,6 +269,10 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             void syncNow();
         }
     }, [isOnline, syncNow]);
+
+    useEffect(() => subscribeOfflineWorkoutSync(() => {
+        void syncNow();
+    }), [syncNow]);
 
     useEffect(() => {
         const subscription = AppState.addEventListener("change", (state) => {

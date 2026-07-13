@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     addTask,
     deleteTask,
+    editTask,
     TaskPayload,
     updateTask,
 } from "../../api/tasks";
@@ -79,5 +80,18 @@ export function useDeleteTaskMutation() {
         onSuccess: function () {
             invalidateTaskData(queryClient);
         },
+    });
+}
+
+export function useEditTaskMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (payload: { taskId: string; title: string }) =>
+            editTask(requireToken(token), payload.taskId, {
+                title: payload.title,
+            }),
+        onSuccess: () => invalidateTaskData(queryClient),
     });
 }

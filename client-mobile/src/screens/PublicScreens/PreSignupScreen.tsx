@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { RootStackParamList } from "../../types/types";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
+import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../../styling/theme";
 import type { ColorScheme } from "../../styling/theme";
@@ -51,7 +52,7 @@ type StepKey =
     | "building"
     | "ready";
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
-type SexKey = "male" | "female" | "other";
+type SexKey = "male" | "female" | "prefer not to say";
 type ActivityKey = "sedentary" | "light" | "moderate" | "very";
 type FitnessLevelKey = "beginner" | "intermediate" | "advanced";
 type WorkoutTypeKey =
@@ -121,7 +122,7 @@ const themeOptions: Array<{ key: ColorScheme; title: string; subtitle: string; i
 const sexOptions: Array<{ key: SexKey; title: string; subtitle: string; icon: IconName }> = [
     { key: "male", title: "Male", subtitle: "Used only for calorie estimates", icon: "male-outline" },
     { key: "female", title: "Female", subtitle: "Used only for calorie estimates", icon: "female-outline" },
-    { key: "other", title: "Other", subtitle: "Use a balanced estimate", icon: "person-outline" },
+    { key: "prefer not to say", title: "Prefer not to say", subtitle: "Use a balanced estimate", icon: "person-outline" },
 ];
 
 const goals: Array<{ key: GoalKey; title: string; subtitle: string; icon: IconName }> = [
@@ -143,7 +144,7 @@ const dietOptions: Array<{ key: DietKey; title: string; subtitle: string; icon: 
 ];
 
 const activityOptions: Array<{ key: ActivityKey; title: string; subtitle: string; icon: IconName }> = [
-    { key: "sedentary", title: "Sedentary", subtitle: "Mostly sitting day to day", icon: "desktop-outline" },
+    { key: "sedentary", title: "Not active", subtitle: "Mostly sitting day to day", icon: "desktop-outline" },
     { key: "light", title: "Lightly Active", subtitle: "Walks or light movement", icon: "walk-outline" },
     { key: "moderate", title: "Moderately Active", subtitle: "Training a few days per week", icon: "accessibility-outline" },
     { key: "very", title: "Very Active", subtitle: "Hard training or active work", icon: "barbell-outline" },
@@ -243,12 +244,12 @@ const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
     workoutShowcase: {
         label: "Goal organization",
         title: "Organize your goals",
-        subtitle: "Create categories and keep every task organized in one place.",
+        subtitle: "Create tasks and keep your daily priorities organized in one place.",
         image: onboardingCategoryTasksImage,
         icon: "grid-outline",
         metric: "2",
         metricLabel: "simple steps",
-        chips: ["Categories", "Tasks", "Habits"],
+        chips: ["Tasks", "Daily goals", "Progress"],
     },
     stepsShowcase: {
         label: "Quick actions",
@@ -632,6 +633,7 @@ export default function PreSignupScreen() {
     const reviewFade = useRef(new Animated.Value(1)).current;
     const buildingProgress = useRef(new Animated.Value(0)).current;
     const isAnimatingRef = useRef(false);
+    const onboardingStartedRef = useRef(false);
 
     const currentStep = steps[stepIndex];
     const visibleSteps = useMemo(() => getVisibleSteps(), []);
@@ -657,6 +659,17 @@ export default function PreSignupScreen() {
         inputRange: [0, 1],
         outputRange: ["8%", "100%"],
     });
+
+    useEffect(() => {
+        if (!onboardingStartedRef.current) {
+            onboardingStartedRef.current = true;
+            void logAnalyticsEvent("onboarding_started");
+        }
+        void logAnalyticsEvent("onboarding_step_viewed", {
+            step_number: currentVisibleIndex + 1,
+            step_name: currentStep,
+        });
+    }, [currentStep, currentVisibleIndex]);
 
     const planSummary = useMemo(() => {
         const effectiveActivity = activity ?? "moderate";
@@ -854,6 +867,9 @@ export default function PreSignupScreen() {
 
     const finishOnboarding = async () => {
         successHaptic();
+        void logAnalyticsEvent("onboarding_completed", {
+            step_count: visibleSteps.length,
+        });
         await saveLocalOnboardingPlan({
             ...planSummary,
             goal: primaryGoal ?? "healthy",
@@ -934,32 +950,10 @@ export default function PreSignupScreen() {
         </View>
     );
 
-    const renderWelcomeStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <View style={styles.welcomeHero}>
-                <View style={styles.welcomeLogoFrame}>
-                    <Image source={appLogo} style={styles.welcomeLogoImage} resizeMode="contain" />
-                </View>
-                <Text style={styles.welcomeTitle}>Fitness, nutrition, and habits in one calm place.</Text>
-                <Text style={styles.welcomeSubtitle}>
-                    Aurax.Fit helps you train, track meals, stay hydrated, build habits, scan food, and see real progress.
-                </Text>
-            </View>
-            <View style={styles.welcomeFeatureGrid}>
-                {[
-                    { label: "Workouts", icon: "barbell-outline" as IconName },
-                    { label: "Nutrition", icon: "restaurant-outline" as IconName },
-                    { label: "Hydration", icon: "water-outline" as IconName },
-                    { label: "Habits", icon: "calendar-outline" as IconName },
-                    { label: "Progress", icon: "analytics-outline" as IconName },
-                    { label: "Meal scanner", icon: "scan-outline" as IconName },
-                ].map((item) => (
-                    <View key={item.label} style={styles.welcomeFeature}>
-                        <Ionicons name={item.icon} size={18} color={colors.accent} />
-                        <Text style={styles.welcomeFeatureText}>{item.label}</Text>
-                    </View>
-                ))}
-            </View>
+    const renderWelcomeStep = (_index: number) => (
+        <View style={[styles.screenBlock, styles.welcomeScreenBlock]}>
+            <Image source={appLogo} style={styles.welcomeLogoImage} resizeMode="contain" />
+            <Text style={styles.welcomeBrand}>Aurax.Fit</Text>
         </View>
     );
 
@@ -1559,18 +1553,29 @@ export default function PreSignupScreen() {
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
-            <View style={styles.topBar}>
-                <TouchableOpacity style={[styles.backButton, currentVisibleIndex === 0 && styles.hiddenButton]} disabled={currentVisibleIndex === 0} onPress={goBack}>
-                    <Ionicons name="chevron-back" size={20} color={colors.text} />
-                </TouchableOpacity>
-                <AuraxFitLogo />
-                <View style={styles.topSpacer} />
-            </View>
-            <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} bounces={false}>
-                <View style={styles.transitionHost}>
+            {currentStep !== "welcome" ? (
+                <View style={styles.topBar}>
+                    <TouchableOpacity style={[styles.backButton, currentVisibleIndex === 0 && styles.hiddenButton]} disabled={currentVisibleIndex === 0} onPress={goBack}>
+                        <Ionicons name="chevron-back" size={20} color={colors.text} />
+                    </TouchableOpacity>
+                    <AuraxFitLogo />
+                    <View style={styles.topSpacer} />
+                </View>
+            ) : null}
+            <ScrollView
+                ref={scrollRef}
+                contentContainerStyle={[
+                    styles.scrollContent,
+                    currentStep === "welcome" && styles.welcomeScrollContent,
+                ]}
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+            >
+                <View style={[styles.transitionHost, currentStep === "welcome" && styles.welcomeTransitionHost]}>
                     <Animated.View
                         style={[
                             styles.transitionLayer,
+                            currentStep === "welcome" && styles.welcomeTransitionLayer,
                             {
                                 opacity: incomingOpacity,
                                 transform: [{ translateY: incomingTranslate }],
@@ -1583,7 +1588,9 @@ export default function PreSignupScreen() {
             </ScrollView>
             {showBottomBar ? (
                 <View style={styles.bottomBar}>
-                    <StepRail currentStep={currentStep} visibleSteps={visibleSteps} />
+                    {currentStep !== "welcome" ? (
+                        <StepRail currentStep={currentStep} visibleSteps={visibleSteps} />
+                    ) : null}
                     <TouchableOpacity
                         activeOpacity={0.9}
                         style={[styles.ctaButton, !canContinue && styles.ctaButtonDisabled]}
@@ -1591,7 +1598,9 @@ export default function PreSignupScreen() {
                         disabled={!canContinue}
                     >
                         <Text style={[styles.ctaText, !canContinue && styles.ctaTextDisabled]}>{ctaLabel}</Text>
-                        <Ionicons name="arrow-forward" size={21} color={canContinue ? colors.onAccent : colors.textMuted} />
+                        {currentStep !== "welcome" ? (
+                            <Ionicons name="arrow-forward" size={21} color={canContinue ? colors.onAccent : colors.textMuted} />
+                        ) : null}
                     </TouchableOpacity>
                     {currentStep === "whyAuraFix" ? (
                         <View style={styles.freeBottomCopy}>
@@ -1648,6 +1657,9 @@ const styles = createThemedStyles((colors) => ({
     transitionHost: { position: "relative", overflow: "hidden" },
     transitionLayer: { width: "100%" },
     screenBlock: { paddingTop: 6 },
+    welcomeScrollContent: { flexGrow: 1 },
+    welcomeTransitionHost: { flex: 1 },
+    welcomeTransitionLayer: { flex: 1 },
     headerBlock: { marginBottom: 14 },
     eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
     eyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 9, lineHeight: 13, letterSpacing: 2, textTransform: "uppercase" },
@@ -1839,17 +1851,9 @@ const styles = createThemedStyles((colors) => ({
     themeChoiceSubtitle: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
     themeChoiceSubtitleSelected: { color: colors.textSoft },
 
-    welcomeHero: { borderRadius: 22, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "flex-start", paddingHorizontal: 18, paddingVertical: 24, marginBottom: 14 },
-    welcomeOrb: { width: 76, height: 76, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.12)", marginBottom: 16 },
-    welcomeLogoFrame: { width: 84, height: 84, borderRadius: 28, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.card, overflow: "hidden", marginBottom: 10 },
-    welcomeLogoImage: { width: "100%", height: "100%" },
-    welcomeTitle: { marginTop: 18, color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 31, textAlign: "center", letterSpacing: 0 },
-    welcomeSubtitle: { marginTop: 10, color: colors.textSoft, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, textAlign: "center" },
-    welcomePreviewFrame: { width: "78%", height: 228, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden", marginTop: 18, shadowColor: colors.accent, shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
-    welcomePreviewImage: { width: "100%", height: "100%" },
-    welcomeFeatureGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    welcomeFeature: { width: "48%", minHeight: 56, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12 },
-    welcomeFeatureText: { flex: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 11, lineHeight: 15 },
+    welcomeScreenBlock: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 0 },
+    welcomeLogoImage: { width: 116, height: 116 },
+    welcomeBrand: { marginTop: 18, color: colors.text, fontFamily: fonts.display, fontSize: 34, lineHeight: 42, textAlign: "center" },
 
     multiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9, paddingTop: 28 },
     multiTile: { width: "48%", minHeight: 82, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.035)", padding: 11, alignItems: "center", justifyContent: "center", gap: 8 },

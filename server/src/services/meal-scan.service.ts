@@ -8,7 +8,7 @@ import { logWarning } from "../utils/logger.js";
 
 // Meal scanning is capped per user-local calendar day.
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
-const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 1;
+const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 2;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
 const DEFAULT_AI_TIMEOUT_MS = 20000;

@@ -774,6 +774,12 @@ export default createThemedStyles((colors) => {
         borderWidth: 1,
         borderColor: diaryColors.border,
     },
+    sequencedModalContainer: {
+        padding: spacing.lg,
+    },
+    sequencedModalCard: {
+        width: "100%",
+    },
 
     modalHeader: {
         flexDirection: "row",

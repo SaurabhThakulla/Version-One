@@ -3,9 +3,7 @@ import api from "./axios";
 export type Task = {
     id: string;
     title: string;
-    description?: string;
     status: boolean;
-    categoryId: string;
     userId: string;
     createdAt?: string;
     completedAt?: string | null;
@@ -13,8 +11,6 @@ export type Task = {
 
 export type TaskPayload = {
     title: string;
-    description?: string;
-    categoryId: string;
 };
 
 export type TasksResponse = {
@@ -38,11 +34,10 @@ export type TaskLoggedDatesResponse = {
 
 export const getTasks = async (
     token: string,
-    categoryId: string,
     date?: string,
     currentDate?: string
 ): Promise<TasksResponse> => {
-    const response = await api.get(`/tasks/get-tasks/${categoryId}`, {
+    const response = await api.get("/tasks/get-tasks", {
         headers: { Authorization: `Bearer ${token}` },
         params: date ? { date, currentDate } : undefined,
     });
@@ -53,14 +48,12 @@ export const getTaskLoggedDates = async (
     token: string,
     startDate: string,
     endDate: string,
-    categoryId?: string | null
 ): Promise<TaskLoggedDatesResponse> => {
     const response = await api.get("/tasks/logged-dates", {
         headers: { Authorization: `Bearer ${token}` },
         params: {
             startDate,
             endDate,
-            ...(categoryId ? { categoryId } : {}),
         },
     });
 
@@ -82,6 +75,17 @@ export const updateTask = async (
     currentDate?: string
 ): Promise<TaskResponse> => {
     const response = await api.put(`/tasks/update-task/${taskId}`, { status, date, currentDate }, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const editTask = async (
+    token: string,
+    taskId: string,
+    data: { title: string }
+): Promise<TaskResponse> => {
+    const response = await api.put(`/tasks/edit-task/${taskId}`, data, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

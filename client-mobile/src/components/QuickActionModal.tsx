@@ -161,20 +161,20 @@ export default function QuickActionModal({
         backdropOpacity.setValue(0);
         sheetTranslateY.setValue(280);
 
-        Animated.parallel([
+        Animated.timing(sheetTranslateY, {
+            toValue: 0,
+            duration: 260,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+        }).start(({ finished }) => {
+            if (!finished) return;
             Animated.timing(backdropOpacity, {
                 toValue: 1,
-                duration: 190,
+                duration: 150,
                 easing: Easing.out(Easing.cubic),
                 useNativeDriver: true,
-            }),
-            Animated.timing(sheetTranslateY, {
-                toValue: 0,
-                duration: 260,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-        ]).start();
+            }).start();
+        });
     }, [backdropOpacity, sheetTranslateY, visible]);
 
     useEffect(() => {
@@ -220,22 +220,21 @@ export default function QuickActionModal({
 
         setIsClosing(true);
 
-        Animated.parallel([
-            Animated.timing(backdropOpacity, {
-                toValue: 0,
-                duration: 170,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
+        Animated.timing(backdropOpacity, {
+            toValue: 0,
+            duration: 120,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: true,
+        }).start(() => {
             Animated.timing(sheetTranslateY, {
                 toValue: 280,
                 duration: 220,
                 easing: Easing.in(Easing.cubic),
                 useNativeDriver: true,
-            }),
-        ]).start(() => {
-            onClose();
-            afterClose?.();
+            }).start(() => {
+                onClose();
+                afterClose?.();
+            });
         });
     };
 
