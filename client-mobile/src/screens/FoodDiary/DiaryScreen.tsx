@@ -862,11 +862,9 @@ const DiaryScreen: React.FC = () => {
                                                     <MealIcon color={colors.textMuted} size={17} />
                                                 </View>
                                                 <View style={styles.emptyMealCopy}>
-                                                    <Text style={styles.mealTitle}>{section.title}</Text>
-                                                    <Text style={styles.mealHelper}>
-                                                        Nothing logged - {formatRoundedNumber(section.recommendedCalories)} kcal
+                                                    <Text style={[styles.mealTitle, styles.emptyMealTitle]}>
+                                                        {section.title}
                                                     </Text>
-                                                    <Text style={styles.mealHelper}>recommended</Text>
                                                 </View>
                                             </View>
 
