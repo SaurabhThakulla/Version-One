@@ -29,6 +29,7 @@ import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 import WorkoutShareModal from "../../components/workout/WorkoutShareModal";
+import TopToast from "../../components/TopToast";
 import { shareWorkoutToFeed } from "../../api/posts";
 import type { CreateActionImage } from "../../components/ui/CreateActionCard";
 import type { RootStackParamList } from "../../types/types";
@@ -709,6 +710,10 @@ export default function WorkoutBreakdownScreen() {
 
     return (
         <SafeAreaView style={styles.root}>
+            <TopToast
+                message={savedMessage}
+                onHide={() => setSavedMessage(null)}
+            />
             <View style={styles.backgroundGlowTop} />
             <View style={styles.backgroundGlowBottom} />
             <View style={styles.header}>
@@ -772,8 +777,6 @@ export default function WorkoutBreakdownScreen() {
                 {error && sessions.length > 0 && (
                     <Text style={styles.inlineError}>Refresh unavailable. Cached history is still visible.</Text>
                 )}
-                {savedMessage && <Text style={styles.savedMessage}>{savedMessage}</Text>}
-
                 {loading ? (
                     <SkeletonState />
                 ) : sessions.length === 0 ? (
