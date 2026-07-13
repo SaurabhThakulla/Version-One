@@ -38,10 +38,10 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     </View>
 
                     <View style={styles.brandCopy}>
-                        <Text style={styles.brandName} numberOfLines={1} ellipsizeMode="tail">
+                        <Text style={styles.brandName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} ellipsizeMode="tail">
                             Aurax.Fit
                         </Text>
-                        <Text style={styles.headerHeading} numberOfLines={1} ellipsizeMode="tail">
+                        <Text style={styles.headerHeading} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} ellipsizeMode="tail">
                             Welcome {firstName}
                         </Text>
                     </View>
@@ -53,7 +53,7 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
                     <Ionicons name="gift-outline" size={18} color={colors.accent} />
-                    <Text style={styles.shopText} numberOfLines={1} ellipsizeMode="tail">
+                    <Text style={styles.shopText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} ellipsizeMode="tail">
                         Rewards
                     </Text>
                 </TouchableOpacity>
@@ -83,13 +83,17 @@ const styles = createThemedStyles((colors) => ({
         gap: spacing.md,
     },
     logoFrame: {
-        width: 50,
-        height: 50,
+        flexShrink: 0,
+        minWidth: 42,
+        minHeight: 42,
+        maxWidth: 50,
+        aspectRatio: 1,
         borderRadius: radii.pill,
         overflow: "hidden",
     },
     logoImage: { width: "100%", height: "100%" },
     headerHeading: {
+        minWidth: 0,
         color: colors.text,
         fontFamily: fonts.heading,
         fontSize: 15,
@@ -108,6 +112,7 @@ const styles = createThemedStyles((colors) => ({
     },
     notificationButton: {
         flexShrink: 0,
+        maxWidth: "42%",
         minHeight: 42,
         borderRadius: radii.button,
         borderWidth: 1,
@@ -147,6 +152,7 @@ const styles = createThemedStyles((colors) => ({
         opacity: 0.95,
     },
     shopText: {
+        minWidth: 0,
         color: colors.accent,
         marginLeft: spacing.sm,
         fontFamily: fonts.labelStrong,

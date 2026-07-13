@@ -45,7 +45,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     activeNavItem: {
-        backgroundColor: colors.accentSoft,
+        backgroundColor: "transparent",
     },
 
     pressedItem: {
@@ -62,11 +62,12 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     activeIconWrap: {
-        width: 29,
-        height: 29,
+        width: 34,
+        height: 34,
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
+        backgroundColor: colors.accentSoft,
     },
 
     activeText: {

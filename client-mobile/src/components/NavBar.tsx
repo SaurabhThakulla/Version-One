@@ -166,6 +166,8 @@ export default function BottomNavbar({
                             <Text
                                 style={isActive ? styles.activeText : styles.inactiveText}
                                 numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.7}
                                 ellipsizeMode="tail"
                             >
                                 {item.label}

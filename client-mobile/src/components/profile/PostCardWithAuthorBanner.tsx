@@ -165,25 +165,25 @@ export default function PostCardWithAuthorBanner({
                 <View style={styles.workoutSummary}>
                     <View style={styles.workoutMetrics}>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Time</Text>
-                            <Text style={styles.workoutMetricValue}>{workoutSummary.durationMinutes} min</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Time</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.durationMinutes} min</Text>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Volume</Text>
-                            <Text style={styles.workoutMetricValue}>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Volume</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
                                 {workoutSummary.totalVolume.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
                             </Text>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Calories</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Calories</Text>
                             <View style={styles.workoutMetricValueRow}>
                                 <Ionicons name="flame" size={18} color="#F5C542" />
-                                <Text style={styles.workoutMetricValue}>{workoutSummary.caloriesBurned}</Text>
+                                <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.caloriesBurned}</Text>
                             </View>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Exercises</Text>
-                            <Text style={styles.workoutMetricValue}>{workoutSummary.completedExerciseCount}</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.62}>Exercises</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.completedExerciseCount}</Text>
                         </View>
                         <TouchableOpacity
                             style={styles.seeMoreButton}
@@ -378,13 +378,14 @@ const styles = createThemedStyles((colors) => ({
     workoutMetrics: {
         flexDirection: "row",
         alignItems: "flex-end",
-        gap: 12,
+        gap: 8,
     },
     workoutMetric: {
         flex: 1,
         minWidth: 0,
     },
     workoutMetricValue: {
+        minWidth: 0,
         marginTop: 5,
         color: colors.text,
         fontFamily: fonts.body,
@@ -392,18 +393,22 @@ const styles = createThemedStyles((colors) => ({
         lineHeight: 21,
     },
     workoutMetricLabel: {
+        minWidth: 0,
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 11,
     },
     workoutMetricValueRow: {
+        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
     },
     seeMoreButton: {
-        width: 38,
-        height: 38,
+        flexShrink: 0,
+        minWidth: 38,
+        minHeight: 38,
+        aspectRatio: 1,
         borderRadius: 19,
         borderWidth: 2,
         borderColor: colors.borderStrong,

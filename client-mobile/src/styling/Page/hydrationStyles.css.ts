@@ -68,23 +68,6 @@ export const styles = createThemedStyles((colors) => ({
         ...type.heading,
         color: colors.text,
     },
-    statusPill: {
-        minWidth: 82,
-        minHeight: 34,
-        borderRadius: 17,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-    },
-    statusPillText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-    },
     heroCard: {
         borderRadius: radii.card,
         padding: spacing.lg,
