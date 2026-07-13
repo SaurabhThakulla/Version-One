@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
-    Modal,
-    Pressable,
     ScrollView,
     Text,
     TextInput,
@@ -12,9 +10,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { Image as ExpoImage, type ImageSource } from "expo-image";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { WorkoutCatalogExercise, WorkoutExercise } from "../../api/workout";
 import {
     useCreateWorkoutExerciseMutation,
@@ -46,6 +46,22 @@ type RouteParams = {
 type ExerciseInstruction = {
     overview: string;
     steps: string[];
+};
+
+type ExerciseDemoState = "idle" | "loading" | "success" | "unavailable" | "error";
+
+const getExerciseDemoErrorState = (message: string): ExerciseDemoState => {
+    if (/\b404\b|not available|not found/i.test(message)) {
+        return "unavailable";
+    }
+    return "error";
+};
+
+const getExerciseDemoMessage = (state: ExerciseDemoState) => {
+    if (state === "unavailable") {
+        return "Demonstration is not available for this exercise.";
+    }
+    return "Could not load the exercise demonstration.";
 };
 
 function getPrimaryTarget(exercise: WorkoutCatalogExercise) {
@@ -133,6 +149,28 @@ export default function AddExerciseScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isAdding, setIsAdding] = useState(false);
     const [detailExercise, setDetailExercise] = useState<WorkoutCatalogExercise | null>(null);
+    const [demoState, setDemoState] = useState<ExerciseDemoState>("idle");
+    const [demoSource, setDemoSource] = useState<ImageSource | null>(null);
+    const openExerciseDescription = useCallback((exercise: WorkoutCatalogExercise) => {
+        if (exercise.workoutGif) {
+            setDemoSource({ uri: exercise.workoutGif, isAnimated: true });
+            setDemoState("loading");
+        } else {
+            setDemoSource(null);
+            setDemoState("unavailable");
+        }
+        setDetailExercise(exercise);
+    }, []);
+
+    const cancelExerciseDemo = useCallback(() => {
+        setDemoSource(null);
+        setDemoState("idle");
+    }, []);
+
+    const closeExerciseDescription = useCallback(() => {
+        cancelExerciseDemo();
+        setDetailExercise(null);
+    }, [cancelExerciseDemo]);
 
     useRefreshOnFocus(catalogQuery.refetch, Boolean(token));
     useRefreshOnFocus(splitQuery.refetch, Boolean(token && params.splitId));
@@ -536,7 +574,7 @@ export default function AddExerciseScreen() {
                                 <TouchableOpacity
                                     activeOpacity={0.82}
                                     style={styles.detailIconButton}
-                                    onPress={() => setDetailExercise(item)}
+                                    onPress={() => openExerciseDescription(item)}
                                 >
                                     <Ionicons name="information-circle-outline" size={22} color={colors.accent} />
                                 </TouchableOpacity>
@@ -575,15 +613,15 @@ export default function AddExerciseScreen() {
                 </TouchableOpacity>
             </View>
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={Boolean(detailExercise)}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setDetailExercise(null)}
+                onClose={closeExerciseDescription}
+                onCloseStart={cancelExerciseDemo}
+                sheetStyle={styles.detailSheet}
+                backdropColor={colors.overlaySoft}
             >
-                <View style={styles.detailModalRoot}>
-                    <Pressable style={styles.detailBackdrop} onPress={() => setDetailExercise(null)} />
-                    <View style={styles.detailSheet}>
+                {(closeSheet) => (
+                    <>
                         <View style={styles.detailHandle} />
                         <View style={styles.detailHeaderRow}>
                             <View style={styles.detailHeaderCopy}>
@@ -595,7 +633,7 @@ export default function AddExerciseScreen() {
                             <TouchableOpacity
                                 activeOpacity={0.82}
                                 style={styles.detailCloseButton}
-                                onPress={() => setDetailExercise(null)}
+                                onPress={closeSheet}
                             >
                                 <Ionicons name="close" size={20} color={colors.text} />
                             </TouchableOpacity>
@@ -606,6 +644,45 @@ export default function AddExerciseScreen() {
                             contentContainerStyle={styles.detailScrollContent}
                             showsVerticalScrollIndicator={false}
                         >
+                            <View style={styles.demoContainer}>
+                                {demoSource && (demoState === "loading" || demoState === "success") ? (
+                                    <ExpoImage
+                                        source={demoSource}
+                                        style={styles.demoImage}
+                                        contentFit="contain"
+                                        cachePolicy="none"
+                                        autoplay
+                                        accessible
+                                        accessibilityLabel={`${detailExercise?.name ?? "Exercise"} exercise demonstration`}
+                                        onLoad={() => setDemoState("success")}
+                                        onError={(event) => {
+                                            setDemoSource(null);
+                                            setDemoState(getExerciseDemoErrorState(event.error));
+                                        }}
+                                    />
+                                ) : null}
+
+                                {demoState === "loading" ? (
+                                    <View style={styles.demoStatusOverlay}>
+                                        <ActivityIndicator color={colors.accent} />
+                                        <Text style={styles.demoStatusText}>Loading demonstration...</Text>
+                                    </View>
+                                ) : null}
+
+                                {demoState === "unavailable" || demoState === "error" ? (
+                                    <View style={styles.demoStatusOverlay}>
+                                        <Ionicons
+                                            name="image-outline"
+                                            size={26}
+                                            color={colors.textTertiary}
+                                        />
+                                        <Text style={styles.demoStatusText}>
+                                            {getExerciseDemoMessage(demoState)}
+                                        </Text>
+                                    </View>
+                                ) : null}
+                            </View>
+
                             {detailInstruction && detailInstruction.overview ? (
                                 <Text style={styles.detailOverview}>{detailInstruction.overview}</Text>
                             ) : null}
@@ -650,9 +727,9 @@ export default function AddExerciseScreen() {
                                 })
                             )}
                         </ScrollView>
-                    </View>
-                </View>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
@@ -832,15 +909,8 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.button,
         fontSize: 15,
     },
-    detailModalRoot: {
-        flex: 1,
-        justifyContent: "flex-end",
-        backgroundColor: colors.overlaySoft,
-    },
-    detailBackdrop: {
-        flex: 1,
-    },
     detailSheet: {
+        width: "100%",
         maxHeight: "82%",
         backgroundColor: colors.card,
         borderTopLeftRadius: radii.large,
@@ -892,6 +962,41 @@ const styles = createThemedStyles((colors) => ({
     },
     detailScrollContent: {
         paddingBottom: 12,
+    },
+    demoContainer: {
+        width: "100%",
+        height: 220,
+        overflow: "hidden",
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 16,
+    },
+    demoImage: {
+        width: "100%",
+        height: "100%",
+    },
+    demoStatusOverlay: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        paddingHorizontal: 24,
+        backgroundColor: colors.surface,
+    },
+    demoStatusText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 18,
+        textAlign: "center",
     },
     detailOverview: {
         color: colors.textSecondary,

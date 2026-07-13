@@ -2,12 +2,18 @@ import { db } from "../db/index.js";
 import express from "express"
 import type { Request, Response } from "express"
 import { ZodError } from "zod";
-import { Posts } from "../utils/zod.js";
+import { Posts, WorkoutPostCaption, WorkoutPostShare } from "../utils/zod.js";
 import { posts, users, postVotes, userProfile, profileFrames, userFollows, userStreakStats } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
 import { resolveDateKey } from "../utils/date.js";
+import { workoutSessions } from "../db/workout.schema.js";
+import {
+    buildSharedWorkoutSnapshot,
+    getWorkoutPostCaption,
+    getWorkoutPostSummary,
+} from "../services/workout-post.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -16,6 +22,10 @@ const POST_VOTE_XP = 2;
 
 type PostParams = {
     id: string
+}
+
+type WorkoutPostParams = {
+    postId: string
 }
 
 type GetPostsQuery = {
@@ -82,6 +92,197 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
     }
 })
 
+PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const parsed = WorkoutPostShare.parse(req.body);
+        const [session] = await db
+            .select()
+            .from(workoutSessions)
+            .where(and(
+                eq(workoutSessions.id, parsed.sessionId),
+                eq(workoutSessions.userId, userId),
+                eq(workoutSessions.status, "completed")
+            ))
+            .limit(1);
+
+        if (!session) {
+            return res.status(404).json({
+                success: false,
+                message: "Completed workout session not found",
+            });
+        }
+
+        const [existingPost] = await db
+            .select({ id: posts.id })
+            .from(posts)
+            .where(eq(posts.workoutSessionId, session.id))
+            .limit(1);
+        if (existingPost) {
+            return res.status(200).json({
+                success: true,
+                message: "Workout already shared",
+                postId: existingPost.id,
+                alreadyShared: true,
+            });
+        }
+
+        const workoutSnapshot = buildSharedWorkoutSnapshot(session);
+        if (!workoutSnapshot) {
+            return res.status(400).json({
+                success: false,
+                message: "Complete at least one workout set before sharing",
+            });
+        }
+
+        let imageUrl: string | null = null;
+        if (parsed.image) {
+            const upload = await uploadImageToCloudinary({
+                image: parsed.image,
+                mimeType: parsed.mimeType,
+                folder: "aura/posts/workouts",
+            });
+            imageUrl = upload.secureUrl;
+        }
+
+        const [createdPost] = await db
+            .insert(posts)
+            .values({
+                userId,
+                title: "Workout",
+                description: getWorkoutPostCaption(parsed.caption, workoutSnapshot.workoutTitle),
+                imageUrl,
+                postType: "workout",
+                workoutSessionId: session.id,
+                workoutSnapshot,
+            })
+            .onConflictDoNothing()
+            .returning({ id: posts.id });
+
+        if (createdPost) {
+            return res.status(201).json({
+                success: true,
+                message: "Workout shared to feed",
+                postId: createdPost.id,
+                alreadyShared: false,
+            });
+        }
+
+        const [concurrentPost] = await db
+            .select({ id: posts.id })
+            .from(posts)
+            .where(eq(posts.workoutSessionId, session.id))
+            .limit(1);
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout already shared",
+            postId: concurrentPost?.id ?? null,
+            alreadyShared: true,
+        });
+    } catch (error) {
+        console.error("Failed to share workout post:", error);
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid workout post" });
+        }
+        if (error instanceof CloudinaryUploadError) {
+            return res.status(error.statusCode).json({ success: false, message: error.message });
+        }
+        return res.status(500).json({ success: false, message: "Failed to share workout" });
+    }
+});
+
+PostsRouter.patch("/workout/:postId/caption", async (
+    req: Request<WorkoutPostParams>,
+    res: Response
+) => {
+    try {
+        const userId = req.userId!.id;
+        const postId = parseUuidParam(req.params.postId);
+        if (!postId) {
+            return res.status(400).json({ success: false, message: "Invalid post id" });
+        }
+
+        const parsed = WorkoutPostCaption.parse(req.body);
+        const [post] = await db
+            .select({
+                id: posts.id,
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
+            })
+            .from(posts)
+            .where(and(eq(posts.id, postId), eq(posts.userId, userId)))
+            .limit(1);
+
+        if (!post) {
+            return res.status(404).json({ success: false, message: "Post not found" });
+        }
+        if (post.postType !== "workout") {
+            return res.status(400).json({ success: false, message: "Post is not a workout" });
+        }
+
+        const summary = getWorkoutPostSummary(post.workoutSnapshot);
+        if (!summary) {
+            return res.status(409).json({ success: false, message: "Workout details unavailable" });
+        }
+
+        const description = getWorkoutPostCaption(parsed.caption, summary.workoutTitle);
+        await db
+            .update(posts)
+            .set({ description, updatedAt: new Date() })
+            .where(and(eq(posts.id, postId), eq(posts.userId, userId)));
+
+        return res.status(200).json({
+            success: true,
+            message: "Workout caption updated",
+            description,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Caption is too long" });
+        }
+        console.error("Failed to update workout caption:", error);
+        return res.status(500).json({ success: false, message: "Failed to update caption" });
+    }
+});
+
+PostsRouter.get("/:postId/workout-details", async (
+    req: Request<WorkoutPostParams>,
+    res: Response
+) => {
+    try {
+        const postId = parseUuidParam(req.params.postId);
+        if (!postId) {
+            return res.status(400).json({ success: false, message: "Invalid post id" });
+        }
+
+        const [post] = await db
+            .select({
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
+            })
+            .from(posts)
+            .where(eq(posts.id, postId))
+            .limit(1);
+
+        if (!post) {
+            return res.status(404).json({ success: false, message: "Post not found" });
+        }
+        if (post.postType !== "workout" || !post.workoutSnapshot) {
+            return res.status(400).json({ success: false, message: "Post is not a workout" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched workout details",
+            workout: post.workoutSnapshot,
+        });
+    } catch (error) {
+        console.error("Failed to fetch workout post details:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch workout details" });
+    }
+});
+
 
 PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response) => {
     try {
@@ -103,6 +304,12 @@ PostsRouter.put("/edit-post/:id", async (req: Request<PostParams>, res: Response
             return res.status(404).json({
                 success: false,
                 message: "Post not found"
+            });
+        }
+        if (existingPost[0]!.postType === "workout") {
+            return res.status(400).json({
+                success: false,
+                message: "Use the workout caption endpoint to edit this post",
             });
         }
 
@@ -141,6 +348,8 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
                 title: posts.title,
                 description: posts.description,
                 imageUrl: posts.imageUrl,
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
                 userId: posts.userId,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
@@ -152,7 +361,12 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
 
         return res.status(200).json({
             success: true,
-            posts: postList,
+            posts: postList.map(({ workoutSnapshot, ...post }) => ({
+                ...post,
+                workoutSummary: post.postType === "workout"
+                    ? getWorkoutPostSummary(workoutSnapshot)
+                    : null,
+            })),
             message: "Fetched user posts",
         });
     } catch (error) {
@@ -173,6 +387,8 @@ PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
                 title: posts.title,
                 description: posts.description,
                 imageUrl: posts.imageUrl,
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
                 userId: posts.userId,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
@@ -185,7 +401,12 @@ PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
 
         return res.status(200).json({
             success: true,
-            posts: votedPostList,
+            posts: votedPostList.map(({ workoutSnapshot, ...post }) => ({
+                ...post,
+                workoutSummary: post.postType === "workout"
+                    ? getWorkoutPostSummary(workoutSnapshot)
+                    : null,
+            })),
             message: "Fetched voted posts",
         });
     } catch (error) {
@@ -294,6 +515,8 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 title: posts.title,
                 description: posts.description,
                 imageUrl: posts.imageUrl,
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
                 userId: posts.userId,
                 username: users.username,
                 authorRole: users.role,
@@ -359,11 +582,15 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 authorFrameName,
                 authorFrameImageUrl,
                 authorFramePriceCoins,
+                workoutSnapshot,
                 ...postFields
             } = post;
 
             return {
                 ...postFields,
+                workoutSummary: postFields.postType === "workout"
+                    ? getWorkoutPostSummary(workoutSnapshot)
+                    : null,
                 authorProfile: {
                     avatarUrl: authorAvatarUrl,
                     bannerUrl: authorBannerUrl,

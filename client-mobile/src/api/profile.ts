@@ -17,6 +17,8 @@ export type ProfilePost = {
     title: string;
     description: string;
     imageUrl: string | null;
+    postType: "community" | "workout";
+    workoutSummary: import("./posts").WorkoutPostSummary | null;
     votes: number;
     createdAt: string;
     updatedAt: string;
@@ -56,6 +58,8 @@ export type Profile = {
     tasksDoneToday: number;
     currentStreak: number;
     longestStreak: number;
+    streakResetsRemaining?: number;
+    streakResetDate?: string;
     followersCount: number;
     followingCount: number;
     isFollowing: boolean;

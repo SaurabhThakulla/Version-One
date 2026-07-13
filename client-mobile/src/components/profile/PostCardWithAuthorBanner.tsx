@@ -8,6 +8,7 @@ import { colors as themeColors, createThemedStyles, fonts, getColors } from "../
 import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
+import WorkoutPostDetailsModal from "./WorkoutPostDetailsModal";
 
 type Props = {
     post: Post;
@@ -54,22 +55,50 @@ const formatRelativeTime = (iso: string) => {
 const formatVotes = (votes: number) =>
     `${votes.toLocaleString()} ${votes === 1 ? "vote" : "votes"}`;
 
+const DEFAULT_MEDIA_ASPECT_RATIO = 1.35;
+const MIN_MEDIA_ASPECT_RATIO = 0.65;
+const MAX_MEDIA_ASPECT_RATIO = 2;
+
+function PostMedia({ uri }: { uri: string }) {
+    const [aspectRatio, setAspectRatio] = useState(DEFAULT_MEDIA_ASPECT_RATIO);
+
+    return (
+        <Image
+            source={{ uri }}
+            style={[styles.media, { aspectRatio }]}
+            resizeMode="contain"
+            onLoad={(event) => {
+                const { width, height } = event.nativeEvent.source;
+                if (width > 0 && height > 0) {
+                    setAspectRatio(Math.min(
+                        MAX_MEDIA_ASPECT_RATIO,
+                        Math.max(MIN_MEDIA_ASPECT_RATIO, width / height)
+                    ));
+                }
+            }}
+        />
+    );
+}
+
 export default function PostCardWithAuthorBanner({
     post,
     initials,
     voteControl,
     onAuthorPress,
+    onComment,
     onSave,
     onMore,
     isSaved: isSavedProp,
 }: Props) {
     const [internalSaved, setInternalSaved] = useState(false);
+    const [showWorkoutDetails, setShowWorkoutDetails] = useState(false);
     const isControlled = isSavedProp !== undefined;
     const isSaved = isControlled ? isSavedProp : internalSaved;
     const colorScheme = useThemeStore((state) => state.scheme);
     const palette = getColors(colorScheme);
     const saveIconColor = isSaved ? palette.text : palette.textMuted;
     const hasDescription = post.description.trim().length > 0;
+    const workoutSummary = post.postType === "workout" ? post.workoutSummary : null;
     const handleSavePress = () => {
         if (!isControlled) {
             setInternalSaved((current) => !current);
@@ -101,7 +130,7 @@ export default function PostCardWithAuthorBanner({
                             <PremiumVerificationTick role={post.authorRole} size={14} />
                         </View>
                         <Text style={styles.authorMeta} numberOfLines={1}>
-                            Community post • {formatRelativeTime(post.createdAt)}
+                            {post.postType === "workout" ? "Workout post" : "Community post"} • {formatRelativeTime(post.createdAt)}
                         </Text>
                     </View>
                 </TouchableOpacity>
@@ -132,12 +161,44 @@ export default function PostCardWithAuthorBanner({
                 </View>
             ) : null}
 
+            {workoutSummary ? (
+                <View style={styles.workoutSummary}>
+                    <View style={styles.workoutMetrics}>
+                        <View style={styles.workoutMetric}>
+                            <Text style={styles.workoutMetricLabel}>Time</Text>
+                            <Text style={styles.workoutMetricValue}>{workoutSummary.durationMinutes} min</Text>
+                        </View>
+                        <View style={styles.workoutMetric}>
+                            <Text style={styles.workoutMetricLabel}>Volume</Text>
+                            <Text style={styles.workoutMetricValue}>
+                                {workoutSummary.totalVolume.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+                            </Text>
+                        </View>
+                        <View style={styles.workoutMetric}>
+                            <Text style={styles.workoutMetricLabel}>Calories</Text>
+                            <View style={styles.workoutMetricValueRow}>
+                                <Ionicons name="flame" size={18} color="#F5C542" />
+                                <Text style={styles.workoutMetricValue}>{workoutSummary.caloriesBurned}</Text>
+                            </View>
+                        </View>
+                        <View style={styles.workoutMetric}>
+                            <Text style={styles.workoutMetricLabel}>Exercises</Text>
+                            <Text style={styles.workoutMetricValue}>{workoutSummary.completedExerciseCount}</Text>
+                        </View>
+                        <TouchableOpacity
+                            style={styles.seeMoreButton}
+                            accessibilityRole="button"
+                            accessibilityLabel="See full workout log"
+                            onPress={() => setShowWorkoutDetails(true)}
+                        >
+                            <Ionicons name="chevron-forward" size={21} color={palette.text} />
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            ) : null}
+
             {post.imageUrl ? (
-                <Image
-                    source={{ uri: post.imageUrl }}
-                    style={styles.media}
-                    resizeMode="cover"
-                />
+                <PostMedia uri={post.imageUrl} />
             ) : null}
 
             <View style={styles.socialSummary}>
@@ -145,9 +206,20 @@ export default function PostCardWithAuthorBanner({
             </View>
 
             <View style={styles.actionBar}>
-                <View style={styles.voteAction}>
+                <View style={styles.labeledAction}>
                     {voteControl}
+                    <Text style={styles.actionLabel}>Like</Text>
                 </View>
+                <TouchableOpacity
+                    style={styles.labeledAction}
+                    activeOpacity={0.72}
+                    accessibilityRole="button"
+                    accessibilityLabel="Comment"
+                    onPress={onComment}
+                >
+                    <Ionicons name="chatbubble-outline" size={19} color={palette.textMuted} />
+                    <Text style={styles.actionLabel}>Comment</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                     style={styles.saveButton}
                     onPress={handleSavePress}
@@ -161,9 +233,18 @@ export default function PostCardWithAuthorBanner({
                         size={19}
                         color={saveIconColor}
                     />
-                   
+                    <Text style={[styles.saveButtonText, isSaved && styles.saveButtonTextActive]}>
+                        {isSaved ? "Saved" : "Save"}
+                    </Text>
                 </TouchableOpacity>
             </View>
+            {workoutSummary ? (
+                <WorkoutPostDetailsModal
+                    visible={showWorkoutDetails}
+                    postId={post.id}
+                    onClose={() => setShowWorkoutDetails(false)}
+                />
+            ) : null}
         </View>
     );
 }
@@ -288,9 +369,50 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         lineHeight: 19,
     },
+    workoutSummary: {
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: 18,
+        backgroundColor: colors.homeCardSurface,
+    },
+    workoutMetrics: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 12,
+    },
+    workoutMetric: {
+        flex: 1,
+        minWidth: 0,
+    },
+    workoutMetricValue: {
+        marginTop: 5,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 16,
+        lineHeight: 21,
+    },
+    workoutMetricLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+    workoutMetricValueRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+    seeMoreButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        borderWidth: 2,
+        borderColor: colors.borderStrong,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surfaceMuted,
+    },
     media: {
         width: "100%",
-        aspectRatio: 1.35,
         backgroundColor: colors.surfaceMuted,
         borderTopWidth: 1,
         borderBottomWidth: 1,
@@ -308,18 +430,18 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 12,
     },
     actionBar: {
-        minHeight: 46,
+        minHeight: 50,
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 10,
+        justifyContent: "space-around",
+        paddingHorizontal: 6,
         borderTopWidth: 1,
         borderTopColor: colors.borderSoft,
     },
     saveButton: {
         minHeight: 36,
-        minWidth: 86,
-        paddingHorizontal: 10,
+        minWidth: 42,
+        paddingHorizontal: 8,
         borderRadius: 8,
         flexDirection: "row",
         alignItems: "center",
@@ -334,11 +456,18 @@ const styles = createThemedStyles((colors) => ({
     saveButtonTextActive: {
         color: colors.text,
     },
-    voteAction: {
-        minWidth: 42,
+    labeledAction: {
+        minWidth: 62,
         minHeight: 36,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
+        gap: 5,
+    },
+    actionLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
     },
     skeletonAvatar: {
         width: 44,

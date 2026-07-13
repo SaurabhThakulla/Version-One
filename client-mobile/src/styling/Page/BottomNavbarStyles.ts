@@ -1,6 +1,5 @@
 import { createThemedStyles } from "../theme";
-import { StyleSheet } from "react-native";
-import { colors, fonts, radii, spacing } from "../theme";
+import { fonts, radii, spacing } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
     wrapper: {
@@ -8,22 +7,28 @@ export const styles = createThemedStyles((colors) => ({
         left: 0,
         right: 0,
         bottom: 0,
-        paddingHorizontal: 0,
-        paddingTop: spacing.xs,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        backgroundColor: colors.card,
+        zIndex: 30,
+        paddingHorizontal: spacing.md,
+        paddingTop: spacing.sm,
+        backgroundColor: "transparent",
     },
 
     row: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        minHeight: 60,
-        paddingHorizontal: spacing.md,
-        paddingTop: spacing.sm,
-        paddingBottom: spacing.sm,
-        backgroundColor: "transparent",
+        minHeight: 66,
+        paddingHorizontal: spacing.xs,
+        paddingVertical: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radii.large,
+        backgroundColor: colors.card,
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: -3 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+        elevation: 8,
     },
 
     navItem: {
@@ -31,45 +36,53 @@ export const styles = createThemedStyles((colors) => ({
         flexShrink: 1,
         flexBasis: 0,
         minWidth: 0,
+        minHeight: 52,
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing.xs,
-        paddingHorizontal: 2,
-        paddingBottom: spacing.xs,
+        gap: 1,
+        paddingHorizontal: spacing.xs,
+        borderRadius: radii.card,
+    },
+
+    activeNavItem: {
+        backgroundColor: colors.accentSoft,
+    },
+
+    pressedItem: {
+        opacity: 0.65,
+        transform: [{ scale: 0.96 }],
     },
 
     iconWrap: {
-        width: 30,
-        height: 30,
-        color: colors.textSecondary,
+        width: 29,
+        height: 29,
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
     },
 
     activeIconWrap: {
-        width: 32,
-        height: 32,
+        width: 29,
+        height: 29,
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
     },
 
     activeText: {
         color: colors.accent,
         fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        lineHeight: 11,
+        fontSize: 10,
+        lineHeight: 13,
         maxWidth: "100%",
         textAlign: "center",
     },
 
     inactiveText: {
-        color: colors.accent,
+        color: colors.textMuted,
         fontFamily: fonts.label,
-        fontSize: 9,
-        lineHeight: 11,
+        fontSize: 10,
+        lineHeight: 13,
         maxWidth: "100%",
         textAlign: "center",
     },
@@ -77,27 +90,36 @@ export const styles = createThemedStyles((colors) => ({
     centerSlot: {
         flexGrow: 0,
         flexShrink: 0,
-        flexBasis: 62,
-        minWidth: 62,
+        flexBasis: 60,
+        minWidth: 60,
+        minHeight: 52,
         alignItems: "center",
+        justifyContent: "center",
     },
 
     centerGlow: {
         position: "absolute",
-        top: 6,
-        width: 64,
-        height: 64,
+        top: -13,
+        width: 62,
+        height: 62,
         borderRadius: radii.pill,
         backgroundColor: colors.accentSoft,
     },
 
     centerButton: {
-        width: 58,
-        height: 58,
-        borderRadius: 999,
-        marginTop: -30,
+        width: 54,
+        height: 54,
+        borderRadius: radii.pill,
+        marginTop: -20,
+        borderWidth: 4,
+        borderColor: colors.card,
         backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
+        shadowColor: colors.accent,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 10,
     },
 }));

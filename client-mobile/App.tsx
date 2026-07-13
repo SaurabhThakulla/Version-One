@@ -1,4 +1,3 @@
-import "./src/config/textDefaults";
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -50,6 +49,7 @@ import { getLocalDateKey } from "./src/utils/date";
 import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
 import { useToastStore } from "./src/store/toastStore";
+import { logAnalyticsScreen } from "./src/services/analytics";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -136,16 +136,16 @@ function App() {
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
       pendingCount === 1
-        ? "Syncing 1 offline update..."
-        : `Syncing ${pendingCount} offline updates...`
+        ? "Syncing 1 offline task..."
+        : `Syncing ${pendingCount} offline tasks...`
     );
   }, []);
 
   const handleOfflineSyncComplete = useCallback((syncedCount: number) => {
     setStatusMsg(
       syncedCount === 1
-        ? "Offline update synced."
-        : `${syncedCount} offline updates synced.`
+        ? "1 offline task synced."
+        : `${syncedCount} offline tasks synced.`
     );
   }, []);
 
@@ -416,13 +416,17 @@ function App() {
             ref={navigationRef}
             theme={navigationTheme}
             onReady={() => {
-              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+              const routeName = navigationRef.getCurrentRoute()?.name;
+              setCurrentRouteName(routeName);
+              if (routeName) void logAnalyticsScreen(routeName);
               if (pendingReminderAction.current) {
                 void handleAuraReminderAction(pendingReminderAction.current);
               }
             }}
             onStateChange={() => {
-              setCurrentRouteName(navigationRef.getCurrentRoute()?.name);
+              const routeName = navigationRef.getCurrentRoute()?.name;
+              setCurrentRouteName(routeName);
+              if (routeName) void logAnalyticsScreen(routeName);
             }}
           >
             <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />

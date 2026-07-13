@@ -4,7 +4,6 @@ import {
     ActivityIndicator,
     Keyboard,
     KeyboardAvoidingView,
-    Modal,
     Platform,
     ScrollView,
     StatusBar,
@@ -35,6 +34,7 @@ import {
 import FoodDiaryOptionPicker, {
     FoodDiaryPickerOption,
 } from "../../components/foodDiary/FoodDiaryOptionPicker";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     useCreateFoodDiaryCustomMealMutation,
     useLogFoodDiaryCustomMealMutation,
@@ -430,17 +430,17 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                 </ScrollView>
             </KeyboardAvoidingView>
 
-            <Modal
+            <SequencedBottomSheetModal
                 visible={selectedFood !== null}
-                transparent
-                animationType="slide"
-                onRequestClose={closeServingSelector}
+                onClose={closeServingSelector}
+                sheetStyle={styles.modalCard}
+                containerStyle={styles.modalContainer}
+                backdropColor={colors.overlay}
+                position="center"
+                avoidKeyboard
             >
-                <KeyboardAvoidingView
-                    style={styles.modalBackdrop}
-                    behavior={Platform.OS === "ios" ? "padding" : undefined}
-                >
-                    <View style={styles.modalCard}>
+                {(closeSheet) => (
+                    <>
                         <View style={styles.modalHeader}>
                             <View style={styles.foodCopy}>
                                 <Text style={styles.eyebrow}>Ingredient serving</Text>
@@ -448,7 +448,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                             </View>
                             <TouchableOpacity
                                 style={styles.closeButton}
-                                onPress={closeServingSelector}
+                                onPress={closeSheet}
                             >
                                 <X color={colors.textSecondary} size={19} />
                             </TouchableOpacity>
@@ -479,9 +479,9 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
                             <Plus color={colors.onAccent} size={18} />
                             <Text style={styles.addIngredientText}>Add Ingredient</Text>
                         </TouchableOpacity>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
@@ -583,11 +583,11 @@ const styles = createThemedStyles((colors) => ({
         color: colors.onAccent, fontFamily: fonts.button, fontSize: 13, fontWeight: "700",
     },
     disabled: { opacity: 0.65 },
-    modalBackdrop: {
-        flex: 1, justifyContent: "center", padding: spacing.lg,
-        backgroundColor: colors.overlay,
+    modalContainer: {
+        padding: spacing.lg,
     },
     modalCard: {
+        width: "100%",
         borderRadius: radii.large, borderWidth: 1, borderColor: colors.border,
         padding: spacing.lg, backgroundColor: colors.card,
     },

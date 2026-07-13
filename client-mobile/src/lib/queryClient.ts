@@ -43,7 +43,6 @@ const importantReadDefaults = {
 // separately-prefixed food-diary keys that aren't nested under ["food-diary"].
 [
     queryKeys.home.all,
-    queryKeys.categories,
     queryKeys.hydration.all,
     queryKeys.profile,
     queryKeys.tasks.all,

@@ -13,7 +13,6 @@
     tags: [
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
-        { name: "Categories", description: "Task categories" },
         { name: "Tasks", description: "Daily tasks and XP" },
         { name: "Posts", description: "Community feed" },
         { name: "Hydration", description: "Water intake tracking" },
@@ -101,6 +100,8 @@
                     tasksDoneToday: { type: "integer" },
                     currentStreak: { type: "integer" },
                     longestStreak: { type: "integer" },
+                    streakResetsRemaining: { type: "integer", minimum: 0, maximum: 2 },
+                    streakResetDate: { type: "string", format: "date" },
                     weeklyActivity: {
                         type: "array",
                         items: {
@@ -140,23 +141,13 @@
                     activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
                 },
             },
-            Category: {
-                type: "object",
-                properties: {
-                    id: { type: "string", format: "uuid" },
-                    title: { type: "string" },
-                    userid: { type: "string", format: "uuid" },
-                },
-            },
             Task: {
                 type: "object",
                 properties: {
                     id: { type: "string", format: "uuid" },
                     title: { type: "string" },
-                    description: { type: "string" },
                     status: { type: "boolean" },
                     userId: { type: "string", format: "uuid" },
-                    categoryId: { type: "string", format: "uuid" },
                     createdAt: { type: "string", format: "date-time" },
                 },
             },
@@ -166,6 +157,11 @@
                     id: { type: "string", format: "uuid" },
                     title: { type: "string" },
                     description: { type: "string" },
+                    postType: { type: "string", enum: ["community", "workout"] },
+                    workoutSummary: {
+                        allOf: [{ $ref: "#/components/schemas/WorkoutPostSummary" }],
+                        nullable: true,
+                    },
                     userId: { type: "string", format: "uuid" },
                     votes: { type: "integer" },
                     score: { type: "number", description: "HN-style decay score" },
@@ -176,6 +172,42 @@
                     createdAt: { type: "string", format: "date-time" },
                     updatedAt: { type: "string", format: "date-time" },
                 },
+            },
+            WorkoutPostSummary: {
+                type: "object",
+                properties: {
+                    workoutTitle: { type: "string" },
+                    durationMinutes: { type: "integer", minimum: 0 },
+                    caloriesBurned: { type: "number", minimum: 0 },
+                    totalSets: { type: "integer", minimum: 1 },
+                    totalVolume: { type: "number", minimum: 0 },
+                    totalDistanceKm: { type: "number", minimum: 0 },
+                    completedExerciseCount: { type: "integer", minimum: 1 },
+                },
+            },
+            SharedWorkout: {
+                allOf: [
+                    { $ref: "#/components/schemas/WorkoutPostSummary" },
+                    {
+                        type: "object",
+                        properties: {
+                            category: { type: "string" },
+                            totalReps: { type: "integer", minimum: 0 },
+                            totalCardioMinutes: { type: "integer", minimum: 0 },
+                            finishedAt: { type: "string", format: "date-time" },
+                            activityDate: { type: "string", format: "date", nullable: true },
+                            exercises: {
+                                type: "array",
+                                description: "Completed exercises containing completed sets only",
+                                items: { type: "object" },
+                            },
+                            muscleGroups: {
+                                type: "array",
+                                items: { type: "object" },
+                            },
+                        },
+                    },
+                ],
             },
             Hydration: {
                 type: "object",
@@ -751,7 +783,6 @@
             },
         },
 
-        // -- Categories ----------
         "/profile/me/privacy": {
             patch: {
                 tags: ["Profile"],
@@ -909,76 +940,11 @@
                 },
             },
         },
-        "/categories/get-categories": {
-            get: {
-                tags: ["Categories"],
-                summary: "List all categories for the current user",
-                responses: {
-                    200: {
-                        description: "Category list",
-                        content: {
-                            "application/json": {
-                                schema: {
-                                    type: "object",
-                                    properties: {
-                                        success: { type: "boolean" },
-                                        categories: { type: "array", items: { $ref: "#/components/schemas/Category" } },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-        },
-        "/categories/add-categories": {
-            post: {
-                tags: ["Categories"],
-                summary: "Create a category",
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
-                },
-                responses: {
-                    201: { description: "Category created" },
-                    409: { description: "Category already exists" },
-                },
-            },
-        },
-        "/categories/update-categories/{id}": {
-            put: {
-                tags: ["Categories"],
-                summary: "Rename a category",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } },
-                },
-                responses: {
-                    200: { description: "Category updated" },
-                    404: { description: "Not found" },
-                    409: { description: "Duplicate title" },
-                },
-            },
-        },
-        "/categories/delete-categories/{id}": {
-            delete: {
-                tags: ["Categories"],
-                summary: "Delete a category",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: {
-                    200: { description: "Deleted" },
-                    404: { description: "Not found" },
-                },
-            },
-        },
-
         // -- Tasks ----------
-        "/tasks/get-tasks/{categoryId}": {
+        "/tasks/get-tasks": {
             get: {
                 tags: ["Tasks"],
-                summary: "List tasks for a category",
-                parameters: [{ name: "categoryId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                summary: "List tasks for the current user",
                 responses: {
                     200: {
                         description: "Task list",
@@ -1007,11 +973,9 @@
                         "application/json": {
                             schema: {
                                 type: "object",
-                                required: ["title", "categoryId"],
+                                required: ["title"],
                                 properties: {
                                     title: { type: "string" },
-                                    description: { type: "string" },
-                                    categoryId: { type: "string", format: "uuid" },
                                 },
                             },
                         },
@@ -1019,14 +983,13 @@
                 },
                 responses: {
                     201: { description: "Task created" },
-                    404: { description: "Category not found" },
                 },
             },
         },
         "/tasks/edit-task/{id}": {
             put: {
                 tags: ["Tasks"],
-                summary: "Edit task title / description",
+                summary: "Edit task title",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1037,7 +1000,6 @@
                                 required: ["title"],
                                 properties: {
                                     title: { type: "string" },
-                                    description: { type: "string" },
                                 },
                             },
                         },
@@ -1152,6 +1114,85 @@
                 },
             },
         },
+        "/posts/share-workout": {
+            post: {
+                tags: ["Posts"],
+                summary: "Share a completed workout to the feed",
+                description: "Metrics and the expanded log are copied from the owned completed server-side session. Retrying an already shared session returns its existing post.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["sessionId"],
+                                properties: {
+                                    sessionId: { type: "string", format: "uuid" },
+                                    caption: { type: "string", maxLength: 500 },
+                                    image: { type: "string", description: "Optional base64 image" },
+                                    mimeType: { type: "string" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Workout shared" },
+                    200: { description: "Workout was already shared; existing post returned" },
+                    400: { description: "Invalid input or no completed set" },
+                    404: { description: "Owned completed workout session not found" },
+                },
+            },
+        },
+        "/posts/workout/{postId}/caption": {
+            patch: {
+                tags: ["Posts"],
+                summary: "Edit a workout post caption",
+                description: "Owner-only. Empty text restores the generated caption; workout metrics and tag remain immutable.",
+                parameters: [{ name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["caption"],
+                                properties: { caption: { type: "string", maxLength: 500 } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Caption updated" },
+                    400: { description: "Invalid caption or non-workout post" },
+                    404: { description: "Owned post not found" },
+                },
+            },
+        },
+        "/posts/{postId}/workout-details": {
+            get: {
+                tags: ["Posts"],
+                summary: "Get a workout post's frozen completed log",
+                parameters: [{ name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                responses: {
+                    200: {
+                        description: "Frozen workout details",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        workout: { $ref: "#/components/schemas/SharedWorkout" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    404: { description: "Post not found" },
+                },
+            },
+        },
         "/posts/edit-post/{id}": {
             put: {
                 tags: ["Posts"],
@@ -1182,7 +1223,7 @@
         "/posts/vote/{id}": {
             put: {
                 tags: ["Posts"],
-                summary: "Toggle vote on a post (also awards / deducts 5 XP from the author)",
+                summary: "Toggle vote on a post (also awards / deducts 2 XP from the author)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
                     200: {
@@ -2647,6 +2688,35 @@
                 summary: "Delete any post (moderation)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Post deleted" } },
+            },
+        },
+        "/admin/exercises/{exerciseId}/gif": {
+            post: {
+                tags: ["Admin"],
+                summary: "Upload an animated GIF for one exercise",
+                description: "Admin-only. Uploads an image/gif to Cloudinary and stores its URL in exercise_catalog.workout_gif. Body limit is 25mb.",
+                parameters: [{ name: "exerciseId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["gif"],
+                                properties: {
+                                    gif: { type: "string", description: "Base64 GIF or data:image/gif;base64 data URL" },
+                                    mimeType: { type: "string", enum: ["image/gif"], default: "image/gif" },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Exercise GIF uploaded" },
+                    400: { description: "Invalid exercise id or GIF" },
+                    403: { description: "Admin access required" },
+                    404: { description: "Exercise not found" },
+                },
             },
         },
         "/admin/profile-frames": {

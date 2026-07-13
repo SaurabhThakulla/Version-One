@@ -4,7 +4,7 @@ import { FoodDiaryMeal } from "../api/foodDiary";
 
 export type MainTabKey =
     | "Home"
-    | "Category"
+    | "Tasks"
     | "Posts"
     | "Profile"
     | "Shop";
@@ -20,14 +20,17 @@ export type RootStackParamList = {
     ResetOtp: { email: string };
     NewPassword: { resetToken: string; email: string };
     WorkoutScreen: undefined;
-    WorkoutBreakdownScreen: undefined;
+    WorkoutBreakdownScreen: {
+        completedSessionId?: string;
+        promptShare?: boolean;
+    } | undefined;
     StepCounterScreen: undefined;
     HydrationScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
-        initialTab?: "all" | "recent" | "meals" | "recipes" | "foods";
+        initialTab?: "all" | "recent" | "recipes" | "foods";
         // Set when arriving from the barcode scanner: seeds the search box and
         // auto-opens the serving selector for the matched food.
         initialQuery?: string;
@@ -57,9 +60,7 @@ export type RootStackParamList = {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
     };
-    Tasks: {
-        categoryId: string;
-    };
+    Tasks: undefined;
     SettingsScreen: undefined;
     UserProfile: {
         userId: string;

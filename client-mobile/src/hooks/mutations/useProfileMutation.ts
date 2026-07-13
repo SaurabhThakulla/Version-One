@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { deletePost, editPost, PostPayload } from "../../api/posts";
+import { deletePost, editPost, PostPayload, updateWorkoutPostCaption } from "../../api/posts";
 import {
     deleteAccount,
     equipProfileBanner,
@@ -42,6 +42,22 @@ export function useEditProfilePostMutation() {
     return useMutation({
         mutationFn: function (payload: { postId: string; data: PostPayload }) {
             return editPost(requireToken(token), payload.postId, payload.data);
+        },
+        onSuccess: function () {
+            invalidateProfilePostData(queryClient);
+        },
+    });
+}
+
+export function useEditWorkoutCaptionMutation() {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function (payload: { postId: string; caption: string }) {
+            return updateWorkoutPostCaption(requireToken(token), payload.postId, payload.caption);
         },
         onSuccess: function () {
             invalidateProfilePostData(queryClient);

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View } from "react-native";
 
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
-import { createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
+import { createThemedStyles, fonts, spacing } from "../../styling/theme";
 
 type Props = {
     checked: boolean;
@@ -18,24 +18,26 @@ export default function AuthConsentCheckbox({
     accentColor,
 }: Props) {
     return (
-        <TouchableOpacity
-            activeOpacity={0.82}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked }}
-            accessibilityLabel={`${actionText} Terms and Conditions and Privacy Policy`}
-            style={styles.row}
-            onPress={() => onChange(!checked)}
-        >
-            <View
-                style={[
-                    styles.box,
-                    checked
-                        ? { borderColor: accentColor, backgroundColor: accentColor }
-                        : styles.boxUnchecked,
-                ]}
+        <View style={styles.row}>
+            <TouchableOpacity
+                activeOpacity={0.82}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                accessibilityLabel={`${actionText} Terms and Conditions and Privacy Policy`}
+                style={styles.toggle}
+                onPress={() => onChange(!checked)}
             >
-                {checked ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
-            </View>
+                <View
+                    style={[
+                        styles.box,
+                        checked
+                            ? { borderColor: accentColor, backgroundColor: accentColor }
+                            : styles.boxUnchecked,
+                    ]}
+                >
+                    {checked ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                </View>
+            </TouchableOpacity>
             <Text style={styles.text}>
                 {actionText}{" "}
                 <Text
@@ -52,44 +54,46 @@ export default function AuthConsentCheckbox({
                     Privacy Policy
                 </Text>
             </Text>
-        </TouchableOpacity>
+        </View>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
     row: {
         flexDirection: "row",
-        alignItems: "flex-start",
-        gap: spacing.sm,
+        alignItems: "center",
+        gap: 4,
         marginBottom: 18,
-        paddingHorizontal: 2,
+        paddingHorizontal: spacing.xs,
+        paddingVertical: 4,
     },
-    box: {
-        width: 24,
-        height: 24,
-        borderRadius: radii.small,
-        borderWidth: 2,
+    toggle: {
+        width: 36,
+        height: 36,
         alignItems: "center",
         justifyContent: "center",
-        marginTop: 1,
         flexShrink: 0,
-        shadowColor: "#000000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.18,
-        shadowRadius: 2,
-        elevation: 2,
+    },
+    box: {
+        width: 20,
+        height: 20,
+        borderRadius: 6,
+        borderWidth: 1.5,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
     },
     boxUnchecked: {
-        backgroundColor: colors.surfaceMuted,
-        borderColor: colors.textTertiary,
+        backgroundColor: colors.surface,
+        borderColor: colors.borderStrong,
     },
     text: {
         flex: 1,
         minWidth: 0,
         color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 11.5,
-        lineHeight: 18,
+        fontSize: 12,
+        lineHeight: 17,
     },
     link: {
         fontFamily: fonts.labelStrong,

@@ -1,5 +1,6 @@
 import { createThemedStyles } from "../../styling/theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
     View,
     Text,
@@ -22,8 +23,7 @@ import {
 } from "expo-notifications/build/NotificationChannelManager.types";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
-import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
-import { updateWorkoutSet, WorkoutSplit } from "../../api/workout";
+import { type CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import {
     ActiveWorkoutSetDraft,
@@ -31,19 +31,23 @@ import {
 } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useWorkoutHistoryQuery,
-    useWorkoutSessionsQuery,
     useWorkoutSplitQuery,
 } from "../../hooks/queries/useWorkoutQuery";
 import {
     useCreateWorkoutSetMutation,
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
-    useFinishWorkoutSessionMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import {
+    enqueueWorkoutCompletion,
+    requestOfflineWorkoutSync,
+} from "../../db/offlineWorkout";
+import { getLocalDateKey } from "../../utils/date";
+import { queryClient } from "../../lib/queryClient";
+import { queryKeys } from "../../hooks/queries/queryKeys";
 
 type RouteParams = {
     splitId: string;
@@ -132,7 +136,6 @@ export default function WorkoutLogScreen() {
     const userId = useAuthStore(function getUserId(state) {
         return state.user?.id;
     });
-    const { isFreeUser } = useAdEligibility();
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
     const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
@@ -141,12 +144,10 @@ export default function WorkoutLogScreen() {
     const [isFinishingSession, setIsFinishingSession] = useState(false);
 
     const splitQuery = useWorkoutSplitQuery(params.splitId);
-    const sessionsQuery = useWorkoutSessionsQuery(false);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createSetMutation = useCreateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
-    const finishSessionMutation = useFinishWorkoutSessionMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
     const [saving, setSaving] = useState(false);
     // Key (`${exerciseId}-${draftIndex}`) of the draft set currently being
@@ -177,11 +178,9 @@ export default function WorkoutLogScreen() {
         activeDraft.userId === userId &&
         activeDraft.splitId === params.splitId
     );
-    const activeSessionId = activeWorkout.sessionId
-        ?? (activeDraftMatchesScreen ? activeDraft?.sessionId ?? null : null);
     const activeStartedAt = activeWorkout.startedAt
         ?? (activeDraftMatchesScreen ? activeDraft?.startedAt ?? null : null);
-    const finishLocked = saving || isFinishingSession || finishSessionMutation.isPending;
+    const finishLocked = saving || isFinishingSession;
     const splitRef = useRef<WorkoutSplit | null>(null);
     const setDraftsRef = useRef<Record<string, SetDraft[]>>({});
     const setEditDraftsRef = useRef<Record<string, SetDraft>>({});
@@ -280,13 +279,18 @@ export default function WorkoutLogScreen() {
     }, []);
 
     const promptStopWorkout = useCallback(() => {
-        if (isReadOnly || !activeSessionId || pendingEndSession || isFinishingSession) {
+        const hasLocalActiveWorkout = Boolean(
+            activeStartedAt &&
+            (activeWorkout.splitId === params.splitId || activeDraftMatchesScreen)
+        );
+
+        if (isReadOnly || !hasLocalActiveWorkout || pendingEndSession || isFinishingSession) {
             navigation.goBack();
             return;
         }
 
         setPendingEndSession(true);
-    }, [activeSessionId, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
+    }, [activeDraftMatchesScreen, activeStartedAt, activeWorkout.splitId, isFinishingSession, isReadOnly, navigation, params.splitId, pendingEndSession]);
 
     const getSetEditDraft = useCallback((setId: string, fallback: SetDraft) => {
         return setEditDrafts[setId] ?? fallback;
@@ -454,9 +458,10 @@ export default function WorkoutLogScreen() {
             // skip the guard instead of re-prompting with the end-session modal.
             if (
                 isReadOnly ||
-                !activeSessionId ||
+                !activeStartedAt ||
                 pendingEndSession ||
                 isFinishingSession ||
+                finishInFlightRef.current ||
                 discardInFlightRef.current
             ) {
                 return;
@@ -467,7 +472,7 @@ export default function WorkoutLogScreen() {
         });
 
         return unsubscribe;
-    }, [activeSessionId, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
+    }, [activeStartedAt, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
 
     const notifyRestComplete = useCallback(async () => {
         setToastMsg("Rest complete. Start your next set.");
@@ -950,52 +955,13 @@ export default function WorkoutLogScreen() {
 
         finishInFlightRef.current = true;
 
-        const resolveSessionId = async () => {
-            const currentActiveWorkout = activeWorkoutRef.current;
-            const currentDraft = activeDraftRef.current;
-
-            if (currentActiveWorkout.sessionId) {
-                return currentActiveWorkout.sessionId;
-            }
-
-            if (currentDraft?.sessionId && currentDraft.userId === userId && currentDraft.splitId === params.splitId) {
-                return currentDraft.sessionId;
-            }
-
-            if (!token) {
-                return null;
-            }
-
-            try {
-                const result = await sessionsQuery.refetch();
-                const response = result.data;
-                if (!response?.success) {
-                    return null;
-                }
-
-                const activeSession = response.sessions.find(
-                    (session) => session.splitId === params.splitId && session.status !== "completed"
-                );
-
-                if (activeSession) {
-                    return activeSession.id;
-                }
-            } catch (lookupError) {
-            }
-
-            return null;
-        };
-
-        const sessionId = await resolveSessionId();
-
-        if (!token || !sessionId) {
-            finishInFlightRef.current = false;
-            setError("Could not find the active workout session. Try again in a moment.");
-            return;
-        }
-
         try {
             setSaving(true);
+            const sessionId = (
+                activeWorkoutRef.current.sessionId
+                ?? activeDraftRef.current?.sessionId
+                ?? null
+            );
             const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
 
             const completedSets = (split?.exercises ?? []).flatMap((exercise) =>
@@ -1017,43 +983,114 @@ export default function WorkoutLogScreen() {
                     durationMinutes !== set.durationMinutes
                 );
 
-            if (setUpdates.length > 0) {
-                const results = await Promise.allSettled(
-                    setUpdates.map(({ set, reps, weight, distanceKm, durationMinutes }) =>
-                        updateWorkoutSet(token, set.id, {
-                            reps,
-                            weight,
-                            distanceKm,
-                            durationMinutes,
-                        })
-                    )
-                );
-                if (results.some((result) => result.status === "rejected")) {
+            const finishOffline = async () => {
+                if (!userId || !split) {
+                    throw new Error("Workout data is unavailable offline");
                 }
-            }
 
-            const response = await finishSessionMutation.mutateAsync({
-                sessionId,
-                durationMinutes,
-                completedSetIds,
-            });
+                const startedAt = activeStartedAt ?? new Date().toISOString();
+                const finishedAt = new Date().toISOString();
+                const clientMutationId = await enqueueWorkoutCompletion({
+                    userId,
+                    splitId: split.id,
+                    payload: {
+                        sessionId,
+                        startedAt,
+                        durationMinutes,
+                        localDate: getLocalDateKey(),
+                        completedSetIds,
+                        setUpdates: setUpdates.map(({ set, ...values }) => ({
+                            id: set.id,
+                            ...values,
+                        })),
+                    },
+                });
 
-            if (!response.success) {
-                setError(response.message || "Failed to finish workout");
-                return;
-            }
+                const exercises = split.exercises.map((exercise) => ({
+                    ...exercise,
+                    sets: exercise.sets
+                        .filter((set) => completedSetIds.includes(set.id))
+                        .map((set) => ({
+                            ...set,
+                            ...resolveLoggedSet(set),
+                            completed: true,
+                        })),
+                })).filter((exercise) => exercise.sets.length > 0);
+                const allSets = exercises.flatMap((exercise) => exercise.sets);
+                const totalVolume = allSets.reduce(
+                    (sum, set) => sum + set.reps * set.weight,
+                    0
+                );
+                const totalDistanceKm = allSets.reduce(
+                    (sum, set) => sum + set.distanceKm,
+                    0
+                );
+                const totalCardioMinutes = allSets.reduce(
+                    (sum, set) => sum + set.durationMinutes,
+                    0
+                );
+                const localSession: CompletedWorkoutSession = {
+                    id: `offline_${clientMutationId}`,
+                    splitId: split.id,
+                    userId,
+                    status: "completed",
+                    notes: "",
+                    durationMinutes,
+                    caloriesBurned: 0,
+                    startedAt,
+                    finishedAt,
+                    activityDate: getLocalDateKey(),
+                    snapshot: {
+                        splitId: split.id,
+                        title: split.title,
+                        category: split.description || "Workout",
+                        exercises,
+                        totalSets: allSets.length,
+                        totalReps: allSets.reduce((sum, set) => sum + set.reps, 0),
+                        totalVolume,
+                        totalDistanceKm,
+                        totalCardioMinutes,
+                        muscleGroups: [],
+                    },
+                    totalVolume,
+                    totalDistanceKm,
+                    totalCardioMinutes,
+                    sharedPostId: null,
+                };
+                const historyKey = `aura_completed_workouts_${userId}`;
+                const cached = await AsyncStorage.getItem(historyKey);
+                const sessions = cached
+                    ? JSON.parse(cached) as CompletedWorkoutSession[]
+                    : [];
+                await AsyncStorage.setItem(
+                    historyKey,
+                    JSON.stringify([localSession, ...sessions])
+                );
+                queryClient.setQueryData(queryKeys.workouts.history, {
+                    success: true,
+                    message: "Workout finished offline",
+                    sessions: [localSession, ...sessions],
+                });
+                await clearWorkoutDraft(userId);
+                resetActiveWorkout();
+                navigation.replace("WorkoutBreakdownScreen", {
+                    completedSessionId: localSession.id,
+                    promptShare: false,
+                });
+                setTimeout(requestOfflineWorkoutSync, 0);
+            };
 
-            await clearWorkoutDraft(userId);
-            resetActiveWorkout();
-            await InterstitialAdManager.showAfterCompletion(
-                "workout",
-                isFreeUser,
-                userId
-            );
-            navigation.replace("WorkoutBreakdownScreen");
+            // Local-first: the completion is persisted before any server work.
+            // The offline sync worker uploads it immediately when connectivity exists.
+            await finishOffline();
         } catch (finishError) {
             console.error("Failed to finish workout:", finishError);
-            setError("Failed to finish workout");
+            try {
+                await saveDraftSnapshot(true);
+                setError("Could not save the workout offline. Please try again.");
+            } catch {
+                setError("Failed to finish workout");
+            }
         } finally {
             setSaving(false);
             finishInFlightRef.current = false;
@@ -1155,6 +1192,57 @@ export default function WorkoutLogScreen() {
     const totalDistance = isReadOnly ? latestCompletedSession?.totalDistanceKm ?? 0 : activeDistance;
     const showDistanceMetric = totalDistance > 0;
 
+    const handleStartFromDetails = async () => {
+        if (!token || !userId || !split) return;
+
+        const currentDraft = activeDraftRef.current;
+        const currentWorkout = activeWorkoutRef.current;
+        const activeSplitId = currentDraft?.userId === userId
+            ? currentDraft.splitId
+            : currentWorkout.splitId;
+
+        if (activeSplitId && activeSplitId !== split.id) {
+            setToastMsg("Finish or discard your active workout before starting this split.");
+            return;
+        }
+
+        try {
+            let sessionId = currentDraft?.splitId === split.id
+                ? currentDraft.sessionId
+                : currentWorkout.splitId === split.id
+                    ? currentWorkout.sessionId
+                    : null;
+            let startedAt = currentDraft?.splitId === split.id
+                ? currentDraft.startedAt
+                : currentWorkout.splitId === split.id
+                    ? currentWorkout.startedAt
+                    : null;
+
+            if (!sessionId || !startedAt) {
+                sessionId = null;
+                startedAt = new Date().toISOString();
+            }
+
+            setActiveWorkout({ splitId: split.id, splitTitle: split.title, sessionId, startedAt });
+            await startWorkoutDraft({
+                userId,
+                splitId: split.id,
+                splitTitle: split.title,
+                sessionId,
+                startedAt,
+                split,
+            });
+            navigation.replace("WorkoutLogScreen", {
+                splitId: split.id,
+                splitTitle: split.title,
+                mode: "active",
+            });
+        } catch (startError) {
+            console.error("Failed to start workout from split details:", startError);
+            setToastMsg("Failed to start workout.");
+        }
+    };
+
     return (
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -1163,6 +1251,20 @@ export default function WorkoutLogScreen() {
                     <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>{isReadOnly ? "Split Details" : "Log Workout"}</Text>
+                {isReadOnly && (
+                    <TouchableOpacity
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="Start workout"
+                        style={styles.finishBtn}
+                        disabled={!split}
+                        onPress={() => void handleStartFromDetails()}
+                    >
+                        <Text style={styles.finishBtnText}>
+                            Start
+                        </Text>
+                    </TouchableOpacity>
+                )}
                 {!isReadOnly && (
                     <View style={styles.headerRightActions}>
                         <TouchableOpacity

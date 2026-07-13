@@ -14,10 +14,13 @@ export default function ProfileBanner({
     height = 128,
     children,
 }: Props) {
-    const content = (
+    const content = (hasBanner: boolean) => (
         <>
-            <View style={styles.scrim} />
-            <View pointerEvents="none" style={styles.innerStroke} />
+            {hasBanner ? <View style={styles.scrim} /> : null}
+            <View
+                pointerEvents="none"
+                style={[styles.innerStroke, !hasBanner && styles.emptyInnerStroke]}
+            />
             {children}
         </>
     );
@@ -30,22 +33,26 @@ export default function ProfileBanner({
                 style={[styles.root, { minHeight: height }]}
                 imageStyle={styles.image}
             >
-                {content}
+                {content(true)}
             </ImageBackground>
         );
     }
 
-    return <View style={[styles.root, styles.empty, { minHeight: height }]}>{content}</View>;
+    return (
+        <View style={[styles.root, styles.empty, { minHeight: height }]}>
+            {content(false)}
+        </View>
+    );
 }
 
 const styles = createThemedStyles((colors) => ({
     root: {
         overflow: "hidden",
         borderRadius: 8,
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.surface,
     },
     empty: {
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.surface,
     },
     image: {
         width: "100%",
@@ -71,5 +78,8 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: 7,
         borderWidth: 1,
         borderColor: "rgba(255, 255, 255, 0.08)",
+    },
+    emptyInnerStroke: {
+        borderColor: colors.border,
     },
 }));

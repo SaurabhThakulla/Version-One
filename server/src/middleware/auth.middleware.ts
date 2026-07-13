@@ -1,9 +1,45 @@
 import jwt from "jsonwebtoken"
 import type { Request, Response, NextFunction } from "express"
-import { eq } from "drizzle-orm"
+import { and, eq, isNull, lt, or } from "drizzle-orm"
 
 import { db } from "../db/index.js"
 import { users } from "../db/schema.js"
+
+const ACTIVITY_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
+const lastActivityUpdateByUser = new Map<string, number>();
+
+const scheduleActivityUpdate = (userId: string) => {
+    const now = Date.now();
+    const lastScheduledAt = lastActivityUpdateByUser.get(userId) ?? 0;
+    if (now - lastScheduledAt < ACTIVITY_UPDATE_INTERVAL_MS) return;
+
+    lastActivityUpdateByUser.set(userId, now);
+    const activityCutoff = new Date(now - ACTIVITY_UPDATE_INTERVAL_MS);
+
+    // Keep authentication latency independent of activity analytics writes.
+    void db
+        .update(users)
+        .set({ lastActiveAt: new Date(now) })
+        .where(and(
+            eq(users.id, userId),
+            or(
+                isNull(users.lastActiveAt),
+                lt(users.lastActiveAt, activityCutoff)
+            )
+        ))
+        .catch((activityError) => {
+            lastActivityUpdateByUser.delete(userId);
+            console.error("Failed to update user API activity:", activityError);
+        });
+
+    if (lastActivityUpdateByUser.size > 10_000) {
+        for (const [cachedUserId, updatedAt] of lastActivityUpdateByUser) {
+            if (now - updatedAt >= ACTIVITY_UPDATE_INTERVAL_MS) {
+                lastActivityUpdateByUser.delete(cachedUserId);
+            }
+        }
+    }
+};
 
 
 export const authmiddleware = async (req: Request, res: Response, next: NextFunction) => {
@@ -41,14 +77,7 @@ export const authmiddleware = async (req: Request, res: Response, next: NextFunc
                 return res.status(401).json({ success: false, message: "Invalid token" })
             }
             req.userId = { id: decoded.id }
-            try {
-                await db
-                    .update(users)
-                    .set({ lastActiveAt: new Date() })
-                    .where(eq(users.id, decoded.id));
-            } catch (activityError) {
-                console.error("Failed to update user API activity:", activityError);
-            }
+            scheduleActivityUpdate(decoded.id);
             next();
         }
     } catch (error) {

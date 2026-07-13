@@ -13,6 +13,7 @@ import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
 import { getFollowSummary } from "../services/follow.service.js";
+import { getWorkoutPostSummary } from "../services/workout-post.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
@@ -661,6 +662,18 @@ async function getWeeklyActivity(userId: string) {
 const getStreaks = (userId: string, currentDate?: string) =>
     getUserStreak(userId, currentDate);
 
+const mapProfilePost = <T extends { postType: "community" | "workout"; workoutSnapshot: unknown }>(
+    post: T
+) => {
+    const { workoutSnapshot, ...postFields } = post;
+    return {
+        ...postFields,
+        workoutSummary: post.postType === "workout"
+            ? getWorkoutPostSummary(workoutSnapshot)
+            : null,
+    };
+};
+
 export const getOwnProfilePayload = async (userId: string, dateKey: string = getTodayKey()) => {
     await syncUserMembershipRole(userId);
 
@@ -700,6 +713,8 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
                 title: posts.title,
                 description: posts.description,
                 imageUrl: posts.imageUrl,
+                postType: posts.postType,
+                workoutSnapshot: posts.workoutSnapshot,
                 votes: posts.votes,
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
@@ -707,7 +722,8 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
             .from(posts)
             .where(eq(posts.userId, user.id))
             .orderBy(desc(posts.createdAt))
-            .limit(10),
+            .limit(10)
+            .then((rows) => rows.map(mapProfilePost)),
         getProfileCustomization(user.id),
         getPublicProfileDetails(user.id, dateKey),
         getFollowSummary(user.id, user.id),
@@ -730,6 +746,8 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         tasksDoneToday,
         currentStreak: streakResult.currentStreak,
         longestStreak: streakResult.longestStreak,
+        streakResetsRemaining: streakResult.resetsRemaining,
+        streakResetDate: streakResult.resetDate,
         weeklyActivity,
         posts: userPosts,
         ...followSummary,
@@ -998,7 +1016,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 ? "viewer_not_premium"
                 : null;
         const profileDateKey = resolveDateKey(req.query.date);
-        const [{ currentStreak, longestStreak }, customization, followSummary] = await Promise.all([
+        const [{ currentStreak, longestStreak, resetsRemaining, resetDate }, customization, followSummary] = await Promise.all([
             getStreaks(user.id, profileDateKey),
             getProfileCustomization(user.id),
             getFollowSummary(viewerId, user.id),
@@ -1013,7 +1031,9 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             bannerUrl: customization.bannerUrl,
             activeFrame: customization.activeFrame,
             level: user.level,
-            currentStreak,
+                currentStreak,
+                streakResetsRemaining: resetsRemaining,
+                streakResetDate: resetDate,
             isPrivate: user.isPrivate,
             isOwnProfile,
             joinedAt: user.createdAt,
@@ -1041,6 +1061,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                     title: posts.title,
                     description: posts.description,
                     imageUrl: posts.imageUrl,
+                    postType: posts.postType,
+                    workoutSnapshot: posts.workoutSnapshot,
                     votes: posts.votes,
                     createdAt: posts.createdAt,
                     updatedAt: posts.updatedAt,
@@ -1048,7 +1070,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 .from(posts)
                 .where(eq(posts.userId, user.id))
                 .orderBy(desc(posts.createdAt))
-                .limit(10),
+                .limit(10)
+                .then((rows) => rows.map(mapProfilePost)),
             canViewDetails ? getPublicProfileDetails(user.id, dietDateKey) : Promise.resolve(null),
         ]);
 
@@ -1060,6 +1083,8 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 xp: user.xp,
                 xpForNextLevel,
                 longestStreak,
+                streakResetsRemaining: resetsRemaining,
+                streakResetDate: resetDate,
                 tasksDoneToday,
                 weeklyActivity,
                 posts: userPosts,

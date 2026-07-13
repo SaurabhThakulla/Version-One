@@ -39,7 +39,7 @@ type NavItem = TabNavItem | CenterNavItem;
 export const BOTTOM_NAV_TAB_ORDER: MainTabKey[] = [
     "Home",
     "Posts",
-    "Category",
+    "Tasks",
     "Profile",
 ];
 
@@ -51,7 +51,7 @@ const navItems: NavItem[] = [
         renderIcon: (active) => (
             <Ionicons
                 name={active ? "home" : "home-outline"}
-                size={20}
+                size={22}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -63,7 +63,7 @@ const navItems: NavItem[] = [
         renderIcon: (active) => (
             <MaterialCommunityIcons
                 name={active ? "chart-box" : "chart-box-outline"}
-                size={21}
+                size={23}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -74,19 +74,19 @@ const navItems: NavItem[] = [
         renderIcon: () => (
             <Ionicons
                 name="add"
-                size={30}
+                size={32}
                 color="#FFFFFF"
             />
         ),
     },
     {
         type: "tab",
-        key: "Category",
-        label: "Category",
+        key: "Tasks",
+        label: "Habits",
         renderIcon: (active) => (
             <Ionicons
-                name={active ? "grid" : "grid-outline"}
-                size={20}
+                name={active ? "checkbox" : "checkbox-outline"}
+                size={22}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -98,7 +98,7 @@ const navItems: NavItem[] = [
         renderIcon: (active) => (
             <Ionicons
                 name={active ? "person-circle" : "person-circle-outline"}
-                size={22}
+                size={24}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -126,7 +126,13 @@ export default function BottomNavbar({
                         return (
                             <Pressable
                                 key={item.label}
-                                style={styles.centerSlot}
+                                accessibilityLabel="Add new item"
+                                accessibilityRole="button"
+                                hitSlop={8}
+                                style={({ pressed }) => [
+                                    styles.centerSlot,
+                                    pressed && styles.pressedItem,
+                                ]}
                                 onPress={onCenterPress}
                             >
                                 <View style={styles.centerGlow} />
@@ -142,7 +148,15 @@ export default function BottomNavbar({
                     return (
                         <Pressable
                             key={item.key}
-                            style={styles.navItem}
+                            accessibilityLabel={item.label}
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: isActive }}
+                            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                            style={({ pressed }) => [
+                                styles.navItem,
+                                isActive && styles.activeNavItem,
+                                pressed && styles.pressedItem,
+                            ]}
                             onPress={() => onTabPress(item.key)}
                         >
                             <View style={isActive ? styles.activeIconWrap : styles.iconWrap}>

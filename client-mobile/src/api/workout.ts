@@ -39,6 +39,7 @@ export type WorkoutSession = {
     caloriesBurned: number;
     startedAt: string;
     finishedAt: string | null;
+    activityDate: string | null;
 };
 
 export type WorkoutCatalogMuscleGroup = {
@@ -65,6 +66,7 @@ export type WorkoutCatalogExercise = {
     trackingType: WorkoutTrackingType;
     description: string;
     instructions: string[];
+    workoutGif: string | null;
     createdBy: string | null;
     createdAt: string;
     updatedAt: string;
@@ -101,6 +103,7 @@ export type CompletedWorkoutSession = WorkoutSession & {
     totalVolume: number;
     totalDistanceKm: number;
     totalCardioMinutes: number;
+    sharedPostId: string | null;
 };
 
 type WorkoutSplitsResponse = {
@@ -126,6 +129,10 @@ type WorkoutSessionResponse = {
     message: string;
     session: WorkoutSession;
     xpReward?: DailyXpReward;
+};
+
+export type WorkoutFinishResponse = Omit<WorkoutSessionResponse, "session"> & {
+    session: CompletedWorkoutSession;
 };
 
 type CompletedWorkoutHistoryResponse = {
@@ -296,7 +303,7 @@ export const finishWorkoutSession = async (
         localDate?: string;
         completedSetIds?: string[];
     } = {}
-): Promise<WorkoutSessionResponse> => {
+): Promise<WorkoutFinishResponse> => {
     const response = await api.post(
         `/workouts/sessions/${sessionId}/finish`,
         payload,
