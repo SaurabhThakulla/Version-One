@@ -33,6 +33,7 @@ import { shareWorkoutToFeed } from "../../api/posts";
 import type { CreateActionImage } from "../../components/ui/CreateActionCard";
 import type { RootStackParamList } from "../../types/types";
 import { queryKeys } from "../../hooks/queries/queryKeys";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -476,6 +477,7 @@ function SkeletonState() {
 
 export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
+    const { isPremiumUser } = useAdEligibility();
     const route = useRoute<RouteProp<RootStackParamList, "WorkoutBreakdownScreen">>();
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
@@ -730,17 +732,35 @@ export default function WorkoutBreakdownScreen() {
                 }
             >
                 <View style={styles.timeframeTabs}>
-                    {TIMEFRAMES.map((option) => (
-                        <TouchableOpacity
-                            key={option}
-                            style={[styles.timeframeTab, option === timeframe && styles.timeframeTabActive]}
-                            onPress={() => setTimeframe(option)}
-                        >
-                            <Text style={[styles.timeframeText, option === timeframe && styles.timeframeTextActive]}>
-                                {option}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
+                    {TIMEFRAMES.map((option) => {
+                        const isLocked = !isPremiumUser && (option === "Monthly" || option === "Yearly");
+                        return (
+                            <TouchableOpacity
+                                key={option}
+                                accessibilityLabel={isLocked ? `${option}, coin pass only` : option}
+                                accessibilityHint={isLocked ? "Opens Rewards to view coin pass options." : undefined}
+                                style={[
+                                    styles.timeframeTab,
+                                    option === timeframe && styles.timeframeTabActive,
+                                    isLocked && styles.timeframeTabLocked,
+                                ]}
+                                onPress={() => {
+                                    if (isLocked) {
+                                        navigation.navigate("Main", { initialTab: "Shop" });
+                                        return;
+                                    }
+                                    setTimeframe(option);
+                                }}
+                            >
+                                <View style={styles.timeframeTabContent}>
+                                    <Text style={[styles.timeframeText, option === timeframe && styles.timeframeTextActive]}>
+                                        {option}
+                                    </Text>
+                                    {isLocked && <Ionicons name="lock-closed" size={10} color={colors.warning} />}
+                                </View>
+                            </TouchableOpacity>
+                        );
+                    })}
                 </View>
 
                 {usingCache && (

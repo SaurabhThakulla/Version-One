@@ -80,6 +80,15 @@ const styles = createThemedStyles((colors) => ({
     timeframeTabActive: {
         backgroundColor: colors.accent,
     },
+    timeframeTabLocked: {
+        opacity: 0.72,
+    },
+    timeframeTabContent: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 3,
+    },
     timeframeText: {
         color: colors.textTertiary,
         fontSize: 12,
