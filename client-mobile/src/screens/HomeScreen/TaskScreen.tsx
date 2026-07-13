@@ -711,11 +711,7 @@ export default function TaskScreen() {
                         {weekDays.map((day) => (
                             <TouchableOpacity
                                 key={day.key}
-                                style={[
-                                    styles.weekDay,
-                                    day.isToday && styles.weekDayToday,
-                                    day.isSelected && styles.weekDaySelected,
-                                ]}
+                                style={styles.weekDay}
                                 onPress={() => setSelectedDate(day.date)}
                                 activeOpacity={0.8}
                                 accessibilityRole="button"
@@ -751,13 +747,6 @@ export default function TaskScreen() {
                                         {day.dateNumber}
                                     </Text>
                                 </View>
-                                <View
-                                    style={[
-                                        styles.weekIndicator,
-                                        day.isToday && styles.weekIndicatorToday,
-                                        day.isSelected && styles.weekIndicatorSelected,
-                                    ]}
-                                />
                             </TouchableOpacity>
                         ))}
                     </ScrollView>
