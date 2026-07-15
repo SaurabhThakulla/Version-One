@@ -61,6 +61,7 @@ import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
+import { DUMMY_CURRENT_USER_RANKING } from "../../data/rankingDummyData";
 import type { FollowKind } from "../../api/follows";
 import {
     createNotificationChannel,
@@ -1606,6 +1607,32 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                             <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
                             <Text style={styles.followStatLabel}>Following</Text>
                         </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.rankingSection}>
+                        <Text style={styles.rankingTitle}>Your Ranking</Text>
+                        <View style={styles.rankingStats}>
+                            {([
+                                ["Daily", "daily"],
+                                ["Weekly", "weekly"],
+                                ["Monthly", "monthly"],
+                            ] as const).map(([label, period], index) => (
+                                <React.Fragment key={period}>
+                                    {index > 0 ? <View style={styles.rankingDivider} /> : null}
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Open ${label.toLowerCase()} ranking`}
+                                        activeOpacity={0.75}
+                                        style={styles.rankingStat}
+                                        onPress={() => navigation.navigate("RankingLeaderboard", { period })}
+                                    >
+                                        <Text style={styles.rankingValue}>#{DUMMY_CURRENT_USER_RANKING[period].rank}</Text>
+                                        <Text style={styles.rankingLabel}>{label}</Text>
+                                        <Text style={styles.rankingScore}>{DUMMY_CURRENT_USER_RANKING[period].xp} XP</Text>
+                                    </TouchableOpacity>
+                                </React.Fragment>
+                            ))}
+                        </View>
                     </View>
                 </View>
 

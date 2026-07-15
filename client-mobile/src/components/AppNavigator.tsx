@@ -26,6 +26,7 @@ import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
 import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
+import RankingLeaderboardScreen from "../screens/HomeScreen/RankingLeaderboardScreen";
 import SettingsScreen from "../screens/HomeScreen/SettingsScreen";
 import { RootStackParamList } from "../types/types";
 import {
@@ -66,6 +67,7 @@ const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
 const ThemeAwareHydrationScreen = withThemeRefresh(HydrationScreen);
 const ThemeAwareTaskScreen = withThemeRefresh(TaskScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
+const ThemeAwareRankingLeaderboardScreen = withThemeRefresh(RankingLeaderboardScreen);
 const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
 const ThemeAwareForgotPasswordScreen = withThemeRefresh(ForgotPasswordScreen);
 const ThemeAwareResetOtpScreen = withThemeRefresh(ResetOtpScreen);
@@ -184,6 +186,10 @@ export default function AppNavigator({ token, pendingSignupOnboarding }: AppNavi
                         name="SettingsScreen"
                         component={ThemeAwareSettingsScreen}
                         options={{ ...stackScreenOptions, animation: "slide_from_bottom" }}
+                    />
+                    <Stack.Screen
+                        name="RankingLeaderboard"
+                        component={ThemeAwareRankingLeaderboardScreen}
                     />
                 </>
             ) : (

@@ -180,6 +180,62 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
+    rankingSection: {
+        marginBottom: 12,
+        paddingTop: 10,
+        paddingBottom: 12,
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    rankingTitle: {
+        marginBottom: 9,
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textAlign: "center",
+        textTransform: "uppercase",
+        letterSpacing: 0.7,
+    },
+
+    rankingStats: {
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+
+    rankingStat: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 2,
+    },
+
+    rankingDivider: {
+        width: 1,
+        height: 34,
+        backgroundColor: colors.border,
+    },
+
+    rankingValue: {
+        color: colors.accent,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+    },
+
+    rankingLabel: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    rankingScore: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
     xpLabel: {
         flexDirection: "row",
         justifyContent: "space-between",
