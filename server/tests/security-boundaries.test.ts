@@ -10,7 +10,7 @@ import {
     renderOAuthRedirectPage,
 } from "../src/utils/oauth-return-url.js";
 import { generateOtp, hashOtp, otpMatchesHash } from "../src/utils/otp.js";
-import { getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../src/utils/task-security.js";
+import { getRequestDateKey, getTimezoneOffsetMinutes, getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../src/utils/task-security.js";
 
 test("OAuth return URLs require an exact configured target and render without script", () => {
     const allowed = new Set([normalizeOAuthReturnUrl("aurax://auth/google/callback")!]);
@@ -58,6 +58,14 @@ test("task mutation day follows the client timezone offset", () => {
     assert.equal(getTrustedTaskDateKey(nearMidnightUtc), "2026-07-15");
     assert.equal(getTrustedTaskDateKey(nearMidnightUtc, -330), "2026-07-16");
     assert.equal(getTrustedTaskDateKey(nearMidnightUtc, 420), "2026-07-15");
+});
+
+test("timezone headers are bounded and derive a local calendar day", () => {
+    const now = new Date("2026-07-15T19:00:00.000Z");
+    assert.equal(getTimezoneOffsetMinutes("-330"), -330);
+    assert.equal(getTimezoneOffsetMinutes("900"), undefined);
+    assert.equal(getTimezoneOffsetMinutes("not-a-number"), undefined);
+    assert.equal(getRequestDateKey("-330", now), "2026-07-16");
 });
 
 test("ad reward verification fails closed in production", () => {

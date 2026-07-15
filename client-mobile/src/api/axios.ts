@@ -116,6 +116,7 @@ api.interceptors.response.use(undefined, async (error) => {
 api.interceptors.request.use((config) => {
 	const { accessToken } = useAuthStore.getState();
 	const headers = AxiosHeaders.from(config.headers);
+	headers.set("X-Timezone-Offset", String(new Date().getTimezoneOffset()));
 
 	if (accessToken) {
 		headers.set("Authorization", `Bearer ${accessToken}`);

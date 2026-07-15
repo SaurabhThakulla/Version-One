@@ -9,7 +9,7 @@ import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import { syncUserDailyStreakInTransaction } from "../services/user-streak.service.js";
 import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
-import { getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../utils/task-security.js";
+import { getRequestDateKey, getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../utils/task-security.js";
 
 export const TaskRouter = express.Router();
 
@@ -118,10 +118,9 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
         }
 
         const userId = req.userId!.id;
-        const currentDateKey = getTrustedTaskDateKey(
-            new Date(),
-            parse.timezoneOffsetMinutes
-        );
+        const currentDateKey = req.headers["x-timezone-offset"] === undefined
+            ? getTrustedTaskDateKey(new Date(), parse.timezoneOffsetMinutes)
+            : getRequestDateKey(req.headers["x-timezone-offset"]);
         if (!isAllowedTaskMutationDate(parse.date, currentDateKey)) {
             return res.status(400).json({
                 success: false,
@@ -435,7 +434,7 @@ TaskRouter.get("/get-tasks", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const dateKey = resolveDateKey(req.query.date);
-        const currentDateKey = getTodayKey();
+        const currentDateKey = getRequestDateKey(req.headers["x-timezone-offset"]);
         const isCurrentDate = dateKey === currentDateKey;
         const { start, end } = getTaskDateRange(dateKey);
 

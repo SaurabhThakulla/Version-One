@@ -11,12 +11,13 @@ import { getTaskSummary } from "../services/task-summary.service.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import { awardDailyXpReward } from "../services/daily-xp-reward.service.js";
 import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
+import { getRequestDateKey } from "../utils/task-security.js";
 
 export const getStartupSync = async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const requestedDate = resolveDateKey(req.query.date);
-        const today = getTodayKey();
+        const today = getRequestDateKey(req.headers["x-timezone-offset"]);
 
         const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
         const xpReward = await awardDailyXpReward(db, userId, "daily_login", today);

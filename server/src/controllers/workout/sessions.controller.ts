@@ -39,6 +39,7 @@ import {
 import type { SnapshotExercise } from "./workout.service.js";
 import { claimMutation } from "../../utils/idempotency.js";
 import { getTodayKey } from "../../utils/date.js";
+import { getRequestDateKey, getTimezoneOffsetMinutes, getTrustedTaskDateKey } from "../../utils/task-security.js";
 
 export const workoutSessionsRouter = express.Router();
 
@@ -279,7 +280,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                         xpReward: {
                             awarded: false,
                             rewardType: "workout_session",
-                            localDate: getTodayKey(),
+                            localDate: getRequestDateKey(req.headers["x-timezone-offset"]),
                             xpAwarded: 0,
                         },
                     });
@@ -303,7 +304,9 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         // A queued/offline finish may arrive later, but its activity date must
         // come from the server-recorded session start rather than a client
         // supplied date that could backfill rewards or streaks arbitrarily.
-        const workoutDate = toDateKey(existingSession.startedAt);
+        const timezoneOffset = getTimezoneOffsetMinutes(req.headers["x-timezone-offset"]);
+        const workoutDate = getTrustedTaskDateKey(existingSession.startedAt, timezoneOffset);
+        const rewardDate = getRequestDateKey(req.headers["x-timezone-offset"], finishedAt);
         const split = existingSession.splitId
             ? await getOwnedSplit(userId, existingSession.splitId)
             : null;
@@ -333,7 +336,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                     xpReward: {
                         awarded: false,
                         rewardType: "workout_session" as const,
-                        localDate: getTodayKey(),
+                        localDate: getRequestDateKey(req.headers["x-timezone-offset"]),
                         xpAwarded: 0,
                     },
                 };
@@ -532,7 +535,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 tx as unknown as typeof db,
                 userId,
                 "workout_session",
-                workoutDate
+                rewardDate
             );
 
             await syncUserDailyStreakInTransaction(

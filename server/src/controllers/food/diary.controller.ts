@@ -36,6 +36,7 @@ import {
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
+import { getRequestDateKey } from "../../utils/task-security.js";
 
 export const diaryRouter = express.Router();
 
@@ -452,7 +453,12 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
                 nutrientsSnapshot: parsed.nutrientsSnapshot,
             });
 
-            xpReward = await awardDailyXpReward(executor, userId, "meal_log", parsed.diaryDate);
+            xpReward = await awardDailyXpReward(
+                executor,
+                userId,
+                "meal_log",
+                getRequestDateKey(req.headers["x-timezone-offset"])
+            );
             await syncUserDailyStreakInTransaction(executor, userId, parsed.diaryDate);
         });
 
@@ -924,7 +930,7 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
                 tx as unknown as typeof db,
                 userId,
                 "meal_log",
-                parsed.diaryDate
+                getRequestDateKey(req.headers["x-timezone-offset"])
             );
             await syncUserDailyStreakInTransaction(
                 tx as unknown as typeof db,
