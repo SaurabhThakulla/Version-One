@@ -208,6 +208,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     }
 
                     const response = await finishWorkoutSession(token, sessionId, {
+                        clientMutationId: completion.clientMutationId,
                         durationMinutes: payload.durationMinutes,
                         localDate: payload.localDate,
                         completedSetIds: payload.completedSetIds,

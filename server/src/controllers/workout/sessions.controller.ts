@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
+import { processedMutations } from "../../db/mutations.schema.js";
 import { awardDailyXpReward } from "../../services/daily-xp-reward.service.js";
 import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
@@ -36,6 +37,8 @@ import {
     toNumber,
 } from "./workout.service.js";
 import type { SnapshotExercise } from "./workout.service.js";
+import { claimMutation } from "../../utils/idempotency.js";
+import { getTodayKey } from "../../utils/date.js";
 
 export const workoutSessionsRouter = express.Router();
 
@@ -257,6 +260,31 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         }
 
         if (existingSession.status !== "active") {
+            if (payload.clientMutationId && existingSession.status === "completed") {
+                const [processed] = await db
+                    .select({ id: processedMutations.id })
+                    .from(processedMutations)
+                    .where(and(
+                        eq(processedMutations.userId, userId),
+                        eq(processedMutations.clientMutationId, payload.clientMutationId)
+                    ))
+                    .limit(1);
+                if (processed) {
+                    const [sessionDetail] = await getSessionDetails(userId, [existingSession]);
+                    return res.status(200).json({
+                        success: true,
+                        message: "Workout session was already finished",
+                        session: sessionDetail ?? serializeSession(existingSession),
+                        replayed: true,
+                        xpReward: {
+                            awarded: false,
+                            rewardType: "workout_session",
+                            localDate: getTodayKey(),
+                            xpAwarded: 0,
+                        },
+                    });
+                }
+            }
             return res.status(409).json({ success: false, message: "Workout session is not active" });
         }
 
@@ -272,8 +300,10 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         const normalizedExercises = normalizedResult.exercises;
         const totals = calculateWorkoutTotals(normalizedExercises);
         const finishedAt = new Date();
-        const finishedDate = toDateKey(finishedAt);
-        const workoutDate = payload.localDate ?? finishedDate;
+        // A queued/offline finish may arrive later, but its activity date must
+        // come from the server-recorded session start rather than a client
+        // supplied date that could backfill rewards or streaks arbitrarily.
+        const workoutDate = toDateKey(existingSession.startedAt);
         const split = existingSession.splitId
             ? await getOwnedSplit(userId, existingSession.splitId)
             : null;
@@ -282,15 +312,36 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
 
         const finishResult = await db.transaction(async (tx) => {
             const [lockedSession] = await tx
-                .select({
-                    id: workoutSessions.id,
-                    status: workoutSessions.status,
-                })
+                .select()
                 .from(workoutSessions)
                 .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
                 .for("update");
 
-            if (!lockedSession || lockedSession.status !== "active") {
+            if (!lockedSession) {
+                throw new Error("Workout session is not active");
+            }
+
+            const isNewMutation = await claimMutation(
+                tx as unknown as typeof db,
+                userId,
+                payload.clientMutationId
+            );
+            if (!isNewMutation && lockedSession.status === "completed") {
+                return {
+                    session: lockedSession,
+                    replayed: true,
+                    xpReward: {
+                        awarded: false,
+                        rewardType: "workout_session" as const,
+                        localDate: getTodayKey(),
+                        xpAwarded: 0,
+                    },
+                };
+            }
+            if (!isNewMutation) {
+                throw new Error("Workout mutation was already used");
+            }
+            if (lockedSession.status !== "active") {
                 throw new Error("Workout session is not active");
             }
 
@@ -490,7 +541,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 workoutDate
             );
 
-            return { session, xpReward };
+            return { session, xpReward, replayed: false };
         });
 
         const [sessionDetail] = await getSessionDetails(userId, [finishResult.session]);
@@ -502,6 +553,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 : "Workout session finished",
             session: sessionDetail ?? serializeSession(finishResult.session),
             xpReward: finishResult.xpReward,
+            replayed: finishResult.replayed,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -510,6 +562,9 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
 
         if (error instanceof Error && error.message === "Workout session is not active") {
             return res.status(409).json({ success: false, message: "Workout session is not active" });
+        }
+        if (error instanceof Error && error.message === "Workout mutation was already used") {
+            return res.status(409).json({ success: false, message: "Workout mutation was already used" });
         }
 
         console.error("Failed to finish workout session:", error);
