@@ -4,6 +4,9 @@
     "description": "Root workspace for mobile and server development",
     "scripts": {
         "build": "npm run build -w server",
+        "test": "npm test -w server",
+        "typecheck": "npm run typecheck -w server && npm run typecheck -w client-mobile",
+        "check": "npm test && npm run typecheck && npm run build",
         "start": "npm start -w server",
         "dev": "concurrently --names \"server,mobile\" --prefix-colors \"blue,green\" \"npm run dev -w server\" \"npm run start -w client-mobile\"",
         "dev:server": "npm run dev -w server",
@@ -17,5 +20,8 @@
     "devDependencies": {
         "@types/react": "~19.1.0",
         "concurrently": "^8.2.2"
+    },
+    "overrides": {
+        "shell-quote": "1.10.0"
     }
 }
