@@ -6,8 +6,10 @@ import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { EditTask, Task, UpdateTask } from "../utils/zod.js";
 import { z, ZodError } from "zod";
 import { parseUuidParam } from "../utils/params.zod.js";
-import { resolveDateKey } from "../utils/date.js";
+import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import { syncUserDailyStreakInTransaction } from "../services/user-streak.service.js";
+import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
+import { isAllowedTaskMutationDate } from "../utils/task-security.js";
 
 export const TaskRouter = express.Router();
 
@@ -116,15 +118,31 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
         }
 
         const userId = req.userId!.id;
-        const dateKey = resolveDateKey(parse.date);
-        const currentDateKey = resolveDateKey(parse.currentDate);
-        const isCurrentDate = dateKey === currentDateKey;
+        const currentDateKey = getTodayKey();
+        if (!isAllowedTaskMutationDate(parse.date, currentDateKey)) {
+            return res.status(400).json({
+                success: false,
+                message: "Past task history is read-only",
+            });
+        }
+
+        const dateKey = currentDateKey;
         const { start, end } = getTaskDateRange(dateKey);
+        await resetDailyTasksIfNeeded(userId, currentDateKey);
 
         // Status toggle touches tasks, tasklogs, users, and the combined daily streak.
         // Run it all in one transaction so a mid-way failure can't desync them,
         // and so two rapid taps can't interleave their reads to farm XP.
         const result = await db.transaction(async (tx) => {
+            // Serialize all task mutations for this user, including toggles of
+            // different tasks, so the per-day XP cap cannot be raced.
+            await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(eq(users.id, userId))
+                .limit(1)
+                .for("update");
+
             // Fetch current status BEFORE updating
             const [existing] = await tx
                 .select({
@@ -133,30 +151,35 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                 })
                 .from(tasks)
                 .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
-                .limit(1);
+                .limit(1)
+                .for("update");
 
             if (!existing) {
                 return { code: 404, body: { success: false, message: "Task not found" } };
             }
 
-            const syncTaskLog = async () => {
-                if (status) {
-                    const [existingLog] = await tx
-                        .select({ id: tasklogs.id })
-                        .from(tasklogs)
-                        .where(and(
-                            eq(tasklogs.userId, userId),
-                            eq(tasklogs.taskId, id),
-                            gte(tasklogs.createdAt, start),
-                            lt(tasklogs.createdAt, end)
-                        ))
-                        .limit(1);
+            const [existingLog] = await tx
+                .select({
+                    id: tasklogs.id,
+                    xpAwarded: tasklogs.xpAwarded,
+                })
+                .from(tasklogs)
+                .where(and(
+                    eq(tasklogs.userId, userId),
+                    eq(tasklogs.taskId, id),
+                    gte(tasklogs.createdAt, start),
+                    lt(tasklogs.createdAt, end)
+                ))
+                .limit(1);
 
+            const syncTaskLog = async (xpAwarded = false) => {
+                if (status) {
                     if (!existingLog) {
                         await tx.insert(tasklogs).values({
                             userId,
                             taskId: id,
                             log: existing.title,
+                            xpAwarded,
                             createdAt: getTaskLogTimestamp(dateKey),
                         });
                     }
@@ -171,18 +194,8 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                         eq(tasklogs.taskId, id),
                         gte(tasklogs.createdAt, start),
                         lt(tasklogs.createdAt, end)
-                    ));
+                ));
             };
-
-            if (!isCurrentDate) {
-                await syncTaskLog();
-                await syncUserDailyStreakInTransaction(
-                    tx as unknown as typeof db,
-                    userId,
-                    dateKey
-                );
-                return { code: 200, body: { success: true, message: "Task log updated" } };
-            }
 
             const previousStatus = existing.status;
 
@@ -197,26 +210,26 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                 return { code: 200, body: { success: true, message: "No change" } };
             }
 
-            // Daily XP is capped at TASK_XP_DAILY_LIMIT. Base the cap on how many
-            // tasks were actually completed *today* (one tasklog per completion),
-            // not the all-time count of tasks currently flagged done. Measured
-            // before syncTaskLog so a tick excludes, and an untick includes, this task.
+            // Daily XP is capped at TASK_XP_DAILY_LIMIT. Count only logs that
+            // actually received XP so unawarded completions above the cap do not
+            // prevent a later replacement for an unticked rewarded task.
             const [completedTodayRow] = await tx
                 .select({ count: sql<number>`count(*)::int` })
                 .from(tasklogs)
                 .where(and(
                     eq(tasklogs.userId, userId),
+                    eq(tasklogs.xpAwarded, true),
                     gte(tasklogs.createdAt, start),
                     lt(tasklogs.createdAt, end)
                 ));
             const completedToday = Number(completedTodayRow?.count ?? 0);
             const canAwardTaskXp = completedToday < TASK_XP_COMPLETED_TASK_LIMIT;
-            const shouldDeductTaskXp = completedToday <= TASK_XP_COMPLETED_TASK_LIMIT;
+            const shouldDeductTaskXp = existingLog?.xpAwarded === true;
 
             await tx.update(tasks).set({ status }).where(
                 and(eq(tasks.userId, userId), eq(tasks.id, id))
             );
-            await syncTaskLog();
+            await syncTaskLog(status && canAwardTaskXp);
 
             if (status === true) {
                 // Tick: award XP + level up if threshold met
@@ -240,7 +253,16 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
                     await tx
                         .update(users)
                         .set({
-                            xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
+                            xp: sql`CASE
+                                WHEN ${users.xp} < ${TASK_XP_AMOUNT} AND ${users.level} > 1
+                                THEN ((${users.level} - 1) * 100) + ${users.xp} - ${TASK_XP_AMOUNT}
+                                ELSE GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)
+                            END`,
+                            level: sql`CASE
+                                WHEN ${users.xp} < ${TASK_XP_AMOUNT} AND ${users.level} > 1
+                                THEN ${users.level} - 1
+                                ELSE ${users.level}
+                            END`,
                         })
                         .where(eq(users.id, userId));
                 }
@@ -259,6 +281,9 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
 
     } catch (error) {
         console.error("Failed to update task:", error);
+        if (error instanceof ZodError) {
+            return res.status(400).json({ success: false, message: "Invalid task update" });
+        }
         return res.status(500).json({ success: false, message: "Failed to update task" });
     }
 });
@@ -270,33 +295,43 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
         }
 
         const userId = req.userId!.id;
+        const today = getTodayKey();
+        const { start, end } = getTaskDateRange(today);
+        await resetDailyTasksIfNeeded(userId, today);
 
-        const [existingTask] = await db
-            .select({ status: tasks.status })
-            .from(tasks)
-            .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
-            .limit(1);
+        const deleted = await db.transaction(async (tx) => {
+            await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(eq(users.id, userId))
+                .limit(1)
+                .for("update");
 
-        if (!existingTask) {
-            return res.status(404).json({ success: false, message: "Task not found" });
-        }
+            const [existingTask] = await tx
+                .select({ id: tasks.id })
+                .from(tasks)
+                .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+                .limit(1)
+                .for("update");
 
-        const [completedTaskCount] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(tasks)
-            .where(and(eq(tasks.userId, userId), eq(tasks.status, true)));
-        const shouldDeductTaskXp = existingTask.status
-            && Number(completedTaskCount?.count ?? 0) <= TASK_XP_COMPLETED_TASK_LIMIT;
+            if (!existingTask) {
+                return false;
+            }
 
-        const affectedLogs = await db
-            .select({ createdAt: tasklogs.createdAt })
-            .from(tasklogs)
-            .where(and(eq(tasklogs.userId, userId), eq(tasklogs.taskId, id)));
-        const affectedDates = Array.from(new Set(
-            affectedLogs.map((log) => log.createdAt.toISOString().slice(0, 10))
-        ));
+            const affectedLogs = await tx
+                .select({
+                    createdAt: tasklogs.createdAt,
+                    xpAwarded: tasklogs.xpAwarded,
+                })
+                .from(tasklogs)
+                .where(and(eq(tasklogs.userId, userId), eq(tasklogs.taskId, id)));
+            const affectedDates = Array.from(new Set(
+                affectedLogs.map((log) => log.createdAt.toISOString().slice(0, 10))
+            ));
+            const shouldDeductTaskXp = affectedLogs.some((log) => (
+                log.xpAwarded && log.createdAt >= start && log.createdAt < end
+            ));
 
-        await db.transaction(async (tx) => {
             await tx.delete(tasks).where(
                 and(
                     eq(tasks.userId, userId),
@@ -308,7 +343,16 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
                 await tx
                     .update(users)
                     .set({
-                        xp: sql`GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)`,
+                        xp: sql`CASE
+                            WHEN ${users.xp} < ${TASK_XP_AMOUNT} AND ${users.level} > 1
+                            THEN ((${users.level} - 1) * 100) + ${users.xp} - ${TASK_XP_AMOUNT}
+                            ELSE GREATEST(${users.xp} - ${TASK_XP_AMOUNT}, 0)
+                        END`,
+                        level: sql`CASE
+                            WHEN ${users.xp} < ${TASK_XP_AMOUNT} AND ${users.level} > 1
+                            THEN ${users.level} - 1
+                            ELSE ${users.level}
+                        END`,
                     })
                     .where(eq(users.id, userId));
             }
@@ -320,7 +364,13 @@ TaskRouter.delete("/delete-task/:id", async (req: Request<TaskParams>, res: Resp
                     affectedDate
                 );
             }
+
+            return true;
         });
+
+        if (!deleted) {
+            return res.status(404).json({ success: false, message: "Task not found" });
+        }
 
         return res.status(200).json({
             success: true,
@@ -382,9 +432,13 @@ TaskRouter.get("/get-tasks", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const dateKey = resolveDateKey(req.query.date);
-        const currentDateKey = resolveDateKey(req.query.currentDate);
+        const currentDateKey = getTodayKey();
         const isCurrentDate = dateKey === currentDateKey;
         const { start, end } = getTaskDateRange(dateKey);
+
+        if (isCurrentDate) {
+            await resetDailyTasksIfNeeded(userId, currentDateKey);
+        }
 
         const [taskList, logList] = await Promise.all([
             db
@@ -435,8 +489,12 @@ TaskRouter.get("/get-tasks", async (req: Request, res: Response) => {
 TaskRouter.post("/reset-daily", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        await db.update(tasks).set({ status: false }).where(eq(tasks.userId, userId));
-        return res.status(200).json({ success: true, message: "Tasks reset for the day" });
+        const reset = await resetDailyTasksIfNeeded(userId);
+        return res.status(200).json({
+            success: true,
+            reset,
+            message: reset ? "Tasks reset for the day" : "Tasks were already reset today",
+        });
     } catch (error) {
         console.error("Failed to reset tasks:", error);
         return res.status(500).json({ success: false, message: "Failed to reset tasks" });

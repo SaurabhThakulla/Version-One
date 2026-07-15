@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { dailyXpRewards, users } from "../db/schema.js";
+import { getTodayKey } from "../utils/date.js";
 
 const DAILY_XP_AMOUNT = 5;
 
@@ -30,8 +31,11 @@ export const awardDailyXpReward = async (
     executor: DbExecutor,
     userId: string,
     rewardType: DailyXpRewardType,
-    localDate: string
+    _localDate: string
 ): Promise<DailyXpRewardResult> => {
+    // Reward ledgers always use the server's trusted day. Activity/diary dates
+    // may be historical, but they must never create rewards for arbitrary days.
+    const localDate = getTodayKey();
     const inserted = await executor
         .insert(dailyXpRewards)
         .values({

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lt, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "../db/index.js";
@@ -127,38 +127,13 @@ const getAiTimeout = () => {
 };
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const MS_PER_MINUTE = 60 * 1000;
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
 const getStartOfTodayUtc = () => {
     const start = new Date();
     start.setUTCHours(0, 0, 0, 0);
     return start;
 };
 
-const isValidDateKey = (value: string | undefined) => {
-    if (!value || !ISO_DATE_PATTERN.test(value)) return false;
-    const parsed = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-};
-
-const getScanUsageWindow = (usageDate?: string, timezoneOffsetMinutes?: number) => {
-    const offset = timezoneOffsetMinutes;
-    if (
-        isValidDateKey(usageDate) &&
-        typeof offset === "number" &&
-        Number.isInteger(offset) &&
-        offset >= -840 &&
-        offset <= 840
-    ) {
-        const [year = 0, month = 1, day = 1] = usageDate!.split("-").map(Number);
-        const startMs = Date.UTC(year, month - 1, day) + offset * MS_PER_MINUTE;
-        return {
-            start: new Date(startMs),
-            end: new Date(startMs + MS_PER_DAY),
-        };
-    }
-
+const getScanUsageWindow = () => {
     const start = getStartOfTodayUtc();
     return { start, end: new Date(start.getTime() + MS_PER_DAY) };
 };
@@ -332,8 +307,8 @@ const getProviderOrder = (): MealScanProvider[] => {
 
 export const getDailyScanUsage = async (
     userId: string,
-    usageDate?: string,
-    timezoneOffsetMinutes?: number
+    _usageDate?: string,
+    _timezoneOffsetMinutes?: number
 ) => {
     const [user] = await db
         .select({ role: users.role })
@@ -341,7 +316,7 @@ export const getDailyScanUsage = async (
         .where(eq(users.id, userId))
         .limit(1);
     const limit = getDailyScanLimit(user?.role ?? "freemium");
-    const usageWindow = getScanUsageWindow(usageDate, timezoneOffsetMinutes);
+    const usageWindow = getScanUsageWindow();
     const [row] = await db
         .select({ value: count() })
         .from(mealScans)
@@ -368,24 +343,61 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
         throw new MealScanProviderError("No AI provider is configured for meal scanning");
     }
 
-    // Enforce the per-day cap before consuming a scan.
-    const usage = await getDailyScanUsage(userId, input.usageDate, input.timezoneOffsetMinutes);
-    if (usage.used >= usage.limit) {
-        throw new DailyScanLimitError(usage.limit, usage.resetAt);
-    }
-
     const { mimeType, base64 } = parseImageInput(input.image, input.mimeType);
     const prompt = buildScanPrompt(input.userHint);
 
-    const [scan] = await db
-        .insert(mealScans)
-        .values({
-            userId,
-            imageUrl: input.imageUrl ?? null,
-            status: "pending",
-            aiProvider: primaryProvider,
-        })
-        .returning();
+    // Serialize each user's quota reservation for the trusted UTC day. The
+    // pending row is inserted in the same transaction as the count, closing
+    // both date-window tampering and concurrent count-then-insert bypasses.
+    const { scan, usage } = await db.transaction(async (tx) => {
+        const usageWindow = getScanUsageWindow();
+        const dayKey = usageWindow.start.toISOString().slice(0, 10);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`meal-scan:${userId}:${dayKey}`}, 0))`);
+
+        const [user] = await tx
+            .select({ role: users.role })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+        const limit = getDailyScanLimit(user?.role ?? "freemium");
+        const [row] = await tx
+            .select({ value: count() })
+            .from(mealScans)
+            .where(and(
+                eq(mealScans.userId, userId),
+                ne(mealScans.status, "failed"),
+                gte(mealScans.createdAt, usageWindow.start),
+                lt(mealScans.createdAt, usageWindow.end)
+            ));
+        const used = Number(row?.value ?? 0);
+        if (used >= limit) {
+            throw new DailyScanLimitError(limit, usageWindow.end.toISOString());
+        }
+
+        const [created] = await tx
+            .insert(mealScans)
+            .values({
+                userId,
+                imageUrl: input.imageUrl ?? null,
+                status: "pending",
+                aiProvider: primaryProvider,
+            })
+            .returning();
+
+        if (!created) {
+            throw new Error("Could not create meal scan record");
+        }
+
+        return {
+            scan: created,
+            usage: {
+                used,
+                limit,
+                remaining: Math.max(0, limit - used),
+                resetAt: usageWindow.end.toISOString(),
+            },
+        };
+    });
 
     if (!scan) {
         throw new Error("Could not create meal scan record");

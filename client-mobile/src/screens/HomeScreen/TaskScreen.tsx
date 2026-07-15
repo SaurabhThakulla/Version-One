@@ -480,6 +480,11 @@ export default function TaskScreen() {
     const handleToggleTask = (taskToToggle: Task) => {
         if (!token) return;
 
+        if (selectedDateKey !== currentDateKey) {
+            setToastMsg("Past task history is read-only");
+            return;
+        }
+
         if (taskToToggle.id.startsWith("temp-")) {
             setToastMsg("Please wait for task sync");
             return;
