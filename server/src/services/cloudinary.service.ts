@@ -98,14 +98,16 @@ export const uploadImageToCloudinary = async ({
         {
             method: "POST",
             body: form,
+            signal: AbortSignal.timeout(15000),
         }
     );
     const data = (await response.json().catch(() => null)) as {
         secure_url?: string;
+        public_id?: string;
         error?: { message?: string };
     } | null;
 
-    if (!response.ok || !data?.secure_url) {
+    if (!response.ok || !data?.secure_url || !data.public_id) {
         throw new CloudinaryUploadError(
             data?.error?.message || "Image upload failed",
             response.ok ? 500 : response.status
@@ -114,6 +116,39 @@ export const uploadImageToCloudinary = async ({
 
     return {
         secureUrl: data.secure_url,
+        publicId: data.public_id,
         mimeType: normalized.mimeType,
     };
+};
+
+export const destroyCloudinaryImage = async (publicId: string): Promise<void> => {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+    if (!publicId.trim()) {
+        return;
+    }
+    if (!cloudName || !apiKey || !apiSecret) {
+        throw new CloudinaryUploadError("Cloudinary deletion is not configured", 503);
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const params = { public_id: publicId.trim(), timestamp };
+    const form = new FormData();
+    form.append("public_id", params.public_id);
+    form.append("timestamp", timestamp);
+    form.append("api_key", apiKey);
+    form.append("signature", signParams(params, apiSecret));
+
+    const response = await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`,
+        {
+            method: "POST",
+            body: form,
+            signal: AbortSignal.timeout(10000),
+        }
+    );
+    if (!response.ok) {
+        throw new CloudinaryUploadError("Image deletion failed", response.status);
+    }
 };

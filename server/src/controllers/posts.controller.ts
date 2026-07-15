@@ -6,7 +6,7 @@ import { Posts, WorkoutPostCaption, WorkoutPostShare } from "../utils/zod.js";
 import { posts, users, postVotes, userProfile, profileFrames, userFollows, userStreakStats } from "../db/schema.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUuidParam } from "../utils/params.zod.js";
-import { CloudinaryUploadError, uploadImageToCloudinary } from "../services/cloudinary.service.js";
+import { CloudinaryUploadError, destroyCloudinaryImage, uploadImageToCloudinary } from "../services/cloudinary.service.js";
 import { resolveDateKey } from "../utils/date.js";
 import { workoutSessions } from "../db/workout.schema.js";
 import {
@@ -14,6 +14,7 @@ import {
     getWorkoutPostCaption,
     getWorkoutPostSummary,
 } from "../services/workout-post.service.js";
+import { buildPostVisibilityCondition } from "../services/post-visibility.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -42,12 +43,14 @@ type GetStreakStoriesQuery = {
 }
 
 PostsRouter.post("/add-post", async (req: Request, res: Response) => {
+    let uploadedPublicId: string | null = null;
     try {
         const parse = Posts.parse(req.body)
         const { title, description, image, mimeType } = parse;
         const userId = req.userId!.id;
 
         let imageUrl: string | null = null;
+        let imagePublicId: string | null = null;
         if (image) {
             const upload = await uploadImageToCloudinary({
                 image,
@@ -55,6 +58,8 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
                 folder: "aura/posts",
             });
             imageUrl = upload.secureUrl;
+            imagePublicId = upload.publicId;
+            uploadedPublicId = upload.publicId;
         }
 
         await db.insert(posts).values({
@@ -62,6 +67,7 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
             userId,
             description,
             imageUrl,
+            imagePublicId,
         });
 
         return res.status(201).json({
@@ -70,6 +76,9 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
         });
 
     } catch (error) {
+        if (uploadedPublicId) {
+            await destroyCloudinaryImage(uploadedPublicId).catch(() => undefined);
+        }
         console.error("Failed to create post:", error)
         if (error instanceof ZodError) {
             return res.status(400).json({
@@ -93,6 +102,7 @@ PostsRouter.post("/add-post", async (req: Request, res: Response) => {
 })
 
 PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
+    let uploadedPublicId: string | null = null;
     try {
         const userId = req.userId!.id;
         const parsed = WorkoutPostShare.parse(req.body);
@@ -136,6 +146,7 @@ PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
         }
 
         let imageUrl: string | null = null;
+        let imagePublicId: string | null = null;
         if (parsed.image) {
             const upload = await uploadImageToCloudinary({
                 image: parsed.image,
@@ -143,6 +154,8 @@ PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
                 folder: "aura/posts/workouts",
             });
             imageUrl = upload.secureUrl;
+            imagePublicId = upload.publicId;
+            uploadedPublicId = upload.publicId;
         }
 
         const [createdPost] = await db
@@ -152,6 +165,7 @@ PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
                 title: "Workout",
                 description: getWorkoutPostCaption(parsed.caption, workoutSnapshot.workoutTitle),
                 imageUrl,
+                imagePublicId,
                 postType: "workout",
                 workoutSessionId: session.id,
                 workoutSnapshot,
@@ -160,12 +174,18 @@ PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
             .returning({ id: posts.id });
 
         if (createdPost) {
+            uploadedPublicId = null;
             return res.status(201).json({
                 success: true,
                 message: "Workout shared to feed",
                 postId: createdPost.id,
                 alreadyShared: false,
             });
+        }
+
+        if (imagePublicId) {
+            await destroyCloudinaryImage(imagePublicId);
+            uploadedPublicId = null;
         }
 
         const [concurrentPost] = await db
@@ -181,6 +201,9 @@ PostsRouter.post("/share-workout", async (req: Request, res: Response) => {
             alreadyShared: true,
         });
     } catch (error) {
+        if (uploadedPublicId) {
+            await destroyCloudinaryImage(uploadedPublicId).catch(() => undefined);
+        }
         console.error("Failed to share workout post:", error);
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid workout post" });
@@ -262,7 +285,11 @@ PostsRouter.get("/:postId/workout-details", async (
                 workoutSnapshot: posts.workoutSnapshot,
             })
             .from(posts)
-            .where(eq(posts.id, postId))
+            .innerJoin(users, eq(posts.userId, users.id))
+            .where(and(
+                eq(posts.id, postId),
+                buildPostVisibilityCondition(req.userId!.id, req.userId!.role === "admin")
+            ))
             .limit(1);
 
         if (!post) {
@@ -396,7 +423,11 @@ PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
             })
             .from(postVotes)
             .innerJoin(posts, eq(postVotes.postId, posts.id))
-            .where(eq(postVotes.userId, userId))
+            .innerJoin(users, eq(posts.userId, users.id))
+            .where(and(
+                eq(postVotes.userId, userId),
+                buildPostVisibilityCondition(userId, req.userId!.role === "admin")
+            ))
             .orderBy(desc(postVotes.createdAt));
 
         return res.status(200).json({
@@ -554,6 +585,10 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                     cursorScore !== null
                         ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
                         : undefined,
+                    buildPostVisibilityCondition(
+                        currentUserId,
+                        req.userId!.role === "admin"
+                    ),
                     feed === "following"
                         ? sql`(
                             ${posts.userId} = ${currentUserId}
@@ -649,6 +684,10 @@ PostsRouter.delete("/delete-post/:id", async (req: Request<PostParams>, res: Res
             });
         }
 
+        if (existingPost[0]?.imagePublicId) {
+            await destroyCloudinaryImage(existingPost[0].imagePublicId);
+        }
+
         await db.delete(posts).where(and(
             eq(posts.id, id),
             eq(posts.userId, userId)
@@ -677,50 +716,83 @@ PostsRouter.put("/vote/:id", async (req: Request<PostParams>, res: Response) => 
 
         const userId = req.userId!.id;
 
-        const existing = await db.select().from(posts).where(eq(posts.id, id));
-        const [postRecord] = existing;
+        const result = await db.transaction(async (tx) => {
+            const [postRecord] = await tx
+                .select({ id: posts.id, userId: posts.userId })
+                .from(posts)
+                .innerJoin(users, eq(posts.userId, users.id))
+                .where(and(
+                    eq(posts.id, id),
+                    buildPostVisibilityCondition(userId, req.userId!.role === "admin")
+                ))
+                .limit(1)
+                .for("update");
 
-        if (!postRecord) {
+            if (!postRecord) return { kind: "not_found" as const };
+            if (postRecord.userId === userId) return { kind: "self_vote" as const };
+
+            const removed = await tx
+                .delete(postVotes)
+                .where(and(eq(postVotes.postId, id), eq(postVotes.userId, userId)))
+                .returning({ id: postVotes.id });
+
+            if (removed.length > 0) {
+                await tx.update(posts)
+                    .set({ votes: sql`GREATEST(${posts.votes} - 1, 0)` })
+                    .where(eq(posts.id, id));
+                await tx.update(users)
+                    .set({
+                        xp: sql`CASE
+                            WHEN ${users.xp} >= ${POST_VOTE_XP}
+                            THEN ${users.xp} - ${POST_VOTE_XP}
+                            WHEN ${users.level} > 1
+                            THEN ((${users.level} - 1) * 100) + ${users.xp} - ${POST_VOTE_XP}
+                            ELSE 0
+                        END`,
+                        level: sql`CASE
+                            WHEN ${users.xp} < ${POST_VOTE_XP} AND ${users.level} > 1
+                            THEN ${users.level} - 1
+                            ELSE ${users.level}
+                        END`,
+                    })
+                    .where(eq(users.id, postRecord.userId));
+                return { kind: "removed" as const };
+            }
+
+            const inserted = await tx
+                .insert(postVotes)
+                .values({ postId: id, userId })
+                .onConflictDoNothing({ target: [postVotes.postId, postVotes.userId] })
+                .returning({ id: postVotes.id });
+            if (inserted.length === 0) return { kind: "unchanged" as const };
+
+            await tx.update(posts)
+                .set({ votes: sql`${posts.votes} + 1` })
+                .where(eq(posts.id, id));
+            await tx.update(users)
+                .set({
+                    xp: sql`CASE WHEN ${users.xp} + ${POST_VOTE_XP} >= ${users.level} * 100
+                                 THEN (${users.xp} + ${POST_VOTE_XP}) - (${users.level} * 100)
+                                 ELSE ${users.xp} + ${POST_VOTE_XP} END`,
+                    level: sql`CASE WHEN ${users.xp} + ${POST_VOTE_XP} >= ${users.level} * 100
+                                    THEN ${users.level} + 1
+                                    ELSE ${users.level} END`,
+                })
+                .where(eq(users.id, postRecord.userId));
+            return { kind: "added" as const };
+        });
+
+        if (result.kind === "not_found") {
             return res.status(404).json({ success: false, message: "Post not found" });
         }
-
-        // ✅ Get the post owner's id
-        const postOwnerId = postRecord.userId;
-
-        const userVote = await db
-            .select()
-            .from(postVotes)
-            .where(and(eq(postVotes.postId, id), eq(postVotes.userId, userId)));
-
-        const alreadyVoted = userVote.length > 0;
-
-        await db.transaction(async (tx) => {
-            if (alreadyVoted) {
-                await tx.delete(postVotes)
-                    .where(and(eq(postVotes.postId, id), eq(postVotes.userId, userId)));
-                await tx.update(posts)
-                    .set({ votes: sql`${posts.votes} - 1` })
-                    .where(eq(posts.id, id));
-                // Remove the XP previously awarded to the post owner.
-                await tx.update(users)
-                    .set({ xp: sql`GREATEST(${users.xp} - ${POST_VOTE_XP}, 0)` })
-                    .where(eq(users.id, postOwnerId));
-            } else {
-                await tx.insert(postVotes).values({ postId: id, userId });
-                await tx.update(posts)
-                    .set({ votes: sql`${posts.votes} + 1` })
-                    .where(eq(posts.id, id));
-                // Award XP to the post owner.
-                await tx.update(users)
-                    .set({ xp: sql`${users.xp} + ${POST_VOTE_XP}` })
-                    .where(eq(users.id, postOwnerId));
-            }
-        });
+        if (result.kind === "self_vote") {
+            return res.status(400).json({ success: false, message: "You cannot vote on your own post" });
+        }
 
         return res.status(200).json({
             success: true,
-            message: alreadyVoted ? "Vote removed" : "Vote added",
-            userVoted: !alreadyVoted,
+            message: result.kind === "removed" ? "Vote removed" : "Vote added",
+            userVoted: result.kind !== "removed",
         });
     } catch (error) {
         console.error("Failed to vote:", error);

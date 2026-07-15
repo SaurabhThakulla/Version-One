@@ -90,8 +90,10 @@ export type PublicProfile = {
     followingCount: number;
     isFollowing: boolean;
     isAccessible: boolean;
+    postsAccessible?: boolean;
     joinedAt: string;
-    // Present only when isAccessible
+    // Detailed stats require isAccessible. Posts may also be available when a
+    // private account follows the current viewer.
     xp?: number;
     xpForNextLevel?: number;
     longestStreak?: number;

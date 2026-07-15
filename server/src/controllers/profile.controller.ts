@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { users, tasks, posts, postVotes } from "../db/schema.js";
+import { users, tasks, posts, postVotes, userFollows, userProfile } from "../db/schema.js";
 import { foodDiary, userNutritionGoals } from "../db/food.schema.js";
 import {
     muscleGroups,
@@ -18,6 +18,7 @@ import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
     CloudinaryUploadError,
+    destroyCloudinaryImage,
     uploadImageToCloudinary,
 } from "../services/cloudinary.service.js";
 import {
@@ -777,7 +778,7 @@ ProfileRouter.post("/avatar", async (req: Request, res: Response) => {
             mimeType,
             folder: "aura/profile-avatars",
         });
-        const customization = await setProfileAvatarUrl(userId, upload.secureUrl);
+        const customization = await setProfileAvatarUrl(userId, upload.secureUrl, upload.publicId);
 
         return res.status(200).json({
             success: true,
@@ -805,7 +806,7 @@ ProfileRouter.post("/banner", requireAdmin, async (req: Request, res: Response) 
             mimeType,
             folder: "aura/profile-banners",
         });
-        const customization = await setProfileBannerUrl(userId, upload.secureUrl);
+        const customization = await setProfileBannerUrl(userId, upload.secureUrl, upload.publicId);
 
         return res.status(200).json({
             success: true,
@@ -907,7 +908,8 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
     }
 });
 
-// Toggle account privacy (private = only name, streak and level are public)
+// Toggle account privacy. Detailed stats stay private; posts are additionally
+// visible to users whom the private account follows.
 ProfileRouter.patch("/me/privacy", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
@@ -948,6 +950,30 @@ ProfileRouter.delete("/me", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
 
+        const [profileAssets, postAssets] = await Promise.all([
+            db
+                .select({
+                    avatarPublicId: userProfile.avatarPublicId,
+                    bannerPublicId: userProfile.bannerPublicId,
+                })
+                .from(userProfile)
+                .where(eq(userProfile.userId, userId))
+                .limit(1),
+            db
+                .select({ publicId: posts.imagePublicId })
+                .from(posts)
+                .where(eq(posts.userId, userId)),
+        ]);
+
+        const publicIds = [
+            profileAssets[0]?.avatarPublicId,
+            profileAssets[0]?.bannerPublicId,
+            ...postAssets.map((asset) => asset.publicId),
+        ].filter((value): value is string => Boolean(value));
+        await Promise.all(
+            publicIds.map((publicId) => destroyCloudinaryImage(publicId))
+        );
+
         const [deletedUser] = await db
             .delete(users)
             .where(eq(users.id, userId))
@@ -971,7 +997,8 @@ ProfileRouter.delete("/me", async (req: Request, res: Response) => {
 });
 
 // Public profile of another user. Respects the target's privacy setting:
-// private accounts expose only name, level and streak (Instagram-style).
+// private accounts expose baseline profile data. Posts are included only when
+// the private account follows the viewer; detailed stats remain hidden.
 ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Response) => {
     try {
         const viewerId = req.userId!.id;
@@ -1042,9 +1069,41 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
 
         // Private and not the owner → return the limited view only
         if (user.isPrivate && !isOwnProfile && viewerRole !== "admin") {
+            const [authorFollowsViewer] = await db
+                .select({ followerId: userFollows.followerId })
+                .from(userFollows)
+                .where(and(
+                    eq(userFollows.followerId, user.id),
+                    eq(userFollows.followingId, viewerId)
+                ))
+                .limit(1);
+            const visiblePosts = authorFollowsViewer
+                ? await db
+                    .select({
+                        id: posts.id,
+                        title: posts.title,
+                        description: posts.description,
+                        imageUrl: posts.imageUrl,
+                        postType: posts.postType,
+                        workoutSnapshot: posts.workoutSnapshot,
+                        votes: posts.votes,
+                        createdAt: posts.createdAt,
+                        updatedAt: posts.updatedAt,
+                    })
+                    .from(posts)
+                    .where(eq(posts.userId, user.id))
+                    .orderBy(desc(posts.createdAt))
+                    .limit(10)
+                    .then((rows) => rows.map(mapProfilePost))
+                : [];
             return res.status(200).json({
                 success: true,
-                profile: { ...baseProfile, isAccessible: false },
+                profile: {
+                    ...baseProfile,
+                    isAccessible: false,
+                    postsAccessible: Boolean(authorFollowsViewer),
+                    posts: visiblePosts,
+                },
             });
         }
 
@@ -1080,6 +1139,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             profile: {
                 ...baseProfile,
                 isAccessible: true,
+                postsAccessible: true,
                 xp: user.xp,
                 xpForNextLevel,
                 longestStreak,
