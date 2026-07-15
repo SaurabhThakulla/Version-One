@@ -515,6 +515,7 @@ export default function TaskScreen() {
                     status: nextStatus,
                     date: selectedDateKey,
                     currentDate: currentDateKey,
+                    timezoneOffsetMinutes: new Date().getTimezoneOffset(),
                 });
 
                 if (!response.success) {

@@ -72,9 +72,12 @@ export const updateTask = async (
     taskId: string,
     status: boolean,
     date?: string,
-    currentDate?: string
+    currentDate?: string,
+    timezoneOffsetMinutes?: number
 ): Promise<TaskResponse> => {
-    const response = await api.put(`/tasks/update-task/${taskId}`, { status, date, currentDate }, {
+    const response = await api.put(`/tasks/update-task/${taskId}`, {
+        status, date, currentDate, timezoneOffsetMinutes,
+    }, {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

@@ -9,7 +9,7 @@ import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import { syncUserDailyStreakInTransaction } from "../services/user-streak.service.js";
 import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
-import { isAllowedTaskMutationDate } from "../utils/task-security.js";
+import { getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../utils/task-security.js";
 
 export const TaskRouter = express.Router();
 
@@ -118,7 +118,10 @@ TaskRouter.put("/update-task/:id", async (req: Request<TaskParams>, res: Respons
         }
 
         const userId = req.userId!.id;
-        const currentDateKey = getTodayKey();
+        const currentDateKey = getTrustedTaskDateKey(
+            new Date(),
+            parse.timezoneOffsetMinutes
+        );
         if (!isAllowedTaskMutationDate(parse.date, currentDateKey)) {
             return res.status(400).json({
                 success: false,

@@ -52,13 +52,15 @@ export function useUpdateTaskMutation() {
             status: boolean;
             date?: string;
             currentDate?: string;
+            timezoneOffsetMinutes?: number;
         }) {
             return updateTask(
                 requireToken(token),
                 payload.taskId,
                 payload.status,
                 payload.date,
-                payload.currentDate
+                payload.currentDate,
+                payload.timezoneOffsetMinutes
             );
         },
         onSuccess: function () {

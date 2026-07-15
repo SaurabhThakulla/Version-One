@@ -25,6 +25,7 @@ export const UpdateTask = z.object({
     status: z.boolean(),
     date: z.string().date().optional(),
     currentDate: z.string().date().optional(),
+    timezoneOffsetMinutes: z.number().int().min(-840).max(720).optional(),
 })
 // Fixed set of post tags. A post no longer has a free-text title — the user
 // picks one of these tags, which is shown highlighted at the top of the post.

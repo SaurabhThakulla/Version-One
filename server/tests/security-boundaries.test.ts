@@ -10,7 +10,7 @@ import {
     renderOAuthRedirectPage,
 } from "../src/utils/oauth-return-url.js";
 import { generateOtp, hashOtp, otpMatchesHash } from "../src/utils/otp.js";
-import { isAllowedTaskMutationDate } from "../src/utils/task-security.js";
+import { getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../src/utils/task-security.js";
 
 test("OAuth return URLs require an exact configured target and render without script", () => {
     const allowed = new Set([normalizeOAuthReturnUrl("aurax://auth/google/callback")!]);
@@ -50,6 +50,14 @@ test("task mutations reject client-selected historical and future dates", () => 
     assert.equal(isAllowedTaskMutationDate(trustedToday, trustedToday), true);
     assert.equal(isAllowedTaskMutationDate("2026-07-14", trustedToday), false);
     assert.equal(isAllowedTaskMutationDate("2026-07-16", trustedToday), false);
+});
+
+test("task mutation day follows the client timezone offset", () => {
+    const nearMidnightUtc = new Date("2026-07-15T19:00:00.000Z");
+
+    assert.equal(getTrustedTaskDateKey(nearMidnightUtc), "2026-07-15");
+    assert.equal(getTrustedTaskDateKey(nearMidnightUtc, -330), "2026-07-16");
+    assert.equal(getTrustedTaskDateKey(nearMidnightUtc, 420), "2026-07-15");
 });
 
 test("ad reward verification fails closed in production", () => {
