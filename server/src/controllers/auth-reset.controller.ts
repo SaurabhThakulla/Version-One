@@ -1,11 +1,12 @@
 import { db } from "../db/index.js";
 import type { Request, Response } from "express";
-import { passwordResetOtps, users } from "../db/schema.js";
-import { eq, and, gt, desc } from "drizzle-orm";
+import { passwordResetGrants, passwordResetOtps, users } from "../db/schema.js";
+import { eq, and, gt, desc, isNull, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { Resend } from "resend";
 import "dotenv/config";
+import { createHash, randomBytes } from "node:crypto";
+import { generateOtp, hashOtp, otpMatchesHash } from "../utils/otp.js";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -14,14 +15,13 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 // skipped, while blocking rapid re-submits that would burn the send budget.
 const OTP_RESEND_COOLDOWN_MS = 50 * 1000;
 
-function generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
+const hashOpaqueToken = (token: string) =>
+    createHash("sha256").update(token).digest("hex");
 
 export const forgotPassword = async (req: Request, res: Response) => {
     try {
         const { email } = req.body;
-        if (!email || typeof email !== "string") {
+        if (!email || typeof email !== "string" || email.length > 320) {
             return res.status(400).json({ success: false, message: "Email is required" });
         }
 
@@ -91,7 +91,11 @@ export const forgotPassword = async (req: Request, res: Response) => {
         await db.update(passwordResetOtps)
             .set({ used: true })
             .where(and(eq(passwordResetOtps.email, normalizedEmail), eq(passwordResetOtps.used, false)));
-        await db.insert(passwordResetOtps).values({ email: normalizedEmail, otp, expiresAt });
+        await db.insert(passwordResetOtps).values({
+            email: normalizedEmail,
+            otp: hashOtp(normalizedEmail, otp),
+            expiresAt,
+        });
 
         return res.status(200).json({ success: true, message: "If your email is registered, you will receive an OTP shortly" });
     } catch (error) {
@@ -103,38 +107,71 @@ export const forgotPassword = async (req: Request, res: Response) => {
 export const verifyOtp = async (req: Request, res: Response) => {
     try {
         const { email, otp } = req.body;
-        if (!email || !otp) {
+        if (
+            typeof email !== "string" ||
+            email.length === 0 ||
+            email.length > 320 ||
+            typeof otp !== "string" ||
+            !/^\d{6}$/.test(otp)
+        ) {
             return res.status(400).json({ success: false, message: "Email and OTP are required" });
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-        const now = new Date();
-
-        const otpRecord = await db.select()
-            .from(passwordResetOtps)
-            .where(
-                and(
+        const rawResetToken = randomBytes(32).toString("base64url");
+        const tokenHash = hashOpaqueToken(rawResetToken);
+        const resetToken = await db.transaction(async (tx) => {
+            const [otpRecord] = await tx
+                .select()
+                .from(passwordResetOtps)
+                .where(and(
                     eq(passwordResetOtps.email, normalizedEmail),
-                    eq(passwordResetOtps.otp, String(otp)),
                     eq(passwordResetOtps.used, false),
-                    gt(passwordResetOtps.expiresAt, now)
-                )
-            );
+                    gt(passwordResetOtps.expiresAt, new Date())
+                ))
+                .orderBy(desc(passwordResetOtps.createdAt))
+                .limit(1)
+                .for("update");
 
-        if (!otpRecord[0]) {
+            if (!otpRecord || otpRecord.attempts >= 5) {
+                return null;
+            }
+
+            const matches = otpMatchesHash(normalizedEmail, String(otp), otpRecord.otp);
+            const attempts = otpRecord.attempts + 1;
+            await tx
+                .update(passwordResetOtps)
+                .set({ attempts, used: matches || attempts >= 5 })
+                .where(and(
+                    eq(passwordResetOtps.id, otpRecord.id),
+                    eq(passwordResetOtps.used, false)
+                ));
+
+            if (!matches) {
+                return null;
+            }
+
+            const [user] = await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(eq(users.email, normalizedEmail))
+                .limit(1);
+            if (!user) {
+                return null;
+            }
+
+            await tx.insert(passwordResetGrants).values({
+                userId: user.id,
+                tokenHash,
+                expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+            });
+
+            return rawResetToken;
+        });
+
+        if (!resetToken) {
             return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
         }
-
-        await db.update(passwordResetOtps)
-            .set({ used: true })
-            .where(eq(passwordResetOtps.id, otpRecord[0].id));
-
-        // Short-lived token that authorizes the password reset step
-        const resetToken = jwt.sign(
-            { email: normalizedEmail, purpose: "password_reset" },
-            process.env.JWT_SECRET as string,
-            { expiresIn: "15m" }
-        );
 
         return res.status(200).json({ success: true, resetToken, message: "OTP verified successfully" });
     } catch (error) {
@@ -146,29 +183,52 @@ export const verifyOtp = async (req: Request, res: Response) => {
 export const resetPassword = async (req: Request, res: Response) => {
     try {
         const { resetToken, newPassword } = req.body;
-        if (!resetToken || !newPassword) {
+        if (
+            typeof resetToken !== "string" ||
+            !/^[A-Za-z0-9_-]{43}$/.test(resetToken) ||
+            typeof newPassword !== "string"
+        ) {
             return res.status(400).json({ success: false, message: "Reset token and new password are required" });
         }
 
-        if (typeof newPassword !== "string" || newPassword.length < 8) {
-            return res.status(400).json({ success: false, message: "Password must be at least 8 characters" });
-        }
-
-        let decoded: { email: string; purpose: string };
-        try {
-            decoded = jwt.verify(resetToken, process.env.JWT_SECRET as string) as typeof decoded;
-        } catch {
-            return res.status(400).json({ success: false, message: "Invalid or expired reset token" });
-        }
-
-        if (decoded.purpose !== "password_reset" || !decoded.email) {
-            return res.status(400).json({ success: false, message: "Invalid reset token" });
+        if (newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be 8 to 72 bytes",
+            });
         }
 
         const hashedPassword = await bcrypt.hash(newPassword, 10);
-        await db.update(users)
-            .set({ password: hashedPassword })
-            .where(eq(users.email, decoded.email));
+        const resetApplied = await db.transaction(async (tx) => {
+            const [grant] = await tx
+                .update(passwordResetGrants)
+                .set({ consumedAt: new Date() })
+                .where(and(
+                    eq(passwordResetGrants.tokenHash, hashOpaqueToken(resetToken)),
+                    isNull(passwordResetGrants.consumedAt),
+                    gt(passwordResetGrants.expiresAt, new Date())
+                ))
+                .returning({ userId: passwordResetGrants.userId });
+
+            if (!grant) {
+                return false;
+            }
+
+            const [updatedUser] = await tx
+                .update(users)
+                .set({
+                    password: hashedPassword,
+                    tokenVersion: sql`${users.tokenVersion} + 1`,
+                })
+                .where(eq(users.id, grant.userId))
+                .returning({ id: users.id });
+
+            return Boolean(updatedUser);
+        });
+
+        if (!resetApplied) {
+            return res.status(400).json({ success: false, message: "Invalid or expired reset token" });
+        }
 
         return res.status(200).json({ success: true, message: "Password reset successfully" });
     } catch (error) {

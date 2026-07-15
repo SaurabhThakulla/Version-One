@@ -5,9 +5,11 @@ export type AuthTokenUser = {
     id: string;
     email: string;
     role: string;
+    tokenVersion?: number;
 };
 
-type TokenPayload = AuthTokenUser & {
+type TokenPayload = Omit<AuthTokenUser, "tokenVersion"> & {
+    tokenVersion: number;
     type: "access" | "refresh";
 };
 
@@ -38,6 +40,7 @@ export function issueAccessToken(user: AuthTokenUser) {
         id: user.id,
         email: user.email,
         role: user.role,
+        tokenVersion: user.tokenVersion ?? 0,
         type: "access",
     };
 
@@ -51,6 +54,7 @@ export function issueRefreshToken(user: AuthTokenUser) {
         id: user.id,
         email: user.email,
         role: user.role,
+        tokenVersion: user.tokenVersion ?? 0,
         type: "refresh",
     };
 
@@ -85,6 +89,7 @@ export function verifyRefreshToken(refreshToken: string): AuthTokenUser {
         id: decoded.id,
         email: decoded.email,
         role: decoded.role,
+        tokenVersion: decoded.tokenVersion,
     };
 }
 
@@ -96,6 +101,9 @@ function isRefreshPayload(decoded: JwtPayload): decoded is JwtPayload & TokenPay
         typeof decoded.email === "string" &&
         decoded.email.length > 0 &&
         typeof decoded.role === "string" &&
-        decoded.role.length > 0
+        decoded.role.length > 0 &&
+        typeof decoded.tokenVersion === "number" &&
+        Number.isInteger(decoded.tokenVersion) &&
+        decoded.tokenVersion >= 0
     );
 }

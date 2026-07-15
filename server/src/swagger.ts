@@ -583,7 +583,7 @@
                 description: "Redirects the user to Google's OAuth consent page. The signed state stores the app return URL.",
                 security: [],
                 parameters: [
-                    { name: "return_url", in: "query", required: true, schema: { type: "string" }, description: "Allowed app deep link target, for example aurax:// or exp://." },
+                    { name: "return_url", in: "query", required: true, schema: { type: "string" }, description: "Exact allowlisted callback, for example aurax://auth/google/callback." },
                 ],
                 responses: {
                     302: { description: "Redirect to Google OAuth" },
@@ -596,7 +596,7 @@
             get: {
                 tags: ["Auth"],
                 summary: "Handle Google OAuth callback",
-                description: "Exchanges the Google authorization code, issues an Aura JWT, then returns an HTML bridge page that deep-links back to the app.",
+                description: "Exchanges the Google authorization code and returns a short-lived, single-use login code to the exact allowlisted callback. JWTs are never placed in the URL.",
                 security: [],
                 parameters: [
                     { name: "code", in: "query", schema: { type: "string" }, description: "Google authorization code" },
@@ -606,6 +606,30 @@
                 responses: {
                     200: { description: "HTML bridge page that redirects to the app" },
                     400: { description: "Invalid or expired sign-in session" },
+                },
+            },
+        },
+        "/auth/google/exchange": {
+            post: {
+                tags: ["Auth"],
+                summary: "Exchange a one-time Google login code",
+                description: "Consumes the short-lived code returned by /auth/google/callback and issues Aura access and refresh tokens.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["code"],
+                                properties: { code: { type: "string" } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    400: { description: "Invalid, expired, or already consumed code" },
                 },
             },
         },

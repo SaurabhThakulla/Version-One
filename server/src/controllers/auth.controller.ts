@@ -55,17 +55,13 @@ export const signup = async (req: Request, res: Response) => {
             });
         }
 
-        const otpValid = await consumeSignupOtp(normalizedEmail, otp);
-        if (!otpValid) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid or expired verification code",
-                fieldErrors: { otp: "Invalid or expired verification code" },
-            });
-        }
-
         const hashpassword = await bcrypt.hash(password, 10);
         const user = await db.transaction(async (tx) => {
+            const otpValid = await consumeSignupOtp(normalizedEmail, otp, tx as unknown as typeof db);
+            if (!otpValid) {
+                return null;
+            }
+
             const newUser = await tx.insert(users).values({
                 username,
                 email: normalizedEmail,
@@ -82,6 +78,14 @@ export const signup = async (req: Request, res: Response) => {
 
             return createdUser;
         });
+
+        if (!user) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or expired verification code",
+                fieldErrors: { otp: "Invalid or expired verification code" },
+            });
+        }
 
         const authTokens = issueAuthTokens(user);
         return res.status(201).json({
@@ -198,7 +202,7 @@ export const refreshAuth = async (req: Request, res: Response) => {
         }
 
         const user = (await db.select().from(users).where(eq(users.id, refreshPayload.id)).limit(1))[0];
-        if (!user) {
+        if (!user || user.tokenVersion !== refreshPayload.tokenVersion) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid refresh token",

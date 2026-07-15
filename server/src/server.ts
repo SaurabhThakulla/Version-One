@@ -6,10 +6,11 @@ import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
 import { sql } from "drizzle-orm";
 import { db } from "./db/index.js";
+import { runDatabaseMigrations } from "./db/migrate.js";
 import { login, refreshAuth, signup, completeOnboarding } from "./controllers/auth.controller.js";
 import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-reset.controller.js";
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
-import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart } from "./controllers/auth-social.controller.js";
+import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart, exchangeGoogleLoginCode } from "./controllers/auth-social.controller.js";
 import {
     deletePost as deleteAdminPost,
     deleteUser,
@@ -38,7 +39,6 @@ import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
-import { ensurePaddleCoinSchema } from "./services/paddle-schema.service.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
@@ -120,13 +120,14 @@ app.get("/auth/google", authRateLimiter, googleWebAuthStart);
 // Browser-based Google sign-in (server-side OAuth code flow, used by the mobile app)
 app.get("/auth/google/start", authRateLimiter, googleAuthStart);
 app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
+app.post("/auth/google/exchange", authRateLimiter, exchangeGoogleLoginCode);
 app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
 app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, readRateLimiter, writeRateLimiter, workoutRouter);
 app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, readRateLimiter, writeRateLimiter, hydrationRouter);
 app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
-app.put("/posts/vote/:id", authmiddleware, apiRateLimiter, voteRateLimiter);
+app.put("/posts/vote/:id", voteRateLimiter);
 app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, FollowRouter);
@@ -141,7 +142,7 @@ app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
 app.use("/food/meal-scan", mealScanRateLimiter);
 app.use("/food", mealScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
-app.use("/foods/admin", adminRateLimiter, authmiddleware, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
+app.use("/foods/admin", adminRateLimiter, requireAdmin, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
 app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
 app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
@@ -194,12 +195,13 @@ app.get("/", (req, res) => {
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
 
-void (async () => {
-    await ensurePaddleCoinSchema();
+const startServer = async () => {
+    await runDatabaseMigrations();
     await validatePaddlePriceIdsOnStartup();
-})().catch((error) => {
-    console.error("Paddle startup checks failed", error);
-});
+    app.listen(process.env.PORT || 5000, () => {});
+};
 
-app.listen(process.env.PORT || 5000, () => {
+void startServer().catch((error) => {
+    console.error("Server startup validation failed", error);
+    process.exitCode = 1;
 });

@@ -13,6 +13,7 @@ export const users = pgTable("users", {
         googleId: text("google_id").unique(),
         facebookId: text("facebook_id").unique(),
         role: userRole("role").notNull().default("freemium"),
+        tokenVersion: integer("token_version").notNull().default(0),
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),
         isPrivate: boolean("is_private").notNull().default(false),
@@ -34,6 +35,7 @@ export const passwordResetOtps = pgTable("password_reset_otps", {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
     otp: text("otp").notNull(),
+    attempts: integer("attempts").notNull().default(0),
     expiresAt: timestamp("expires_at").notNull(),
     used: boolean("used").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -43,10 +45,47 @@ export const signupOtps = pgTable("signup_otps", {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
     otp: text("otp").notNull(),
+    attempts: integer("attempts").notNull().default(0),
     expiresAt: timestamp("expires_at").notNull(),
     used: boolean("used").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const passwordResetGrants = pgTable(
+    "password_reset_grants",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        tokenHash: text("token_hash").notNull().unique(),
+        expiresAt: timestamp("expires_at").notNull(),
+        consumedAt: timestamp("consumed_at"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("password_reset_grants_user_idx").on(table.userId),
+        index("password_reset_grants_expires_idx").on(table.expiresAt),
+    ]
+);
+
+export const oauthLoginCodes = pgTable(
+    "oauth_login_codes",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        codeHash: text("code_hash").notNull().unique(),
+        expiresAt: timestamp("expires_at").notNull(),
+        consumedAt: timestamp("consumed_at"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("oauth_login_codes_user_idx").on(table.userId),
+        index("oauth_login_codes_expires_idx").on(table.expiresAt),
+    ]
+);
 
 export const pushNotificationTokens = pgTable(
     "push_notification_tokens",
@@ -73,6 +112,7 @@ export const posts = pgTable("posts", {
         title: text("title").notNull(),
         description: text("description").notNull(),
         imageUrl: text("image_url"),
+        imagePublicId: text("image_public_id"),
         postType: postType("post_type").notNull().default("community"),
         workoutSessionId: uuid("workout_session_id").references(() => workoutSessions.id, {
             onDelete: "set null",
@@ -93,19 +133,27 @@ export const posts = pgTable("posts", {
             "posts_workout_snapshot_required",
             sql`${table.postType} <> 'workout' OR ${table.workoutSnapshot} IS NOT NULL`
         ),
+        check("posts_votes_nonnegative", sql`${table.votes} >= 0`),
     ]
 );
 
-export const postVotes = pgTable("post_votes", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    postId: uuid("post_id")
-        .references(() => posts.id, { onDelete: "cascade" })
-        .notNull(),
-    userId: uuid("user_id")
-        .references(() => users.id, { onDelete: "cascade" })
-        .notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+export const postVotes = pgTable(
+    "post_votes",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        postId: uuid("post_id")
+            .references(() => posts.id, { onDelete: "cascade" })
+            .notNull(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        uniqueIndex("post_votes_post_user_unique").on(table.postId, table.userId),
+        index("post_votes_user_idx").on(table.userId),
+    ]
+);
 
 export const profileFrames = pgTable(
     "profile_frames",
@@ -132,7 +180,9 @@ export const userProfile = pgTable("user_profile", {
         .primaryKey()
         .references(() => users.id, { onDelete: "cascade" }),
     avatarUrl: text("avatar_url"),
+    avatarPublicId: text("avatar_public_id"),
     bannerUrl: text("banner_url"),
+    bannerPublicId: text("banner_public_id"),
     activeFrameId: uuid("active_frame_id").references(() => profileFrames.id, {
         onDelete: "set null",
     }),
@@ -181,6 +231,7 @@ export const tasklogs = pgTable("tasklogs", {
         .references(() => tasks.id, { onDelete: "cascade" }) 
         .notNull(),
     log: text("log").notNull(),
+    xpAwarded: boolean("xp_awarded").default(false).notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
