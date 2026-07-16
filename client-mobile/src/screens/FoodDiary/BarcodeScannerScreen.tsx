@@ -2,8 +2,7 @@ import React, { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Linking,
-    Modal,
-    Pressable,
+    ScrollView,
     StatusBar,
     StyleSheet,
     Text,
@@ -19,7 +18,17 @@ import {
     useCameraPermissions,
 } from "expo-camera";
 import axios from "axios";
-import { ArrowLeft, Camera, RefreshCw, ScanLine } from "lucide-react-native";
+import {
+    ArrowLeft,
+    Barcode,
+    Camera,
+    Droplet,
+    Drumstick,
+    Flame,
+    RefreshCw,
+    ScanLine,
+    Wheat,
+} from "lucide-react-native";
 
 import {
     BarcodeFood,
@@ -38,6 +47,7 @@ import {
     getStatusBarStyle,
     radii,
     spacing,
+    textRenderingFix,
     type,
 } from "../../styling/theme";
 
@@ -63,6 +73,9 @@ const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
 
 const getTodayKey = getLocalDateKey;
 
+const getMealLabel = (meal: MealType | null | undefined) =>
+    MEAL_OPTIONS.find((option) => option.key === meal)?.label ?? "Meal";
+
 const formatMacro = (value: number | undefined) => `${Math.round(value ?? 0)}g`;
 const formatCalories = (value: number | undefined) => `${Math.round(value ?? 0).toLocaleString()} kcal`;
 const formatServing = (food: BarcodeFood) => `${food.servingSize} ${food.servingUnit}`.trim();
@@ -70,7 +83,10 @@ const formatServing = (food: BarcodeFood) => `${food.servingSize} ${food.serving
 const getCategoryLabel = (value: string | null) =>
     value ? value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Food";
 
-// The outcome of a lookup, held while we ask which meal to add it to.
+const getSourceLabel = (source: BarcodeResultSource) =>
+    source === "open_food_facts" ? "Open Food Facts" : "Aurax.Fit food library";
+
+// The outcome of a lookup, held while the user reviews and confirms it.
 type PendingResult =
     | { kind: "found"; food: BarcodeFood; source: BarcodeResultSource }
     | { kind: "notFound"; barcode: string };
@@ -100,16 +116,21 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const lockRef = useRef(false);
     const [isLooking, setIsLooking] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    // Set when a scan succeeded but no meal was provided (Home flow): we hold the
-    // result and ask which meal to add it to before navigating.
+    // Hold the lookup result for the Meal Scan-style review and confirmation view.
     const [pendingResult, setPendingResult] = useState<PendingResult | null>(null);
+    const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
+    const [isAdding, setIsAdding] = useState(false);
+    const [addError, setAddError] = useState<string | null>(null);
 
     const resetScanner = useCallback(() => {
         lockRef.current = false;
         setErrorMessage(null);
         setIsLooking(false);
         setPendingResult(null);
-    }, []);
+        setSelectedMeal(mealType ?? null);
+        setIsAdding(false);
+        setAddError(null);
+    }, [mealType]);
 
     // Add known products with their default serving. Unknown products still need
     // manual nutrition data before they can be logged.
@@ -118,14 +139,12 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             if (result.kind === "found") {
                 const servingSize = Number(result.food.servingSize);
                 if (!Number.isFinite(servingSize) || servingSize <= 0) {
-                    setPendingResult(null);
-                    setIsLooking(false);
-                    setErrorMessage("This product is missing a valid serving size.");
+                    setAddError("This product is missing a valid serving size.");
                     return;
                 }
 
-                setPendingResult(null);
-                setIsLooking(true);
+                setIsAdding(true);
+                setAddError(null);
 
                 try {
                     const response = await addFoodMutation.mutateAsync({
@@ -146,11 +165,11 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                         return;
                     }
 
-                    setIsLooking(false);
-                    setErrorMessage(response.message || "Could not add this food to your diary.");
+                    setIsAdding(false);
+                    setAddError(response.message || "Could not add this food to your diary.");
                 } catch (error) {
-                    setIsLooking(false);
-                    setErrorMessage(getErrorMessage(error));
+                    setIsAdding(false);
+                    setAddError(getErrorMessage(error));
                 }
                 return;
             }
@@ -203,16 +222,13 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 }
             }
 
-            // Meal already chosen (came from a meal's "Add food") → go straight to it.
-            // Otherwise ask which meal before continuing (Home quick-action flow).
-            if (mealType) {
-                await proceedWithMeal(result, mealType);
-            } else {
-                setIsLooking(false);
-                setPendingResult(result);
-            }
+            // Match the meal-scan flow: always show a review screen before adding.
+            // A meal launched from the diary is preselected; Home asks the user.
+            setIsLooking(false);
+            setSelectedMeal(mealType ?? null);
+            setPendingResult(result);
         },
-        [mealType, proceedWithMeal, token]
+        [mealType, token]
     );
 
     const renderHeader = (title: string) => (
@@ -232,6 +248,211 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             </View>
         </View>
     );
+
+    if (pendingResult) {
+        const isFound = pendingResult.kind === "found";
+        const food = isFound ? pendingResult.food : null;
+        const barcodeValue = isFound
+            ? pendingResult.food.barcode ?? pendingResult.food.id
+            : pendingResult.barcode;
+        const sourceLabel = pendingResult.kind === "found"
+            ? getSourceLabel(pendingResult.source)
+            : null;
+        const resultMealLabel = getMealLabel(selectedMeal ?? mealType);
+        const macroTiles = food ? [
+            {
+                key: "calories",
+                label: "Calories",
+                value: formatCalories(food.nutrients.macro.calories),
+                Icon: Flame,
+                tint: colors.text,
+                soft: colors.surface,
+            },
+            {
+                key: "carbs",
+                label: "Carbs",
+                value: formatMacro(food.nutrients.macro.carbs),
+                Icon: Wheat,
+                tint: colors.warning,
+                soft: colors.warningSoft,
+            },
+            {
+                key: "protein",
+                label: "Protein",
+                value: formatMacro(food.nutrients.macro.protein),
+                Icon: Drumstick,
+                tint: colors.danger,
+                soft: colors.dangerSoft,
+            },
+            {
+                key: "fat",
+                label: "Fats",
+                value: formatMacro(food.nutrients.macro.fat),
+                Icon: Droplet,
+                tint: colors.accentSecondary,
+                soft: colors.accentSoft,
+            },
+        ] : [];
+
+        return (
+            <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
+                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <ScrollView
+                    style={styles.resultScroll}
+                    contentContainerStyle={styles.resultScrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <View style={styles.resultHero}>
+                        <View style={styles.resultHeroFallback}>
+                            <Barcode color="#FFFFFF" size={112} strokeWidth={1.25} />
+                        </View>
+                        <View style={styles.resultHeroShade} />
+                        <View style={styles.resultBarcodeChip}>
+                            <ScanLine color={colors.accent} size={18} strokeWidth={2} />
+                            <Text style={styles.resultBarcodeValue}>{barcodeValue}</Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.resultPanel}>
+                        <View style={styles.resultTitleBlock}>
+                            <Text style={styles.resultMealType}>
+                                {isFound ? resultMealLabel : "New food"}
+                            </Text>
+                            <Text style={styles.resultMealTitle} numberOfLines={2}>
+                                {food?.name ?? "Product not found"}
+                            </Text>
+                        </View>
+
+                        {food ? (
+                            <>
+                                <Text style={styles.resultProductMeta} numberOfLines={2}>
+                                    {[food.brandname, getCategoryLabel(food.foodCategory)]
+                                        .filter(Boolean)
+                                        .join(" - ")}
+                                </Text>
+                                <Text style={styles.resultEstimateText}>
+                                    Per {formatServing(food)} - {sourceLabel}
+                                </Text>
+
+                                <View style={styles.resultMacroGrid}>
+                                    {macroTiles.map((tile) => {
+                                        const Icon = tile.Icon;
+
+                                        return (
+                                            <View key={tile.key} style={styles.resultMacroCard}>
+                                                <View style={[styles.resultMacroIcon, { backgroundColor: tile.soft }]}>
+                                                    <Icon color={tile.tint} size={18} strokeWidth={2.2} />
+                                                </View>
+                                                <View style={styles.resultMacroCopy}>
+                                                    <Text style={styles.resultMacroLabel}>{tile.label}</Text>
+                                                    <Text style={styles.resultMacroValue}>{tile.value}</Text>
+                                                </View>
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+
+                                <View style={styles.productDetailsCard}>
+                                    <View style={styles.productDetailRow}>
+                                        <Text style={styles.productDetailLabel}>Serving</Text>
+                                        <Text style={styles.productDetailValue}>{formatServing(food)}</Text>
+                                    </View>
+                                    <View style={styles.productDetailDivider} />
+                                    <View style={styles.productDetailRow}>
+                                        <Text style={styles.productDetailLabel}>Product source</Text>
+                                        <Text style={styles.productDetailValue}>{sourceLabel}</Text>
+                                    </View>
+                                </View>
+                            </>
+                        ) : (
+                            <View style={styles.resultEmptyCard}>
+                                <Text style={styles.resultEmptyTitle}>Add this product manually</Text>
+                                <Text style={styles.resultEmptyText}>
+                                    Enter its serving and nutrition once. The barcode will be prefilled and ready for future scans.
+                                </Text>
+                            </View>
+                        )}
+
+                        {!mealType ? (
+                            <>
+                                <Text style={styles.mealPrompt}>
+                                    {isFound ? "Add to which meal?" : "Create for which meal?"}
+                                </Text>
+                                <View style={styles.mealGrid}>
+                                    {MEAL_OPTIONS.map((meal) => {
+                                        const isSelected = selectedMeal === meal.key;
+
+                                        return (
+                                            <TouchableOpacity
+                                                key={meal.key}
+                                                style={[
+                                                    styles.mealButton,
+                                                    isSelected && styles.mealButtonSelected,
+                                                ]}
+                                                activeOpacity={0.88}
+                                                onPress={() => {
+                                                    setSelectedMeal(meal.key);
+                                                    setAddError(null);
+                                                }}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.mealButtonText,
+                                                        isSelected && styles.mealButtonTextSelected,
+                                                    ]}
+                                                >
+                                                    {meal.label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+                            </>
+                        ) : null}
+
+                        {addError ? <Text style={styles.addErrorText}>{addError}</Text> : null}
+                    </View>
+                </ScrollView>
+
+                <View style={styles.resultActionBar}>
+                    <TouchableOpacity
+                        style={styles.resultFixButton}
+                        activeOpacity={0.88}
+                        disabled={isAdding}
+                        onPress={resetScanner}
+                    >
+                        <RefreshCw color={colors.text} size={17} strokeWidth={2.2} />
+                        <Text style={styles.resultFixButtonText}>Scan again</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[
+                            styles.resultDoneButton,
+                            (!selectedMeal || isAdding) && styles.disabledButton,
+                        ]}
+                        activeOpacity={0.9}
+                        disabled={!selectedMeal || isAdding}
+                        onPress={() => {
+                            if (selectedMeal) {
+                                void proceedWithMeal(pendingResult, selectedMeal);
+                            }
+                        }}
+                    >
+                        {isAdding ? (
+                            <ActivityIndicator color={colors.background} />
+                        ) : (
+                            <Text style={styles.resultDoneButtonText}>
+                                {!selectedMeal
+                                    ? "Choose meal"
+                                    : isFound
+                                        ? "Add to diary"
+                                        : "Add product"}
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
+            </SafeAreaView>
+        );
+    }
 
     // Permission still resolving on first mount.
     if (!permission) {
@@ -336,102 +557,6 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 </Text>
             </View>
 
-            <Modal
-                visible={pendingResult !== null}
-                transparent
-                animationType="fade"
-                onRequestClose={resetScanner}
-            >
-                <View style={styles.sheetBackdrop}>
-                    <Pressable style={StyleSheet.absoluteFill} onPress={resetScanner} />
-                    <View style={styles.sheet}>
-                        <Text style={styles.sheetEyebrow}>
-                            {pendingResult?.kind === "notFound"
-                                ? "Product not found — add it to"
-                                : "Add to"}
-                        </Text>
-                        <Text style={styles.sheetTitle}>Which meal?</Text>
-
-                        {pendingResult?.kind === "found" ? (
-                            <View style={styles.productCard}>
-                                <View style={styles.productTopRow}>
-                                    <View style={styles.productIconWrap}>
-                                        <Text style={styles.productIconText}>N</Text>
-                                    </View>
-                                    <View style={styles.productCopy}>
-                                        <Text style={styles.productName} numberOfLines={2}>
-                                            {pendingResult.food.name}
-                                        </Text>
-                                        <Text style={styles.productMeta} numberOfLines={1}>
-                                            {[pendingResult.food.brandname, getCategoryLabel(pendingResult.food.foodCategory)]
-                                                .filter(Boolean)
-                                                .join(" - ")}
-                                        </Text>
-                                    </View>
-                                </View>
-
-                                <View style={styles.caloriePanel}>
-                                    <Text style={styles.calorieValue}>
-                                        {formatCalories(pendingResult.food.nutrients.macro.calories)}
-                                    </Text>
-                                    <Text style={styles.calorieLabel}>
-                                        per {formatServing(pendingResult.food)}
-                                    </Text>
-                                </View>
-
-                                <View style={styles.macroGrid}>
-                                    <View style={styles.macroPill}>
-                                        <Text style={styles.macroLabel}>Protein</Text>
-                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.protein)}</Text>
-                                    </View>
-                                    <View style={styles.macroPill}>
-                                        <Text style={styles.macroLabel}>Carbs</Text>
-                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.carbs)}</Text>
-                                    </View>
-                                    <View style={styles.macroPill}>
-                                        <Text style={styles.macroLabel}>Fat</Text>
-                                        <Text style={styles.macroValue}>{formatMacro(pendingResult.food.nutrients.macro.fat)}</Text>
-                                    </View>
-                                </View>
-                            </View>
-                        ) : pendingResult?.kind === "notFound" ? (
-                            <View style={styles.productCard}>
-                                <Text style={styles.productName}>Barcode not in the food library</Text>
-                                <Text style={styles.productMeta}>{pendingResult.barcode}</Text>
-                                <Text style={styles.notFoundCopy}>
-                                    Add the product once with its serving and nutrients, then it will be ready next time.
-                                </Text>
-                            </View>
-                        ) : null}
-
-                        <View style={styles.mealGrid}>
-                            {MEAL_OPTIONS.map((meal) => (
-                                <TouchableOpacity
-                                    key={meal.key}
-                                    style={styles.mealButton}
-                                    activeOpacity={0.88}
-                                    onPress={() => {
-                                        if (pendingResult) {
-                                            void proceedWithMeal(pendingResult, meal.key);
-                                        }
-                                    }}
-                                >
-                                    <Text style={styles.mealButtonText}>{meal.label}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-
-                        <TouchableOpacity
-                            style={styles.sheetCancel}
-                            activeOpacity={0.88}
-                            onPress={resetScanner}
-                        >
-                            <RefreshCw color={colors.textMuted} size={15} />
-                            <Text style={styles.sheetCancelText}>Scan again</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
         </SafeAreaView>
     );
 }
@@ -440,6 +565,232 @@ const styles = createThemedStyles((colors) => ({
     container: {
         flex: 1,
         backgroundColor: colors.background,
+    },
+    resultContainer: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    resultScroll: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    resultScrollContent: {
+        paddingBottom: 132,
+    },
+    resultHero: {
+        height: 320,
+        position: "relative",
+        overflow: "hidden",
+        backgroundColor: "#050505",
+    },
+    resultHeroFallback: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#101827",
+    },
+    resultHeroShade: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: "rgba(0, 0, 0, 0.18)",
+    },
+    resultBarcodeChip: {
+        position: "absolute",
+        left: spacing.xl,
+        right: spacing.xl,
+        bottom: 52,
+        minHeight: 52,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.input,
+        backgroundColor: colors.card,
+        shadowColor: "#000000",
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.18,
+        shadowRadius: 16,
+        elevation: 6,
+    },
+    resultBarcodeValue: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 16,
+        lineHeight: 21,
+        color: colors.text,
+        letterSpacing: 1.2,
+        ...textRenderingFix,
+    },
+    resultPanel: {
+        marginTop: -28,
+        paddingHorizontal: spacing.xl,
+        paddingTop: spacing.xl,
+        paddingBottom: spacing.xxl,
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        backgroundColor: colors.card,
+        borderTopWidth: 1,
+        borderColor: colors.border,
+        gap: spacing.md,
+    },
+    resultTitleBlock: {
+        minWidth: 0,
+    },
+    resultMealType: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        lineHeight: 16,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    resultMealTitle: {
+        fontFamily: fonts.heading,
+        fontSize: 20,
+        lineHeight: 24,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    resultProductMeta: {
+        ...type.body,
+        color: colors.textMuted,
+        textTransform: "capitalize",
+    },
+    resultEstimateText: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    resultMacroGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: spacing.md,
+    },
+    resultMacroCard: {
+        flexGrow: 1,
+        flexBasis: "47%",
+        minHeight: 76,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    resultMacroIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    resultMacroCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    resultMacroLabel: {
+        fontFamily: fonts.label,
+        fontSize: 13,
+        lineHeight: 17,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    resultMacroValue: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 16,
+        lineHeight: 21,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    productDetailsCard: {
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    productDetailRow: {
+        minHeight: 48,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
+    },
+    productDetailLabel: {
+        ...type.caption,
+        color: colors.textMuted,
+    },
+    productDetailValue: {
+        flex: 1,
+        ...type.caption,
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        textAlign: "right",
+    },
+    productDetailDivider: {
+        height: 1,
+        backgroundColor: colors.borderSoft,
+    },
+    resultEmptyCard: {
+        gap: spacing.xs,
+        padding: spacing.lg,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+    },
+    resultEmptyTitle: {
+        ...type.heading,
+        color: colors.text,
+    },
+    resultEmptyText: {
+        ...type.body,
+        color: colors.textMuted,
+    },
+    resultActionBar: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.lg,
+        borderTopWidth: 1,
+        borderTopColor: colors.borderSoft,
+        backgroundColor: colors.card,
+    },
+    resultFixButton: {
+        flex: 0.95,
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        borderRadius: 27,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
+        backgroundColor: colors.card,
+    },
+    resultFixButtonText: {
+        ...type.body,
+        color: colors.text,
+        fontFamily: fonts.button,
+    },
+    resultDoneButton: {
+        flex: 1.1,
+        minHeight: 54,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 27,
+        backgroundColor: colors.text,
+    },
+    resultDoneButtonText: {
+        ...type.body,
+        color: colors.background,
+        fontFamily: fonts.button,
     },
     header: {
         flexDirection: "row",
@@ -568,29 +919,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
         textAlign: "center",
     },
-    sheetBackdrop: {
-        flex: 1,
-        justifyContent: "flex-end",
-        padding: spacing.lg,
-        backgroundColor: colors.overlay,
-    },
-    sheet: {
-        borderRadius: radii.large,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-        padding: spacing.xl,
-        gap: spacing.sm,
-    },
-    sheetEyebrow: {
-        ...type.label,
-        color: colors.textMuted,
-    },
-    sheetTitle: {
-        ...type.heading,
-        color: colors.text,
-        marginBottom: spacing.sm,
-    },
     mealGrid: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -599,115 +927,37 @@ const styles = createThemedStyles((colors) => ({
     mealButton: {
         flexGrow: 1,
         flexBasis: "47%",
-        minHeight: 52,
+        minHeight: 48,
         alignItems: "center",
         justifyContent: "center",
         borderRadius: radii.button,
         borderWidth: 1,
-        borderColor: colors.accentBorder,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+    mealButtonSelected: {
+        borderColor: colors.accent,
         backgroundColor: colors.accentSoft,
     },
     mealButtonText: {
         ...type.body,
-        color: colors.text,
+        color: colors.textTertiary,
         fontFamily: fonts.button,
     },
-    productCard: {
-        gap: spacing.md,
-        padding: spacing.md,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-        marginBottom: spacing.md,
-    },
-    productTopRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-    },
-    productIconWrap: {
-        width: 44,
-        height: 44,
-        borderRadius: radii.button,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-    productIconText: {
+    mealButtonTextSelected: {
         color: colors.accent,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 18,
     },
-    productCopy: {
-        flex: 1,
-        gap: 2,
-    },
-    productName: {
-        ...type.body,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-    },
-    productMeta: {
-        ...type.caption,
+    mealPrompt: {
+        ...type.label,
         color: colors.textMuted,
-        textTransform: "capitalize",
+        marginTop: spacing.sm,
     },
-    caloriePanel: {
-        padding: spacing.md,
-        borderRadius: radii.card,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
+    disabledButton: {
+        opacity: 0.6,
     },
-    calorieValue: {
-        ...type.heading,
-        color: colors.text,
-    },
-    calorieLabel: {
+    addErrorText: {
         ...type.caption,
-        color: colors.textMuted,
-    },
-    macroGrid: {
-        flexDirection: "row",
-        gap: spacing.sm,
-    },
-    macroPill: {
-        flex: 1,
-        minHeight: 58,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-        padding: spacing.sm,
-        justifyContent: "center",
-    },
-    macroLabel: {
-        ...type.caption,
-        color: colors.textMuted,
-    },
-    macroValue: {
-        ...type.body,
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-    },
-    notFoundCopy: {
-        ...type.caption,
-        color: colors.textMuted,
-        lineHeight: 17,
-    },
-    sheetCancel: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.sm,
-        minHeight: 44,
+        color: colors.danger,
         marginTop: spacing.xs,
-    },
-    sheetCancelText: {
-        ...type.body,
-        color: colors.textMuted,
     },
 }));
