@@ -113,7 +113,34 @@
                             },
                         },
                     },
+                    auraActivity: { $ref: "#/components/schemas/ProfileAuraActivity" },
                     posts: { type: "array", items: { $ref: "#/components/schemas/Post" } },
+                },
+            },
+            AuraActivityRange: {
+                type: "object",
+                properties: {
+                    totalAura: { type: "integer", minimum: 0 },
+                    points: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                label: { type: "string" },
+                                aura: { type: "integer", minimum: 0 },
+                            },
+                        },
+                    },
+                },
+            },
+            ProfileAuraActivity: {
+                type: "object",
+                description: "Rolling UTC Aura history. Three-month and yearly history are null for freemium users.",
+                properties: {
+                    weekly: { $ref: "#/components/schemas/AuraActivityRange" },
+                    monthly: { $ref: "#/components/schemas/AuraActivityRange" },
+                    threeMonths: { $ref: "#/components/schemas/AuraActivityRange", nullable: true },
+                    yearly: { $ref: "#/components/schemas/AuraActivityRange", nullable: true },
                 },
             },
             ProfileFrame: {
@@ -165,6 +192,7 @@
                     },
                     userId: { type: "string", format: "uuid" },
                     votes: { type: "integer" },
+                    commentsCount: { type: "integer", minimum: 0 },
                     score: { type: "number", description: "HN-style decay score" },
                     userVoted: { type: "boolean" },
                     username: { type: "string" },
@@ -172,6 +200,26 @@
                     authorProfile: { $ref: "#/components/schemas/ProfileCustomization" },
                     createdAt: { type: "string", format: "date-time" },
                     updatedAt: { type: "string", format: "date-time" },
+                },
+            },
+            PostComment: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    postId: { type: "string", format: "uuid" },
+                    userId: { type: "string", format: "uuid" },
+                    content: { type: "string", maxLength: 500 },
+                    createdAt: { type: "string", format: "date-time" },
+                    username: { type: "string" },
+                    authorRole: { type: "string", enum: ["freemium", "premium", "admin"] },
+                    authorProfile: {
+                        type: "object",
+                        properties: {
+                            avatarUrl: { type: "string", nullable: true },
+                            activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
+                        },
+                    },
+                    canDelete: { type: "boolean" },
                 },
             },
             WorkoutPostSummary: {
@@ -764,7 +812,7 @@
             get: {
                 tags: ["Leaderboard"],
                 summary: "Get Aura leaderboards",
-                description: "Returns the top 10 users and the authenticated user's position for the current daily, weekly, and monthly UTC windows. Each entry includes its equipped profile banner and frame.",
+                description: "Returns the top 10 users and the authenticated user's position for the current UTC windows. Daily standings reset at 00:00 UTC, weekly standings reset Sunday at 00:00 UTC, and monthly standings reset on the 1st at 00:00 UTC. These windows do not reset a user's lifetime Aura. Each entry includes its equipped profile banner and frame.",
                 responses: {
                     200: {
                         description: "Daily, weekly, and monthly leaderboard snapshots",
@@ -1138,6 +1186,82 @@
                         description: "User posts",
                         content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, posts: { type: "array", items: { $ref: "#/components/schemas/Post" } } } } } },
                     },
+                },
+            },
+        },
+        "/posts/{postId}/comments": {
+            get: {
+                tags: ["Posts"],
+                summary: "List comments on a visible post",
+                description: "Returns newest comments first with an opaque stable cursor. Private-post visibility rules are enforced.",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "limit", in: "query", schema: { type: "integer", default: 20, maximum: 50 } },
+                    { name: "cursor", in: "query", schema: { type: "string" } },
+                ],
+                responses: {
+                    200: {
+                        description: "Paginated comments",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        comments: { type: "array", items: { $ref: "#/components/schemas/PostComment" } },
+                                        commentsCount: { type: "integer", minimum: 0 },
+                                        nextCursor: { type: "string", nullable: true },
+                                        hasNextPage: { type: "boolean" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid post id or cursor" },
+                    404: { description: "Post is missing or not visible" },
+                },
+            },
+            post: {
+                tags: ["Posts"],
+                summary: "Add a comment",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["content"],
+                                properties: {
+                                    content: { type: "string", minLength: 1, maxLength: 500 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Comment added" },
+                    400: { description: "Invalid comment" },
+                    404: { description: "Post is missing or not visible" },
+                    429: { description: "Comment rate limit reached" },
+                },
+            },
+        },
+        "/posts/{postId}/comments/{commentId}": {
+            delete: {
+                tags: ["Posts"],
+                summary: "Delete a comment",
+                description: "Allowed for the comment author, post owner, or an admin.",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "commentId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                responses: {
+                    200: { description: "Comment deleted" },
+                    403: { description: "Not allowed to delete this comment" },
+                    404: { description: "Comment not found" },
                 },
             },
         },
