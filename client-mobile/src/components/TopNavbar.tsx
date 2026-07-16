@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../styling/theme";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import {
     Animated,
     Easing,
@@ -27,59 +27,55 @@ type TopNavbarProps = {
 export default function TopNavbar({ containerStyle }: TopNavbarProps) {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const user = useAuthStore((state) => state.user);
-    const [showAdPrompt, setShowAdPrompt] = useState(false);
-    const rewardLabelOpacity = useRef(new Animated.Value(1)).current;
-    const rewardLabelTranslateY = useRef(new Animated.Value(0)).current;
+    const rewardPromptProgress = useRef(new Animated.Value(0)).current;
 
     const fullName = user?.username || "User";
     const firstName = fullName.split(" ")[0];
 
     useEffect(() => {
-        const rotateRewardLabel = () => {
-            Animated.parallel([
-                Animated.timing(rewardLabelOpacity, {
+        const animation = Animated.loop(
+            Animated.sequence([
+                Animated.delay(10_000),
+                Animated.timing(rewardPromptProgress, {
+                    toValue: 1,
+                    duration: 600,
+                    easing: Easing.inOut(Easing.cubic),
+                    useNativeDriver: true,
+                }),
+                Animated.delay(10_000),
+                Animated.timing(rewardPromptProgress, {
                     toValue: 0,
-                    duration: 180,
-                    easing: Easing.out(Easing.quad),
+                    duration: 600,
+                    easing: Easing.inOut(Easing.cubic),
                     useNativeDriver: true,
                 }),
-                Animated.timing(rewardLabelTranslateY, {
-                    toValue: -4,
-                    duration: 180,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                }),
-            ]).start(({ finished }) => {
-                if (!finished) return;
+            ])
+        );
 
-                setShowAdPrompt((current) => !current);
-                rewardLabelTranslateY.setValue(4);
-
-                Animated.parallel([
-                    Animated.timing(rewardLabelOpacity, {
-                        toValue: 1,
-                        duration: 220,
-                        easing: Easing.out(Easing.quad),
-                        useNativeDriver: true,
-                    }),
-                    Animated.timing(rewardLabelTranslateY, {
-                        toValue: 0,
-                        duration: 220,
-                        easing: Easing.out(Easing.quad),
-                        useNativeDriver: true,
-                    }),
-                ]).start();
-            });
-        };
-
-        const interval = setInterval(rotateRewardLabel, 10_000);
+        animation.start();
 
         return () => {
-            clearInterval(interval);
-            rewardLabelOpacity.stopAnimation();
-            rewardLabelTranslateY.stopAnimation();
+            animation.stop();
+            rewardPromptProgress.stopAnimation();
         };
-    }, [rewardLabelOpacity, rewardLabelTranslateY]);
+    }, [rewardPromptProgress]);
+
+    const rewardsOpacity = rewardPromptProgress.interpolate({
+        inputRange: [0, 0.45, 1],
+        outputRange: [1, 0, 0],
+    });
+    const adPromptOpacity = rewardPromptProgress.interpolate({
+        inputRange: [0, 0.55, 1],
+        outputRange: [0, 0, 1],
+    });
+    const rewardsTranslateY = rewardPromptProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -8],
+    });
+    const adPromptTranslateY = rewardPromptProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [8, 0],
+    });
 
     return (
         <View style={[styles.topNavbar, containerStyle]}>
@@ -103,28 +99,36 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     activeOpacity={0.85}
                     style={styles.notificationButton}
                     accessibilityRole="button"
-                    accessibilityLabel={showAdPrompt ? "Watch an ad to earn coins" : "Open rewards"}
+                    accessibilityLabel="Open rewards and watch an ad to earn coins"
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
-                    <Ionicons
-                        name={showAdPrompt ? "play-circle-outline" : "gift-outline"}
-                        size={18}
-                        color={colors.accent}
-                    />
-                    <Animated.Text
+                    <Animated.View
                         style={[
-                            styles.shopText,
+                            styles.rewardMessage,
                             {
-                                opacity: rewardLabelOpacity,
-                                transform: [{ translateY: rewardLabelTranslateY }],
+                                opacity: rewardsOpacity,
+                                transform: [{ translateY: rewardsTranslateY }],
                             },
                         ]}
-                        numberOfLines={2}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.72}
                     >
-                        {showAdPrompt ? "Watch ad to earn coins" : "Rewards"}
-                    </Animated.Text>
+                        <Ionicons name="gift-outline" size={15} color={colors.accent} />
+                        <Text style={styles.shopText}>Rewards</Text>
+                    </Animated.View>
+
+                    <Animated.View
+                        style={[
+                            styles.rewardMessage,
+                            {
+                                opacity: adPromptOpacity,
+                                transform: [{ translateY: adPromptTranslateY }],
+                            },
+                        ]}
+                    >
+                        <Ionicons name="play-circle-outline" size={15} color={colors.accent} />
+                        <Text style={[styles.shopText, styles.adPromptText]} numberOfLines={2}>
+                            Watch ad to{"\n"}earn coins
+                        </Text>
+                    </Animated.View>
                 </TouchableOpacity>
             </View>
         </View>
@@ -181,17 +185,21 @@ const styles = createThemedStyles((colors) => ({
     },
     notificationButton: {
         flexShrink: 0,
-        maxWidth: "48%",
-        minHeight: 42,
+        width: 104,
+        height: 38,
         borderRadius: radii.button,
         borderWidth: 1,
         borderColor: colors.borderStrong,
         backgroundColor: colors.card,
+        overflow: "hidden",
+    },
+    rewardMessage: {
+        ...StyleSheet.absoluteFillObject,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        flexDirection: "row",
+        gap: 6,
+        paddingHorizontal: 7,
     },
     coinStack: {
         width: 36,
@@ -221,13 +229,14 @@ const styles = createThemedStyles((colors) => ({
         opacity: 0.95,
     },
     shopText: {
-        minWidth: 0,
         color: colors.accent,
-        marginLeft: spacing.sm,
         fontFamily: fonts.labelStrong,
         fontSize: 11,
-        lineHeight: 14,
         textAlign: "center",
         flexShrink: 1,
+    },
+    adPromptText: {
+        fontSize: 9,
+        lineHeight: 11,
     },
 }));
