@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
     ImageBackground,
     Modal,
     Pressable,
+    ScrollView,
     Text,
     TouchableOpacity,
     useWindowDimensions,
@@ -26,6 +27,36 @@ import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 type Props = NativeStackScreenProps<RootStackParamList, "RankingLeaderboard">;
 
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+const getResetCountdown = (nextResetAt: string, nowMs: number) => {
+    const resetMs = new Date(nextResetAt).getTime();
+    const remainingMinutes = Number.isFinite(resetMs)
+        ? Math.max(0, Math.ceil((resetMs - nowMs) / 60_000))
+        : 0;
+
+    return {
+        days: Math.floor(remainingMinutes / (24 * 60)),
+        hours: Math.floor((remainingMinutes % (24 * 60)) / 60),
+        minutes: remainingMinutes % 60,
+    };
+};
+
+const formatLocalResetTime = (nextResetAt: string) => {
+    const resetDate = new Date(nextResetAt);
+
+    if (!Number.isFinite(resetDate.getTime())) {
+        return "Reset time unavailable";
+    }
+
+    return resetDate.toLocaleString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+    });
+};
 
 const medalColor = (rank: number) => {
     if (rank === 1) return "#F5B942";
@@ -52,6 +83,26 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
     const podiumUsers = leaders.slice(0, 3);
     const tableUsers = leaders.slice(3);
     const [showAuraGuide, setShowAuraGuide] = useState(false);
+    const [clockMs, setClockMs] = useState(() => Date.now());
+    const lastAutoRefetchedReset = useRef<string | null>(null);
+
+    useEffect(() => {
+        const interval = setInterval(() => setClockMs(Date.now()), 30_000);
+        return () => clearInterval(interval);
+    }, []);
+
+    useEffect(() => {
+        const nextResetAt = periodSnapshot?.nextResetAt;
+        if (!nextResetAt || lastAutoRefetchedReset.current === nextResetAt) {
+            return;
+        }
+
+        const resetMs = new Date(nextResetAt).getTime();
+        if (Number.isFinite(resetMs) && clockMs >= resetMs) {
+            lastAutoRefetchedReset.current = nextResetAt;
+            void leaderboardQuery.refetch();
+        }
+    }, [clockMs, leaderboardQuery, periodSnapshot?.nextResetAt]);
 
     const renderHeader = () => (
         <View style={styles.header}>
@@ -116,12 +167,27 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
     const currentUserAvatarUrl = currentUser.avatarUrl;
     const displayName = currentUser.username.trim() || "You";
     const initials = displayName.slice(0, 2).toUpperCase();
+    const resetCountdown = getResetCountdown(periodSnapshot.nextResetAt, clockMs);
+    const localResetTime = formatLocalResetTime(periodSnapshot.nextResetAt);
+
+    const openUserProfile = (entry: LeaderboardEntry) => {
+        navigation.navigate("UserProfile", {
+            userId: entry.userId,
+            username: entry.username,
+        });
+    };
 
     const renderRanking = ({ item }: { item: LeaderboardEntry }) => {
         const isCurrentUser = item.userId === currentUser.userId;
 
         return (
-            <View style={[styles.rankingRow, isCurrentUser && styles.rankingRowCurrent]}>
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`View ${item.username}'s profile`}
+                activeOpacity={0.82}
+                style={[styles.rankingRow, isCurrentUser && styles.rankingRowCurrent]}
+                onPress={() => openUserProfile(item)}
+            >
                 {item.bannerUrl ? (
                     <ImageBackground
                         source={{ uri: item.bannerUrl }}
@@ -149,18 +215,22 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.auraCaption}>Aura</Text>
                 </View>
-            </View>
+            </TouchableOpacity>
         );
     };
 
     const renderPodiumUser = (item: LeaderboardEntry, place: "left" | "center" | "right") => (
-        <View
+        <TouchableOpacity
             key={item.userId}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${item.username}'s profile`}
+            activeOpacity={0.82}
             style={[
                 styles.podiumSlot,
                 { width: podiumColumnWidth, maxWidth: podiumColumnWidth },
                 place === "center" && styles.podiumSlotCenter,
             ]}
+            onPress={() => openUserProfile(item)}
         >
             <View style={styles.floatingRankHeader}>
                 <Text style={[styles.floatingRankNumber, { color: medalColor(item.rank) }]}>0{item.rank}.</Text>
@@ -192,7 +262,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                     </Text>
                 </View>
             ) : null}
-        </View>
+        </TouchableOpacity>
     );
 
     const podiumUsersInDisplayOrder = [podiumUsers[1], podiumUsers[0], podiumUsers[2]];
@@ -267,7 +337,13 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
             />
 
             <View style={[styles.currentUserDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-                <View style={styles.currentUserRow}>
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="View your profile"
+                    activeOpacity={0.82}
+                    style={styles.currentUserRow}
+                    onPress={() => openUserProfile(currentUser)}
+                >
                     {equippedBannerUrl ? (
                         <ImageBackground
                             source={{ uri: equippedBannerUrl }}
@@ -299,7 +375,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             <Text style={styles.currentTrendText}>Keep climbing</Text>
                         </View>
                     </View>
-                </View>
+                </TouchableOpacity>
             </View>
 
             <Modal
@@ -328,35 +404,68 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             </TouchableOpacity>
                         </View>
 
-                        <View style={styles.auraGuideList}>
-                            <AuraGuideRow icon="checkbox" title="Complete tasks" detail="5 Aura each, up to 20 Aura per day" />
-                            <AuraGuideRow icon="barbell" title="Finish a workout" detail="5 Aura once per local day" />
-                            <AuraGuideRow icon="restaurant" title="Log a meal" detail="5 Aura once per local day" />
-                            <AuraGuideRow icon="calendar" title="Daily check-in" detail="5 Aura once per local day" />
-                            <AuraGuideRow icon="heart" title="Receive a vote" detail="2 Aura per vote on your post; removed votes deduct 2 Aura" />
-                        </View>
-
-                        <View style={styles.auraNote}>
-                            <Ionicons name="information-circle" size={17} color={colors.accent} />
-                            <Text style={styles.auraNoteText}>
-                                Hydration and steps are tracked, but do not award Aura yet. Rankings reset for each displayed period.
-                            </Text>
-                        </View>
-
-                        {period === "monthly" ? (
-                            <View style={styles.rewardNote}>
-                                <Ionicons name="gift" size={18} color={colors.success} />
-                                <Text style={styles.rewardNoteText}>Monthly top 3 receive a free 1-month Coin Pass.</Text>
+                        <ScrollView
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={styles.auraGuideScrollContent}
+                        >
+                            <View style={styles.resetCountdownCard}>
+                                <View style={styles.resetCountdownHeader}>
+                                    <Ionicons name="time-outline" size={18} color={colors.accent} />
+                                    <View style={styles.resetCountdownHeadingCopy}>
+                                        <Text style={styles.resetCountdownTitle}>
+                                            {titleCase(period)} ranking resets in
+                                        </Text>
+                                        <Text style={styles.resetCountdownTime}>{localResetTime}</Text>
+                                    </View>
+                                </View>
+                                <View style={styles.resetCountdownGrid}>
+                                    <View style={styles.resetCountdownStat}>
+                                        <Text style={styles.resetCountdownValue}>{resetCountdown.days}</Text>
+                                        <Text style={styles.resetCountdownLabel}>Days</Text>
+                                    </View>
+                                    <View style={styles.resetCountdownDivider} />
+                                    <View style={styles.resetCountdownStat}>
+                                        <Text style={styles.resetCountdownValue}>{resetCountdown.hours}</Text>
+                                        <Text style={styles.resetCountdownLabel}>Hours</Text>
+                                    </View>
+                                    <View style={styles.resetCountdownDivider} />
+                                    <View style={styles.resetCountdownStat}>
+                                        <Text style={styles.resetCountdownValue}>{resetCountdown.minutes}</Text>
+                                        <Text style={styles.resetCountdownLabel}>Min</Text>
+                                    </View>
+                                </View>
                             </View>
-                        ) : null}
-                        {period === "weekly" ? (
-                            <View style={[styles.rewardNote, styles.weeklyRewardNote]}>
-                                <Ionicons name="cash" size={18} color="#FFD65A" />
-                                <Text style={[styles.rewardNoteText, styles.weeklyRewardNoteText]}>
-                                    Weekly rewards: 1st earns 200 coins, 2nd earns 100, and 3rd earns 50.
+
+                            <View style={styles.auraGuideList}>
+                                <AuraGuideRow icon="checkbox" title="Complete tasks" detail="5 Aura each, up to 20 Aura per day" />
+                                <AuraGuideRow icon="barbell" title="Finish a workout" detail="5 Aura once per local day" />
+                                <AuraGuideRow icon="restaurant" title="Log a meal" detail="5 Aura once per local day" />
+                                <AuraGuideRow icon="calendar" title="Daily check-in" detail="5 Aura once per local day" />
+                                <AuraGuideRow icon="heart" title="Receive a vote" detail="2 Aura per vote on your post; removed votes deduct 2 Aura" />
+                            </View>
+
+                            <View style={styles.auraNote}>
+                                <Ionicons name="information-circle" size={17} color={colors.accent} />
+                                <Text style={styles.auraNoteText}>
+                                    Hydration and steps are tracked, but do not award Aura yet. Rankings reset for each displayed period.
                                 </Text>
                             </View>
-                        ) : null}
+
+                            {period === "monthly" ? (
+                                <View style={styles.rewardNote}>
+                                    <Ionicons name="gift" size={18} color={colors.success} />
+                                    <Text style={styles.rewardNoteText}>Monthly top 3 receive a free 1-month Coin Pass.</Text>
+                                </View>
+                            ) : null}
+                            {period === "weekly" ? (
+                                <View style={[styles.rewardNote, styles.weeklyRewardNote]}>
+                                    <Ionicons name="cash" size={18} color="#FFD65A" />
+                                    <Text style={[styles.rewardNoteText, styles.weeklyRewardNoteText]}>
+                                        Weekly rewards: 1st earns 200 coins, 2nd earns 100, and 3rd earns 50.
+                                    </Text>
+                                </View>
+                            ) : null}
+                        </ScrollView>
                     </Pressable>
                 </Pressable>
             </Modal>
@@ -557,6 +666,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "rgba(0,0,0,0.62)",
     },
     auraGuideCard: {
+        maxHeight: "92%",
         padding: 18,
         gap: 16,
         borderRadius: radii.card,
@@ -565,10 +675,21 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.homeCardSurface,
     },
     auraGuideHeader: { flexDirection: "row", alignItems: "center", gap: 11 },
+    auraGuideScrollContent: { gap: 16, paddingBottom: 2 },
     auraGuideIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
     auraGuideHeadingCopy: { flex: 1, gap: 2 },
     auraGuideTitle: { color: colors.text, fontFamily: fonts.heading, fontSize: 17 },
     auraGuideSubtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 11 },
+    resetCountdownCard: { padding: 13, gap: 12, borderRadius: radii.input, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    resetCountdownHeader: { flexDirection: "row", alignItems: "center", gap: 9 },
+    resetCountdownHeadingCopy: { flex: 1, gap: 2 },
+    resetCountdownTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
+    resetCountdownTime: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 9 },
+    resetCountdownGrid: { minHeight: 48, flexDirection: "row", alignItems: "center" },
+    resetCountdownStat: { flex: 1, alignItems: "center", gap: 2 },
+    resetCountdownValue: { color: colors.accent, fontFamily: fonts.heading, fontSize: 20 },
+    resetCountdownLabel: { color: colors.textSecondary, fontFamily: fonts.labelStrong, fontSize: 8, textTransform: "uppercase", letterSpacing: 0.6 },
+    resetCountdownDivider: { width: 1, height: 30, backgroundColor: colors.accentBorder },
     closeButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18 },
     auraGuideList: { gap: 12 },
     auraGuideRow: { flexDirection: "row", alignItems: "center", gap: 11 },

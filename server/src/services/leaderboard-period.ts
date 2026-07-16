@@ -13,8 +13,9 @@ export type LeaderboardWindow = {
 const toDateKey = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
- * Leaderboards use UTC boundaries so every athlete competes in the same window.
- * The end is exclusive, which keeps timestamp and date-column filters consistent.
+ * Leaderboards reset at 00:00 UTC so every athlete competes in the same window.
+ * Weekly windows run Sunday-to-Sunday, and the end is exclusive so timestamp
+ * and date-column filters stay consistent.
  */
 export function getLeaderboardWindow(
     period: LeaderboardPeriod,
@@ -27,8 +28,8 @@ export function getLeaderboardWindow(
     ));
 
     if (period === "weekly") {
-        const daysSinceMonday = (start.getUTCDay() + 6) % 7;
-        start.setUTCDate(start.getUTCDate() - daysSinceMonday);
+        const daysSinceSunday = start.getUTCDay();
+        start.setUTCDate(start.getUTCDate() - daysSinceSunday);
     } else if (period === "monthly") {
         start.setUTCDate(1);
     }
@@ -53,4 +54,3 @@ export function getLeaderboardWindow(
         cacheKey: `${period}:${startDateKey}`,
     };
 }
-
