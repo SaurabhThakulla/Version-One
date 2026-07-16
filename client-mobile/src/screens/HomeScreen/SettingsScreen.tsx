@@ -34,6 +34,7 @@ import {
     useEditWorkoutCaptionMutation,
     useEquipProfileBannerMutation,
     useEquipProfileFrameMutation,
+    useRemoveProfileAvatarMutation,
     useUpdatePrivacyMutation,
     useUpdateProfileMutation,
     useUploadProfileAvatarMutation,
@@ -98,6 +99,7 @@ export default function SettingsScreen() {
     const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
+    const removeAvatarMutation = useRemoveProfileAvatarMutation();
     const uploadBannerMutation = useUploadProfileBannerMutation();
     const equipBannerMutation = useEquipProfileBannerMutation();
     const equipFrameMutation = useEquipProfileFrameMutation();
@@ -107,6 +109,7 @@ export default function SettingsScreen() {
     const [settingsSearchQuery, setSettingsSearchQuery] = useState("");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
+    const [isRemoveAvatarConfirmationVisible, setIsRemoveAvatarConfirmationVisible] = useState(false);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
@@ -190,6 +193,7 @@ export default function SettingsScreen() {
         if (
             updateProfileMutation.isPending ||
             uploadAvatarMutation.isPending ||
+            removeAvatarMutation.isPending ||
             uploadBannerMutation.isPending ||
             equipBannerMutation.isPending ||
             equipFrameMutation.isPending
@@ -197,6 +201,7 @@ export default function SettingsScreen() {
             return;
         }
 
+        setIsRemoveAvatarConfirmationVisible(false);
         setIsEditProfileVisible(false);
     };
 
@@ -249,6 +254,25 @@ export default function SettingsScreen() {
         } catch (error) {
             setToastMsg(getMutationMessage(error, "Could not upload avatar."));
         }
+    };
+
+    const handleRemoveAvatar = async () => {
+        try {
+            const response = await removeAvatarMutation.mutateAsync();
+            setToastMsg(response.message || "Profile avatar removed");
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not remove profile avatar."));
+        } finally {
+            setIsRemoveAvatarConfirmationVisible(false);
+        }
+    };
+
+    const confirmRemoveAvatar = () => {
+        if (!profile?.avatarUrl || removeAvatarMutation.isPending) {
+            return;
+        }
+
+        setIsRemoveAvatarConfirmationVisible(true);
     };
 
     const handleBannerPicked = async (payload: ProfileImagePayload) => {
@@ -558,6 +582,7 @@ export default function SettingsScreen() {
         equipFrameMutation.isPending;
     const isProfileStyleUpdating =
         uploadAvatarMutation.isPending ||
+        removeAvatarMutation.isPending ||
         uploadBannerMutation.isPending ||
         isProfileSavePending;
     const normalizedSettingsSearch = settingsSearchQuery.trim().toLowerCase();
@@ -1367,10 +1392,30 @@ export default function SettingsScreen() {
                                     label={uploadAvatarMutation.isPending ? "Uploading..." : "Upload avatar"}
                                     iconName="person-circle-outline"
                                     aspect={[1, 1]}
-                                    disabled={uploadAvatarMutation.isPending}
+                                    disabled={uploadAvatarMutation.isPending || removeAvatarMutation.isPending}
                                     onImagePicked={handleAvatarPicked}
                                     onError={setToastMsg}
                                 />
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Remove profile picture"
+                                    activeOpacity={0.84}
+                                    disabled={!profile?.avatarUrl || isProfileStyleUpdating}
+                                    style={[
+                                        styles.removeAvatarButton,
+                                        (!profile?.avatarUrl || isProfileStyleUpdating) && styles.removeAvatarButtonDisabled,
+                                    ]}
+                                    onPress={confirmRemoveAvatar}
+                                >
+                                    {removeAvatarMutation.isPending ? (
+                                        <ActivityIndicator size="small" color={colors.danger} />
+                                    ) : (
+                                        <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                    )}
+                                    <Text style={styles.removeAvatarButtonText}>
+                                        {removeAvatarMutation.isPending ? "Removing..." : "Remove picture"}
+                                    </Text>
+                                </TouchableOpacity>
                                 {/* Banner uploading is web/admin-only (Rewards banners in
                                     the dashboard); the app only equips owned banners. */}
                             </View>
@@ -1635,6 +1680,49 @@ export default function SettingsScreen() {
                                 <Text style={styles.saveEditText}>
                                     {isProfileSavePending ? "Saving..." : "Save changes"}
                                 </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal
+                visible={isRemoveAvatarConfirmationVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => {
+                    if (!removeAvatarMutation.isPending) {
+                        setIsRemoveAvatarConfirmationVisible(false);
+                    }
+                }}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={styles.confirmModalCard}>
+                        <View style={styles.removeAvatarConfirmIcon}>
+                            <Ionicons name="trash-outline" size={24} color={colors.danger} />
+                        </View>
+                        <Text style={styles.editModalTitle}>Remove Profile Picture?</Text>
+                        <Text style={styles.deleteConfirmText}>
+                            This permanently deletes your current profile picture from your account.
+                        </Text>
+                        <View style={styles.editActions}>
+                            <TouchableOpacity
+                                style={styles.cancelEditButton}
+                                disabled={removeAvatarMutation.isPending}
+                                onPress={() => setIsRemoveAvatarConfirmationVisible(false)}
+                            >
+                                <Text style={styles.cancelEditText}>Keep Picture</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.confirmDeleteButton}
+                                disabled={removeAvatarMutation.isPending}
+                                onPress={() => void handleRemoveAvatar()}
+                            >
+                                {removeAvatarMutation.isPending ? (
+                                    <ActivityIndicator color={colors.onDanger} size="small" />
+                                ) : (
+                                    <Text style={styles.confirmDeleteText}>Remove</Text>
+                                )}
                             </TouchableOpacity>
                         </View>
                     </View>

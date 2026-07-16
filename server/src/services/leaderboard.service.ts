@@ -15,6 +15,12 @@ export type LeaderboardEntry = {
     username: string;
     avatarUrl: string | null;
     bannerUrl: string | null;
+    activeFrame: {
+        id: string;
+        name: string;
+        imageUrl: string;
+        priceCoins: number;
+    } | null;
     rank: number;
     aura: number;
 };
@@ -51,6 +57,10 @@ type LeaderboardDatabaseRow = {
     username: string;
     avatar_url: string | null;
     banner_url: string | null;
+    frame_id: string | null;
+    frame_name: string | null;
+    frame_image_url: string | null;
+    frame_price_coins: number | null;
     leaderboard_rank: number;
     aura: number;
 };
@@ -60,6 +70,15 @@ const mapDatabaseRow = (row: LeaderboardDatabaseRow): LeaderboardEntry => ({
     username: row.username,
     avatarUrl: row.avatar_url,
     bannerUrl: row.banner_url,
+    activeFrame:
+        row.frame_id && row.frame_name && row.frame_image_url
+            ? {
+                id: row.frame_id,
+                name: row.frame_name,
+                imageUrl: row.frame_image_url,
+                priceCoins: Number(row.frame_price_coins ?? 0),
+            }
+            : null,
     rank: Number(row.leaderboard_rank),
     aura: Number(row.aura),
 });
@@ -122,6 +141,10 @@ export const databaseLeaderboardStore: LeaderboardStore = {
                     users.username,
                     user_profile.avatar_url,
                     user_profile.banner_url,
+                    profile_frames.id AS frame_id,
+                    profile_frames.name AS frame_name,
+                    profile_frames.image_url AS frame_image_url,
+                    profile_frames.price_coins AS frame_price_coins,
                     COALESCE(aura_totals.aura, 0)::int AS aura,
                     (ROW_NUMBER() OVER (
                         ORDER BY
@@ -132,12 +155,17 @@ export const databaseLeaderboardStore: LeaderboardStore = {
                 FROM users
                 LEFT JOIN aura_totals ON aura_totals.user_id = users.id
                 LEFT JOIN user_profile ON user_profile.user_id = users.id
+                LEFT JOIN profile_frames ON profile_frames.id = user_profile.active_frame_id
             )
             SELECT
                 ranked_users.user_id,
                 ranked_users.username,
                 ranked_users.avatar_url,
                 ranked_users.banner_url,
+                ranked_users.frame_id,
+                ranked_users.frame_name,
+                ranked_users.frame_image_url,
+                ranked_users.frame_price_coins,
                 ranked_users.leaderboard_rank,
                 ranked_users.aura
             FROM ranked_users

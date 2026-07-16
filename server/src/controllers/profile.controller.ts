@@ -26,6 +26,7 @@ import {
     equipProfileFrame,
     getProfileCustomization,
     ProfileCustomizationError,
+    removeProfileAvatar,
     setProfileAvatarUrl,
     setProfileBannerUrl,
 } from "../services/profile-customization.service.js";
@@ -794,9 +795,26 @@ ProfileRouter.post("/avatar", async (req: Request, res: Response) => {
     }
 });
 
-// Custom banner uploads are restricted to admins (requireAdmin → 403 for
-// regular users). Regular users get banners through the shop: purchase, then
-// equip via /banner/equip below.
+ProfileRouter.delete("/avatar", async (req: Request, res: Response) => {
+    try {
+        const customization = await removeProfileAvatar(req.userId!.id);
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile avatar removed",
+            profile: customization,
+        });
+    } catch (error) {
+        return handleProfileCustomizationError(
+            error,
+            res,
+            "Failed to remove profile avatar"
+        );
+    }
+});
+
+// Custom banner uploads are restricted to admins (regular users receive 403).
+// Regular users purchase and equip banners through the shop.
 ProfileRouter.post("/banner", requireAdmin, async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;

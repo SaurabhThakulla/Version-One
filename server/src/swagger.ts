@@ -764,7 +764,7 @@
             get: {
                 tags: ["Leaderboard"],
                 summary: "Get Aura leaderboards",
-                description: "Returns the top 10 users and the authenticated user's position for the current daily, weekly, and monthly UTC windows.",
+                description: "Returns the top 10 users and the authenticated user's position for the current daily, weekly, and monthly UTC windows. Each entry includes its equipped profile banner and frame.",
                 responses: {
                     200: {
                         description: "Daily, weekly, and monthly leaderboard snapshots",
@@ -928,6 +928,15 @@
                     200: { description: "Avatar updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
                     400: { description: "Invalid or unsupported image" },
                     503: { description: "Cloudinary is not configured" },
+                },
+            },
+            delete: {
+                tags: ["Profile"],
+                summary: "Remove the profile avatar",
+                description: "Removes the avatar from the profile and deletes its managed Cloudinary asset. The operation is safe to repeat when no avatar is set.",
+                responses: {
+                    200: { description: "Avatar removed", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
+                    503: { description: "Cloudinary deletion is not configured" },
                 },
             },
         },

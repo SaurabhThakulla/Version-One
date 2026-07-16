@@ -6,6 +6,7 @@ import {
     equipProfileBanner,
     equipProfileFrame,
     ProfileImagePayload,
+    removeProfileAvatar,
     updatePrivacy,
     updateProfile,
     UpdateProfilePayload,
@@ -151,6 +152,22 @@ export function useUploadProfileAvatarMutation() {
     return useMutation({
         mutationFn: function (payload: ProfileImagePayload) {
             return uploadProfileAvatar(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateProfileCustomization(queryClient);
+        },
+    });
+}
+
+export function useRemoveProfileAvatarMutation() {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function () {
+            return removeProfileAvatar(requireToken(token));
         },
         onSuccess: function () {
             invalidateProfileCustomization(queryClient);

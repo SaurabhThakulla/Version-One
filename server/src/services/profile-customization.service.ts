@@ -187,6 +187,52 @@ export const setProfileAvatarUrl = async (
     return getProfileCustomization(userId);
 };
 
+export const removeProfileAvatar = async (userId: string) => {
+    const [existing] = await db
+        .select({
+            avatarUrl: userProfile.avatarUrl,
+            avatarPublicId: userProfile.avatarPublicId,
+        })
+        .from(userProfile)
+        .where(eq(userProfile.userId, userId))
+        .limit(1);
+
+    if (!existing?.avatarUrl && !existing?.avatarPublicId) {
+        return getProfileCustomization(userId);
+    }
+
+    await db
+        .insert(userProfile)
+        .values({ userId, avatarUrl: null, avatarPublicId: null })
+        .onConflictDoUpdate({
+            target: userProfile.userId,
+            set: {
+                avatarUrl: null,
+                avatarPublicId: null,
+                updatedAt: new Date(),
+            },
+        });
+
+    if (existing.avatarPublicId) {
+        try {
+            await destroyCloudinaryImage(existing.avatarPublicId);
+        } catch (error) {
+            // Keep the previous picture usable when Cloudinary cleanup fails.
+            await db
+                .update(userProfile)
+                .set({
+                    avatarUrl: existing.avatarUrl,
+                    avatarPublicId: existing.avatarPublicId,
+                    updatedAt: new Date(),
+                })
+                .where(eq(userProfile.userId, userId));
+            throw error;
+        }
+    }
+
+    return getProfileCustomization(userId);
+};
+
 export const setProfileBannerUrl = async (
     userId: string,
     bannerUrl: string,

@@ -1222,6 +1222,43 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 18,
     },
 
+    removeAvatarButton: {
+        flex: 1,
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        gap: 9,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
+    },
+
+    removeAvatarButtonDisabled: {
+        opacity: 0.45,
+    },
+
+    removeAvatarButtonText: {
+        color: colors.danger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        fontWeight: "900",
+    },
+
+    removeAvatarConfirmIcon: {
+        width: 48,
+        height: 48,
+        marginBottom: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
+    },
+
     editFieldGroup: {
         marginBottom: 6,
     },

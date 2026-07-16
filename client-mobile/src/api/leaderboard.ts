@@ -1,4 +1,5 @@
 import api from "./axios";
+import type { ProfileCatalogItem } from "./profile";
 import type { RankingPeriod } from "../types/types";
 
 export type LeaderboardEntry = {
@@ -6,6 +7,7 @@ export type LeaderboardEntry = {
     username: string;
     avatarUrl: string | null;
     bannerUrl: string | null;
+    activeFrame: ProfileCatalogItem | null;
     rank: number;
     aura: number;
 };
@@ -32,4 +34,3 @@ export async function getLeaderboard(token: string): Promise<LeaderboardResponse
 
     return response.data;
 }
-

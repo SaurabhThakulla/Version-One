@@ -213,6 +213,15 @@ export const uploadProfileAvatar = async (
     return response.data;
 };
 
+export const removeProfileAvatar = async (
+    token: string
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.delete("/profile/avatar", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 export const uploadProfileBanner = async (
     token: string,
     data: ProfileImagePayload

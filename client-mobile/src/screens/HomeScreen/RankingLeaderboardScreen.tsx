@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
-    Image,
     ImageBackground,
     Modal,
     Pressable,
@@ -19,6 +18,7 @@ import type { LeaderboardEntry } from "../../api/leaderboard";
 import { colors, createThemedStyles, fonts, radii } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import BannerAdCard from "../../components/ads/BannerAdCard";
+import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
 import { AD_UNIT_IDS } from "../../config/ads";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
@@ -32,6 +32,12 @@ const medalColor = (rank: number) => {
     if (rank === 2) return "#AAB4C3";
     if (rank === 3) return "#C77C4D";
     return colors.textSecondary;
+};
+
+const WEEKLY_COIN_REWARDS_BY_RANK: Record<number, number> = {
+    1: 200,
+    2: 100,
+    3: 50,
 };
 
 export default function RankingLeaderboardScreen({ navigation, route }: Props) {
@@ -116,7 +122,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
 
         return (
             <View style={[styles.rankingRow, isCurrentUser && styles.rankingRowCurrent]}>
-                {isCurrentUser && item.bannerUrl ? (
+                {item.bannerUrl ? (
                     <ImageBackground
                         source={{ uri: item.bannerUrl }}
                         resizeMode="cover"
@@ -127,13 +133,12 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                     </ImageBackground>
                 ) : null}
                 <Text style={[styles.rankNumber, isCurrentUser && styles.rankNumberCurrent]}>{item.rank}</Text>
-                <View style={[styles.avatar, isCurrentUser && styles.avatarCurrent]}>
-                    {item.avatarUrl ? (
-                        <Image source={{ uri: item.avatarUrl }} style={styles.avatarImage} />
-                    ) : (
-                        <Text style={[styles.avatarText, isCurrentUser && styles.avatarTextCurrent]}>{item.username.slice(0, 2).toUpperCase()}</Text>
-                    )}
-                </View>
+                <AvatarWithFrame
+                    avatarUrl={item.avatarUrl}
+                    frame={item.activeFrame}
+                    initials={item.username.slice(0, 2).toUpperCase()}
+                    size={38}
+                />
                 <View style={styles.tableUserCopy}>
                     <Text style={styles.username} numberOfLines={1}>{item.username}</Text>
                 </View>
@@ -161,13 +166,12 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                 <Text style={[styles.floatingRankNumber, { color: medalColor(item.rank) }]}>0{item.rank}.</Text>
                 {item.rank === 1 ? <Ionicons name="trophy" size={18} color="#FFD738" /> : null}
             </View>
-            <View style={[styles.podiumAvatar, item.rank === 1 && styles.podiumAvatarWinner, { borderColor: medalColor(item.rank) }]}>
-                {item.avatarUrl ? (
-                    <Image source={{ uri: item.avatarUrl }} style={styles.avatarImage} />
-                ) : (
-                    <Text style={styles.podiumAvatarText}>{item.username.slice(0, 2).toUpperCase()}</Text>
-                )}
-            </View>
+            <AvatarWithFrame
+                avatarUrl={item.avatarUrl}
+                frame={item.activeFrame}
+                initials={item.username.slice(0, 2).toUpperCase()}
+                size={item.rank === 1 ? 62 : 48}
+            />
             <Text style={styles.podiumName} numberOfLines={1}>{item.username}</Text>
             <View style={styles.podiumAuraRow}>
                 <Ionicons name="flash" size={13} color="#277DFF" />
@@ -180,8 +184,18 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                     <Text style={styles.podiumRewardText}>Coin Pass</Text>
                 </View>
             ) : null}
+            {period === "weekly" ? (
+                <View style={styles.weeklyCoinRewardBadge}>
+                    <Ionicons name="cash" size={10} color="#FFD65A" />
+                    <Text style={styles.weeklyCoinRewardText}>
+                        {WEEKLY_COIN_REWARDS_BY_RANK[item.rank]} Coins
+                    </Text>
+                </View>
+            ) : null}
         </View>
     );
+
+    const podiumUsersInDisplayOrder = [podiumUsers[1], podiumUsers[0], podiumUsers[2]];
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
@@ -217,6 +231,27 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                         </View>
                         : null}
                         <View style={styles.podiumRow}>
+                            <View pointerEvents="none" style={styles.podiumBannerGrid}>
+                                {podiumUsersInDisplayOrder.map((item, index) => (
+                                    <View
+                                        key={item?.userId ?? `empty-podium-banner-${index}`}
+                                        style={[
+                                            styles.podiumBannerCell,
+                                            { width: podiumColumnWidth, maxWidth: podiumColumnWidth },
+                                        ]}
+                                    >
+                                        {item?.bannerUrl ? (
+                                            <ImageBackground
+                                                source={{ uri: item.bannerUrl }}
+                                                resizeMode="cover"
+                                                style={styles.podiumBanner}
+                                            >
+                                                <View style={styles.podiumBannerScrim} />
+                                            </ImageBackground>
+                                        ) : null}
+                                    </View>
+                                ))}
+                            </View>
                             {podiumUsers[1] ? renderPodiumUser(podiumUsers[1], "left") : null}
                             {podiumUsers[0] ? renderPodiumUser(podiumUsers[0], "center") : null}
                             {podiumUsers[2] ? renderPodiumUser(podiumUsers[2], "right") : null}
@@ -247,13 +282,12 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                         <Text style={styles.youLabel}>YOUR POSITION</Text>
                         <Text style={styles.currentRank}>#{currentUser.rank}</Text>
                     </View>
-                    <View style={styles.currentAvatar}>
-                        {currentUserAvatarUrl ? (
-                            <Image source={{ uri: currentUserAvatarUrl }} style={styles.avatarImage} />
-                        ) : (
-                            <Text style={styles.currentAvatarText}>{initials}</Text>
-                        )}
-                    </View>
+                    <AvatarWithFrame
+                        avatarUrl={currentUserAvatarUrl}
+                        frame={currentUser.activeFrame}
+                        initials={initials}
+                        size={38}
+                    />
                     <View style={styles.currentCopy}>
                         <Text style={styles.currentUsername} numberOfLines={1}>{displayName}</Text>
                         <Text style={styles.currentCaption}>You</Text>
@@ -313,6 +347,14 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             <View style={styles.rewardNote}>
                                 <Ionicons name="gift" size={18} color={colors.success} />
                                 <Text style={styles.rewardNoteText}>Monthly top 3 receive a free 1-month Coin Pass.</Text>
+                            </View>
+                        ) : null}
+                        {period === "weekly" ? (
+                            <View style={[styles.rewardNote, styles.weeklyRewardNote]}>
+                                <Ionicons name="cash" size={18} color="#FFD65A" />
+                                <Text style={[styles.rewardNoteText, styles.weeklyRewardNoteText]}>
+                                    Weekly rewards: 1st earns 200 coins, 2nd earns 100, and 3rd earns 50.
+                                </Text>
                             </View>
                         ) : null}
                     </Pressable>
@@ -404,19 +446,6 @@ const styles = createThemedStyles((colors) => ({
     rankBadge: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted },
     rankNumber: { color: colors.textSecondary, fontFamily: fonts.heading, fontSize: 13 },
     rankNumberCurrent: { color: colors.accent },
-    avatar: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
-        alignItems: "center",
-        justifyContent: "center",
-        overflow: "hidden",
-        backgroundColor: colors.surfaceMuted,
-    },
-    avatarText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
-    avatarImage: { width: "100%", height: "100%" },
-    avatarCurrent: { backgroundColor: colors.accent },
-    avatarTextCurrent: { color: colors.onAccent },
     tableUserCopy: { flex: 1, gap: 3 },
     username: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 14 },
     tablePositionLabel: { color: colors.textTertiary, fontFamily: fonts.body, fontSize: 10 },
@@ -473,11 +502,12 @@ const styles = createThemedStyles((colors) => ({
     podiumRow: { minHeight: 168, paddingTop: 24, paddingBottom: 12, paddingHorizontal: 6, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 4, marginTop: 10, marginBottom: 12, borderRadius: 22, borderWidth: 1, borderColor: "#352273", backgroundColor: "#100B25", overflow: "hidden" },
     podiumSlot: { flexGrow: 0, flexShrink: 0, minWidth: 0, alignItems: "center" },
     podiumSlotCenter: { zIndex: 2, transform: [{ translateY: -18 }] },
+    podiumBannerGrid: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, paddingHorizontal: 6, flexDirection: "row", justifyContent: "space-between", gap: 4 },
+    podiumBannerCell: { flexGrow: 0, flexShrink: 0, minWidth: 0, height: "100%", overflow: "hidden" },
+    podiumBanner: { flex: 1 },
+    podiumBannerScrim: { flex: 1, backgroundColor: "rgba(4, 7, 18, 0.55)" },
     floatingRankHeader: { minHeight: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3 },
     floatingRankNumber: { fontFamily: fonts.heading, fontSize: 12 },
-    podiumAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 2, backgroundColor: colors.surfaceMuted },
-    podiumAvatarWinner: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, backgroundColor: "#28262E" },
-    podiumAvatarText: { color: colors.text, fontFamily: fonts.heading, fontSize: 14 },
     podiumName: { width: "100%", marginTop: 7, paddingHorizontal: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 9, textAlign: "center" },
     podiumAuraRow: { marginTop: 5, flexDirection: "row", alignItems: "center", gap: 1 },
     podiumAura: { color: colors.text, fontFamily: fonts.heading, fontSize: 9 },
@@ -485,6 +515,8 @@ const styles = createThemedStyles((colors) => ({
     podiumAuraUnit: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 8 },
     podiumRewardBadge: { marginTop: 5, paddingHorizontal: 5, paddingVertical: 3, flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 6, backgroundColor: "rgba(36,150,72,0.18)" },
     podiumRewardText: { color: "#59ED70", fontFamily: fonts.labelStrong, fontSize: 7 },
+    weeklyCoinRewardBadge: { marginTop: 5, paddingHorizontal: 5, paddingVertical: 3, flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 6, backgroundColor: "rgba(170,120,20,0.25)" },
+    weeklyCoinRewardText: { color: "#FFD65A", fontFamily: fonts.labelStrong, fontSize: 7 },
     currentUserDock: {
         position: "absolute",
         left: 0,
@@ -511,16 +543,6 @@ const styles = createThemedStyles((colors) => ({
     },
     currentRankBlock: { minWidth: 70, gap: 3 },
     currentRank: { color: "#277DFF", fontFamily: fonts.heading, fontSize: 28 },
-    currentAvatar: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
-        alignItems: "center",
-        justifyContent: "center",
-        overflow: "hidden",
-        backgroundColor: colors.accent,
-    },
-    currentAvatarText: { color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 12 },
     currentCopy: { flex: 1 },
     currentUsername: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
     currentCaption: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10 },
@@ -558,4 +580,6 @@ const styles = createThemedStyles((colors) => ({
     auraNoteText: { flex: 1, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
     rewardNote: { padding: 11, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radii.input, backgroundColor: colors.successSoft },
     rewardNoteText: { flex: 1, color: colors.success, fontFamily: fonts.labelStrong, fontSize: 11 },
+    weeklyRewardNote: { backgroundColor: "rgba(170,120,20,0.16)" },
+    weeklyRewardNoteText: { color: "#FFD65A" },
 }));
