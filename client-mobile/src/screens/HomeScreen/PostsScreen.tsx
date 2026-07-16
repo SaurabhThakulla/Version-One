@@ -478,6 +478,7 @@ export default function FeedScreen() {
                 activeFrame: null,
             },
             votes: 0,
+            commentsCount: 0,
             score: Number.MAX_SAFE_INTEGER,
             userVoted: false,
             createdAt: now,

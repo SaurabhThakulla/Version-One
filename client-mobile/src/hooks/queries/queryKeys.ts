@@ -20,6 +20,9 @@ export const queryKeys = {
     postsFeed: function (feed: "all" | "following") {
         return ["posts", "feed", feed] as const;
     },
+    postComments: function (postId: string) {
+        return ["posts", postId, "comments"] as const;
+    },
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
     tasks: {

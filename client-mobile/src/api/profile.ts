@@ -20,6 +20,7 @@ export type ProfilePost = {
     postType: "community" | "workout";
     workoutSummary: import("./posts").WorkoutPostSummary | null;
     votes: number;
+    commentsCount: number;
     createdAt: string;
     updatedAt: string;
 };

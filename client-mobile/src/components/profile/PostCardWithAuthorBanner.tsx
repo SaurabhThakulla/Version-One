@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -9,6 +9,7 @@ import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
 import WorkoutPostDetailsModal from "./WorkoutPostDetailsModal";
+import PostCommentsModal from "./PostCommentsModal";
 
 type Props = {
     post: Post;
@@ -92,6 +93,8 @@ export default function PostCardWithAuthorBanner({
 }: Props) {
     const [internalSaved, setInternalSaved] = useState(false);
     const [showWorkoutDetails, setShowWorkoutDetails] = useState(false);
+    const [showComments, setShowComments] = useState(false);
+    const [commentsCount, setCommentsCount] = useState(post.commentsCount ?? 0);
     const isControlled = isSavedProp !== undefined;
     const isSaved = isControlled ? isSavedProp : internalSaved;
     const colorScheme = useThemeStore((state) => state.scheme);
@@ -104,6 +107,19 @@ export default function PostCardWithAuthorBanner({
             setInternalSaved((current) => !current);
         }
         onSave?.();
+    };
+
+    useEffect(() => {
+        setCommentsCount(post.commentsCount ?? 0);
+    }, [post.commentsCount]);
+
+    const handleCommentPress = () => {
+        if (onComment) {
+            onComment();
+            return;
+        }
+
+        setShowComments(true);
     };
 
     return (
@@ -202,7 +218,9 @@ export default function PostCardWithAuthorBanner({
             ) : null}
 
             <View style={styles.socialSummary}>
-                <Text style={styles.voteCount}>{formatVotes(post.votes)}</Text>
+                <Text style={styles.voteCount}>
+                    {formatVotes(post.votes)} · {commentsCount.toLocaleString()} {commentsCount === 1 ? "comment" : "comments"}
+                </Text>
             </View>
 
             <View style={styles.actionBar}>
@@ -215,7 +233,7 @@ export default function PostCardWithAuthorBanner({
                     activeOpacity={0.72}
                     accessibilityRole="button"
                     accessibilityLabel="Comment"
-                    onPress={onComment}
+                    onPress={handleCommentPress}
                 >
                     <Ionicons name="chatbubble-outline" size={19} color={palette.textMuted} />
                     <Text style={styles.actionLabel}>Comment</Text>
@@ -245,6 +263,13 @@ export default function PostCardWithAuthorBanner({
                     onClose={() => setShowWorkoutDetails(false)}
                 />
             ) : null}
+            <PostCommentsModal
+                visible={showComments}
+                postId={post.id}
+                initialCount={commentsCount}
+                onClose={() => setShowComments(false)}
+                onCountChange={setCommentsCount}
+            />
         </View>
     );
 }
