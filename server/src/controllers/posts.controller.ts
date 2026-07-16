@@ -16,6 +16,7 @@ import {
 } from "../services/workout-post.service.js";
 import { buildPostVisibilityCondition } from "../services/post-visibility.service.js";
 import { POST_VOTE_AURA_AMOUNT } from "../constants/aura.js";
+import { getPostCommentCountSql } from "../services/post-comments.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -380,6 +381,7 @@ PostsRouter.get("/my-posts", async (req: Request, res: Response) => {
                 workoutSnapshot: posts.workoutSnapshot,
                 userId: posts.userId,
                 votes: posts.votes,
+                commentsCount: getPostCommentCountSql(),
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
             })
@@ -419,6 +421,7 @@ PostsRouter.get("/my-votes", async (req: Request, res: Response) => {
                 workoutSnapshot: posts.workoutSnapshot,
                 userId: posts.userId,
                 votes: posts.votes,
+                commentsCount: getPostCommentCountSql(),
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
             })
@@ -559,6 +562,7 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 authorFrameImageUrl: profileFrames.imageUrl,
                 authorFramePriceCoins: profileFrames.priceCoins,
                 votes: posts.votes,
+                commentsCount: getPostCommentCountSql(),
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
                 score: scoreExpr,

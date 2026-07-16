@@ -155,6 +155,33 @@ export const postVotes = pgTable(
     ]
 );
 
+export const postComments = pgTable(
+    "post_comments",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        postId: uuid("post_id")
+            .references(() => posts.id, { onDelete: "cascade" })
+            .notNull(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        content: text("content").notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        index("post_comments_post_created_idx").on(
+            table.postId,
+            table.createdAt,
+            table.id
+        ),
+        index("post_comments_user_idx").on(table.userId),
+        check(
+            "post_comments_content_length",
+            sql`char_length(btrim(${table.content})) BETWEEN 1 AND 500`
+        ),
+    ]
+);
+
 export const profileFrames = pgTable(
     "profile_frames",
     {

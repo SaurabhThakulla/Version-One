@@ -30,6 +30,7 @@ import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
 import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
+import { PostCommentsRouter } from "./controllers/post-comments.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
@@ -129,7 +130,7 @@ app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, readRat
 app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, readRateLimiter, writeRateLimiter, hydrationRouter);
 app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
 app.put("/posts/vote/:id", voteRateLimiter);
-app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter);
+app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter, PostCommentsRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, FollowRouter);
 app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, readRateLimiter, writeRateLimiter, shopRouter);
