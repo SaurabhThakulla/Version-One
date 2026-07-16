@@ -668,7 +668,7 @@ export default function FeedScreen() {
     const isInitialLoading = isLoading && fetchedPosts.length === 0;
     const refreshing = isRefetching && !isFetchingNextPage;
 
-    const renderListHeader = () => (
+    const listHeader = (
         <>
             <View style={styles.searchWrapper}>
                 <View style={styles.searchBox}>
@@ -890,7 +890,7 @@ export default function FeedScreen() {
                 keyboardDismissMode="on-drag"
                 overScrollMode="never"
                 contentInsetAdjustmentBehavior="automatic"
-                ListHeaderComponent={renderListHeader}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={renderEmptyState}
                 ListFooterComponent={renderFooter}
                 onEndReached={handleEndReached}
