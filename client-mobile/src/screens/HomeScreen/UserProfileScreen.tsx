@@ -313,7 +313,7 @@ export default function UserProfileScreen() {
                             <View style={styles.xpHeader}>
                                 <Text style={styles.sectionTitle}>Level Progress</Text>
                                 <Text style={styles.xpValue}>
-                                    {profile.xp ?? 0} / {xpForNext} XP
+                                    {profile.xp ?? 0} / {xpForNext} Aura
                                 </Text>
                             </View>
                             <View style={styles.xpTrack}>

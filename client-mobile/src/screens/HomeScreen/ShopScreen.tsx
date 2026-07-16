@@ -473,7 +473,7 @@ export default function ShopScreen() {
         if (claimXpRewardMutation.isPending) return;
 
         if (reward.status === "claimed") {
-            setToastMsg("You already collected this XP reward.");
+            setToastMsg("You already collected this Aura reward.");
             return;
         }
 
@@ -491,7 +491,7 @@ export default function ShopScreen() {
             });
             setToastMsg(response.message);
         } catch (error) {
-            setToastMsg(getErrorMessage(error, "Failed to claim XP reward."));
+            setToastMsg(getErrorMessage(error, "Failed to claim Aura reward."));
         } finally {
             setPendingXpRewardId(null);
         }
@@ -761,7 +761,7 @@ export default function ShopScreen() {
                         </ScrollView>
 
                         <View style={styles.sectionHeader}>
-                            <Text style={styles.sectionTitle}>XP Rewards</Text>
+                            <Text style={styles.sectionTitle}>Aura Rewards</Text>
                             <Text style={styles.sectionSubtitle}>
                                 Collect bonus coins when your profile reaches new
                                 levels.

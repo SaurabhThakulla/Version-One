@@ -552,7 +552,7 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         return res.status(200).json({
             success: true,
             message: finishResult.xpReward.awarded
-                ? `Workout session finished. +${finishResult.xpReward.xpAwarded} XP`
+                ? `Workout session finished. +${finishResult.xpReward.xpAwarded} Aura`
                 : "Workout session finished",
             session: sessionDetail ?? serializeSession(finishResult.session),
             xpReward: finishResult.xpReward,

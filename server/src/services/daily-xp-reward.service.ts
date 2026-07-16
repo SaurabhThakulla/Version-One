@@ -24,7 +24,7 @@ type DbExecutor = typeof db;
 export const formatXpRewardMessage = (
     message: string,
     reward?: DailyXpRewardResult | null
-) => reward?.awarded ? `${message}. +${reward.xpAwarded} XP` : message;
+) => reward?.awarded ? `${message}. +${reward.xpAwarded} Aura` : message;
 
 export const awardDailyXpReward = async (
     executor: DbExecutor,
