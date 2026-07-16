@@ -248,7 +248,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpValue: {
-        color: colors.textSecondary,
+        color: colors.success,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
@@ -583,6 +583,69 @@ export const styles = createThemedStyles((colors) => ({
     chartSub: {
         color: colors.success,
         fontSize: 11,
+    },
+
+    auraActivitySubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    auraActivityTabs: {
+        flexDirection: "row",
+        gap: 6,
+        marginBottom: 14,
+    },
+
+    auraActivityTab: {
+        flex: 1,
+        minHeight: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        paddingHorizontal: 5,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    auraActivityTabSelected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accent,
+    },
+
+    auraActivityTabText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        fontWeight: "800",
+    },
+
+    auraActivityTabTextSelected: {
+        color: colors.onAccent,
+    },
+
+    auraActivityTabTextLocked: {
+        color: colors.warning,
+    },
+
+    auraActivityUnavailable: {
+        minHeight: 142,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderRadius: radii.input,
+        backgroundColor: colors.surfaceMuted,
+    },
+
+    auraActivityUnavailableText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
     },
 
     bars: {

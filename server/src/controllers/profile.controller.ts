@@ -14,6 +14,8 @@ import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
 import { getFollowSummary } from "../services/follow.service.js";
 import { getWorkoutPostSummary } from "../services/workout-post.service.js";
+import { getProfileAuraActivity } from "../services/aura-activity.service.js";
+import { getPostCommentCountSql } from "../services/post-comments.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
@@ -705,6 +707,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         customization,
         details,
         followSummary,
+        auraActivity,
     ] = await Promise.all([
         getTasksDoneToday(user.id),
         getWeeklyActivity(user.id),
@@ -718,6 +721,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
                 postType: posts.postType,
                 workoutSnapshot: posts.workoutSnapshot,
                 votes: posts.votes,
+                commentsCount: getPostCommentCountSql(),
                 createdAt: posts.createdAt,
                 updatedAt: posts.updatedAt,
             })
@@ -729,6 +733,10 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         getProfileCustomization(user.id),
         getPublicProfileDetails(user.id, dateKey),
         getFollowSummary(user.id, user.id),
+        getProfileAuraActivity(
+            user.id,
+            user.role === "premium" || user.role === "admin"
+        ),
     ]);
 
     const xpForNextLevel = user.level * 100;
@@ -751,6 +759,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         streakResetsRemaining: streakResult.resetsRemaining,
         streakResetDate: streakResult.resetDate,
         weeklyActivity,
+        auraActivity,
         posts: userPosts,
         ...followSummary,
         ...details,
@@ -1105,6 +1114,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                         postType: posts.postType,
                         workoutSnapshot: posts.workoutSnapshot,
                         votes: posts.votes,
+                        commentsCount: getPostCommentCountSql(),
                         createdAt: posts.createdAt,
                         updatedAt: posts.updatedAt,
                     })
@@ -1141,6 +1151,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                     postType: posts.postType,
                     workoutSnapshot: posts.workoutSnapshot,
                     votes: posts.votes,
+                    commentsCount: getPostCommentCountSql(),
                     createdAt: posts.createdAt,
                     updatedAt: posts.updatedAt,
                 })

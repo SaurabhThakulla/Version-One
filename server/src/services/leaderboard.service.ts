@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 
-import { POST_VOTE_AURA_AMOUNT, TASK_AURA_AMOUNT } from "../constants/aura.js";
 import { db } from "../db/index.js";
+import { buildAuraEventsSql } from "./aura-events.js";
 import {
     getLeaderboardWindow,
     type LeaderboardPeriod,
@@ -91,42 +91,7 @@ export const databaseLeaderboardStore: LeaderboardStore = {
     async getPeriod({ period, window, currentUserId, limit }) {
         const result = await db.execute<LeaderboardDatabaseRow>(sql`
             WITH aura_events AS (
-                SELECT
-                    tasklogs.user_id,
-                    ${TASK_AURA_AMOUNT}::int AS amount
-                FROM tasklogs
-                WHERE tasklogs.xp_awarded = true
-                  AND tasklogs.created_at >= ${window.start}
-                  AND tasklogs.created_at < ${window.end}
-
-                UNION ALL
-
-                SELECT
-                    daily_xp_rewards.user_id,
-                    daily_xp_rewards.xp_awarded::int AS amount
-                FROM daily_xp_rewards
-                WHERE daily_xp_rewards.created_at >= ${window.start}
-                  AND daily_xp_rewards.created_at < ${window.end}
-
-                UNION ALL
-
-                SELECT
-                    posts.user_id,
-                    ${POST_VOTE_AURA_AMOUNT}::int AS amount
-                FROM post_votes
-                INNER JOIN posts ON posts.id = post_votes.post_id
-                WHERE post_votes.created_at >= ${window.start}
-                  AND post_votes.created_at < ${window.end}
-
-                UNION ALL
-
-                SELECT
-                    food_storage.created_by AS user_id,
-                    food_storage.verification_reward_xp::int AS amount
-                FROM food_storage
-                WHERE food_storage.verification_rewarded_at >= ${window.start}
-                  AND food_storage.verification_rewarded_at < ${window.end}
-                  AND food_storage.verification_reward_xp > 0
+                ${buildAuraEventsSql(window.start, window.end)}
             ),
             aura_totals AS (
                 SELECT

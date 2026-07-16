@@ -5,6 +5,25 @@ import { getLocalDateKey } from "../utils/date";
 
 export type WeeklyDay = { day: string; count: number };
 
+export type AuraActivityRangeKey = "weekly" | "monthly" | "threeMonths" | "yearly";
+
+export type AuraActivityPoint = {
+    label: string;
+    aura: number;
+};
+
+export type AuraActivityRange = {
+    totalAura: number;
+    points: AuraActivityPoint[];
+};
+
+export type ProfileAuraActivity = {
+    weekly: AuraActivityRange;
+    monthly: AuraActivityRange;
+    threeMonths: AuraActivityRange | null;
+    yearly: AuraActivityRange | null;
+};
+
 export type ProfileCatalogItem = {
     id: string;
     name: string;
@@ -65,6 +84,7 @@ export type Profile = {
     followingCount: number;
     isFollowing: boolean;
     weeklyActivity: WeeklyDay[];
+    auraActivity: ProfileAuraActivity;
     posts: ProfilePost[];
     exerciseDetail?: ProfileDetailMetrics;
     exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;

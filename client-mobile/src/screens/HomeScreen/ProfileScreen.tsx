@@ -23,7 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
-import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
+import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
 import type { ProfilePostListItem } from "../../components/profile/ProfilePostsList";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
@@ -34,6 +34,7 @@ import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetM
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import type {
+    AuraActivityRangeKey,
     Profile,
     ProfileDetailMetricsByTimeframe,
     ProfileDetailTimeframe,
@@ -198,81 +199,16 @@ const padDatePart = (value: number) => String(value).padStart(2, "0");
 const getLocalDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
 
-const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const WEEKDAY_INDEX_BY_LABEL = WEEKDAY_LABELS.reduce<Record<string, number>>(
-    (labels, label, index) => {
-        labels[label.toLowerCase()] = index;
-        return labels;
-    },
-    {
-        sunday: 0,
-        monday: 1,
-        tuesday: 2,
-        wednesday: 3,
-        thursday: 4,
-        friday: 5,
-        saturday: 6,
-    }
-);
-
-type WeeklyActivityPoint = Profile["weeklyActivity"][number] & {
-    date?: string | null;
-};
-
-function buildWeeklyActivitySeries(
-    weeklyActivity: WeeklyActivityPoint[] | undefined,
-    today = new Date()
-) {
-    const days = Array.from({ length: 7 }, (_, offset) => {
-        const date = new Date(today);
-        date.setDate(today.getDate() - (6 - offset));
-
-        return {
-            label: WEEKDAY_LABELS[date.getDay()],
-            dateKey: getLocalDateKey(date),
-            weekday: date.getDay(),
-        };
-    });
-
-    const values = days.map(() => 0);
-
-    weeklyActivity?.forEach((entry) => {
-        const count = Number(entry.count);
-
-        if (!Number.isFinite(count) || count <= 0) {
-            return;
-        }
-
-        const dateKey = entry.date?.slice(0, 10);
-        const dateIndex = dateKey
-            ? days.findIndex((day) => day.dateKey === dateKey)
-            : -1;
-
-        if (dateIndex >= 0) {
-            values[dateIndex] += count;
-            return;
-        }
-
-        const dayLabel = entry.day.trim().toLowerCase();
-        const weekday = WEEKDAY_INDEX_BY_LABEL[dayLabel.slice(0, 3)]
-            ?? WEEKDAY_INDEX_BY_LABEL[dayLabel];
-
-        if (weekday === undefined) {
-            return;
-        }
-
-        const weekdayIndex = days.findIndex((day) => day.weekday === weekday);
-
-        if (weekdayIndex >= 0) {
-            values[weekdayIndex] += count;
-        }
-    });
-
-    return {
-        days: days.map((day) => day.label),
-        values,
-    };
-}
+const AURA_ACTIVITY_RANGES: Array<{
+    key: AuraActivityRangeKey;
+    label: string;
+    premium: boolean;
+}> = [
+    { key: "weekly", label: "Last Week", premium: false },
+    { key: "monthly", label: "Month", premium: false },
+    { key: "threeMonths", label: "3 Months", premium: true },
+    { key: "yearly", label: "Year", premium: true },
+];
 
 const NUTRIENT_TARGETS = {
     fiber: 30,
@@ -976,11 +912,23 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
+    const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
+
+    useEffect(() => {
+        const selectedRange = AURA_ACTIVITY_RANGES.find(
+            (range) => range.key === auraActivityRange
+        );
+
+        if (profile?.role === "freemium" && selectedRange?.premium) {
+            setAuraActivityRange("weekly");
+        }
+    }, [auraActivityRange, profile?.role]);
+
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(leaderboardQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
@@ -1449,8 +1397,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const userLevel = Math.max(1, Math.floor(Number(profile?.level) || 1));
     const profileName = profile?.username || "User";
     const avatarInitials = profileName.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || "").join("") || "U";
-    const weeklyActivitySeries = buildWeeklyActivitySeries(profile?.weeklyActivity);
-    const values = weeklyActivitySeries.values;
     const currentStreakDays = profile?.currentStreak ?? 0;
     const streakResetsRemaining = profile?.streakResetsRemaining ?? 2;
     const streakResetLabel = profile?.streakResetDate
@@ -1466,6 +1412,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         foodDiaryQuery.data?.meals ?? []
     );
     const isFreemiumUser = profile?.role === "freemium";
+    const selectedAuraActivity = profile?.auraActivity?.[auraActivityRange] ?? null;
     const fallbackExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []
@@ -1486,6 +1433,17 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         }
 
         setToastMsg("Use a coin pass to unlock longer profile detail history.");
+    };
+
+    const handleAuraActivityRangePress = (
+        range: (typeof AURA_ACTIVITY_RANGES)[number]
+    ) => {
+        if (range.premium && isFreemiumUser) {
+            handleUpgradePress();
+            return;
+        }
+
+        setAuraActivityRange(range.key);
     };
 
     const xpForNextLevel = profile?.xpForNextLevel ?? 100;
@@ -1716,10 +1674,59 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <Text style={styles.chartTitle}>Weekly Activity</Text>
-                        <Text style={styles.chartSub}>Last 7 days</Text>
+                        <View>
+                            <Text style={styles.chartTitle}>Aura Earned</Text>
+                            <Text style={styles.auraActivitySubtitle}>UTC activity history</Text>
+                        </View>
+                        <Text style={styles.chartSub}>
+                            {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
+                        </Text>
                     </View>
-                    <WeeklyActivityBars values={values} days={weeklyActivitySeries.days} highlightLastDay />
+
+                    <View style={styles.auraActivityTabs}>
+                        {AURA_ACTIVITY_RANGES.map((range) => {
+                            const isSelected = auraActivityRange === range.key;
+                            const isLocked = range.premium && isFreemiumUser;
+
+                            return (
+                                <TouchableOpacity
+                                    key={range.key}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${range.label} Aura activity${isLocked ? ", premium" : ""}`}
+                                    activeOpacity={0.82}
+                                    style={[
+                                        styles.auraActivityTab,
+                                        isSelected && styles.auraActivityTabSelected,
+                                    ]}
+                                    onPress={() => handleAuraActivityRangePress(range)}
+                                >
+                                    {isLocked ? (
+                                        <Ionicons name="lock-closed" size={10} color={colors.warning} />
+                                    ) : null}
+                                    <Text
+                                        style={[
+                                            styles.auraActivityTabText,
+                                            isSelected && styles.auraActivityTabTextSelected,
+                                            isLocked && styles.auraActivityTabTextLocked,
+                                        ]}
+                                    >
+                                        {range.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+
+                    {selectedAuraActivity ? (
+                        <AuraEarnedLineChart points={selectedAuraActivity.points} />
+                    ) : (
+                        <View style={styles.auraActivityUnavailable}>
+                            <Ionicons name="lock-closed" size={18} color={colors.warning} />
+                            <Text style={styles.auraActivityUnavailableText}>
+                                Activate a Coin Pass to unlock this history.
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
             </SmoothScrollView>
