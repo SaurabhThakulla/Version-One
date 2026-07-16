@@ -25,6 +25,7 @@ function requireToken(token: string | null) {
 
 function invalidateProfilePostData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
     void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
 }
 
@@ -127,6 +128,7 @@ export function useUpdateProfileMutation() {
         },
         onSuccess: async function (response) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 
             if (user) {
                 await setUser({

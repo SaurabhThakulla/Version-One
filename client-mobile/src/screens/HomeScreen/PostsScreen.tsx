@@ -629,6 +629,8 @@ export default function FeedScreen() {
                     return;
                 }
 
+                void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
+
                 if (typeof response.userVoted === "boolean") {
                     const serverUserVoted = response.userVoted;
 

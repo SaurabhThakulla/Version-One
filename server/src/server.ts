@@ -20,6 +20,7 @@ import {
 import { getDashboardStats } from "./controllers/dashboard.controller.js";
 import { getStartupSync } from "./controllers/app.controller.js";
 import { getHomeSummary } from "./controllers/home.controller.js";
+import { getLeaderboard } from "./controllers/leaderboard.controller.js";
 import {
     broadcastPushNotification,
     registerPushNotificationToken,
@@ -149,6 +150,7 @@ app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRoute
 
 app.get("/app/startup-sync", authmiddleware, apiRateLimiter, readRateLimiter, getStartupSync);
 app.get("/home/summary", authmiddleware, apiRateLimiter, readRateLimiter, getHomeSummary);
+app.get("/leaderboard", authmiddleware, apiRateLimiter, readRateLimiter, getLeaderboard);
 
 // Push notification devices
 app.post("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, registerPushNotificationToken);

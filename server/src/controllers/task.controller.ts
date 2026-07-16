@@ -10,10 +10,11 @@ import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import { syncUserDailyStreakInTransaction } from "../services/user-streak.service.js";
 import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
 import { getRequestDateKey, getTrustedTaskDateKey, isAllowedTaskMutationDate } from "../utils/task-security.js";
+import { TASK_AURA_AMOUNT } from "../constants/aura.js";
 
 export const TaskRouter = express.Router();
 
-const TASK_XP_AMOUNT = 5;
+const TASK_XP_AMOUNT = TASK_AURA_AMOUNT;
 const TASK_XP_DAILY_LIMIT = 20;
 const TASK_XP_COMPLETED_TASK_LIMIT = TASK_XP_DAILY_LIMIT / TASK_XP_AMOUNT;
 const loggedDatesQuerySchema = z.object({

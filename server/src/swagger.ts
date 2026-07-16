@@ -13,7 +13,8 @@
     tags: [
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
-        { name: "Tasks", description: "Daily tasks and XP" },
+        { name: "Leaderboard", description: "Daily, weekly, and monthly Aura standings" },
+        { name: "Tasks", description: "Daily tasks and Aura" },
         { name: "Posts", description: "Community feed" },
         { name: "Hydration", description: "Water intake tracking" },
         { name: "Workouts - Muscles", description: "Muscle group reference data" },
@@ -758,12 +759,30 @@
             },
         },
 
+        // -- Leaderboard ----------
+        "/leaderboard": {
+            get: {
+                tags: ["Leaderboard"],
+                summary: "Get Aura leaderboards",
+                description: "Returns the top 10 users and the authenticated user's position for the current daily, weekly, and monthly UTC windows.",
+                responses: {
+                    200: {
+                        description: "Daily, weekly, and monthly leaderboard snapshots",
+                    },
+                    500: {
+                        description: "Failed to fetch leaderboard",
+                        content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+                    },
+                },
+            },
+        },
+
         // -- Profile ----------
         "/profile/me": {
             get: {
                 tags: ["Profile"],
                 summary: "Get current user profile",
-                description: "Returns user info, XP, level, streaks, weekly task activity, and last 10 posts.",
+                description: "Returns user info, Aura, level, streaks, weekly task activity, and last 10 posts.",
                 responses: {
                     200: {
                         description: "Profile data",
@@ -1035,7 +1054,7 @@
         "/tasks/update-task/{id}": {
             put: {
                 tags: ["Tasks"],
-                summary: "Toggle task completion (awards / deducts 5 XP)",
+                summary: "Toggle task completion (awards / deducts 5 Aura)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1050,7 +1069,7 @@
                     },
                 },
                 responses: {
-                    200: { description: "Task status updated and XP adjusted" },
+                    200: { description: "Task status updated and Aura adjusted" },
                     404: { description: "Task not found" },
                 },
             },
@@ -1067,7 +1086,7 @@
             post: {
                 tags: ["Tasks"],
                 summary: "Reset all tasks to incomplete for a new day",
-                description: "Sets status = false on all user tasks. Does not affect XP or streaks.",
+                description: "Sets status = false on all user tasks. Does not affect Aura or streaks.",
                 responses: { 200: { description: "Tasks reset" } },
             },
         },
@@ -1247,7 +1266,7 @@
         "/posts/vote/{id}": {
             put: {
                 tags: ["Posts"],
-                summary: "Toggle vote on a post (also awards / deducts 2 XP from the author)",
+                summary: "Toggle vote on a post (also awards / deducts 2 Aura from the author)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
                     200: {
@@ -2046,7 +2065,7 @@
                 summary: "Approve a food submission",
                 parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
-                    200: { description: "Food verified; creator may receive XP" },
+                    200: { description: "Food verified; creator may receive Aura" },
                     403: { description: "Admin access required" },
                     404: { description: "Food not found" },
                 },

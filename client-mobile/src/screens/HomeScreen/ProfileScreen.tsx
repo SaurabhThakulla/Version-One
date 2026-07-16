@@ -43,6 +43,7 @@ import { getMyVotedPosts, POST_TAGS } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
@@ -61,7 +62,6 @@ import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
-import { DUMMY_CURRENT_USER_RANKING } from "../../data/rankingDummyData";
 import type { FollowKind } from "../../api/follows";
 import {
     createNotificationChannel,
@@ -934,6 +934,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
+    const leaderboardQuery = useLeaderboardQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(isHydrated && token));
@@ -981,6 +982,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [refreshing, setRefreshing] = useState(false);
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
+    useRefreshOnFocus(leaderboardQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutSplitsQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutCatalogQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(isHydrated && token));
@@ -994,6 +996,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             setRefreshing(true);
             await Promise.all([
                 profileQuery.refetch(),
+                leaderboardQuery.refetch(),
                 workoutSplitsQuery.refetch(),
                 workoutCatalogQuery.refetch(),
                 workoutHistoryQuery.refetch(),
@@ -1006,6 +1009,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     }, [
         foodDiaryQuery,
         nutritionSummaryQuery,
+        leaderboardQuery,
         profileQuery,
         refreshing,
         token,
@@ -1616,22 +1620,34 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                                 ["Daily", "daily"],
                                 ["Weekly", "weekly"],
                                 ["Monthly", "monthly"],
-                            ] as const).map(([label, period], index) => (
-                                <React.Fragment key={period}>
-                                    {index > 0 ? <View style={styles.rankingDivider} /> : null}
-                                    <TouchableOpacity
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Open ${label.toLowerCase()} ranking`}
-                                        activeOpacity={0.75}
-                                        style={styles.rankingStat}
-                                        onPress={() => navigation.navigate("RankingLeaderboard", { period })}
-                                    >
-                                        <Text style={styles.rankingValue}>#{DUMMY_CURRENT_USER_RANKING[period].rank}</Text>
-                                        <Text style={styles.rankingLabel}>{label}</Text>
-                                        <Text style={styles.rankingScore}>{DUMMY_CURRENT_USER_RANKING[period].xp} XP</Text>
-                                    </TouchableOpacity>
-                                </React.Fragment>
-                            ))}
+                            ] as const).map(([label, period], index) => {
+                                const ranking = leaderboardQuery.data?.data[period].currentUser;
+
+                                return (
+                                    <React.Fragment key={period}>
+                                        {index > 0 ? <View style={styles.rankingDivider} /> : null}
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Open ${label.toLowerCase()} ranking`}
+                                            activeOpacity={0.75}
+                                            style={styles.rankingStat}
+                                            onPress={() => navigation.navigate("RankingLeaderboard", { period })}
+                                        >
+                                            <Text style={styles.rankingValue}>
+                                                {ranking ? `#${ranking.rank}` : "--"}
+                                            </Text>
+                                            <Text style={styles.rankingLabel}>{label}</Text>
+                                            <Text style={styles.rankingScore}>
+                                                {ranking
+                                                    ? `${ranking.aura.toLocaleString()} Aura`
+                                                    : leaderboardQuery.isError
+                                                        ? "Unavailable"
+                                                        : "Loading"}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </React.Fragment>
+                                );
+                            })}
                         </View>
                     </View>
                 </View>
@@ -1640,7 +1656,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     <View style={styles.xpLabel}>
                         <Text style={styles.xpText}>Profile Progress</Text>
                         <Text style={styles.xpValue}>
-                            {profile?.xp ?? 0} / {xpForNextLevel} XP
+                            {profile?.xp ?? 0} / {xpForNextLevel} Aura
                         </Text>
                     </View>
                     <View style={styles.xpTrack}>

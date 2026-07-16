@@ -15,11 +15,12 @@ import {
     getWorkoutPostSummary,
 } from "../services/workout-post.service.js";
 import { buildPostVisibilityCondition } from "../services/post-visibility.service.js";
+import { POST_VOTE_AURA_AMOUNT } from "../constants/aura.js";
 
 
 export const PostsRouter = express.Router();
 
-const POST_VOTE_XP = 2;
+const POST_VOTE_XP = POST_VOTE_AURA_AMOUNT;
 
 type PostParams = {
     id: string
