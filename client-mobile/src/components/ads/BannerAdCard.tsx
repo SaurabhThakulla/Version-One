@@ -8,9 +8,10 @@ import { colors, fonts, radii } from "../../styling/theme";
 
 type BannerAdCardProps = {
     enabled: boolean;
+    unitId?: string;
 };
 
-export default function BannerAdCard({ enabled }: BannerAdCardProps) {
+export default function BannerAdCard({ enabled, unitId = AD_UNIT_IDS.banner }: BannerAdCardProps) {
     const [hasFailed, setHasFailed] = useState(false);
     const googleMobileAds = getGoogleMobileAdsModule();
 
@@ -22,7 +23,7 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
         !enabled ||
         hasFailed ||
         !googleMobileAds ||
-        !isAdUnitConfigured(AD_UNIT_IDS.banner)
+        !isAdUnitConfigured(unitId)
     ) {
         return null;
     }
@@ -34,7 +35,7 @@ export default function BannerAdCard({ enabled }: BannerAdCardProps) {
             <Text style={styles.label}>Sponsored</Text>
             <View style={styles.bannerWrap}>
                 <BannerAd
-                    unitId={AD_UNIT_IDS.banner}
+                    unitId={unitId}
                     size={
                         googleMobileAds.BannerAdSize
                             .LARGE_ANCHORED_ADAPTIVE_BANNER

@@ -1,5 +1,9 @@
 export const AD_UNIT_IDS = {
     banner: process.env.EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID?.trim() ?? "",
+    leaderboardBanner:
+        process.env.EXPO_PUBLIC_ADMOB_LEADERBOARD_BANNER_AD_UNIT_ID?.trim()
+        ?? process.env.EXPO_PUBLIC_ADMOB_BANNER_AD_UNIT_ID?.trim()
+        ?? "",
     interstitial:
         process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_AD_UNIT_ID?.trim() ?? "",
     rewarded:
