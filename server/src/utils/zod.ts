@@ -23,8 +23,9 @@ export const EditTask = z.object({
 })
 export const UpdateTask = z.object({
     status: z.boolean(),
-    date: z.string().trim().optional(),
-    currentDate: z.string().trim().optional(),
+    date: z.string().date().optional(),
+    currentDate: z.string().date().optional(),
+    timezoneOffsetMinutes: z.number().int().min(-840).max(720).optional(),
 })
 // Fixed set of post tags. A post no longer has a free-text title — the user
 // picks one of these tags, which is shown highlighted at the top of the post.
@@ -58,4 +59,8 @@ export const WorkoutPostShare = z.object({
 
 export const WorkoutPostCaption = z.object({
     caption: z.string().trim().max(500),
+}).strict();
+
+export const PostCommentBody = z.object({
+    content: z.string().trim().min(1).max(500),
 }).strict();

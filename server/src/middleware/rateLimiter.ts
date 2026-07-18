@@ -217,6 +217,13 @@ export const postRateLimiter = createRateLimiter({
     context: "post requests",
 });
 
+export const commentRateLimiter = createRateLimiter({
+    identifier: "comments",
+    windowMs: 1 * MINUTE_MS,
+    limit: 20,
+    context: "comment requests",
+});
+
 export const voteRateLimiter = createRateLimiter({
     identifier: "votes",
     windowMs: 1 * MINUTE_MS,
@@ -323,6 +330,7 @@ export const rateLimiters = {
     workouts: workoutRateLimiter,
     hydration: hydrationRateLimiter,
     posts: postRateLimiter,
+    comments: commentRateLimiter,
     votes: voteRateLimiter,
     profile: profileRateLimiter,
     dashboard: dashboardRateLimiter,

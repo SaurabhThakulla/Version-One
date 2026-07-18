@@ -245,7 +245,7 @@ const updateVerification = async (
         return res.status(200).json({
             success: true,
             message: result.xpAwarded > 0
-                ? "Food verified and creator rewarded 15 XP"
+                ? "Food verified and creator rewarded 15 Aura"
                 : "Food verification updated",
             xpAwarded: result.xpAwarded,
             food: result.food,

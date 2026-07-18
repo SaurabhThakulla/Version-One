@@ -9,6 +9,7 @@ import {
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import type { ImagePickerResult } from "expo-image-picker";
 
 import type { CompletedWorkoutSession } from "../../api/workout";
 import type { CreateActionImage } from "../ui/CreateActionCard";
@@ -37,24 +38,19 @@ export default function WorkoutShareModal({
 }: Props) {
     const [caption, setCaption] = useState("");
     const [image, setImage] = useState<CreateActionImage | null>(null);
+    const [showPhotoSources, setShowPhotoSources] = useState(false);
+    const [photoError, setPhotoError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!visible) {
             setCaption("");
             setImage(null);
+            setShowPhotoSources(false);
+            setPhotoError(null);
         }
     }, [visible]);
 
-    const pickImage = async () => {
-        const ImagePicker = await import("expo-image-picker");
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) return;
-
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            quality: 0.8,
-            base64: true,
-        });
+    const setPickedImage = (result: ImagePickerResult) => {
         const asset = result.assets?.[0];
         if (result.canceled || !asset?.uri || !asset.base64) return;
 
@@ -63,6 +59,46 @@ export default function WorkoutShareModal({
             base64: asset.base64,
             mimeType: asset.mimeType,
         });
+    };
+
+    const pickImageFromGallery = async () => {
+        const ImagePicker = await import("expo-image-picker");
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+            setPhotoError("Allow photo access to choose a workout photo from your gallery.");
+            return;
+        }
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.8,
+            base64: true,
+        });
+        setPickedImage(result);
+        if (!result.canceled) {
+            setShowPhotoSources(false);
+            setPhotoError(null);
+        }
+    };
+
+    const takePhoto = async () => {
+        const ImagePicker = await import("expo-image-picker");
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+            setPhotoError("Allow camera access to take a workout photo.");
+            return;
+        }
+
+        const result = await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.8,
+            base64: true,
+        });
+        setPickedImage(result);
+        if (!result.canceled) {
+            setShowPhotoSources(false);
+            setPhotoError(null);
+        }
     };
 
     const snapshot = session?.snapshot;
@@ -148,12 +184,64 @@ export default function WorkoutShareModal({
                                     <Ionicons name="close" size={18} color="#FFFFFF" />
                                 </TouchableOpacity>
                             </View>
+                        ) : showPhotoSources ? (
+                            <View style={styles.photoSourceCard}>
+                                <View style={styles.photoSourceHeader}>
+                                    <View>
+                                        <Text style={styles.photoSourceTitle}>Add a photo</Text>
+                                        <Text style={styles.photoSourceSubtitle}>Choose a photo source</Text>
+                                    </View>
+                                    <TouchableOpacity
+                                        style={styles.photoSourceClose}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Close photo options"
+                                        disabled={loading}
+                                        onPress={() => {
+                                            setShowPhotoSources(false);
+                                            setPhotoError(null);
+                                        }}
+                                    >
+                                        <Ionicons name="close" size={19} color={colors.textSecondary} />
+                                    </TouchableOpacity>
+                                </View>
+                                <View style={styles.photoSourceActions}>
+                                    <TouchableOpacity
+                                        style={styles.photoSourceButton}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Take photo with camera"
+                                        disabled={loading}
+                                        onPress={() => void takePhoto()}
+                                    >
+                                        <View style={styles.photoSourceIcon}>
+                                            <Ionicons name="camera-outline" size={22} color={colors.accent} />
+                                        </View>
+                                        <Text style={styles.photoSourceButtonText}>Camera</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.photoSourceButton}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Choose photo from gallery"
+                                        disabled={loading}
+                                        onPress={() => void pickImageFromGallery()}
+                                    >
+                                        <View style={styles.photoSourceIcon}>
+                                            <Ionicons name="images-outline" size={22} color={colors.accent} />
+                                        </View>
+                                        <Text style={styles.photoSourceButtonText}>Gallery</Text>
+                                    </TouchableOpacity>
+                                </View>
+                                {photoError ? <Text style={styles.photoErrorText}>{photoError}</Text> : null}
+                            </View>
                         ) : (
                             <TouchableOpacity
                                 style={styles.photoButton}
                                 accessibilityRole="button"
+                                accessibilityLabel="Add a workout photo"
                                 disabled={loading}
-                                onPress={() => void pickImage()}
+                                onPress={() => {
+                                    setPhotoError(null);
+                                    setShowPhotoSources(true);
+                                }}
                             >
                                 <Ionicons name="image-outline" size={20} color={colors.accent} />
                                 <View style={styles.photoCopy}>
@@ -225,6 +313,16 @@ const styles = createThemedStyles((colors) => ({
     photoCopy: { flex: 1 },
     photoTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
     photoSubtitle: { marginTop: 2, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10 },
+    photoSourceCard: { padding: 14, gap: 12, borderWidth: 1, borderColor: colors.accentBorder, borderRadius: radii.input, backgroundColor: colors.surface },
+    photoSourceHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    photoSourceTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 14 },
+    photoSourceSubtitle: { marginTop: 2, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10 },
+    photoSourceClose: { width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17, backgroundColor: colors.surfaceMuted },
+    photoSourceActions: { flexDirection: "row", gap: 10 },
+    photoSourceButton: { minHeight: 78, flex: 1, alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1, borderColor: colors.border, borderRadius: radii.input, backgroundColor: colors.surfaceMuted },
+    photoSourceIcon: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 19, backgroundColor: colors.accentSoft },
+    photoSourceButtonText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
+    photoErrorText: { color: colors.danger, fontFamily: fonts.body, fontSize: 11, textAlign: "center" },
     imagePreviewWrap: { position: "relative" },
     imagePreview: { width: "100%", aspectRatio: 1.6, borderRadius: radii.input, backgroundColor: colors.surfaceMuted },
     removeImageButton: { position: "absolute", top: 8, right: 8, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.72)" },

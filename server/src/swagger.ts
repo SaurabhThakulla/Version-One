@@ -13,7 +13,8 @@
     tags: [
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
-        { name: "Tasks", description: "Daily tasks and XP" },
+        { name: "Leaderboard", description: "Daily, weekly, and monthly Aura standings" },
+        { name: "Tasks", description: "Daily tasks and Aura" },
         { name: "Posts", description: "Community feed" },
         { name: "Hydration", description: "Water intake tracking" },
         { name: "Workouts - Muscles", description: "Muscle group reference data" },
@@ -112,7 +113,34 @@
                             },
                         },
                     },
+                    auraActivity: { $ref: "#/components/schemas/ProfileAuraActivity" },
                     posts: { type: "array", items: { $ref: "#/components/schemas/Post" } },
+                },
+            },
+            AuraActivityRange: {
+                type: "object",
+                properties: {
+                    totalAura: { type: "integer", minimum: 0 },
+                    points: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                label: { type: "string" },
+                                aura: { type: "integer", minimum: 0 },
+                            },
+                        },
+                    },
+                },
+            },
+            ProfileAuraActivity: {
+                type: "object",
+                description: "Rolling UTC Aura history. Three-month and yearly history are null for freemium users.",
+                properties: {
+                    weekly: { $ref: "#/components/schemas/AuraActivityRange" },
+                    monthly: { $ref: "#/components/schemas/AuraActivityRange" },
+                    threeMonths: { $ref: "#/components/schemas/AuraActivityRange", nullable: true },
+                    yearly: { $ref: "#/components/schemas/AuraActivityRange", nullable: true },
                 },
             },
             ProfileFrame: {
@@ -164,6 +192,7 @@
                     },
                     userId: { type: "string", format: "uuid" },
                     votes: { type: "integer" },
+                    commentsCount: { type: "integer", minimum: 0 },
                     score: { type: "number", description: "HN-style decay score" },
                     userVoted: { type: "boolean" },
                     username: { type: "string" },
@@ -171,6 +200,26 @@
                     authorProfile: { $ref: "#/components/schemas/ProfileCustomization" },
                     createdAt: { type: "string", format: "date-time" },
                     updatedAt: { type: "string", format: "date-time" },
+                },
+            },
+            PostComment: {
+                type: "object",
+                properties: {
+                    id: { type: "string", format: "uuid" },
+                    postId: { type: "string", format: "uuid" },
+                    userId: { type: "string", format: "uuid" },
+                    content: { type: "string", maxLength: 500 },
+                    createdAt: { type: "string", format: "date-time" },
+                    username: { type: "string" },
+                    authorRole: { type: "string", enum: ["freemium", "premium", "admin"] },
+                    authorProfile: {
+                        type: "object",
+                        properties: {
+                            avatarUrl: { type: "string", nullable: true },
+                            activeFrame: { $ref: "#/components/schemas/ProfileFrame", nullable: true },
+                        },
+                    },
+                    canDelete: { type: "boolean" },
                 },
             },
             WorkoutPostSummary: {
@@ -583,7 +632,7 @@
                 description: "Redirects the user to Google's OAuth consent page. The signed state stores the app return URL.",
                 security: [],
                 parameters: [
-                    { name: "return_url", in: "query", required: true, schema: { type: "string" }, description: "Allowed app deep link target, for example aurax:// or exp://." },
+                    { name: "return_url", in: "query", required: true, schema: { type: "string" }, description: "Exact allowlisted callback, for example aurax://auth/google/callback." },
                 ],
                 responses: {
                     302: { description: "Redirect to Google OAuth" },
@@ -596,7 +645,7 @@
             get: {
                 tags: ["Auth"],
                 summary: "Handle Google OAuth callback",
-                description: "Exchanges the Google authorization code, issues an Aura JWT, then returns an HTML bridge page that deep-links back to the app.",
+                description: "Exchanges the Google authorization code and returns a short-lived, single-use login code to the exact allowlisted callback. JWTs are never placed in the URL.",
                 security: [],
                 parameters: [
                     { name: "code", in: "query", schema: { type: "string" }, description: "Google authorization code" },
@@ -606,6 +655,30 @@
                 responses: {
                     200: { description: "HTML bridge page that redirects to the app" },
                     400: { description: "Invalid or expired sign-in session" },
+                },
+            },
+        },
+        "/auth/google/exchange": {
+            post: {
+                tags: ["Auth"],
+                summary: "Exchange a one-time Google login code",
+                description: "Consumes the short-lived code returned by /auth/google/callback and issues Aura access and refresh tokens.",
+                security: [],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["code"],
+                                properties: { code: { type: "string" } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } } } },
+                    400: { description: "Invalid, expired, or already consumed code" },
                 },
             },
         },
@@ -734,12 +807,30 @@
             },
         },
 
+        // -- Leaderboard ----------
+        "/leaderboard": {
+            get: {
+                tags: ["Leaderboard"],
+                summary: "Get Aura leaderboards",
+                description: "Returns the top 10 users and the authenticated user's position for the current UTC windows. Daily standings reset at 00:00 UTC, weekly standings reset Sunday at 00:00 UTC, and monthly standings reset on the 1st at 00:00 UTC. These windows do not reset a user's lifetime Aura. Each entry includes its equipped profile banner and frame.",
+                responses: {
+                    200: {
+                        description: "Daily, weekly, and monthly leaderboard snapshots",
+                    },
+                    500: {
+                        description: "Failed to fetch leaderboard",
+                        content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+                    },
+                },
+            },
+        },
+
         // -- Profile ----------
         "/profile/me": {
             get: {
                 tags: ["Profile"],
                 summary: "Get current user profile",
-                description: "Returns user info, XP, level, streaks, weekly task activity, and last 10 posts.",
+                description: "Returns user info, Aura, level, streaks, weekly task activity, and last 10 posts.",
                 responses: {
                     200: {
                         description: "Profile data",
@@ -887,6 +978,15 @@
                     503: { description: "Cloudinary is not configured" },
                 },
             },
+            delete: {
+                tags: ["Profile"],
+                summary: "Remove the profile avatar",
+                description: "Removes the avatar from the profile and deletes its managed Cloudinary asset. The operation is safe to repeat when no avatar is set.",
+                responses: {
+                    200: { description: "Avatar removed", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, profile: { $ref: "#/components/schemas/ProfileCustomization" } } } } } },
+                    503: { description: "Cloudinary deletion is not configured" },
+                },
+            },
         },
         "/profile/banner": {
             post: {
@@ -1011,7 +1111,7 @@
         "/tasks/update-task/{id}": {
             put: {
                 tags: ["Tasks"],
-                summary: "Toggle task completion (awards / deducts 5 XP)",
+                summary: "Toggle task completion (awards / deducts 5 Aura)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1026,7 +1126,7 @@
                     },
                 },
                 responses: {
-                    200: { description: "Task status updated and XP adjusted" },
+                    200: { description: "Task status updated and Aura adjusted" },
                     404: { description: "Task not found" },
                 },
             },
@@ -1043,7 +1143,7 @@
             post: {
                 tags: ["Tasks"],
                 summary: "Reset all tasks to incomplete for a new day",
-                description: "Sets status = false on all user tasks. Does not affect XP or streaks.",
+                description: "Sets status = false on all user tasks. Does not affect Aura or streaks.",
                 responses: { 200: { description: "Tasks reset" } },
             },
         },
@@ -1086,6 +1186,82 @@
                         description: "User posts",
                         content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, posts: { type: "array", items: { $ref: "#/components/schemas/Post" } } } } } },
                     },
+                },
+            },
+        },
+        "/posts/{postId}/comments": {
+            get: {
+                tags: ["Posts"],
+                summary: "List comments on a visible post",
+                description: "Returns newest comments first with an opaque stable cursor. Private-post visibility rules are enforced.",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "limit", in: "query", schema: { type: "integer", default: 20, maximum: 50 } },
+                    { name: "cursor", in: "query", schema: { type: "string" } },
+                ],
+                responses: {
+                    200: {
+                        description: "Paginated comments",
+                        content: {
+                            "application/json": {
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        success: { type: "boolean" },
+                                        comments: { type: "array", items: { $ref: "#/components/schemas/PostComment" } },
+                                        commentsCount: { type: "integer", minimum: 0 },
+                                        nextCursor: { type: "string", nullable: true },
+                                        hasNextPage: { type: "boolean" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    400: { description: "Invalid post id or cursor" },
+                    404: { description: "Post is missing or not visible" },
+                },
+            },
+            post: {
+                tags: ["Posts"],
+                summary: "Add a comment",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["content"],
+                                properties: {
+                                    content: { type: "string", minLength: 1, maxLength: 500 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Comment added" },
+                    400: { description: "Invalid comment" },
+                    404: { description: "Post is missing or not visible" },
+                    429: { description: "Comment rate limit reached" },
+                },
+            },
+        },
+        "/posts/{postId}/comments/{commentId}": {
+            delete: {
+                tags: ["Posts"],
+                summary: "Delete a comment",
+                description: "Allowed for the comment author, post owner, or an admin.",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "commentId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                responses: {
+                    200: { description: "Comment deleted" },
+                    403: { description: "Not allowed to delete this comment" },
+                    404: { description: "Comment not found" },
                 },
             },
         },
@@ -1223,7 +1399,7 @@
         "/posts/vote/{id}": {
             put: {
                 tags: ["Posts"],
-                summary: "Toggle vote on a post (also awards / deducts 2 XP from the author)",
+                summary: "Toggle vote on a post (also awards / deducts 2 Aura from the author)",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
                     200: {
@@ -2022,7 +2198,7 @@
                 summary: "Approve a food submission",
                 parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
-                    200: { description: "Food verified; creator may receive XP" },
+                    200: { description: "Food verified; creator may receive Aura" },
                     403: { description: "Admin access required" },
                     404: { description: "Food not found" },
                 },

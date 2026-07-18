@@ -178,7 +178,7 @@ shopRouter.post("/rewards/xp/:level/claim", async (req: Request, res: Response) 
             shop,
         });
     } catch (error) {
-        return handleShopError(error, res, "Failed to claim XP reward");
+        return handleShopError(error, res, "Failed to claim Aura reward");
     }
 });
 

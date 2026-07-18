@@ -160,23 +160,24 @@ export const useAuthStore = create<AuthState>((set, get) => {
 	};
 
 	const completeSignupOnboarding: AuthState["completeSignupOnboarding"] = async () => {
-		try {
-			const { accessToken } = get();
-			if (accessToken) {
-				await fetch(`${API_BASE_URL}/auth/complete-onboarding`, {
-					method: "POST",
-					headers: {
-						Authorization: `Bearer ${accessToken}`,
-						"Content-Type": "application/json",
-					},
-				});
-			}
-		} catch {
-			// Fail gracefully — local state still updates
-		} finally {
-			await persistString(ONBOARDING_KEY, "true");
-			set({ pendingSignupOnboarding: false });
+		const { accessToken } = get();
+		if (!accessToken) {
+			throw new Error("Sign in before completing onboarding");
 		}
+
+		const response = await fetch(`${API_BASE_URL}/auth/complete-onboarding`, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${accessToken}`,
+				"Content-Type": "application/json",
+			},
+		});
+		if (!response.ok) {
+			throw new Error("Could not save onboarding completion");
+		}
+
+		await persistString(ONBOARDING_KEY, "true");
+		set({ pendingSignupOnboarding: false });
 	};
 
 	const hydrateAuth = async () => {
@@ -253,4 +254,3 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		clearToken: clearAuth,
 	};
 });
-

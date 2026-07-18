@@ -1,5 +1,9 @@
 # Posts Architecture
 
+Private-account posts are visible only to the author, admins, and users whom
+the private author follows. This predicate applies to feeds, voted-post lists,
+workout post details, profile post lists, and voting.
+
 ## Scope
 
 Posts power the community feed, user post lists, voting, moderation, and frozen

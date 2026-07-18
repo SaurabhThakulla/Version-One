@@ -162,6 +162,7 @@ const workoutSessionExerciseFinishSchema = z.object({
 });
 
 export const workoutSessionFinishSchema = z.object({
+    clientMutationId: z.string().trim().min(1).max(200).optional(),
     durationMinutes: z.number().int().min(0).optional().default(0),
     caloriesBurned: numericWorkoutValueSchema.optional(),
     notes: z.string().trim().max(500).optional().default(""),

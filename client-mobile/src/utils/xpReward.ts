@@ -38,10 +38,12 @@ export function applyXpRewardToProfileCache(
         );
     }
 
+    void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
+
     if (options.showToast !== false) {
         useToastStore
             .getState()
-            .showToast(`${rewardLabels[reward.rewardType]}: +${reward.xpAwarded} XP`);
+            .showToast(`${rewardLabels[reward.rewardType]}: +${reward.xpAwarded} Aura`);
     }
 
     return true;

@@ -1,16 +1,23 @@
 import { db } from "../db/index.js";
 import type { Request, Response } from "express";
-import { users } from "../db/schema.js";
-import { eq } from "drizzle-orm";
+import { oauthLoginCodes, users } from "../db/schema.js";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import jwt from "jsonwebtoken";
+import { createHash, randomBytes } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 import "dotenv/config";
 import { issueAuthTokens } from "../services/auth-token.service.js";
+import {
+    appendOAuthReturnParams,
+    isAllowedOAuthReturnUrl,
+    normalizeOAuthReturnUrl,
+    renderOAuthRedirectPage,
+} from "../utils/oauth-return-url.js";
 
 const googleClient = new OAuth2Client();
 
 type GoogleProfile = { sub: string; email: string; name: string | undefined };
-type AppUser = { id: string; username: string; email: string; role: string; onboardingCompleted: boolean };
+type AppUser = { id: string; username: string; email: string; role: string; tokenVersion: number; onboardingCompleted: boolean };
 
 // Find-or-create the app user for a verified Google profile, then return the
 // public user shape. Shared by the POST token endpoint and the browser code flow.
@@ -41,7 +48,7 @@ async function upsertGoogleUser({ sub: googleId, email, name }: GoogleProfile): 
 
     await db.update(users).set({ lastLoginAt: new Date(), lastActiveAt: new Date() }).where(eq(users.id, user.id));
 
-    return { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
+    return { id: user.id, username: user.username, email: user.email, role: user.role, tokenVersion: user.tokenVersion, onboardingCompleted: user.onboardingCompleted };
 }
 
 async function getGoogleUserInfo(idToken?: string, accessToken?: string): Promise<{ sub: string; email: string; name: string | undefined } | null> {
@@ -63,6 +70,7 @@ async function getGoogleUserInfo(idToken?: string, accessToken?: string): Promis
         // Used by expo-auth-session (returns OAuth access token, not ID token)
         const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
             headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) return null;
         const data = await res.json() as { sub?: string; email?: string; name?: string; error?: unknown };
@@ -91,7 +99,13 @@ export const googleLogin = async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             ...authTokens,
-            user,
+            user: {
+                id: user.id,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+                onboardingCompleted: user.onboardingCompleted,
+            },
             onboardingCompleted: user.onboardingCompleted,
             message: "Login successful",
         });
@@ -122,52 +136,33 @@ const WEB_OAUTH_RETURN_URL = new URL(
     process.env.DASHBOARD_URL?.trim() || process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit"
 ).toString();
 
-function allowedWebReturnOrigins(): Set<string> {
-    return new Set(
-        [process.env.DASHBOARD_URL, process.env.FRONTEND_URL]
-            .map((value) => value?.trim())
-            .filter((value): value is string => Boolean(value))
-            .map((value) => new URL(value).origin)
-    );
-}
+const allowedReturnUrls = new Set(
+    [
+        WEB_OAUTH_RETURN_URL,
+        "aurax://auth/google/callback",
+        ...(process.env.OAUTH_ALLOWED_RETURN_URLS?.split(",") ?? []),
+    ]
+        .map((value) => normalizeOAuthReturnUrl(value.trim()))
+        .filter((value): value is string => Boolean(value))
+);
 
-// Only allow handing the token back to the app's own deep-link schemes or known
-// web origins, never an arbitrary URL. This prevents an open redirect.
-function isAllowedReturnUrl(url: string): boolean {
-    if (/^(aurax:|exp:|exp\+[\w.-]+:)/.test(url)) {
-        return true;
-    }
-
-    try {
-        const parsed = new URL(url);
-        return parsed.protocol === "https:" && allowedWebReturnOrigins().has(parsed.origin);
-    } catch {
-        return false;
-    }
-}
-
-function appendParams(returnUrl: string, params: Record<string, string>): string {
-    const query = Object.entries(params)
-        .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-        .join("&");
-    const separator = returnUrl.includes("?") ? "&" : "?";
-    return `${returnUrl}${separator}${query}`;
-}
+const isAllowedReturnUrl = (url: string) =>
+    isAllowedOAuthReturnUrl(url, allowedReturnUrls);
 
 // Custom schemes (exp://, aurax://) aren't reliably followed by a bare 302, so
-// bounce through a tiny HTML page that triggers the deep link via JS.
+// bounce through a no-script HTML redirect page.
 function redirectToApp(res: Response, url: string) {
-    const safeUrl = JSON.stringify(url);
-    res.set("Content-Type", "text/html");
-    return res.send(
-        `<!DOCTYPE html><html><head><meta charset="utf-8">` +
-        `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-        `<script>window.location.replace(${safeUrl});</script></head>` +
-        `<body style="font-family:sans-serif;text-align:center;padding-top:48px">` +
-        `Completing sign-inÃ¢â‚¬Â¦ <a href=${safeUrl}>Tap here if you are not redirected.</a>` +
-        `</body></html>`
-    );
+    res.set({
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+    });
+    return res.send(renderOAuthRedirectPage(url));
 }
+
+const hashLoginCode = (code: string) =>
+    createHash("sha256").update(code).digest("hex");
 
 export const googleWebAuthStart = (_req: Request, res: Response) => {
     if (!GOOGLE_OAUTH_CLIENT_ID || !GOOGLE_OAUTH_CLIENT_SECRET || !GOOGLE_OAUTH_REDIRECT_URI) {
@@ -238,10 +233,10 @@ export const googleAuthCallback = async (req: Request, res: Response) => {
     }
 
     if (googleError) {
-        return redirectToApp(res, appendParams(returnUrl, { error: googleError }));
+        return redirectToApp(res, appendOAuthReturnParams(returnUrl, { error: googleError }));
     }
     if (!code) {
-        return redirectToApp(res, appendParams(returnUrl, { error: "missing_code" }));
+        return redirectToApp(res, appendOAuthReturnParams(returnUrl, { error: "missing_code" }));
     }
 
     try {
@@ -252,7 +247,7 @@ export const googleAuthCallback = async (req: Request, res: Response) => {
         });
         const { tokens } = await client.getToken(code);
         if (!tokens.id_token) {
-            return redirectToApp(res, appendParams(returnUrl, { error: "no_id_token" }));
+            return redirectToApp(res, appendOAuthReturnParams(returnUrl, { error: "no_id_token" }));
         }
 
         const ticket = await client.verifyIdToken({
@@ -261,21 +256,69 @@ export const googleAuthCallback = async (req: Request, res: Response) => {
         });
         const payload = ticket.getPayload();
         if (!payload?.sub || !payload.email) {
-            return redirectToApp(res, appendParams(returnUrl, { error: "invalid_profile" }));
+            return redirectToApp(res, appendOAuthReturnParams(returnUrl, { error: "invalid_profile" }));
         }
 
         const user = await upsertGoogleUser({ sub: payload.sub, email: payload.email, name: payload.name });
-        const authTokens = issueAuthTokens(user);
+        const loginCode = randomBytes(32).toString("base64url");
+        await db.insert(oauthLoginCodes).values({
+            userId: user.id,
+            codeHash: hashLoginCode(loginCode),
+            expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+        });
 
-        return redirectToApp(res, appendParams(returnUrl, {
-            token: authTokens.token,
-            accessToken: authTokens.accessToken,
-            refreshToken: authTokens.refreshToken,
-            user: JSON.stringify(user),
-        }));
+        return redirectToApp(res, appendOAuthReturnParams(returnUrl, { code: loginCode }));
     } catch (error) {
         console.error("Google callback error:", error);
-        return redirectToApp(res, appendParams(returnUrl, { error: "google_auth_failed" }));
+        return redirectToApp(res, appendOAuthReturnParams(returnUrl, { error: "google_auth_failed" }));
+    }
+};
+
+export const exchangeGoogleLoginCode = async (req: Request, res: Response) => {
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+        return res.status(400).json({ success: false, message: "Invalid login code" });
+    }
+
+    try {
+        const userId = await db.transaction(async (tx) => {
+            const [consumed] = await tx
+                .update(oauthLoginCodes)
+                .set({ consumedAt: new Date() })
+                .where(and(
+                    eq(oauthLoginCodes.codeHash, hashLoginCode(code)),
+                    isNull(oauthLoginCodes.consumedAt),
+                    gt(oauthLoginCodes.expiresAt, new Date())
+                ))
+                .returning({ userId: oauthLoginCodes.userId });
+            return consumed?.userId ?? null;
+        });
+
+        if (!userId) {
+            return res.status(400).json({ success: false, message: "Invalid or expired login code" });
+        }
+
+        const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+        if (!user) {
+            return res.status(400).json({ success: false, message: "Invalid login code" });
+        }
+
+        const publicUser = {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+            onboardingCompleted: user.onboardingCompleted,
+        };
+        return res.status(200).json({
+            success: true,
+            ...issueAuthTokens(user),
+            user: publicUser,
+            onboardingCompleted: user.onboardingCompleted,
+        });
+    } catch (error) {
+        console.error("Google login code exchange error:", error);
+        return res.status(500).json({ success: false, message: "Login exchange failed" });
     }
 };
 
@@ -286,8 +329,11 @@ export const facebookLogin = async (req: Request, res: Response) => {
             return res.status(400).json({ success: false, message: "accessToken is required" });
         }
 
-        const url = `https://graph.facebook.com/me?fields=id,name,email&access_token=${encodeURIComponent(String(accessToken))}`;
-        const fbRes = await fetch(url);
+        const url = "https://graph.facebook.com/me?fields=id,name,email";
+        const fbRes = await fetch(url, {
+            headers: { Authorization: `Bearer ${String(accessToken)}` },
+            signal: AbortSignal.timeout(8000),
+        });
         const fbData = await fbRes.json() as { id?: string; name?: string; email?: string; error?: { message: string } };
 
         if (!fbRes.ok || fbData.error || !fbData.id) {
@@ -326,7 +372,13 @@ export const facebookLogin = async (req: Request, res: Response) => {
         }
 
         await db.update(users).set({ lastLoginAt: new Date(), lastActiveAt: new Date() }).where(eq(users.id, user.id));
-        const responseUser = { id: user.id, username: user.username, email: user.email, role: user.role, onboardingCompleted: user.onboardingCompleted };
+        const responseUser = {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+            onboardingCompleted: user.onboardingCompleted,
+        };
         const authTokens = issueAuthTokens(responseUser);
 
         return res.status(200).json({

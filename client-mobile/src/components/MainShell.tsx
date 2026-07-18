@@ -217,8 +217,8 @@ export default function MainShell() {
         }
     }, [handleTabPress, navigation, route.params?.initialTab]);
 
-    const handleOpenHome = useCallback(() => {
-        handleTabPress("Home");
+    const handleOpenHabits = useCallback(() => {
+        handleTabPress("Tasks");
     }, [handleTabPress]);
 
     const handleOpenDiary = useCallback(() => {
@@ -293,7 +293,7 @@ export default function MainShell() {
                 onClose={() => setQuickActionsVisible(false)}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenHome={handleOpenHome}
+                onOpenHabits={handleOpenHabits}
                 onOpenSteps={handleOpenSteps}
                 onOpenHydration={handleOpenHydration}
                 onOpenBarcodeScan={handleOpenBarcodeScan}

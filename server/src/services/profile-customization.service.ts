@@ -12,6 +12,7 @@ import {
     userWallets,
 } from "../db/schema.js";
 import { syncUserMembershipRole } from "./membership.service.js";
+import { destroyCloudinaryImage } from "./cloudinary.service.js";
 
 type UserRole = typeof users.$inferSelect.role;
 
@@ -146,32 +147,128 @@ export const getProfileCustomizationsForUsers = async (userIds: string[]) => {
     return customizations;
 };
 
-export const setProfileAvatarUrl = async (userId: string, avatarUrl: string) => {
-    await db
-        .insert(userProfile)
-        .values({ userId, avatarUrl })
-        .onConflictDoUpdate({
-            target: userProfile.userId,
-            set: {
-                avatarUrl,
-                updatedAt: new Date(),
-            },
-        });
+export const setProfileAvatarUrl = async (
+    userId: string,
+    avatarUrl: string,
+    avatarPublicId: string
+) => {
+    const [existing] = await db
+        .select({ publicId: userProfile.avatarPublicId })
+        .from(userProfile)
+        .where(eq(userProfile.userId, userId))
+        .limit(1);
+
+    if (existing?.publicId && existing.publicId !== avatarPublicId) {
+        try {
+            await destroyCloudinaryImage(existing.publicId);
+        } catch (error) {
+            await destroyCloudinaryImage(avatarPublicId).catch(() => undefined);
+            throw error;
+        }
+    }
+
+    try {
+        await db
+            .insert(userProfile)
+            .values({ userId, avatarUrl, avatarPublicId })
+            .onConflictDoUpdate({
+                target: userProfile.userId,
+                set: {
+                    avatarUrl,
+                    avatarPublicId,
+                    updatedAt: new Date(),
+                },
+            });
+    } catch (error) {
+        await destroyCloudinaryImage(avatarPublicId).catch(() => undefined);
+        throw error;
+    }
 
     return getProfileCustomization(userId);
 };
 
-export const setProfileBannerUrl = async (userId: string, bannerUrl: string) => {
+export const removeProfileAvatar = async (userId: string) => {
+    const [existing] = await db
+        .select({
+            avatarUrl: userProfile.avatarUrl,
+            avatarPublicId: userProfile.avatarPublicId,
+        })
+        .from(userProfile)
+        .where(eq(userProfile.userId, userId))
+        .limit(1);
+
+    if (!existing?.avatarUrl && !existing?.avatarPublicId) {
+        return getProfileCustomization(userId);
+    }
+
     await db
         .insert(userProfile)
-        .values({ userId, bannerUrl })
+        .values({ userId, avatarUrl: null, avatarPublicId: null })
         .onConflictDoUpdate({
             target: userProfile.userId,
             set: {
-                bannerUrl,
+                avatarUrl: null,
+                avatarPublicId: null,
                 updatedAt: new Date(),
             },
         });
+
+    if (existing.avatarPublicId) {
+        try {
+            await destroyCloudinaryImage(existing.avatarPublicId);
+        } catch (error) {
+            // Keep the previous picture usable when Cloudinary cleanup fails.
+            await db
+                .update(userProfile)
+                .set({
+                    avatarUrl: existing.avatarUrl,
+                    avatarPublicId: existing.avatarPublicId,
+                    updatedAt: new Date(),
+                })
+                .where(eq(userProfile.userId, userId));
+            throw error;
+        }
+    }
+
+    return getProfileCustomization(userId);
+};
+
+export const setProfileBannerUrl = async (
+    userId: string,
+    bannerUrl: string,
+    bannerPublicId: string
+) => {
+    const [existing] = await db
+        .select({ publicId: userProfile.bannerPublicId })
+        .from(userProfile)
+        .where(eq(userProfile.userId, userId))
+        .limit(1);
+
+    if (existing?.publicId && existing.publicId !== bannerPublicId) {
+        try {
+            await destroyCloudinaryImage(existing.publicId);
+        } catch (error) {
+            await destroyCloudinaryImage(bannerPublicId).catch(() => undefined);
+            throw error;
+        }
+    }
+
+    try {
+        await db
+            .insert(userProfile)
+            .values({ userId, bannerUrl, bannerPublicId })
+            .onConflictDoUpdate({
+                target: userProfile.userId,
+                set: {
+                    bannerUrl,
+                    bannerPublicId,
+                    updatedAt: new Date(),
+                },
+            });
+    } catch (error) {
+        await destroyCloudinaryImage(bannerPublicId).catch(() => undefined);
+        throw error;
+    }
 
     return getProfileCustomization(userId);
 };
@@ -180,19 +277,29 @@ export const equipProfileBanner = async (
     userId: string,
     bannerId: string | null
 ) => {
+    const [existingProfile] = await db
+        .select({ publicId: userProfile.bannerPublicId })
+        .from(userProfile)
+        .where(eq(userProfile.userId, userId))
+        .limit(1);
+
     if (!bannerId) {
+        if (existingProfile?.publicId) {
+            await destroyCloudinaryImage(existingProfile.publicId);
+        }
+
         await db
             .insert(userProfile)
-            .values({ userId, bannerUrl: null })
+            .values({ userId, bannerUrl: null, bannerPublicId: null })
             .onConflictDoUpdate({
                 target: userProfile.userId,
-                set: { bannerUrl: null, updatedAt: new Date() },
+                set: { bannerUrl: null, bannerPublicId: null, updatedAt: new Date() },
             });
 
         return getProfileCustomization(userId);
     }
 
-    await db.transaction(async (tx) => {
+    const selectedBanner = await db.transaction(async (tx) => {
         const [banner] = await tx
             .select({
                 id: shopBanners.id,
@@ -225,14 +332,24 @@ export const equipProfileBanner = async (
             throw new ProfileCustomizationError("Buy this banner before equipping it", 403);
         }
 
-        await tx
-            .insert(userProfile)
-            .values({ userId, bannerUrl: banner.imageUrl })
-            .onConflictDoUpdate({
-                target: userProfile.userId,
-                set: { bannerUrl: banner.imageUrl, updatedAt: new Date() },
-            });
+        return banner;
     });
+
+    if (existingProfile?.publicId) {
+        await destroyCloudinaryImage(existingProfile.publicId);
+    }
+
+    await db
+        .insert(userProfile)
+        .values({ userId, bannerUrl: selectedBanner.imageUrl, bannerPublicId: null })
+        .onConflictDoUpdate({
+            target: userProfile.userId,
+            set: {
+                bannerUrl: selectedBanner.imageUrl,
+                bannerPublicId: null,
+                updatedAt: new Date(),
+            },
+        });
 
     return getProfileCustomization(userId);
 };

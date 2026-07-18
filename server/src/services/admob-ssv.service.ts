@@ -24,7 +24,7 @@ type CachedKeys = {
     keys: Map<number, string>;
 };
 
-export type AdRewardVerificationMode = "client" | "ssv";
+export type AdRewardVerificationMode = "client" | "ssv" | "disabled";
 
 export type VerifiedAdmobReward = {
     userId: string;
@@ -56,20 +56,16 @@ const getSsvSecret = () => {
 };
 
 export const getAdRewardVerificationMode = (): AdRewardVerificationMode => {
-    const explicitlyEnabled = process.env.ADMOB_SSV_ENABLED === "true";
-    const explicitlyDisabled = process.env.ADMOB_SSV_ENABLED === "false";
-    const allowClientClaims =
-        process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS === "true";
+    if (process.env.ADMOB_SSV_ENABLED === "true") {
+        return "ssv";
+    }
 
-    if (allowClientClaims) {
+    const allowClientClaims = process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS === "true";
+    if (allowClientClaims && process.env.NODE_ENV !== "production") {
         return "client";
     }
 
-    if (explicitlyDisabled) {
-        return "client";
-    }
-
-    return explicitlyEnabled ? "ssv" : "client";
+    return "disabled";
 };
 
 export const createAdRewardSession = (userId: string) => {
@@ -77,6 +73,9 @@ export const createAdRewardSession = (userId: string) => {
 
     if (verificationMode === "client") {
         return { verificationMode };
+    }
+    if (verificationMode === "disabled") {
+        throw new AdmobSsvError("Ad reward verification is disabled", 503);
     }
 
     const customData = jwt.sign(

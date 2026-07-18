@@ -210,36 +210,6 @@ const withHealthConnectPermissionDelegate = (config) =>
         return config;
     });
 
-const withAndroidFontScaleClamp = (config) =>
-    withMainActivity(config, (config) => {
-        if (config.modResults.language !== "kt") {
-            return config;
-        }
-
-        let contents = config.modResults.contents;
-        if (!contents.includes("import android.content.Context")) {
-            contents = contents.replace(
-                "import android.os.Build\n",
-                "import android.content.Context\nimport android.content.res.Configuration\nimport android.os.Build\n"
-            );
-        }
-
-        if (!contents.includes("override fun attachBaseContext(newBase: Context)")) {
-            contents = contents.replace(
-                "class MainActivity : ReactActivity() {",
-                `class MainActivity : ReactActivity() {
-  override fun attachBaseContext(newBase: Context) {
-    val configuration = Configuration(newBase.resources.configuration)
-    configuration.fontScale = 1.0f
-    super.attachBaseContext(newBase.createConfigurationContext(configuration))
-  }
-`
-            );
-        }
-
-        config.modResults.contents = contents;
-        return config;
-    });
 const readAdMobAppId = (name, required) => {
     const value = process.env[name]?.trim() ?? "";
 
@@ -337,8 +307,8 @@ module.exports = ({ config }) => {
     resolvedPlugins.push(googleSignInPlugin);
     resolvedPlugins.push("@react-native-firebase/app");
 
-    return withHealthConnectManifest(withAndroidFontScaleClamp(withHealthConnectPermissionDelegate(withAndroidGradleMemory({
+    return withHealthConnectManifest(withHealthConnectPermissionDelegate(withAndroidGradleMemory({
         ...config,
         plugins: resolvedPlugins,
-    }))));
+    })));
 };

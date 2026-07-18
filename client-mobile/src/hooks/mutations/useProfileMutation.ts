@@ -6,6 +6,7 @@ import {
     equipProfileBanner,
     equipProfileFrame,
     ProfileImagePayload,
+    removeProfileAvatar,
     updatePrivacy,
     updateProfile,
     UpdateProfilePayload,
@@ -25,6 +26,7 @@ function requireToken(token: string | null) {
 
 function invalidateProfilePostData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
     void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
 }
 
@@ -127,6 +129,7 @@ export function useUpdateProfileMutation() {
         },
         onSuccess: async function (response) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 
             if (user) {
                 await setUser({
@@ -149,6 +152,22 @@ export function useUploadProfileAvatarMutation() {
     return useMutation({
         mutationFn: function (payload: ProfileImagePayload) {
             return uploadProfileAvatar(requireToken(token), payload);
+        },
+        onSuccess: function () {
+            invalidateProfileCustomization(queryClient);
+        },
+    });
+}
+
+export function useRemoveProfileAvatarMutation() {
+    const token = useAuthStore(function (state) {
+        return state.accessToken;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: function () {
+            return removeProfileAvatar(requireToken(token));
         },
         onSuccess: function () {
             invalidateProfileCustomization(queryClient);

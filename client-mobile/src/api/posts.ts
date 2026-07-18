@@ -42,10 +42,42 @@ export type Post = {
     authorRole: UserRole | null;
     authorProfile: AuthorProfileCustomization;
     votes: number;
+    commentsCount: number;
     score: number;
     userVoted: boolean;
     createdAt: string;
     updatedAt: string;
+};
+
+export type PostComment = {
+    id: string;
+    postId: string;
+    userId: string;
+    content: string;
+    createdAt: string;
+    username: string;
+    authorRole: UserRole;
+    authorProfile: {
+        avatarUrl: string | null;
+        activeFrame: ProfileCatalogItem | null;
+    };
+    canDelete: boolean;
+};
+
+export type PostCommentsResponse = {
+    success: boolean;
+    message: string;
+    comments: PostComment[];
+    commentsCount: number;
+    nextCursor: string | null;
+    hasNextPage: boolean;
+};
+
+export type PostCommentMutationResponse = {
+    success: boolean;
+    message: string;
+    comment?: PostComment;
+    commentsCount: number;
 };
 
 export type PostPayload = {
@@ -274,5 +306,45 @@ export const votePost = async (token: string, id: string): Promise<PostResponse>
     const response = await api.put(`/posts/vote/${id}`, {}, {
         headers: { Authorization: `Bearer ${token}` },
     });
+    return response.data;
+};
+
+export const getPostComments = async (
+    token: string,
+    postId: string,
+    cursor?: string | null
+): Promise<PostCommentsResponse> => {
+    const params = new URLSearchParams({ limit: "20" });
+    if (cursor) params.append("cursor", cursor);
+
+    const response = await api.get(
+        `/posts/${postId}/comments?${params.toString()}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const addPostComment = async (
+    token: string,
+    postId: string,
+    content: string
+): Promise<PostCommentMutationResponse> => {
+    const response = await api.post(
+        `/posts/${postId}/comments`,
+        { content },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export const deletePostComment = async (
+    token: string,
+    postId: string,
+    commentId: string
+): Promise<PostCommentMutationResponse> => {
+    const response = await api.delete(
+        `/posts/${postId}/comments/${commentId}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
     return response.data;
 };

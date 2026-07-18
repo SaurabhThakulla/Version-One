@@ -5,6 +5,25 @@ import { getLocalDateKey } from "../utils/date";
 
 export type WeeklyDay = { day: string; count: number };
 
+export type AuraActivityRangeKey = "weekly" | "monthly" | "threeMonths" | "yearly";
+
+export type AuraActivityPoint = {
+    label: string;
+    aura: number;
+};
+
+export type AuraActivityRange = {
+    totalAura: number;
+    points: AuraActivityPoint[];
+};
+
+export type ProfileAuraActivity = {
+    weekly: AuraActivityRange;
+    monthly: AuraActivityRange;
+    threeMonths: AuraActivityRange | null;
+    yearly: AuraActivityRange | null;
+};
+
 export type ProfileCatalogItem = {
     id: string;
     name: string;
@@ -20,6 +39,7 @@ export type ProfilePost = {
     postType: "community" | "workout";
     workoutSummary: import("./posts").WorkoutPostSummary | null;
     votes: number;
+    commentsCount: number;
     createdAt: string;
     updatedAt: string;
 };
@@ -64,6 +84,7 @@ export type Profile = {
     followingCount: number;
     isFollowing: boolean;
     weeklyActivity: WeeklyDay[];
+    auraActivity: ProfileAuraActivity;
     posts: ProfilePost[];
     exerciseDetail?: ProfileDetailMetrics;
     exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
@@ -90,8 +111,10 @@ export type PublicProfile = {
     followingCount: number;
     isFollowing: boolean;
     isAccessible: boolean;
+    postsAccessible?: boolean;
     joinedAt: string;
-    // Present only when isAccessible
+    // Detailed stats require isAccessible. Posts may also be available when a
+    // private account follows the current viewer.
     xp?: number;
     xpForNextLevel?: number;
     longestStreak?: number;
@@ -206,6 +229,15 @@ export const uploadProfileAvatar = async (
     data: ProfileImagePayload
 ): Promise<ProfileCustomizationResponse> => {
     const response = await api.post("/profile/avatar", data, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
+export const removeProfileAvatar = async (
+    token: string
+): Promise<ProfileCustomizationResponse> => {
+    const response = await api.delete("/profile/avatar", {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;

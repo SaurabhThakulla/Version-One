@@ -156,24 +156,31 @@ export default function AppCalendarModal({
                                 style={[
                                     styles.calendarDay,
                                     !day.isCurrentMonth && styles.calendarDayMuted,
-                                    day.isToday && styles.calendarDayToday,
-                                    day.isHighlighted && styles.calendarDayLogged,
-                                    day.isSelected && styles.calendarDaySelected,
                                 ]}
                                 onPress={() => onSelectDate?.(day.dateKey)}
                             >
-                                <Text
+                                <View
                                     style={[
-                                        styles.calendarDayText,
-                                        !day.isCurrentMonth && styles.calendarDayMutedText,
-                                        day.isHighlighted && styles.calendarDayLoggedText,
-                                        day.isSelected && styles.calendarDaySelectedText,
+                                        styles.calendarDayMarker,
+                                        day.isToday && styles.calendarDayToday,
+                                        day.isHighlighted && styles.calendarDayLogged,
+                                        day.isSelected && styles.calendarDaySelected,
                                     ]}
-                                    numberOfLines={1}
-                                    ellipsizeMode="tail"
                                 >
-                                    {day.dayNumber}
-                                </Text>
+                                    <Text
+                                        style={[
+                                            styles.calendarDayText,
+                                            !day.isCurrentMonth && styles.calendarDayMutedText,
+                                            day.isHighlighted && styles.calendarDayLoggedText,
+                                            day.isSelected && styles.calendarDaySelectedText,
+                                        ]}
+                                        numberOfLines={1}
+                                        adjustsFontSizeToFit
+                                        minimumFontScale={0.75}
+                                    >
+                                        {day.dayNumber}
+                                    </Text>
+                                </View>
                             </TouchableOpacity>
                         ))}
                     </View>
@@ -288,7 +295,13 @@ const styles = createThemedStyles((themeColors) => ({
         minHeight: 40,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 12,
+    },
+    calendarDayMarker: {
+        width: 30,
+        height: 30,
+        borderRadius: 999,
+        alignItems: "center",
+        justifyContent: "center",
         borderWidth: 1,
         borderColor: "transparent",
     },

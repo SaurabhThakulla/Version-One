@@ -414,6 +414,34 @@
       "when": 1783872000000,
       "tag": "0058_exercise_gif",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1784135127881,
+      "tag": "0059_security_integrity_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1784135699958,
+      "tag": "0060_overrated_human_fly",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1784136494989,
+      "tag": "0061_broken_blazing_skull",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1784230921872,
+      "tag": "0062_outgoing_robbie_robertson",
+      "breakpoints": true
     }
   ]
 }

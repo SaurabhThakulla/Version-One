@@ -22,6 +22,7 @@ function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 }
 
 export function useAddTaskMutation() {
@@ -52,13 +53,15 @@ export function useUpdateTaskMutation() {
             status: boolean;
             date?: string;
             currentDate?: string;
+            timezoneOffsetMinutes?: number;
         }) {
             return updateTask(
                 requireToken(token),
                 payload.taskId,
                 payload.status,
                 payload.date,
-                payload.currentDate
+                payload.currentDate,
+                payload.timezoneOffsetMinutes
             );
         },
         onSuccess: function () {

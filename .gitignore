@@ -8,3 +8,6 @@ builds/
 .env.*
 !.env.example
 !**/.env.example
+
+# Firebase Admin SDK private keys
+*-firebase-adminsdk-*.json

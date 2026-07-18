@@ -478,6 +478,7 @@ export default function FeedScreen() {
                 activeFrame: null,
             },
             votes: 0,
+            commentsCount: 0,
             score: Number.MAX_SAFE_INTEGER,
             userVoted: false,
             createdAt: now,
@@ -629,6 +630,8 @@ export default function FeedScreen() {
                     return;
                 }
 
+                void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
+
                 if (typeof response.userVoted === "boolean") {
                     const serverUserVoted = response.userVoted;
 
@@ -665,7 +668,7 @@ export default function FeedScreen() {
     const isInitialLoading = isLoading && fetchedPosts.length === 0;
     const refreshing = isRefetching && !isFetchingNextPage;
 
-    const renderListHeader = () => (
+    const listHeader = (
         <>
             <View style={styles.searchWrapper}>
                 <View style={styles.searchBox}>
@@ -887,7 +890,7 @@ export default function FeedScreen() {
                 keyboardDismissMode="on-drag"
                 overScrollMode="never"
                 contentInsetAdjustmentBehavior="automatic"
-                ListHeaderComponent={renderListHeader}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={renderEmptyState}
                 ListFooterComponent={renderFooter}
                 onEndReached={handleEndReached}

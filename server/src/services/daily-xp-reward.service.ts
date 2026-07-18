@@ -24,7 +24,7 @@ type DbExecutor = typeof db;
 export const formatXpRewardMessage = (
     message: string,
     reward?: DailyXpRewardResult | null
-) => reward?.awarded ? `${message}. +${reward.xpAwarded} XP` : message;
+) => reward?.awarded ? `${message}. +${reward.xpAwarded} Aura` : message;
 
 export const awardDailyXpReward = async (
     executor: DbExecutor,
@@ -32,6 +32,8 @@ export const awardDailyXpReward = async (
     rewardType: DailyXpRewardType,
     localDate: string
 ): Promise<DailyXpRewardResult> => {
+    // Callers supply a date derived from the server clock and validated timezone
+    // header, never an arbitrary activity/diary date.
     const inserted = await executor
         .insert(dailyXpRewards)
         .values({

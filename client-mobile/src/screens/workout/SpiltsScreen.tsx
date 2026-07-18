@@ -18,8 +18,11 @@ import {
 } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
+    useCreateWorkoutExerciseMutation,
+    useCreateWorkoutSetMutation,
     useCreateWorkoutSplitMutation,
     useDeleteWorkoutSplitMutation,
+    useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
 
@@ -33,6 +36,81 @@ const SPLIT_DESCRIPTION_OPTIONS = [
     "Lower",
     "Custom",
 ] as const;
+
+const SINGLE_LINE_TEXT_PROPS = {
+    maxFontSizeMultiplier: 1.2,
+    numberOfLines: 1,
+    adjustsFontSizeToFit: true,
+    minimumFontScale: 0.72,
+} as const;
+
+type WorkoutPlanTemplate = {
+    id: string;
+    title: string;
+    description: string;
+    level: string;
+    days: string;
+    exercises: Array<{ title: string; targetMuscle: string; sets: number; reps: number }>;
+};
+
+const WORKOUT_PLAN_TEMPLATES: WorkoutPlanTemplate[] = [
+    {
+        id: "full-body-starter",
+        title: "Full Body Starter",
+        description: "Full Body, Beginner",
+        level: "Beginner",
+        days: "3 days/week",
+        exercises: [
+            { title: "Goblet Squat", targetMuscle: "Legs", sets: 3, reps: 10 },
+            { title: "Bench Press", targetMuscle: "Chest", sets: 3, reps: 10 },
+            { title: "Lat Pulldown", targetMuscle: "Back", sets: 3, reps: 10 },
+            { title: "Dumbbell Shoulder Press", targetMuscle: "Shoulders", sets: 3, reps: 10 },
+            { title: "Plank", targetMuscle: "Core", sets: 3, reps: 30 },
+        ],
+    },
+    {
+        id: "push-day",
+        title: "Push Day",
+        description: "Push, Chest, Shoulders, Triceps",
+        level: "Intermediate",
+        days: "PPL routine",
+        exercises: [
+            { title: "Bench Press", targetMuscle: "Chest", sets: 4, reps: 8 },
+            { title: "Incline Dumbbell Press", targetMuscle: "Upper Chest", sets: 3, reps: 10 },
+            { title: "Overhead Press", targetMuscle: "Shoulders", sets: 3, reps: 8 },
+            { title: "Lateral Raise", targetMuscle: "Shoulders", sets: 3, reps: 12 },
+            { title: "Tricep Pushdown", targetMuscle: "Triceps", sets: 3, reps: 12 },
+        ],
+    },
+    {
+        id: "pull-day",
+        title: "Pull Day",
+        description: "Pull, Back, Biceps",
+        level: "Intermediate",
+        days: "PPL routine",
+        exercises: [
+            { title: "Deadlift", targetMuscle: "Back", sets: 3, reps: 5 },
+            { title: "Lat Pulldown", targetMuscle: "Lats", sets: 3, reps: 10 },
+            { title: "Seated Cable Row", targetMuscle: "Back", sets: 3, reps: 10 },
+            { title: "Face Pull", targetMuscle: "Rear Delts", sets: 3, reps: 12 },
+            { title: "Bicep Curl", targetMuscle: "Biceps", sets: 3, reps: 12 },
+        ],
+    },
+    {
+        id: "legs-core",
+        title: "Legs & Core",
+        description: "Legs, Glutes, Core",
+        level: "All levels",
+        days: "1-2 days/week",
+        exercises: [
+            { title: "Barbell Squat", targetMuscle: "Quads", sets: 4, reps: 8 },
+            { title: "Romanian Deadlift", targetMuscle: "Hamstrings", sets: 3, reps: 10 },
+            { title: "Walking Lunge", targetMuscle: "Legs", sets: 3, reps: 12 },
+            { title: "Calf Raise", targetMuscle: "Calves", sets: 4, reps: 15 },
+            { title: "Plank", targetMuscle: "Core", sets: 3, reps: 30 },
+        ],
+    },
+];
 
 const getCompletedAt = (session: CompletedWorkoutSession) =>
     new Date(session.finishedAt ?? session.startedAt);
@@ -91,9 +169,12 @@ export default function WorkoutScreen() {
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
     const splitsQuery = useWorkoutSplitsQuery();
-    useWorkoutCatalogQuery(Boolean(token));
+    const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
     const historyQuery = useWorkoutHistoryQuery(Boolean(token));
     const createSplitMutation = useCreateWorkoutSplitMutation();
+    const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const createSetMutation = useCreateWorkoutSetMutation();
+    const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
     const splits = splitsQuery.data?.splits ?? [];
     const completedSessions = historyQuery.data?.success ? historyQuery.data.sessions : [];
@@ -128,12 +209,7 @@ export default function WorkoutScreen() {
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("plans");
-    const [showCreateSplit, setShowCreateSplit] = useState(false);
-    const totalExercises = splits.reduce((count, split) => count + split.exercises.length, 0);
-    const totalSets = splits.reduce(
-        (count, split) => count + split.exercises.reduce((setCount, exercise) => setCount + exercise.sets.length, 0),
-        0
-    );
+    const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
     const visibleSplits = useMemo(() => {
@@ -142,6 +218,14 @@ export default function WorkoutScreen() {
             ? splits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
             : splits;
     }, [search, splits]);
+    const visibleTemplates = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return query
+            ? WORKOUT_PLAN_TEMPLATES.filter((template) =>
+                `${template.title} ${template.description} ${template.level}`.toLowerCase().includes(query)
+            )
+            : WORKOUT_PLAN_TEMPLATES;
+    }, [search]);
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
     useRefreshOnFocus(historyQuery.refetch, Boolean(token));
@@ -291,6 +375,77 @@ export default function WorkoutScreen() {
         }
     };
 
+    const handleAddTemplate = async (template: WorkoutPlanTemplate) => {
+        if (!token || installingTemplateId) return;
+
+        try {
+            setError(null);
+            setInstallingTemplateId(template.id);
+            const splitResponse = await createSplitMutation.mutateAsync({
+                title: template.title,
+                description: template.description,
+            });
+            const splitId = splitResponse.split?.id ?? splitResponse.splitId;
+
+            if (!splitResponse.success || !splitId) {
+                throw new Error(splitResponse.message || "Could not add workout plan");
+            }
+
+            const catalog = catalogQuery.data?.exercises ?? [];
+            for (const [exerciseIndex, exercise] of template.exercises.entries()) {
+                const catalogExercise = catalog.find(
+                    (item) => item.name.trim().toLowerCase() === exercise.title.toLowerCase()
+                );
+                const exerciseResponse = await createExerciseMutation.mutateAsync({
+                    splitId,
+                    exerciseCatalogId: catalogExercise?.id ?? null,
+                    title: catalogExercise?.name ?? exercise.title,
+                    targetMuscle: exercise.targetMuscle,
+                    orderIndex: exerciseIndex,
+                });
+
+                if (!exerciseResponse.success || !exerciseResponse.exercise) {
+                    throw new Error(exerciseResponse.message || `Could not add ${exercise.title}`);
+                }
+
+                for (let setNumber = 1; setNumber <= exercise.sets; setNumber += 1) {
+                    const starterSet = exerciseResponse.exercise.sets[setNumber - 1];
+                    const setResponse = starterSet
+                        ? await updateSetMutation.mutateAsync({
+                            splitId,
+                            setId: starterSet.id,
+                            setNumber,
+                            reps: exercise.reps,
+                            weight: 0,
+                            distanceKm: 0,
+                            durationMinutes: 0,
+                        })
+                        : await createSetMutation.mutateAsync({
+                            splitId,
+                            exerciseId: exerciseResponse.exercise.id,
+                            setNumber,
+                            reps: exercise.reps,
+                            weight: 0,
+                        });
+                    if (!setResponse.success) {
+                        throw new Error(setResponse.message || `Could not add sets for ${exercise.title}`);
+                    }
+                }
+            }
+
+            setActiveTab("plans");
+            navigation.navigate("WorkoutLogScreen", {
+                splitId,
+                splitTitle: template.title,
+                mode: "view",
+            });
+        } catch (templateError) {
+            setError(templateError instanceof Error ? templateError.message : "Could not add workout plan");
+        } finally {
+            setInstallingTemplateId(null);
+        }
+    };
+
     const handleDeleteSplit = async () => {
         if (!token || !pendingDeleteSplit) {
             return;
@@ -360,7 +515,7 @@ export default function WorkoutScreen() {
                         <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
                             <Ionicons name="arrow-back-outline" size={21} color={colors.text} />
                         </TouchableOpacity>
-                        <Text style={styles.sectionTitle}>Workouts</Text>
+                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.sectionTitle}>Workouts</Text>
                     </View>
                     <View style={styles.headerActions}>
                         {completedWorkoutDayCount > 0 ? (
@@ -372,7 +527,6 @@ export default function WorkoutScreen() {
                                 onPress={openWorkoutCalendar}
                             >
                                 <Ionicons name="calendar-outline" size={16} color={colors.accent} />
-                                <Text style={styles.headerCalendarText}>{completedWorkoutDayCount}</Text>
                             </TouchableOpacity>
                         ) : null}
                     </View>
@@ -386,6 +540,8 @@ export default function WorkoutScreen() {
                         placeholder="Search workouts..."
                         placeholderTextColor={colors.textMuted}
                         style={styles.searchInput}
+                        maxFontSizeMultiplier={1.2}
+                        numberOfLines={1}
                     />
                 </View>
                 <View style={styles.tabBar}>
@@ -401,60 +557,88 @@ export default function WorkoutScreen() {
                                 setActiveTab(tab);
                             }}
                         >
-                            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+                            <Text {...SINGLE_LINE_TEXT_PROPS} style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
                                 {tab === "plans" ? "My plans" : tab === "templates" ? "Templates" : "Breakdown"}
                             </Text>
                         </TouchableOpacity>
                     ))}
                 </View>
-                <View style={styles.actionRow}>
-                    <TouchableOpacity style={styles.outlineAction} onPress={() => setShowCreateSplit((value) => !value)}>
-                        <Text style={styles.outlineActionText}>{showCreateSplit ? "Close" : "New plan"}</Text>
-                    </TouchableOpacity>
+                {activeTab === "plans" && <View style={styles.actionRow}>
+                    <CreateActionCard
+                        title="Add Split"
+                        description="Create a workout split (e.g., Push, Pull, Legs)."
+                        eyebrow="Workout Split"
+                        modalTitle="New plan"
+                        accentColor={colors.accent}
+                        submitText="Create"
+                        titleLabel="Split Name"
+                        titlePlaceholder="Enter split name"
+                        descriptionLabel="Split Type"
+                        descriptionPlaceholder="Select split type"
+                        descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
+                        onCreate={handleCreateSplit}
+                        renderTrigger={(openModal) => (
+                            <TouchableOpacity style={styles.outlineAction} onPress={openModal}>
+                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>New plan</Text>
+                            </TouchableOpacity>
+                        )}
+                    />
                     <TouchableOpacity style={styles.outlineAction} onPress={() => setSearch("")}>
                         <Ionicons name="options-outline" size={18} color={colors.text} />
-                        <Text style={styles.outlineActionText}>Empty Workout</Text>
+                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>Empty Workout</Text>
                     </TouchableOpacity>
-                </View>
-                {showCreateSplit && <CreateActionCard
-                    title="Add Split"
-                    description="Create a workout split (e.g., Push, Pull, Legs)."
-                    eyebrow="Workout Split"
-                    helperText="Add Push/Pull exercises"
-                    accentColor={colors.accent}
-                    buttonText="Create Split"
-                    submitText="Create"
-                    titleLabel="Split Name"
-                    titlePlaceholder="Enter split name"
-                    descriptionLabel="Split Type"
-                    descriptionPlaceholder="Select split type"
-                    descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
-                    onCreate={handleCreateSplit}
-                    style={styles.createSplitCard}
-                />}
-                <View style={styles.statsPill}>
-                    <View style={styles.statSegment}>
-                        <Text style={styles.statSegmentValue}>{splits.length}</Text>
-                        <Text style={styles.statSegmentLabel}>Splits</Text>
-                    </View>
-                    <View style={styles.statSegmentDivider} />
-                    <View style={styles.statSegment}>
-                        <Text style={styles.statSegmentValue}>{totalExercises}</Text>
-                        <Text style={styles.statSegmentLabel}>Exercises</Text>
-                    </View>
-                    <View style={styles.statSegmentDivider} />
-                    <View style={styles.statSegment}>
-                        <Text style={styles.statSegmentValue}>{totalSets}</Text>
-                        <Text style={styles.statSegmentLabel}>Sets</Text>
-                    </View>
-                    <View style={styles.statSegmentDivider} />
-                    <View style={styles.statSegment}>
-                        <Text style={styles.statSegmentValue}>{hasActiveWorkout ? 1 : 0}</Text>
-                        <Text style={styles.statSegmentLabel}>Live</Text>
-                    </View>
-                </View>
+                </View>}
+                {activeTab === "templates" ? (
+                    <View style={styles.templateList}>
+                        {visibleTemplates.map((template) => {
+                            const isInstalling = installingTemplateId === template.id;
+                            const totalSets = template.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 
-                {loading ? (
+                            return (
+                                <View key={template.id} style={styles.templateCard}>
+                                    <View style={styles.templateHeader}>
+                                        <View style={styles.templateIcon}>
+                                            <Ionicons name="barbell-outline" size={22} color={colors.accent} />
+                                        </View>
+                                        <View style={styles.templateTitleWrap}>
+                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateTitle}>{template.title}</Text>
+                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateSubtitle}>{template.level} · {template.days}</Text>
+                                        </View>
+                                    </View>
+                                    <View style={styles.templateExerciseList}>
+                                        {template.exercises.map((exercise) => (
+                                            <Text key={`${template.id}-${exercise.title}`} style={styles.templateExercise}>
+                                                {exercise.title} · {exercise.sets} × {exercise.reps}
+                                            </Text>
+                                        ))}
+                                    </View>
+                                    <View style={styles.templateFooter}>
+                                        <Text style={styles.templateMeta}>
+                                            {template.exercises.length} exercises · {totalSets} sets
+                                        </Text>
+                                        <TouchableOpacity
+                                            style={[styles.templateAddButton, isInstalling && styles.rowPlayDisabled]}
+                                            disabled={Boolean(installingTemplateId)}
+                                            onPress={() => void handleAddTemplate(template)}
+                                        >
+                                            {isInstalling ? (
+                                                <ActivityIndicator size="small" color={colors.onAccent} />
+                                            ) : (
+                                                <>
+                                                    <Ionicons name="add" size={18} color={colors.onAccent} />
+                                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateAddText}>Add plan</Text>
+                                                </>
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            );
+                        })}
+                        {visibleTemplates.length === 0 && (
+                            <Text style={styles.errorText}>No workout templates match your search.</Text>
+                        )}
+                    </View>
+                ) : loading ? (
                     <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
                 ) : error || queryError ? (
                     <Text style={styles.errorText}>{error || queryError}</Text>
@@ -463,10 +647,30 @@ export default function WorkoutScreen() {
                         <View style={styles.emptyStateIconWrap}>
                             <Ionicons name="barbell-outline" size={28} color={colors.accent} />
                         </View>
-                        <Text style={styles.emptyStateTitle}>No splits yet</Text>
-                        <Text style={styles.emptyStateCopy}>
+                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.emptyStateTitle}>No splits yet</Text>
+                        <Text maxFontSizeMultiplier={1.2} style={styles.emptyStateCopy}>
                             Create your first split, then start stacking exercises and sets inside it.
                         </Text>
+                        <CreateActionCard
+                            title="Add Split"
+                            description="Create a workout split (e.g., Push, Pull, Legs)."
+                            eyebrow="Workout Split"
+                            modalTitle="New plan"
+                            accentColor={colors.accent}
+                            submitText="Create"
+                            titleLabel="Split Name"
+                            titlePlaceholder="Enter split name"
+                            descriptionLabel="Split Type"
+                            descriptionPlaceholder="Select split type"
+                            descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
+                            onCreate={handleCreateSplit}
+                            renderTrigger={(openModal) => (
+                                <TouchableOpacity style={styles.emptyCreateButton} onPress={openModal}>
+                                    <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.emptyCreateButtonText}>Create your split</Text>
+                                </TouchableOpacity>
+                            )}
+                        />
                     </View>
                 ) : (
                     <View style={styles.routineList}>
@@ -488,11 +692,11 @@ export default function WorkoutScreen() {
                                             onPress={() => handleViewRoutine(split)}
                                         >
                                             <View style={styles.rowCopy}>
-                                                <Text style={styles.rowTitle} numberOfLines={1}>{split.title}</Text>
+                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.rowTitle}>{split.title}</Text>
                                                 <View style={styles.tagRow}>
                                                     {(split.description || "Workout").split(/[,/]/).slice(0, 3).map((tag) => (
                                                         <View key={`${split.id}-${tag}`} style={styles.tagChip}>
-                                                            <Text style={styles.tagText}>{tag.trim().toUpperCase()}</Text>
+                                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.tagText}>{tag.trim().toUpperCase()}</Text>
                                                         </View>
                                                     ))}
                                                 </View>
@@ -537,7 +741,7 @@ export default function WorkoutScreen() {
                                                 style={styles.inlineMenuItem}
                                             >
                                                 <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-                                                <Text style={styles.inlineMenuText}>Add Exercises</Text>
+                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.inlineMenuText}>Add Exercises</Text>
                                             </TouchableOpacity>
                                             <TouchableOpacity
                                                 activeOpacity={0.86}
@@ -545,7 +749,7 @@ export default function WorkoutScreen() {
                                                 style={[styles.inlineMenuItem, styles.inlineMenuDangerItem]}
                                             >
                                                 <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                                                <Text style={[styles.inlineMenuText, styles.inlineMenuDangerText]}>
+                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={[styles.inlineMenuText, styles.inlineMenuDangerText]}>
                                                     Delete Split
                                                 </Text>
                                             </TouchableOpacity>
@@ -574,8 +778,8 @@ export default function WorkoutScreen() {
                 >
                     <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Workout already active</Text>
-                            <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                            <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Workout already active</Text>
+                            <Text maxFontSizeMultiplier={1.2} style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                                 Continue "{activeDraftForUser?.splitTitle ?? activeWorkout.splitTitle ?? "your workout"}" or discard it before starting "{pendingStartSplit?.title}"?
                             </Text>
                             <View style={{ gap: 10 }}>
@@ -586,7 +790,7 @@ export default function WorkoutScreen() {
                                     }}
                                     style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center" }}
                                 >
-                                    <Text style={{ color: colors.onAccent, fontWeight: "700" }}>Continue Workout</Text>
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onAccent, fontWeight: "700" }}>Continue Workout</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={() => {
@@ -594,13 +798,13 @@ export default function WorkoutScreen() {
                                     }}
                                     style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center" }}
                                 >
-                                    <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Discard & Start</Text>
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onDanger, fontWeight: "700" }}>Discard & Start</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={() => setPendingStartSplit(null)}
                                     style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center" }}
                                 >
-                                    <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
@@ -614,8 +818,8 @@ export default function WorkoutScreen() {
                 >
                     <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Split</Text>
-                            <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                            <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Split</Text>
+                            <Text maxFontSizeMultiplier={1.2} style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
                                 Delete "{pendingDeleteSplit?.title}"?
                             </Text>
                             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
@@ -623,13 +827,13 @@ export default function WorkoutScreen() {
                                     onPress={() => setPendingDeleteSplit(null)}
                                     style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
                                 >
-                                    <Text style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={handleDeleteSplit}
                                     style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                                 >
-                                    <Text style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
+                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>

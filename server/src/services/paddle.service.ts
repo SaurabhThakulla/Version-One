@@ -566,7 +566,10 @@ export const validatePaddlePriceIdsOnStartup = async () => {
             try {
                 const response = await fetch(
                     `${PADDLE_API_BASE}/prices/${encodeURIComponent(target.priceId)}`,
-                    { headers: { Authorization: `Bearer ${apiKey}` } }
+                    {
+                        headers: { Authorization: `Bearer ${apiKey}` },
+                        signal: AbortSignal.timeout(10000),
+                    }
                 );
                 const payload = (await response.json().catch(() => null)) as {
                     error?: { code?: string; detail?: string; message?: string; type?: string };
@@ -794,6 +797,7 @@ const syncPaddleTransaction = async <
 
     const paddleResponse = await fetch(`${PADDLE_API_BASE}/transactions/${transactionId}`, {
         headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(15000),
     });
     const paddlePayload = (await paddleResponse.json().catch(() => null)) as PaddleTransactionPayload | null;
 
@@ -939,6 +943,7 @@ export const createPaddleCoinPackCheckout = async ({
             "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
     });
 
     const paddlePayload = (await paddleResponse.json().catch(() => null)) as {
@@ -1073,6 +1078,7 @@ export const createPaddleMembershipCheckout = async ({
             "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
     });
 
     const paddlePayload = (await paddleResponse.json().catch(() => null)) as {

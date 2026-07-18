@@ -3,8 +3,9 @@ import { desc, eq, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
-import { posts, streaks, users } from "../../db/schema.js";
+import { posts, streaks, userProfile, users } from "../../db/schema.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
+import { destroyCloudinaryImage } from "../../services/cloudinary.service.js";
 
 type ResourceParams = {
     id: string;
@@ -174,6 +175,30 @@ export async function deleteUser(req: Request<ResourceParams>, res: Response) {
             });
         }
 
+        const [profileAssets, postAssets] = await Promise.all([
+            db
+                .select({
+                    avatarPublicId: userProfile.avatarPublicId,
+                    bannerPublicId: userProfile.bannerPublicId,
+                })
+                .from(userProfile)
+                .where(eq(userProfile.userId, id))
+                .limit(1),
+            db
+                .select({ publicId: posts.imagePublicId })
+                .from(posts)
+                .where(eq(posts.userId, id)),
+        ]);
+
+        const publicIds = [
+            profileAssets[0]?.avatarPublicId,
+            profileAssets[0]?.bannerPublicId,
+            ...postAssets.map((asset) => asset.publicId),
+        ].filter((value): value is string => Boolean(value));
+        await Promise.all(
+            publicIds.map((publicId) => destroyCloudinaryImage(publicId))
+        );
+
         const deleted = await db
             .delete(users)
             .where(eq(users.id, id))
@@ -201,6 +226,21 @@ async function deleteResource(req: Request<ResourceParams>, res: Response) {
         const id = parseUuidParam(req.params.id);
         if (!id) {
             return res.status(400).json({ success: false, message: "Invalid id" });
+        }
+
+        const [existingPost] = await db
+            .select({ imagePublicId: posts.imagePublicId })
+            .from(posts)
+            .where(eq(posts.id, id))
+            .limit(1);
+        if (!existingPost) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found",
+            });
+        }
+        if (existingPost.imagePublicId) {
+            await destroyCloudinaryImage(existingPost.imagePublicId);
         }
 
         const deleted = await db

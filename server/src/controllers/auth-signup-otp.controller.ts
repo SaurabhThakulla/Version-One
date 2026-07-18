@@ -4,6 +4,7 @@ import { signupOtps, users } from "../db/schema.js";
 import { eq, and, gt, desc } from "drizzle-orm";
 import { Resend } from "resend";
 import "dotenv/config";
+import { generateOtp, hashOtp, otpMatchesHash } from "../utils/otp.js";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -11,10 +12,6 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 // 60s resend timer so the in-app Resend button is never rejected, while still
 // blocking rapid re-submits of the same email that would burn the send budget.
 const OTP_RESEND_COOLDOWN_MS = 50 * 1000;
-
-function generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
 
 export const sendSignupOtp = async (req: Request, res: Response) => {
     try {
@@ -98,7 +95,11 @@ export const sendSignupOtp = async (req: Request, res: Response) => {
         await db.update(signupOtps)
             .set({ used: true })
             .where(and(eq(signupOtps.email, normalizedEmail), eq(signupOtps.used, false)));
-        await db.insert(signupOtps).values({ email: normalizedEmail, otp, expiresAt });
+        await db.insert(signupOtps).values({
+            email: normalizedEmail,
+            otp: hashOtp(normalizedEmail, otp),
+            expiresAt,
+        });
 
         return res.status(200).json({ success: true, message: "Verification code sent to your email" });
     } catch (error) {
@@ -112,28 +113,39 @@ export const sendSignupOtp = async (req: Request, res: Response) => {
  * can't be replayed. Returns true only for an unused, unexpired, matching code.
  * Shared by the signup controller, which creates the account once this passes.
  */
-export const consumeSignupOtp = async (email: string, otp: string): Promise<boolean> => {
+export const consumeSignupOtp = async (
+    email: string,
+    otp: string,
+    executor: typeof db = db
+): Promise<boolean> => {
     const normalizedEmail = email.trim().toLowerCase();
     const now = new Date();
 
-    const otpRecord = await db.select()
+    const [otpRecord] = await executor.select()
         .from(signupOtps)
         .where(
             and(
                 eq(signupOtps.email, normalizedEmail),
-                eq(signupOtps.otp, String(otp)),
                 eq(signupOtps.used, false),
                 gt(signupOtps.expiresAt, now)
             )
-        );
+        )
+        .orderBy(desc(signupOtps.createdAt))
+        .limit(1)
+        .for("update");
 
-    if (!otpRecord[0]) {
+    if (!otpRecord || otpRecord.attempts >= 5) {
         return false;
     }
 
-    await db.update(signupOtps)
-        .set({ used: true })
-        .where(eq(signupOtps.id, otpRecord[0].id));
+    const matches = otpMatchesHash(normalizedEmail, String(otp), otpRecord.otp);
+    const attempts = otpRecord.attempts + 1;
+    await executor.update(signupOtps)
+        .set({
+            attempts,
+            used: matches || attempts >= 5,
+        })
+        .where(and(eq(signupOtps.id, otpRecord.id), eq(signupOtps.used, false)));
 
-    return true;
+    return matches;
 };
