@@ -10,6 +10,7 @@ export type ProfilePostListItem = {
     title: string;
     description: string;
     votes: number;
+    commentsCount?: number;
     showMeta?: boolean;
     isEdited?: boolean;
     timeLabel?: string;
@@ -65,6 +66,7 @@ export default function ProfilePostsList({
                         title={post.title}
                         description={post.description}
                         votes={post.votes}
+                        commentsCount={post.commentsCount}
                         showMeta={post.showMeta}
                         isEdited={post.isEdited}
                         timeLabel={post.timeLabel}

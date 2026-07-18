@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -9,6 +9,7 @@ import { SkeletonBlock, SkeletonPulse } from "../ui/Skeleton";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
 import WorkoutPostDetailsModal from "./WorkoutPostDetailsModal";
+import PostCommentsModal from "./PostCommentsModal";
 
 type Props = {
     post: Post;
@@ -92,6 +93,8 @@ export default function PostCardWithAuthorBanner({
 }: Props) {
     const [internalSaved, setInternalSaved] = useState(false);
     const [showWorkoutDetails, setShowWorkoutDetails] = useState(false);
+    const [showComments, setShowComments] = useState(false);
+    const [commentsCount, setCommentsCount] = useState(post.commentsCount ?? 0);
     const isControlled = isSavedProp !== undefined;
     const isSaved = isControlled ? isSavedProp : internalSaved;
     const colorScheme = useThemeStore((state) => state.scheme);
@@ -104,6 +107,19 @@ export default function PostCardWithAuthorBanner({
             setInternalSaved((current) => !current);
         }
         onSave?.();
+    };
+
+    useEffect(() => {
+        setCommentsCount(post.commentsCount ?? 0);
+    }, [post.commentsCount]);
+
+    const handleCommentPress = () => {
+        if (onComment) {
+            onComment();
+            return;
+        }
+
+        setShowComments(true);
     };
 
     return (
@@ -165,25 +181,25 @@ export default function PostCardWithAuthorBanner({
                 <View style={styles.workoutSummary}>
                     <View style={styles.workoutMetrics}>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Time</Text>
-                            <Text style={styles.workoutMetricValue}>{workoutSummary.durationMinutes} min</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Time</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.durationMinutes} min</Text>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Volume</Text>
-                            <Text style={styles.workoutMetricValue}>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Volume</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
                                 {workoutSummary.totalVolume.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
                             </Text>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Calories</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>Calories</Text>
                             <View style={styles.workoutMetricValueRow}>
                                 <Ionicons name="flame" size={18} color="#F5C542" />
-                                <Text style={styles.workoutMetricValue}>{workoutSummary.caloriesBurned}</Text>
+                                <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.caloriesBurned}</Text>
                             </View>
                         </View>
                         <View style={styles.workoutMetric}>
-                            <Text style={styles.workoutMetricLabel}>Exercises</Text>
-                            <Text style={styles.workoutMetricValue}>{workoutSummary.completedExerciseCount}</Text>
+                            <Text style={styles.workoutMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.62}>Exercises</Text>
+                            <Text style={styles.workoutMetricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{workoutSummary.completedExerciseCount}</Text>
                         </View>
                         <TouchableOpacity
                             style={styles.seeMoreButton}
@@ -202,7 +218,9 @@ export default function PostCardWithAuthorBanner({
             ) : null}
 
             <View style={styles.socialSummary}>
-                <Text style={styles.voteCount}>{formatVotes(post.votes)}</Text>
+                <Text style={styles.voteCount}>
+                    {formatVotes(post.votes)} · {commentsCount.toLocaleString()} {commentsCount === 1 ? "comment" : "comments"}
+                </Text>
             </View>
 
             <View style={styles.actionBar}>
@@ -215,7 +233,7 @@ export default function PostCardWithAuthorBanner({
                     activeOpacity={0.72}
                     accessibilityRole="button"
                     accessibilityLabel="Comment"
-                    onPress={onComment}
+                    onPress={handleCommentPress}
                 >
                     <Ionicons name="chatbubble-outline" size={19} color={palette.textMuted} />
                     <Text style={styles.actionLabel}>Comment</Text>
@@ -245,6 +263,13 @@ export default function PostCardWithAuthorBanner({
                     onClose={() => setShowWorkoutDetails(false)}
                 />
             ) : null}
+            <PostCommentsModal
+                visible={showComments}
+                postId={post.id}
+                initialCount={commentsCount}
+                onClose={() => setShowComments(false)}
+                onCountChange={setCommentsCount}
+            />
         </View>
     );
 }
@@ -378,13 +403,14 @@ const styles = createThemedStyles((colors) => ({
     workoutMetrics: {
         flexDirection: "row",
         alignItems: "flex-end",
-        gap: 12,
+        gap: 8,
     },
     workoutMetric: {
         flex: 1,
         minWidth: 0,
     },
     workoutMetricValue: {
+        minWidth: 0,
         marginTop: 5,
         color: colors.text,
         fontFamily: fonts.body,
@@ -392,18 +418,22 @@ const styles = createThemedStyles((colors) => ({
         lineHeight: 21,
     },
     workoutMetricLabel: {
+        minWidth: 0,
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 11,
     },
     workoutMetricValueRow: {
+        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
     },
     seeMoreButton: {
-        width: 38,
-        height: 38,
+        flexShrink: 0,
+        minWidth: 38,
+        minHeight: 38,
+        aspectRatio: 1,
         borderRadius: 19,
         borderWidth: 2,
         borderColor: colors.borderStrong,

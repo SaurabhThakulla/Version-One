@@ -197,12 +197,6 @@ export default function HydrationScreen() {
         outputRange: [0.26, 0.48, 0.26],
     });
 
-    const statusText = useMemo(() => {
-        if (!goalMl) return "Set goal";
-        if (progressPercent >= 100) return "Complete";
-        return `${progressPercent}%`;
-    }, [goalMl, progressPercent]);
-
     useEffect(() => {
         hydrationRef.current = hydration;
     }, [hydration]);
@@ -651,12 +645,6 @@ export default function HydrationScreen() {
                             </Text>
                             <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
                         </TouchableOpacity>
-
-                        <View style={styles.statusPill}>
-                            <Text style={styles.statusPillText} numberOfLines={1} ellipsizeMode="tail">
-                                {statusText}
-                            </Text>
-                        </View>
                     </View>
                 </View>
 

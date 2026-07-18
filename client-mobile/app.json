@@ -52,7 +52,12 @@
       "expo-sqlite",
       "expo-web-browser",
       "expo-font",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "aura-updates"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -62,7 +67,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and add products to your nutrition diary.",
+          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and take photos you choose to share with workouts or add to your nutrition diary.",
           "recordAudioAndroid": false
         }
       ],

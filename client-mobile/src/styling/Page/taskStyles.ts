@@ -139,16 +139,6 @@ export const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
 
-    weekDaySelected: {
-        backgroundColor: colors.surfaceMuted,
-    },
-
-    weekDayToday: {
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-
     weekLabel: {
         color: colors.textMuted,
         fontFamily: fonts.bodyStrong,
@@ -200,23 +190,6 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.onAccent,
     },
 
-    weekIndicator: {
-        width: 0,
-        height: 5,
-        marginTop: 5,
-        borderRadius: 999,
-    },
-
-    weekIndicatorSelected: {
-        width: 22,
-        backgroundColor: colors.accentSecondary,
-    },
-
-    weekIndicatorToday: {
-        width: 14,
-        backgroundColor: colors.accent,
-    },
-
     filterRail: {
         paddingTop: 12,
         paddingBottom: 9,
@@ -224,7 +197,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     filterChip: {
-        minWidth: 92,
+        minWidth: 0,
         minHeight: 40,
         paddingHorizontal: 13,
         paddingVertical: 9,
@@ -242,6 +215,7 @@ export const styles = createThemedStyles((colors) => ({
 
     filterChipText: {
         flexShrink: 1,
+        minWidth: 0,
         color: colors.textMuted,
         fontFamily: fonts.heading,
         fontSize: 12,

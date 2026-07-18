@@ -50,6 +50,7 @@ import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
 import { useToastStore } from "./src/store/toastStore";
 import { logAnalyticsScreen } from "./src/services/analytics";
+import "./src/config/accessibilityText";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {

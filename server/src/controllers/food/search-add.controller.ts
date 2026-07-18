@@ -16,6 +16,7 @@ import {
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
+import { getRequestDateKey } from "../../utils/task-security.js";
 
 export const searchAddFoodRouter = express.Router();
 
@@ -144,7 +145,12 @@ searchAddFoodRouter.post("/diary/add-selected", async (req: Request, res: Respon
 
         const parsed = addSelectedSchema.parse(req.body);
         const result = await addSelectedFoodToDiary(userId, parsed);
-        const xpReward = await awardDailyXpReward(db, userId, "meal_log", parsed.diaryDate);
+        const xpReward = await awardDailyXpReward(
+            db,
+            userId,
+            "meal_log",
+            getRequestDateKey(req.headers["x-timezone-offset"])
+        );
 
         return res.status(201).json({
             success: true,
@@ -179,12 +185,18 @@ searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response
             return res.status(401).json({ success: false, message: "Invalid user" });
         }
         const parsed = searchAddSchema.parse(req.body);
-        const diaryDate = parsed.diaryDate ?? getTodayKey();
+        const diaryDate = parsed.diaryDate
+            ?? getRequestDateKey(req.headers["x-timezone-offset"]);
         const result = await searchAndAddFoodToDiary(userId, {
             ...parsed,
             diaryDate,
         });
-        const xpReward = await awardDailyXpReward(db, userId, "meal_log", diaryDate);
+        const xpReward = await awardDailyXpReward(
+            db,
+            userId,
+            "meal_log",
+            getRequestDateKey(req.headers["x-timezone-offset"])
+        );
         const message = result.source === "open_food_facts"
             ? "Open Food Facts product saved and added to diary"
             : "Stored food added to diary";

@@ -2,20 +2,23 @@
 
 This folder contains feature-level architecture notes for the Aura app.
 
-The app has three main runtime pieces:
+Some historical notes reference a separately maintained `aura-dashboard`
+project. That project is not a workspace in this repository; paths under that
+name are documentation references only and are not part of this checkout.
+
+The repository has two runtime pieces:
 
 - `client-mobile/`: Expo React Native mobile app.
-- `aura-dashboard/`: Vite React web dashboard.
 - `server/`: Express API, Drizzle ORM, PostgreSQL schema, and Swagger docs.
 
 ## System Map
 
 ```text
-Expo mobile app                 Vite web dashboard
-client-mobile/                  aura-dashboard/
-       |                               |
-       | JSON REST over Bearer JWT     |
-       v                               v
+Expo mobile app
+client-mobile/
+       |
+       | JSON REST over Bearer JWT
+       v
                  Express API
                  server/src/server.ts
                        |
@@ -31,7 +34,6 @@ client-mobile/                  aura-dashboard/
 | --- | --- |
 | `backend-api.md` | Express app structure, middleware, Swagger, rate limits |
 | `mobile-app.md` | Mobile navigation, state, API hooks, quick actions |
-| `web-dashboard.md` | Dashboard runtime, role pages, admin/member flows |
 | `home.md` | Mobile home overview and cross-feature summaries |
 | `auth.md` | Signup, login, social auth, password reset |
 | `profile.md` | Current profile, public profile, privacy, XP projection |
@@ -70,5 +72,4 @@ client-mobile/                  aura-dashboard/
 5. Mount the router in `server/src/server.ts` with auth, role, and rate limits.
 6. Add Swagger coverage in `server/src/swagger.ts`.
 7. Add mobile API functions, query keys, query hooks, and mutation hooks.
-8. Add dashboard API/page wiring when the feature belongs on web.
-9. Run server build and the relevant client build or lint script.
+8. Run server build and the relevant client typecheck.

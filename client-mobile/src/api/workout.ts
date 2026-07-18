@@ -298,6 +298,7 @@ export const finishWorkoutSession = async (
     token: string,
     sessionId: string,
     payload: {
+        clientMutationId?: string;
         durationMinutes?: number;
         notes?: string;
         localDate?: string;

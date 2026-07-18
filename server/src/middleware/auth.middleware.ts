@@ -76,7 +76,40 @@ export const authmiddleware = async (req: Request, res: Response, next: NextFunc
             ) {
                 return res.status(401).json({ success: false, message: "Invalid token" })
             }
-            req.userId = { id: decoded.id }
+
+            // A correctly signed token can outlive its user after an account
+            // deletion or a development database reset. Reject that stale
+            // session at the authentication boundary before downstream writes
+            // can fail their user_id foreign-key constraints.
+            const [authenticatedUser] = await db
+                .select({
+                    id: users.id,
+                    role: users.role,
+                    tokenVersion: users.tokenVersion,
+                })
+                .from(users)
+                .where(eq(users.id, decoded.id))
+                .limit(1);
+
+            if (!authenticatedUser) {
+                lastActivityUpdateByUser.delete(decoded.id);
+                return res.status(401).json({
+                    success: false,
+                    message: "User account no longer exists",
+                });
+            }
+
+            const tokenVersion = typeof decoded.tokenVersion === "number"
+                ? decoded.tokenVersion
+                : 0;
+            if (tokenVersion !== authenticatedUser.tokenVersion) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Session has been revoked",
+                });
+            }
+
+            req.userId = { id: decoded.id, role: authenticatedUser.role }
             scheduleActivityUpdate(decoded.id);
             next();
         }

@@ -473,7 +473,7 @@ export const claimXpReward = async (
     const tier = XP_REWARD_TIERS.find((reward) => reward.level === level);
 
     if (!tier) {
-        throw new ShopServiceError("XP reward not found", 404);
+        throw new ShopServiceError("Aura reward not found", 404);
     }
 
     const referenceId = getXpRewardReferenceId(tier.level);
@@ -552,7 +552,7 @@ export const claimXpReward = async (
             .limit(1);
 
         if (existingReward) {
-            throw new ShopServiceError("XP reward already claimed", 409);
+            throw new ShopServiceError("Aura reward already claimed", 409);
         }
 
         const [updatedWallet] = await tx

@@ -29,10 +29,12 @@ import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 import { colors } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 import WorkoutShareModal from "../../components/workout/WorkoutShareModal";
+import TopToast from "../../components/TopToast";
 import { shareWorkoutToFeed } from "../../api/posts";
 import type { CreateActionImage } from "../../components/ui/CreateActionCard";
 import type { RootStackParamList } from "../../types/types";
 import { queryKeys } from "../../hooks/queries/queryKeys";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -476,6 +478,7 @@ function SkeletonState() {
 
 export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
+    const { isPremiumUser } = useAdEligibility();
     const route = useRoute<RouteProp<RootStackParamList, "WorkoutBreakdownScreen">>();
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
@@ -707,6 +710,10 @@ export default function WorkoutBreakdownScreen() {
 
     return (
         <SafeAreaView style={styles.root}>
+            <TopToast
+                message={savedMessage}
+                onHide={() => setSavedMessage(null)}
+            />
             <View style={styles.backgroundGlowTop} />
             <View style={styles.backgroundGlowBottom} />
             <View style={styles.header}>
@@ -730,17 +737,35 @@ export default function WorkoutBreakdownScreen() {
                 }
             >
                 <View style={styles.timeframeTabs}>
-                    {TIMEFRAMES.map((option) => (
-                        <TouchableOpacity
-                            key={option}
-                            style={[styles.timeframeTab, option === timeframe && styles.timeframeTabActive]}
-                            onPress={() => setTimeframe(option)}
-                        >
-                            <Text style={[styles.timeframeText, option === timeframe && styles.timeframeTextActive]}>
-                                {option}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
+                    {TIMEFRAMES.map((option) => {
+                        const isLocked = !isPremiumUser && (option === "Monthly" || option === "Yearly");
+                        return (
+                            <TouchableOpacity
+                                key={option}
+                                accessibilityLabel={isLocked ? `${option}, coin pass only` : option}
+                                accessibilityHint={isLocked ? "Opens Rewards to view coin pass options." : undefined}
+                                style={[
+                                    styles.timeframeTab,
+                                    option === timeframe && styles.timeframeTabActive,
+                                    isLocked && styles.timeframeTabLocked,
+                                ]}
+                                onPress={() => {
+                                    if (isLocked) {
+                                        navigation.navigate("Main", { initialTab: "Shop" });
+                                        return;
+                                    }
+                                    setTimeframe(option);
+                                }}
+                            >
+                                <View style={styles.timeframeTabContent}>
+                                    <Text style={[styles.timeframeText, option === timeframe && styles.timeframeTextActive]}>
+                                        {option}
+                                    </Text>
+                                    {isLocked && <Ionicons name="lock-closed" size={10} color={colors.warning} />}
+                                </View>
+                            </TouchableOpacity>
+                        );
+                    })}
                 </View>
 
                 {usingCache && (
@@ -752,8 +777,6 @@ export default function WorkoutBreakdownScreen() {
                 {error && sessions.length > 0 && (
                     <Text style={styles.inlineError}>Refresh unavailable. Cached history is still visible.</Text>
                 )}
-                {savedMessage && <Text style={styles.savedMessage}>{savedMessage}</Text>}
-
                 {loading ? (
                     <SkeletonState />
                 ) : sessions.length === 0 ? (

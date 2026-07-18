@@ -7,6 +7,7 @@ type Props = {
     title: string;
     description: string;
     votes: number;
+    commentsCount?: number;
     /** Show the top meta row ("Post" tag, optional "Edited" tag and time). */
     showMeta?: boolean;
     isEdited?: boolean;
@@ -25,6 +26,7 @@ export default function ProfilePostCard({
     title,
     description,
     votes,
+    commentsCount = 0,
     showMeta = false,
     isEdited = false,
     timeLabel,
@@ -60,7 +62,10 @@ export default function ProfilePostCard({
 
             <View style={styles.postMeta}>
                 <View style={styles.postActions}>{actions}</View>
-                <Text style={styles.votes}>∞ {votes}</Text>
+                <View style={styles.engagementSummary}>
+                    <Text style={styles.votes}>∞ {votes}</Text>
+                    <Text style={styles.comments}>{commentsCount} comments</Text>
+                </View>
             </View>
         </View>
     );
@@ -156,6 +161,15 @@ const styles = createThemedStyles((colors) => ({
     },
     votes: {
         color: colors.accent,
+        fontSize: 10,
+    },
+    engagementSummary: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    comments: {
+        color: colors.textSecondary,
         fontSize: 10,
     },
 }));

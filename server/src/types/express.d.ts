@@ -1,5 +1,5 @@
 declare namespace Express{
     interface Request{
-        userId?: { id: string }
+        userId?: { id: string; role: "freemium" | "premium" | "admin" }
     }
 }

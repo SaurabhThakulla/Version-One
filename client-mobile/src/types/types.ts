@@ -9,6 +9,8 @@ export type MainTabKey =
     | "Profile"
     | "Shop";
 
+export type RankingPeriod = "daily" | "weekly" | "monthly";
+
 export type RootStackParamList = {
     AuthLanding: undefined;
     PreSignup: undefined;
@@ -65,6 +67,9 @@ export type RootStackParamList = {
     UserProfile: {
         userId: string;
         username?: string;
+    };
+    RankingLeaderboard: {
+        period: RankingPeriod;
     };
     WorkoutLogScreen: {
         splitId: string;

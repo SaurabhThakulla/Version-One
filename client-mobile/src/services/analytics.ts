@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 
 type AnalyticsModule = typeof import("@react-native-firebase/analytics");
 let analyticsModule: AnalyticsModule | null | undefined;
+let analyticsInstance: ReturnType<AnalyticsModule["default"]> | null | undefined;
 
 function getAnalyticsModule(): AnalyticsModule | null {
     if (Platform.OS === "web") return null;
@@ -14,13 +15,38 @@ function getAnalyticsModule(): AnalyticsModule | null {
     return analyticsModule;
 }
 
+function getAnalyticsInstance() {
+    if (analyticsInstance !== undefined) return analyticsInstance;
+
+    const module = getAnalyticsModule();
+    if (!module) {
+        analyticsInstance = null;
+        return null;
+    }
+
+    try {
+        analyticsInstance = module.default();
+    } catch {
+        // Expo Go does not contain RNFirebase's native modules. Keep analytics
+        // disabled until the app is restarted in a native development build.
+        analyticsInstance = null;
+    }
+
+    return analyticsInstance;
+}
+
 export async function logAnalyticsEvent(
     name: string,
     params?: Record<string, string | number | boolean>
 ) {
-    const module = getAnalyticsModule();
-    if (!module) return;
-    await module.default().logEvent(name, params);
+    const analytics = getAnalyticsInstance();
+    if (!analytics) return;
+
+    try {
+        await analytics.logEvent(name, params);
+    } catch {
+        // Analytics must never interrupt navigation or screen rendering.
+    }
 }
 
 export async function logAnalyticsScreen(screenName: string) {
@@ -31,7 +57,12 @@ export async function logAnalyticsScreen(screenName: string) {
 }
 
 export async function setAnalyticsUserId(userId: string | null) {
-    const module = getAnalyticsModule();
-    if (!module) return;
-    await module.default().setUserId(userId);
+    const analytics = getAnalyticsInstance();
+    if (!analytics) return;
+
+    try {
+        await analytics.setUserId(userId);
+    } catch {
+        // Treat unavailable analytics as a no-op.
+    }
 }

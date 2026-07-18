@@ -398,6 +398,11 @@ export default createThemedStyles((colors) => {
         lineHeight: 17,
     },
 
+    emptyMealTitle: {
+        fontSize: 17,
+        lineHeight: 22,
+    },
+
     mealProgressTrack: {
         height: 3,
         marginTop: 8,
@@ -432,14 +437,6 @@ export default createThemedStyles((colors) => {
         lineHeight: 11,
     },
 
-    mealHelper: {
-        marginTop: 2,
-        color: diaryColors.muted,
-        fontFamily: fonts.body,
-        fontSize: 9,
-        lineHeight: 11,
-    },
-
     emptyMealRow: {
         minHeight: 65,
         paddingHorizontal: 11,
@@ -453,6 +450,8 @@ export default createThemedStyles((colors) => {
     emptyMealCopy: {
         flex: 1,
         minWidth: 0,
+        alignSelf: "stretch",
+        justifyContent: "center",
     },
 
     mealNavigateButton: {

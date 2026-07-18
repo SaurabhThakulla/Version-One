@@ -15,9 +15,13 @@ export const queryKeys = {
         },
     },
     profile: ["profile", "detail-timeframes-v3"] as const,
+    leaderboard: ["leaderboard", "v1"] as const,
     posts: ["posts"] as const,
     postsFeed: function (feed: "all" | "following") {
         return ["posts", "feed", feed] as const;
+    },
+    postComments: function (postId: string) {
+        return ["posts", postId, "comments"] as const;
     },
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,

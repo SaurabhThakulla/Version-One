@@ -180,6 +180,62 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
+    rankingSection: {
+        marginBottom: 12,
+        paddingTop: 10,
+        paddingBottom: 12,
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    rankingTitle: {
+        marginBottom: 9,
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textAlign: "center",
+        textTransform: "uppercase",
+        letterSpacing: 0.7,
+    },
+
+    rankingStats: {
+        minHeight: 54,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+
+    rankingStat: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 2,
+    },
+
+    rankingDivider: {
+        width: 1,
+        height: 34,
+        backgroundColor: colors.border,
+    },
+
+    rankingValue: {
+        color: colors.accent,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+    },
+
+    rankingLabel: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    rankingScore: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
     xpLabel: {
         flexDirection: "row",
         justifyContent: "space-between",
@@ -192,7 +248,7 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     xpValue: {
-        color: colors.textSecondary,
+        color: colors.success,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "700",
@@ -527,6 +583,69 @@ export const styles = createThemedStyles((colors) => ({
     chartSub: {
         color: colors.success,
         fontSize: 11,
+    },
+
+    auraActivitySubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    auraActivityTabs: {
+        flexDirection: "row",
+        gap: 6,
+        marginBottom: 14,
+    },
+
+    auraActivityTab: {
+        flex: 1,
+        minHeight: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        paddingHorizontal: 5,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+    },
+
+    auraActivityTabSelected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accent,
+    },
+
+    auraActivityTabText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        fontWeight: "800",
+    },
+
+    auraActivityTabTextSelected: {
+        color: colors.onAccent,
+    },
+
+    auraActivityTabTextLocked: {
+        color: colors.warning,
+    },
+
+    auraActivityUnavailable: {
+        minHeight: 142,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderRadius: radii.input,
+        backgroundColor: colors.surfaceMuted,
+    },
+
+    auraActivityUnavailableText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
     },
 
     bars: {
@@ -1164,6 +1283,43 @@ export const styles = createThemedStyles((colors) => ({
         flexWrap: "wrap",
         gap: 10,
         marginBottom: 18,
+    },
+
+    removeAvatarButton: {
+        flex: 1,
+        minHeight: 50,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        gap: 9,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
+    },
+
+    removeAvatarButtonDisabled: {
+        opacity: 0.45,
+    },
+
+    removeAvatarButtonText: {
+        color: colors.danger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        fontWeight: "900",
+    },
+
+    removeAvatarConfirmIcon: {
+        width: 48,
+        height: 48,
+        marginBottom: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
     },
 
     editFieldGroup: {

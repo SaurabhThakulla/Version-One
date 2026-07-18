@@ -313,7 +313,7 @@ export default function UserProfileScreen() {
                             <View style={styles.xpHeader}>
                                 <Text style={styles.sectionTitle}>Level Progress</Text>
                                 <Text style={styles.xpValue}>
-                                    {profile.xp ?? 0} / {xpForNext} XP
+                                    {profile.xp ?? 0} / {xpForNext} Aura
                                 </Text>
                             </View>
                             <View style={styles.xpTrack}>
@@ -390,16 +390,33 @@ export default function UserProfileScreen() {
                         />
                     </>
                 ) : (
-                    /* Private account — limited view */
-                    <View style={styles.privateCard}>
-                        <View style={styles.privateIconCircle}>
-                            <Ionicons name="lock-closed" size={26} color={colors.accent} />
+                    <>
+                        <View style={styles.privateCard}>
+                            <View style={styles.privateIconCircle}>
+                                <Ionicons name="lock-closed" size={26} color={colors.accent} />
+                            </View>
+                            <Text style={styles.privateTitle}>This Account is Private</Text>
+                            <Text style={styles.privateSubtitle}>
+                                {profile.postsAccessible
+                                    ? "Detailed stats are hidden. You can see posts because this account follows you."
+                                    : "Detailed stats and posts are hidden."}
+                            </Text>
                         </View>
-                        <Text style={styles.privateTitle}>This Account is Private</Text>
-                        <Text style={styles.privateSubtitle}>
-                            Detailed stats and posts are hidden.
-                        </Text>
-                    </View>
+                        {profile.postsAccessible ? (
+                            <ProfilePostsList
+                                title="Posts"
+                                countLabel={`${profile.posts?.length ?? 0}`}
+                                emptyText="No posts yet"
+                                posts={(profile.posts ?? []).map((post) => ({
+                                    id: post.id,
+                                    title: post.title,
+                                    description: post.description,
+                                    votes: post.votes,
+                                    descriptionNumberOfLines: 3,
+                                }))}
+                            />
+                        ) : null}
+                    </>
                 )}
             </SmoothScrollView>
             <FollowListModal

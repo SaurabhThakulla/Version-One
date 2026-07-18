@@ -1,6 +1,8 @@
 import { createThemedStyles } from "../styling/theme";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
+    Animated,
+    Easing,
     View,
     Text,
     TouchableOpacity,
@@ -25,9 +27,55 @@ type TopNavbarProps = {
 export default function TopNavbar({ containerStyle }: TopNavbarProps) {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const user = useAuthStore((state) => state.user);
+    const rewardPromptProgress = useRef(new Animated.Value(0)).current;
 
     const fullName = user?.username || "User";
     const firstName = fullName.split(" ")[0];
+
+    useEffect(() => {
+        const animation = Animated.loop(
+            Animated.sequence([
+                Animated.delay(10_000),
+                Animated.timing(rewardPromptProgress, {
+                    toValue: 1,
+                    duration: 600,
+                    easing: Easing.inOut(Easing.cubic),
+                    useNativeDriver: true,
+                }),
+                Animated.delay(10_000),
+                Animated.timing(rewardPromptProgress, {
+                    toValue: 0,
+                    duration: 600,
+                    easing: Easing.inOut(Easing.cubic),
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+
+        animation.start();
+
+        return () => {
+            animation.stop();
+            rewardPromptProgress.stopAnimation();
+        };
+    }, [rewardPromptProgress]);
+
+    const rewardsOpacity = rewardPromptProgress.interpolate({
+        inputRange: [0, 0.45, 1],
+        outputRange: [1, 0, 0],
+    });
+    const adPromptOpacity = rewardPromptProgress.interpolate({
+        inputRange: [0, 0.55, 1],
+        outputRange: [0, 0, 1],
+    });
+    const rewardsTranslateY = rewardPromptProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, -8],
+    });
+    const adPromptTranslateY = rewardPromptProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [8, 0],
+    });
 
     return (
         <View style={[styles.topNavbar, containerStyle]}>
@@ -38,10 +86,10 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                     </View>
 
                     <View style={styles.brandCopy}>
-                        <Text style={styles.brandName} numberOfLines={1} ellipsizeMode="tail">
+                        <Text style={styles.brandName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} ellipsizeMode="tail">
                             Aurax.Fit
                         </Text>
-                        <Text style={styles.headerHeading} numberOfLines={1} ellipsizeMode="tail">
+                        <Text style={styles.headerHeading} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} ellipsizeMode="tail">
                             Welcome {firstName}
                         </Text>
                     </View>
@@ -50,12 +98,37 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
                 <TouchableOpacity
                     activeOpacity={0.85}
                     style={styles.notificationButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open rewards and watch an ad to earn coins"
                     onPress={() => navigation.navigate("Main", { initialTab: "Shop" })}
                 >
-                    <Ionicons name="gift-outline" size={18} color={colors.accent} />
-                    <Text style={styles.shopText} numberOfLines={1} ellipsizeMode="tail">
-                        Rewards
-                    </Text>
+                    <Animated.View
+                        style={[
+                            styles.rewardMessage,
+                            {
+                                opacity: rewardsOpacity,
+                                transform: [{ translateY: rewardsTranslateY }],
+                            },
+                        ]}
+                    >
+                        <Ionicons name="gift-outline" size={15} color={colors.accent} />
+                        <Text style={styles.shopText}>Rewards</Text>
+                    </Animated.View>
+
+                    <Animated.View
+                        style={[
+                            styles.rewardMessage,
+                            {
+                                opacity: adPromptOpacity,
+                                transform: [{ translateY: adPromptTranslateY }],
+                            },
+                        ]}
+                    >
+                        <Ionicons name="play-circle-outline" size={15} color={colors.accent} />
+                        <Text style={[styles.shopText, styles.adPromptText]} numberOfLines={2}>
+                            Watch ad to{"\n"}earn coins
+                        </Text>
+                    </Animated.View>
                 </TouchableOpacity>
             </View>
         </View>
@@ -83,13 +156,17 @@ const styles = createThemedStyles((colors) => ({
         gap: spacing.md,
     },
     logoFrame: {
-        width: 50,
-        height: 50,
+        flexShrink: 0,
+        minWidth: 42,
+        minHeight: 42,
+        maxWidth: 50,
+        aspectRatio: 1,
         borderRadius: radii.pill,
         overflow: "hidden",
     },
     logoImage: { width: "100%", height: "100%" },
     headerHeading: {
+        minWidth: 0,
         color: colors.text,
         fontFamily: fonts.heading,
         fontSize: 15,
@@ -108,16 +185,21 @@ const styles = createThemedStyles((colors) => ({
     },
     notificationButton: {
         flexShrink: 0,
-        minHeight: 42,
+        width: 104,
+        height: 38,
         borderRadius: radii.button,
         borderWidth: 1,
         borderColor: colors.borderStrong,
         backgroundColor: colors.card,
+        overflow: "hidden",
+    },
+    rewardMessage: {
+        ...StyleSheet.absoluteFillObject,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        flexDirection: "row",
+        gap: 6,
+        paddingHorizontal: 7,
     },
     coinStack: {
         width: 36,
@@ -148,9 +230,13 @@ const styles = createThemedStyles((colors) => ({
     },
     shopText: {
         color: colors.accent,
-        marginLeft: spacing.sm,
         fontFamily: fonts.labelStrong,
-        fontSize: 12,
+        fontSize: 11,
+        textAlign: "center",
         flexShrink: 1,
+    },
+    adPromptText: {
+        fontSize: 9,
+        lineHeight: 11,
     },
 }));
