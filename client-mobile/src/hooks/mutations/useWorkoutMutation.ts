@@ -16,6 +16,7 @@ import { useAuthStore } from "../../store/authStore";
 import { getLocalDateKey } from "../../utils/date";
 import { applyXpRewardToProfileCache } from "../../utils/xpReward";
 import { queryKeys } from "../queries/queryKeys";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 function requireToken(token: string | null) {
     if (!token) {
@@ -80,6 +81,7 @@ export function useStartWorkoutSessionMutation() {
         },
         onSuccess: function () {
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
+            void logAnalyticsEvent("workout_started");
         },
     });
 }
@@ -252,11 +254,15 @@ export function useFinishWorkoutSessionMutation() {
                 completedSetIds: payload.completedSetIds,
             });
         },
-        onSuccess: function (response) {
+        onSuccess: function (response, payload) {
             applyXpRewardToProfileCache(queryClient, response.xpReward);
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.history });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void logAnalyticsEvent("workout_completed", {
+                duration_minutes: payload.durationMinutes ?? 0,
+                completed_sets: payload.completedSetIds?.length ?? 0,
+            });
         },
     });
 }

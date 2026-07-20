@@ -9,6 +9,7 @@ import {
 } from "../../api/tasks";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "../queries/queryKeys";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 function requireToken(token: string | null) {
     if (!token) {
@@ -37,6 +38,7 @@ export function useAddTaskMutation() {
         },
         onSuccess: function () {
             invalidateTaskData(queryClient);
+            void logAnalyticsEvent("task_created");
         },
     });
 }
@@ -64,8 +66,12 @@ export function useUpdateTaskMutation() {
                 payload.timezoneOffsetMinutes
             );
         },
-        onSuccess: function () {
+        onSuccess: function (_response, payload) {
             invalidateTaskData(queryClient);
+            void logAnalyticsEvent("task_status_changed", {
+                completed: payload.status,
+                source: "task_mutation",
+            });
         },
     });
 }

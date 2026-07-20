@@ -46,6 +46,11 @@ import { adminProfileCustomizationRouter } from "./controllers/admin/profile-cus
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
 import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import {
+    listSafetyReports,
+    SafetyRouter,
+    updateSafetyReportStatus,
+} from "./controllers/safety.controller.js";
 
 const app = express();
 
@@ -133,6 +138,7 @@ app.put("/posts/vote/:id", voteRateLimiter);
 app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter, PostCommentsRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, FollowRouter);
+app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, SafetyRouter);
 app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, readRateLimiter, writeRateLimiter, shopRouter);
 app.use("/food", authmiddleware, apiRateLimiter, foodRateLimiter);
 app.get("/food/diary/search", foodSearchRateLimiter);
@@ -164,6 +170,8 @@ app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRate
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
 app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
+app.get("/admin/safety/reports", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, listSafetyReports);
+app.patch("/admin/safety/reports/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateSafetyReportStatus);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminExerciseGifRouter);

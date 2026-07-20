@@ -10,6 +10,7 @@ import {
     Easing,
     RefreshControl,
     FlatList,
+    Alert,
     type ListRenderItemInfo,
 } from "react-native";
 import {
@@ -48,6 +49,12 @@ import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useDebounce } from "../../hooks/useDebounce";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import type { RootStackParamList } from "../../types/types";
+import {
+    blockUser,
+    reportSafetyConcern,
+    type SafetyReportReason,
+} from "../../api/safety";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -500,6 +507,10 @@ export default function FeedScreen() {
 
             if (response.success) {
                 setToastMsg("Post created successfully!");
+                void logAnalyticsEvent("community_post_created", {
+                    has_image: Boolean(image),
+                    tag: title.trim(),
+                });
                 // Backend create endpoint does not return the created post entity.
                 // Reconcile optimistic temp ids with server ids after success.
                 void refetch();
@@ -526,6 +537,73 @@ export default function FeedScreen() {
             userId: post.userId,
             username: post.username,
         });
+    };
+
+    const submitPostReport = async (post: Post, reason: SafetyReportReason) => {
+        if (!token) return;
+
+        try {
+            const response = await reportSafetyConcern(token, {
+                targetType: "post",
+                targetId: post.id,
+                reason,
+            });
+            setToastMsg(response.message || "Report submitted for review.");
+            void logAnalyticsEvent("safety_report_submitted", {
+                target_type: "post",
+                reason,
+            });
+        } catch (error) {
+            setToastMsg(error instanceof Error ? error.message : "Could not submit report.");
+        }
+    };
+
+    const confirmBlockAuthor = (post: Post) => {
+        Alert.alert(
+            `Block ${post.username}?`,
+            "You will no longer see each other's posts, comments, profiles, or follows.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Block",
+                    style: "destructive",
+                    onPress: () => {
+                        void (async () => {
+                            if (!token) return;
+                            try {
+                                await blockUser(token, post.userId);
+                                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                                setToastMsg(`${post.username} has been blocked.`);
+                                void logAnalyticsEvent("user_blocked", { source: "feed" });
+                            } catch (error) {
+                                setToastMsg(error instanceof Error ? error.message : "Could not block user.");
+                            }
+                        })();
+                    },
+                },
+            ]
+        );
+    };
+
+    const openPostSafetyActions = (post: Post) => {
+        Alert.alert("Post options", `Choose an action for ${post.username}'s post.`, [
+            {
+                text: "Report post",
+                onPress: () => Alert.alert(
+                    "Why are you reporting this?",
+                    "Your report is private and will be reviewed by the moderation team.",
+                    [
+                        { text: "Spam", onPress: () => void submitPostReport(post, "spam") },
+                        { text: "Harassment", onPress: () => void submitPostReport(post, "harassment") },
+                        { text: "Other", onPress: () => void submitPostReport(post, "other") },
+                    ],
+                    { cancelable: true }
+                ),
+            },
+            { text: "Block user", style: "destructive", onPress: () => confirmBlockAuthor(post) },
+            { text: "Cancel", style: "cancel" },
+        ]);
     };
 
     const openStoryProfile = useCallback((story: StreakStory) => {
@@ -629,6 +707,11 @@ export default function FeedScreen() {
                     setToastMsg(response.message || "Failed to vote");
                     return;
                 }
+
+                void logAnalyticsEvent("post_vote_changed", {
+                    voted: response.userVoted ?? !postToVote.userVoted,
+                    feed: feedMode,
+                });
 
                 void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 
@@ -815,6 +898,7 @@ export default function FeedScreen() {
                     post={item}
                     initials={getInitials(item.username)}
                     onAuthorPress={() => openProfile(item)}
+                    onMore={item.userId !== user?.id ? () => openPostSafetyActions(item) : undefined}
                     onToggleSaved={(saved) =>
                         setToastMsg(saved ? "Saved to your collection" : "Removed from saved")
                     }

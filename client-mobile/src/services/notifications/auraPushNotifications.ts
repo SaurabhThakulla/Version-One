@@ -23,6 +23,7 @@ import {
 } from "../../api/notifications";
 
 export const AURA_PUSH_TOKEN_STORAGE_KEY = "aura_expo_push_token";
+export const AURA_PUSH_OPT_IN_STORAGE_KEY = "aura_push_updates_opt_in";
 export const AURA_UPDATES_CHANNEL_ID = "aura-updates";
 
 function isPushPermissionGranted(
@@ -75,7 +76,9 @@ function getExpoProjectId(): string | null {
     );
 }
 
-export async function registerAuraPushNotifications(): Promise<string | null> {
+export async function registerAuraPushNotifications(options?: {
+    requestPermission?: boolean;
+}): Promise<string | null> {
     if (
         Platform.OS === "web" ||
         isRunningInExpoGo() ||
@@ -86,7 +89,12 @@ export async function registerAuraPushNotifications(): Promise<string | null> {
 
     try {
         await createAuraUpdatesChannel();
-        const permissionGranted = await requestPushNotificationPermission();
+        const currentPermissions = await getPermissionsAsync();
+        const permissionGranted = isPushPermissionGranted(currentPermissions)
+            ? true
+            : options?.requestPermission
+                ? await requestPushNotificationPermission()
+                : false;
         if (!permissionGranted) {
             return null;
         }
@@ -108,6 +116,9 @@ export async function registerAuraPushNotifications(): Promise<string | null> {
             AURA_PUSH_TOKEN_STORAGE_KEY,
             expoPushToken
         );
+        if (options?.requestPermission) {
+            await AsyncStorage.setItem(AURA_PUSH_OPT_IN_STORAGE_KEY, "true");
+        }
 
         return expoPushToken;
     } catch (error) {
@@ -116,17 +127,43 @@ export async function registerAuraPushNotifications(): Promise<string | null> {
 }
 
 export async function unregisterAuraPushNotifications(): Promise<void> {
-    try {
-        const storedToken = await AsyncStorage.getItem(
-            AURA_PUSH_TOKEN_STORAGE_KEY
-        );
-        if (!storedToken) {
-            return;
-        }
+    const storedToken = await AsyncStorage.getItem(
+        AURA_PUSH_TOKEN_STORAGE_KEY
+    );
+    if (!storedToken) {
+        return;
+    }
 
+    try {
         await unregisterPushNotificationDevice(storedToken);
+    } finally {
         await AsyncStorage.removeItem(AURA_PUSH_TOKEN_STORAGE_KEY);
-    } catch (error) {
-        throw error;
+    }
+}
+
+export async function getAuraPushOptIn(): Promise<boolean> {
+    return (await AsyncStorage.getItem(AURA_PUSH_OPT_IN_STORAGE_KEY)) === "true";
+}
+
+export async function enableAuraPushNotifications(): Promise<boolean> {
+    const token = await registerAuraPushNotifications({ requestPermission: true });
+    return Boolean(token);
+}
+
+export async function syncAuraPushNotifications(): Promise<string | null> {
+    if (!(await getAuraPushOptIn())) {
+        return null;
+    }
+
+    return registerAuraPushNotifications({ requestPermission: false });
+}
+
+export async function disableAuraPushNotifications(): Promise<void> {
+    try {
+        await unregisterAuraPushNotifications();
+    } catch {
+        // The local opt-out is authoritative even if the server is temporarily unreachable.
+    } finally {
+        await AsyncStorage.setItem(AURA_PUSH_OPT_IN_STORAGE_KEY, "false");
     }
 }

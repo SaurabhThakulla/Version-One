@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     Animated,
+    ActivityIndicator,
     Easing,
     ScrollView,
     Image,
@@ -31,6 +32,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -374,6 +376,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const taskLoading = homeSummaryQuery.isLoading && !taskSummary;
     const hydrationLoading = homeSummaryQuery.isLoading && !hydration;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
+    const homeHasCachedData = Boolean(homeSummaryQuery.data);
+    const showHomeError = homeSummaryQuery.isError;
     const fullName = user?.username || "User";
     const isAdmin = user?.role === "admin";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
@@ -463,6 +467,23 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     useRefreshOnFocus(homeSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
     useRefreshOnFocus(loadTodaySteps, true);
+
+    useEffect(() => {
+        if (homeSummaryQuery.isError) {
+            void logAnalyticsEvent("home_summary_error", {
+                has_cached_data: homeHasCachedData,
+            });
+        }
+    }, [homeHasCachedData, homeSummaryQuery.isError]);
+
+    const handleHomeRetry = async () => {
+        void logAnalyticsEvent("home_summary_retry");
+        await Promise.all([
+            homeSummaryQuery.refetch(),
+            workoutHistoryQuery.refetch(),
+            loadTodaySteps(),
+        ]);
+    };
 
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
@@ -612,6 +633,36 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
             >
+                {showHomeError ? (
+                    <View style={styles.homeErrorBanner} accessibilityRole="alert">
+                        <View style={styles.homeErrorIcon}>
+                            <Ionicons name="cloud-offline-outline" size={20} color={colors.warning} />
+                        </View>
+                        <View style={styles.homeErrorCopy}>
+                            <Text style={styles.homeErrorTitle}>
+                                {homeHasCachedData ? "Could not refresh your progress" : "Could not load your progress"}
+                            </Text>
+                            <Text style={styles.homeErrorDetail}>
+                                {homeHasCachedData
+                                    ? "Showing your last saved update."
+                                    : "Check your connection and try again."}
+                            </Text>
+                        </View>
+                        <TouchableOpacity
+                            style={styles.homeRetryButton}
+                            accessibilityRole="button"
+                            accessibilityLabel="Retry loading home progress"
+                            disabled={homeSummaryQuery.isFetching}
+                            onPress={() => void handleHomeRetry()}
+                        >
+                            {homeSummaryQuery.isFetching ? (
+                                <ActivityIndicator size="small" color={colors.accent} />
+                            ) : (
+                                <Text style={styles.homeRetryText}>Retry</Text>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
                 <View style={styles.greetingBlock}>
                     <Text style={styles.greetingEyebrow}>
                         Hey {fullName}

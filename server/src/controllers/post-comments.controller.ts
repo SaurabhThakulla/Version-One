@@ -18,6 +18,7 @@ import {
 } from "../services/post-comments.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { PostCommentBody } from "../utils/zod.js";
+import { buildUserSafetyVisibilityCondition } from "../services/user-safety.service.js";
 
 type PostCommentParams = {
     postId: string;
@@ -157,6 +158,9 @@ PostCommentsRouter.get(
                     .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
                     .where(and(
                         eq(postComments.postId, postId),
+                        viewerIsAdmin
+                            ? undefined
+                            : buildUserSafetyVisibilityCondition(viewerId, postComments.userId),
                         cursor
                             ? or(
                                 lt(postComments.createdAt, cursor.createdAt),
