@@ -449,6 +449,13 @@
       "when": 1784573232430,
       "tag": "0063_nebulous_roughhouse",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1784657828666,
+      "tag": "0064_enable_new_community_rls",
+      "breakpoints": true
     }
   ]
 }

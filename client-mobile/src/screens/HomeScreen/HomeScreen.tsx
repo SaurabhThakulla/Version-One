@@ -672,7 +672,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         Let's crush your goals today
                     </Text>
 
-                    {/* {isAdmin ? ( */}
+                    {isAdmin ? (
                         <TouchableOpacity
                             activeOpacity={0.86}
                             style={styles.adminOnboardingButton}
@@ -687,7 +687,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 View onboarding
                             </Text>
                         </TouchableOpacity>
-                    {/* ) : null} */}
+                    ) : null}
                 </View>
 
                 <View style={styles.heroCard}>
