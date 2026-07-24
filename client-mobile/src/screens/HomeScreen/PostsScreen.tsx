@@ -644,6 +644,11 @@ export default function FeedScreen() {
             return;
         }
 
+        if (postToVote.userId === user?.id) {
+            setToastMsg("You cannot vote on your own post");
+            return;
+        }
+
         if (postId.startsWith("temp-")) {
             setToastMsg("Post is still syncing. Try again in a moment.");
             return;
