@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cat eas.json)",
+      "Bash(grep -rniE \"google-services|googleServicesFile|fcm|firebase\" app.json app.config.* eas.json)",
+      "mcp__ide__getDiagnostics",
+      "Bash(xargs grep -l \"My Activity\\\\|Saved Post\\\\|Bookmark\")",
+      "Bash(xargs grep -l \"AsyncStorage\\\\|MMKV\\\\|sqlite\\\\|localStorage\")",
+      "Bash(awk '/export const Task|export const EditTask|export const UpdateTask/{p=1} p{print} /}\\\\\\)/{if\\(p\\)c++} p&&c>=1&&/^\\\\s*$/{p=0;c=0}' src/utils/zod.ts)",
+      "Bash(ls D:/test/node_modules/.bin/tsc*)",
+      "Bash(ls D:/test/server/node_modules/.bin/tsc*)",
+      "Bash(ls D:/test/node_modules/typescript/bin/tsc)",
+      "Bash(npx tsc *)",
+      "Bash(grep -iv \"UserProfileScreen\\\\|ProfileScreenSkeleton\\\\|Skeleton\\\\|//\")",
+      "Bash(cd /d D:\\\\test)",
+      "Bash(find client-mobile/src/hooks -name \"*FoodDiary*\" -o -name \"*NutritionSummary*\")",
+      "Skill(code-review)",
+      "Read(//Users/dev/**)",
+      "Bash(grep -rn \"website.*remind\\\\|remind.*website\\\\|AsyncStorage.*remind\\\\|remind.*toast\\\\|webRemind\" client-mobile/src/ --include=\"*.tsx\" --include=\"*.ts\")",
+      "Bash(grep -rn \"xpRewards\\\\|EmptyXp\\\\|XpRewardCard\" client-mobile/src/ --include=\"*.tsx\")",
+      "Bash(grep -rn \"calculateProfileRecoveryScore\" . --include=\"*.ts\" --include=\"*.tsx\")",
+      "Bash(grep -rn \"WORKOUT_FREE_DAYS_PER_WEEK\" . --include=\"*.ts\" --include=\"*.tsx\")",
+      "Bash(xargs grep -l \"AppNavigator\\\\|RootStack\\\\|navigation\")",
+      "Bash(xargs grep -l \"showSignupOnboarding\\\\|onboardingCompleted\\\\|signup\")"
+    ]
+  },
+  "prefersReducedMotion": true
+}

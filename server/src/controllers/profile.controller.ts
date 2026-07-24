@@ -16,6 +16,7 @@ import { getFollowSummary } from "../services/follow.service.js";
 import { getWorkoutPostSummary } from "../services/workout-post.service.js";
 import { getProfileAuraActivity } from "../services/aura-activity.service.js";
 import { getPostCommentCountSql } from "../services/post-comments.service.js";
+import { areUsersBlocked } from "../services/user-safety.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
 import {
@@ -1054,6 +1055,14 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         ]);
 
         if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        if (
+            viewerId !== user.id &&
+            viewerRole !== "admin" &&
+            await areUsersBlocked(viewerId, user.id)
+        ) {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 

@@ -1,6 +1,8 @@
 import api from "./axios";
 import type { DailyXpReward } from "./xp";
 
+export const TEMPORARY_WORKOUT_DESCRIPTION = "__temporary_workout__";
+
 export type WorkoutSet = {
     id: string;
     setNumber: number;

@@ -25,6 +25,7 @@ import { useAuthStore } from "../../store/authStore";
 import { syncFoodDiaryLoggedDateCache } from "../../utils/foodDiaryLoggedDatesCache";
 import { applyXpRewardToProfileCache } from "../../utils/xpReward";
 import { queryKeys } from "../queries/queryKeys";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 function requireToken(token: string | null) {
     if (!token) {
@@ -78,6 +79,7 @@ export function useAddFoodDiaryMealMutation(date?: string) {
                 date: response.date,
                 hasLoggedMeal: response.meals.length > 0,
             });
+            void logAnalyticsEvent("meal_logged", { method: "manual" });
         },
     });
 }
@@ -101,6 +103,10 @@ export function useSearchAddFoodDiaryMealMutation(date?: string) {
                 date: payload.diaryDate,
                 hasLoggedMeal: true,
             });
+            void logAnalyticsEvent("meal_logged", {
+                method: "search",
+                meal_type: payload.mealType,
+            });
         },
     });
 }
@@ -123,6 +129,10 @@ export function useAddSelectedFoodDiaryMealMutation(date?: string) {
                 userId,
                 date: payload.diaryDate,
                 hasLoggedMeal: true,
+            });
+            void logAnalyticsEvent("meal_logged", {
+                method: "selected_food",
+                meal_type: payload.mealType,
             });
         },
     });
@@ -186,6 +196,7 @@ export function useLogFoodDiaryCustomMealMutation(date?: string) {
                 date: response.date,
                 hasLoggedMeal: response.meals.length > 0,
             });
+            void logAnalyticsEvent("meal_logged", { method: "custom_meal" });
         },
     });
 }

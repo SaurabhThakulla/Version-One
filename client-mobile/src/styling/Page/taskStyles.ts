@@ -566,8 +566,11 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 18,
         fontWeight: "900",
-        marginBottom: spacing.sm,
+        marginBottom: 0,
     },
+
+    dialogHeader: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md, marginBottom: spacing.sm },
+    dialogCloseButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.elevated },
 
     deleteMessage: {
         color: colors.textSecondary,
@@ -583,19 +586,49 @@ export const styles = createThemedStyles((colors) => ({
         gap: spacing.sm,
     },
 
-    deleteCancelButton: {
-        minHeight: 42,
-        paddingHorizontal: spacing.lg,
-        borderRadius: radii.button,
+    editActions: {
+        flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
+        justifyContent: "flex-end",
+        gap: spacing.sm,
+        marginTop: spacing.lg,
     },
 
-    deleteCancelText: {
-        color: colors.text,
+    editDeleteButton: {
+        minHeight: 46,
+        paddingHorizontal: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.danger,
+        backgroundColor: colors.dangerSoft,
+    },
+
+    editDeleteText: {
+        color: colors.danger,
         fontFamily: fonts.bodyStrong,
         fontSize: 14,
+    },
+
+    editSaveButton: {
+        minHeight: 46,
+        paddingHorizontal: spacing.xl,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.button,
+        backgroundColor: colors.accent,
+    },
+
+    editButtonDisabled: { opacity: 0.48 },
+
+    editSaveText: {
+        color: colors.onAccent,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+        fontWeight: "800",
     },
 
     deleteConfirmButton: {

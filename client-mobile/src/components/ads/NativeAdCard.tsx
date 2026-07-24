@@ -10,7 +10,7 @@ import {
 import type { NativeAd } from "react-native-google-mobile-ads";
 
 import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
-import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
+import { getGoogleMobileAdsModule, isExpoGo } from "../../lib/googleMobileAds";
 import { colors, fonts, radii } from "../../styling/theme";
 
 type NativeAdCardProps = {
@@ -64,6 +64,23 @@ export default function NativeAdCard({ enabled }: NativeAdCardProps) {
 
     if (!enabled) {
         return null;
+    }
+
+    if (isExpoGo()) {
+        return (
+            <View style={styles.card}>
+                <View style={styles.header}>
+                    <View style={styles.iconFallback}><Text style={styles.iconFallbackText}>AD</Text></View>
+                    <View style={styles.headerCopy}>
+                        <Text style={styles.headline}>Feed ad preview</Text>
+                        <Text style={styles.advertiser}>Expo Go placement preview</Text>
+                    </View>
+                    <Text style={styles.adBadge}>Ad</Text>
+                </View>
+                <Text style={styles.body}>Real sponsored content appears here in a development or production build.</Text>
+                <Text style={styles.callToAction}>Learn more</Text>
+            </View>
+        );
     }
 
     if (isLoading) {

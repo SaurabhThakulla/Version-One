@@ -10,6 +10,7 @@ import {
     type FollowListKind,
 } from "../services/follow.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
+import { areUsersBlocked } from "../services/user-safety.service.js";
 
 export const FollowRouter = express.Router();
 
@@ -39,6 +40,12 @@ FollowRouter.post("/:userId", async (req: Request<FollowParams>, res: Response) 
         }
         if (!await getTargetUser(targetUserId)) {
             return res.status(404).json({ success: false, message: "User not found" });
+        }
+        if (await areUsersBlocked(viewerId, targetUserId)) {
+            return res.status(403).json({
+                success: false,
+                message: "This follow is unavailable because one of you has blocked the other",
+            });
         }
 
         await db

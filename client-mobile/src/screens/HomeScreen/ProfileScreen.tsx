@@ -794,6 +794,12 @@ export function DetailChartCard({
                     <>
                         <View style={styles.timeframeHandle} />
                         <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
+                        <ScrollView
+                            style={styles.timeframeOptionsScroll}
+                            contentContainerStyle={styles.timeframeOptionsContent}
+                            showsVerticalScrollIndicator={false}
+                            bounces={false}
+                        >
                         {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
                             const isSelected = timeframe === selectedTimeframe;
                             const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
@@ -853,6 +859,7 @@ export function DetailChartCard({
                                 </TouchableOpacity>
                             );
                         })}
+                        </ScrollView>
                     </>
                 )}
             </SequencedBottomSheetModal>

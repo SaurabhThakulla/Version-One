@@ -10,6 +10,7 @@ import { useAuthStore } from "../../store/authStore";
 import { getLocalDateKey } from "../../utils/date";
 import { syncLoggedDatesMonthCache } from "../../utils/loggedDatesCache";
 import { queryKeys } from "../queries/queryKeys";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 const HYDRATION_LOGGED_DATES_SCOPE = "hydration";
 
@@ -35,7 +36,7 @@ export function useUpdateHydrationMutation(date?: string) {
         mutationFn: function (action: HydrationAction) {
             return updateHydration(requireToken(token), action, dateKey);
         },
-        onSuccess: function (response: HydrationResponse) {
+        onSuccess: function (response: HydrationResponse, action) {
             queryClient.setQueryData(
                 queryKeys.hydration.byDate(response.hydration.entryDate),
                 response
@@ -50,6 +51,10 @@ export function useUpdateHydrationMutation(date?: string) {
             );
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
+            void logAnalyticsEvent("hydration_logged", {
+                action,
+                progress_percent: response.hydration.progressPercent,
+            });
         },
     });
 }

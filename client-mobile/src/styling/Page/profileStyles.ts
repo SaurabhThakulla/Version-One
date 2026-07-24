@@ -423,9 +423,10 @@ export const styles = createThemedStyles((colors) => ({
 
     timeframeSheet: {
         width: "100%",
+        maxHeight: "76%",
         paddingHorizontal: spacing.lg,
         paddingTop: spacing.md,
-        paddingBottom: 28,
+        paddingBottom: spacing.lg,
         borderTopLeftRadius: radii.large,
         borderTopRightRadius: radii.large,
         borderWidth: 1,
@@ -450,8 +451,16 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 18,
     },
 
+    timeframeOptionsScroll: {
+        flexGrow: 0,
+    },
+
+    timeframeOptionsContent: {
+        paddingBottom: spacing.sm,
+    },
+
     timeframeOption: {
-        minHeight: 52,
+        minHeight: 50,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",

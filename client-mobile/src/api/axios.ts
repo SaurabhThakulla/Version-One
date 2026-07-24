@@ -33,6 +33,103 @@ type RefreshResponse = {
 	refreshToken?: string;
 };
 
+type ApiErrorPayload = {
+	message?: unknown;
+	error?: unknown;
+};
+
+const DEFAULT_API_ERROR_MESSAGE = "Something went wrong. Please try again.";
+
+const looksLikeTechnicalError = (message: string) =>
+	/request failed with status code|network error|timeout of \d+ms exceeded|econn|enotfound|socket hang up|<!doctype|<html|stack trace|^\s*at\s+\S+\s*\(|internal server error|prisma|postgres|mongodb|sqlstate/i.test(
+		message
+	);
+
+const getSafeServerMessage = (payload: unknown) => {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+
+	const { message, error } = payload as ApiErrorPayload;
+	const candidate =
+		typeof message === "string"
+			? message.trim()
+			: typeof error === "string"
+				? error.trim()
+				: "";
+
+	if (
+		candidate.length < 2 ||
+		candidate.length > 180 ||
+		looksLikeTechnicalError(candidate)
+	) {
+		return null;
+	}
+
+	return candidate;
+};
+
+export const getUserFriendlyApiErrorMessage = (
+	error: unknown,
+	fallback = DEFAULT_API_ERROR_MESSAGE
+) => {
+	if (!axios.isAxiosError(error)) {
+		if (
+			error instanceof Error &&
+			error.message.trim() &&
+			!looksLikeTechnicalError(error.message)
+		) {
+			return error.message;
+		}
+
+		return fallback;
+	}
+
+	const status = error.response?.status;
+	const serverMessage = getSafeServerMessage(error.response?.data);
+
+	// Validation and conflict responses usually contain a specific, useful
+	// message from our API. Server failures never expose backend details.
+	if (serverMessage && status !== undefined && status < 500) {
+		return serverMessage;
+	}
+
+	if (
+		error.code === "ECONNABORTED" ||
+		error.code === "ETIMEDOUT" ||
+		/timeout/i.test(error.message)
+	) {
+		return "This is taking longer than expected. Please try again.";
+	}
+
+	if (!error.response || error.code === "ERR_NETWORK") {
+		return "Couldn't connect. Check your internet and try again.";
+	}
+
+	switch (status) {
+		case 400:
+			return "Please check your information and try again.";
+		case 401:
+			return "Your session expired. Please sign in again.";
+		case 403:
+			return "You don't have permission to do that.";
+		case 404:
+			return "We couldn't find what you requested.";
+		case 409:
+			return "That changed recently. Refresh and try again.";
+		case 413:
+			return "That file is too large. Choose a smaller file and try again.";
+		case 422:
+			return "Some information is invalid. Please check it and try again.";
+		case 429:
+			return "You're doing that too quickly. Wait a moment and try again.";
+		default:
+			return status !== undefined && status >= 500
+				? "Something went wrong on our side. Please try again."
+				: fallback;
+	}
+};
+
 let refreshPromise: Promise<string> | null = null;
 
 const requestTokenRefresh = async () => {
@@ -155,6 +252,33 @@ api.interceptors.response.use(
 		} catch {
 			return Promise.reject(error);
 		}
+	}
+);
+
+// Keep transport details such as "Request failed with status code 500" out of
+// production UI. Existing screens can safely read either error.message or the
+// API response message and receive the same user-friendly text.
+api.interceptors.response.use(
+	(response) => response,
+	(error: unknown) => {
+		const friendlyMessage = getUserFriendlyApiErrorMessage(error);
+
+		if (axios.isAxiosError(error)) {
+			error.message = friendlyMessage;
+
+			if (
+				error.response?.data &&
+				typeof error.response.data === "object" &&
+				!Array.isArray(error.response.data)
+			) {
+				error.response.data = {
+					...error.response.data,
+					message: friendlyMessage,
+				};
+			}
+		}
+
+		return Promise.reject(error);
 	}
 );
 

@@ -4,6 +4,18 @@ import { workoutSessions } from "./workout.schema.js";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
 export const postType = pgEnum("post_type", ["community", "workout"]);
+export const reportTargetType = pgEnum("report_target_type", ["post", "comment", "user"]);
+export const reportReason = pgEnum("report_reason", [
+    "spam",
+    "harassment",
+    "hate_speech",
+    "sexual_content",
+    "violence",
+    "self_harm",
+    "misinformation",
+    "other",
+]);
+export const reportStatus = pgEnum("report_status", ["pending", "reviewing", "resolved", "dismissed"]);
 
 export const users = pgTable("users", {
         id: uuid("id").primaryKey().defaultRandom(),
@@ -328,6 +340,62 @@ export const userFollows = pgTable("user_follows",{
         check("user_follows_not_self", sql`${table.followerId} <> ${table.followingId}`),
         index("user_follows_follower_idx").on(table.followerId),
         index("user_follows_following_idx").on(table.followingId),
+    ]
+);
+
+export const userBlocks = pgTable(
+    "user_blocks",
+    {
+        blockerId: uuid("blocker_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        blockedId: uuid("blocked_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.blockerId, table.blockedId] }),
+        check("user_blocks_not_self", sql`${table.blockerId} <> ${table.blockedId}`),
+        index("user_blocks_blocker_idx").on(table.blockerId),
+        index("user_blocks_blocked_idx").on(table.blockedId),
+    ]
+);
+
+export const contentReports = pgTable(
+    "content_reports",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        reporterId: uuid("reporter_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        targetType: reportTargetType("target_type").notNull(),
+        targetId: uuid("target_id").notNull(),
+        targetAuthorId: uuid("target_author_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        reason: reportReason("reason").notNull(),
+        details: text("details"),
+        status: reportStatus("status").notNull().default("pending"),
+        reviewedBy: uuid("reviewed_by").references(() => users.id, {
+            onDelete: "set null",
+        }),
+        reviewedAt: timestamp("reviewed_at"),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    },
+    (table) => [
+        uniqueIndex("content_reports_reporter_target_unique").on(
+            table.reporterId,
+            table.targetType,
+            table.targetId
+        ),
+        index("content_reports_status_created_idx").on(table.status, table.createdAt),
+        index("content_reports_target_author_idx").on(table.targetAuthorId),
+        check(
+            "content_reports_details_length",
+            sql`${table.details} IS NULL OR char_length(${table.details}) <= 1000`
+        ),
     ]
 );
 

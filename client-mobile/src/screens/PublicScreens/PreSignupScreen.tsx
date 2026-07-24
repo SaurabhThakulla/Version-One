@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Image, Linking, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import type { ImageSourcePropType } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as StoreReview from "expo-store-review";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,10 +19,11 @@ import type { ColorScheme } from "../../styling/theme";
 
 const appLogo = require("../../../assets/logo.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
-const onboardingCategoryTasksImage = require("../../../assets/onboarding-category-tasks.webp");
+const onboardingCategoryTasksImage = require("../../../assets/onboarding-habits.webp");
 const onboardingQuickActionImage = require("../../../assets/onboarding-quick-action.webp");
 const onboardingMealImage = require("../../../assets/onboarding-meal.webp");
 const onboardingStepsImage = require("../../../assets/onboarding-steps.webp");
+const onboardingWorkoutImage = require("../../../assets/onboarding-workout.webp");
 const PICKER_ITEM_HEIGHT = 44;
 const PICKER_VISIBLE_ITEMS = 5;
 
@@ -43,7 +45,6 @@ type StepKey =
     | "usedApps"
     | "frustration"
     | "whyAuraFix"
-    | "proof"
     | "workoutShowcase"
     | "stepsShowcase"
     | "hydrationShowcase"
@@ -100,7 +101,6 @@ const steps: StepKey[] = [
     "weight",
     "activity",
     "whyAuraFix",
-    "proof",
     "workoutShowcase",
     "stepsShowcase",
     "hydrationShowcase",
@@ -242,34 +242,34 @@ const buildingProgressTexts = [
 
 const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
     workoutShowcase: {
-        label: "Goal organization",
+        label: "Habits and goals",
         title: "Organize your goals",
-        subtitle: "Create tasks and keep your daily priorities organized in one place.",
+        subtitle: "Manage habits, daily tasks, and priorities in one place so you stay consistent.",
         image: onboardingCategoryTasksImage,
-        icon: "grid-outline",
-        metric: "2",
-        metricLabel: "simple steps",
-        chips: ["Tasks", "Daily goals", "Progress"],
+        icon: "checkbox-outline",
+        metric: "4",
+        metricLabel: "daily habits",
+        chips: ["Habits", "Daily goals", "Progress"],
     },
     stepsShowcase: {
-        label: "Quick actions",
-        title: "Everything in one tap",
-        subtitle: "Use the plus button to log food, scan meals, start workouts, hydrate, and more.",
-        image: onboardingQuickActionImage,
-        icon: "add-circle-outline",
-        metric: "+",
-        metricLabel: "quick access",
-        chips: ["Food", "Workout", "Water"],
-    },
-    hydrationShowcase: {
         label: "Meal logging",
         title: "Log meals in seconds",
-        subtitle: "Scan food or search any meal to get calories, macros, and health score instantly.",
+        subtitle: "Search any meal and quickly record calories, macros, and your nutrition progress.",
         image: onboardingMealImage,
         icon: "restaurant-outline",
         metric: "AI",
         metricLabel: "estimates",
-        chips: ["Calories", "Macros", "Health"],
+        chips: ["Calories", "Macros", "Nutrition"],
+    },
+    hydrationShowcase: {
+        label: "Workout tracking",
+        title: "Track every workout",
+        subtitle: "Log sets, reps, weight, and progress through every workout with ease.",
+        image: onboardingWorkoutImage,
+        icon: "barbell-outline",
+        metric: "100%",
+        metricLabel: "tracked progress",
+        chips: ["Sets", "Reps", "Progress"],
     },
     habitsShowcase: {
         label: "Steps tracking",
@@ -1128,38 +1128,6 @@ export default function PreSignupScreen() {
             </View>
         </View>
     );
-
-    const renderProofStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <View style={styles.scanCard}>
-                <View style={styles.scanFrame}>
-                    <Image
-                        source={nutritionBowlImage}
-                        style={styles.scanFoodImage}
-                        resizeMode="cover"
-                    />
-                    <View style={styles.scanLine} />
-                    <View style={styles.scanPill}>
-                        <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-                        <Text style={styles.scanPillText}>Scan complete</Text>
-                    </View>
-                </View>
-                <View style={styles.macroGrid}>
-                    <MacroTile icon="flame-outline" label="Calories" value="520" />
-                    <MacroTile icon="barbell-outline" label="Protein" value="38g" />
-                    <MacroTile icon="leaf-outline" label="Carbs" value="48g" />
-                    <MacroTile icon="water-outline" label="Fats" value="16g" />
-                </View>
-            </View>
-            <StepHeader
-                index={index}
-                label="Nutrition scan"
-                title="Track meals in seconds"
-                subtitle="Scan food, check calories, and see your macros instantly."
-            />
-        </View>
-    );
-
     const renderWorkoutTypesStep = (index: number) => (
         <View style={styles.screenBlock}>
             <StepHeader
@@ -1456,6 +1424,31 @@ export default function PreSignupScreen() {
                     ))}
                 </View>
             ) : null}
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Give us a review"
+                activeOpacity={0.84}
+                style={styles.giveReviewButton}
+                onPress={() => {
+                    void (async () => {
+                        try {
+                            if (await StoreReview.isAvailableAsync()) {
+                                await StoreReview.requestReview();
+                                return;
+                            }
+                        } catch {
+                            // Fall back to the store listing when native review is unavailable.
+                        }
+                        await Linking.openURL(
+                            process.env.EXPO_PUBLIC_REVIEW_URL?.trim()
+                                || "https://play.google.com/store/apps/details?id=com.aurax.fit"
+                        );
+                    })();
+                }}
+            >
+                <Ionicons name="star-outline" size={17} color={colors.accent} />
+                <Text style={styles.giveReviewButtonText}>Give us a review</Text>
+            </TouchableOpacity>
         </View>
     );
 
@@ -1524,7 +1517,6 @@ export default function PreSignupScreen() {
         if (step === "weight") return renderWeightStep(displayIndex);
         if (step === "activity") return renderActivityStep(displayIndex);
         if (step === "fitness") return renderFitnessStep(displayIndex);
-        if (step === "proof") return renderProofStep(displayIndex);
         if (step === "workouts") return renderWorkoutTypesStep(displayIndex);
         if (step === "diet") return renderDietStep(displayIndex);
         if (step === "tracking") return renderTrackingStep(displayIndex);
@@ -1928,6 +1920,8 @@ const styles = createThemedStyles((colors) => ({
     testimonialMeta: { marginTop: 2, color: "rgba(255,255,255,0.58)", fontFamily: fonts.body, fontSize: 11 },
     reviewNav: { flexDirection: "row", gap: 8 },
     reviewNavButton: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.05)" },
+    giveReviewButton: { marginTop: 16, minHeight: 46, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: radii.button, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    giveReviewButtonText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 13 },
     reviewDots: { flexDirection: "row", justifyContent: "center", gap: 7, marginTop: 14 },
     reviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.22)" },
     reviewDotActive: { width: 22, backgroundColor: colors.accent },

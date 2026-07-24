@@ -916,7 +916,12 @@ export default function TaskScreen() {
             >
                 <View style={styles.deleteBackdrop}>
                     <View style={styles.deleteDialog}>
-                        <Text style={styles.deleteTitle}>Edit Task</Text>
+                        <View style={styles.dialogHeader}>
+                            <Text style={styles.deleteTitle}>Edit Task</Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close edit task" style={styles.dialogCloseButton} onPress={() => setEditingTask(null)}>
+                                <Ionicons name="close" size={21} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
                         <TextInput
                             value={editTitle}
                             onChangeText={setEditTitle}
@@ -924,26 +929,24 @@ export default function TaskScreen() {
                             placeholderTextColor={colors.textMuted}
                             style={{ color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, minHeight: 44, marginTop: 12 }}
                         />
-                        <View style={styles.deleteActions}>
+                        <View style={styles.editActions}>
                             <TouchableOpacity
-                                style={styles.deleteCancelButton}
+                                style={styles.editDeleteButton}
                                 onPress={() => {
                                     if (!editingTask) return;
                                     setEditingTask(null);
                                     void handleDeleteTask(editingTask.id, editingTask.title);
                                 }}
                             >
-                                <Text style={[styles.deleteCancelText, { color: colors.danger }]}>Delete</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={styles.deleteCancelButton} onPress={() => setEditingTask(null)}>
-                                <Text style={styles.deleteCancelText}>Cancel</Text>
+                                <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                <Text style={styles.editDeleteText}>Delete</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                                style={styles.deleteConfirmButton}
+                                style={[styles.editSaveButton, (!editTitle.trim() || editTaskMutation.isPending) && styles.editButtonDisabled]}
                                 onPress={() => void handleSaveTask()}
                                 disabled={!editTitle.trim() || editTaskMutation.isPending}
                             >
-                                <Text style={styles.deleteConfirmText}>{editTaskMutation.isPending ? "Saving..." : "Save"}</Text>
+                                <Text style={styles.editSaveText}>{editTaskMutation.isPending ? "Saving..." : "Save"}</Text>
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -958,18 +961,16 @@ export default function TaskScreen() {
             >
                 <View style={styles.deleteBackdrop}>
                     <View style={styles.deleteDialog}>
-                        <Text style={styles.deleteTitle}>Delete Task</Text>
+                        <View style={styles.dialogHeader}>
+                            <Text style={styles.deleteTitle}>Delete Task</Text>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close delete task" style={styles.dialogCloseButton} onPress={() => setPendingDelete(null)}>
+                                <Ionicons name="close" size={21} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
                         <Text style={styles.deleteMessage}>
                             Delete "{pendingDelete?.title}"?
                         </Text>
                         <View style={styles.deleteActions}>
-                            <TouchableOpacity
-                                onPress={() => setPendingDelete(null)}
-                                style={styles.deleteCancelButton}
-                                activeOpacity={0.76}
-                            >
-                                <Text style={styles.deleteCancelText}>Cancel</Text>
-                            </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={confirmDeleteTask}
                                 style={styles.deleteConfirmButton}

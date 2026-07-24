@@ -145,7 +145,7 @@ async function getScheduledAuraReminder() {
     const scheduledNotifications = await getAllScheduledNotificationsAsync();
 
     return scheduledNotifications.find(
-        ({ identifier }) => identifier === AURA_REMINDER_NOTIFICATION_ID
+        ({ identifier }) => identifier === AURA_DAILY_RESET_NOTIFICATION_ID
     );
 }
 
@@ -186,7 +186,7 @@ function isCurrentAuraReminderSchedule(
     const { trigger } = notification;
     if (
         !("type" in trigger) ||
-        trigger.type !== SchedulableTriggerInputTypes.TIME_INTERVAL
+        trigger.type !== SchedulableTriggerInputTypes.DAILY
     ) {
         return false;
     }
@@ -196,8 +196,8 @@ function isCurrentAuraReminderSchedule(
     // channelId / categoryIdentifier back, so checking them here produced false
     // negatives that made scheduling throw and skipped every other reminder.
     return (
-        trigger.seconds === REMINDER_INTERVAL_SECONDS &&
-        trigger.repeats === true
+        trigger.hour === DAILY_RESET_REMINDER_HOUR &&
+        trigger.minute === 0
     );
 }
 
@@ -288,7 +288,9 @@ async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
 
 async function scheduleDailyAuraReminders(): Promise<void> {
     await Promise.allSettled(
-        DAILY_AURA_REMINDERS.map(async (reminder) => {
+        DAILY_AURA_REMINDERS
+            .filter((reminder) => reminder.identifier === AURA_DAILY_RESET_NOTIFICATION_ID)
+            .map(async (reminder) => {
             try {
                 await cancelScheduledNotificationAsync(reminder.identifier);
                 await scheduleNotificationAsync({
@@ -321,7 +323,6 @@ async function scheduleAuraEngagementNotifications(): Promise<void> {
     // allSettled so one failing group can never block the others.
     const results = await Promise.allSettled([
         scheduleDailyAuraReminders(),
-        scheduleRandomDailyAuraReminders(),
         scheduleWeeklyInactiveAuraReminder(),
     ]);
 
@@ -346,6 +347,16 @@ async function cancelAuraEngagementNotifications(): Promise<void> {
         ),
         cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX),
         cancelScheduledNotificationAsync(AURA_WEEKLY_INACTIVE_NOTIFICATION_ID),
+    ]);
+}
+
+async function cancelLegacyAuraNotifications(): Promise<void> {
+    await Promise.allSettled([
+        cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID),
+        cancelScheduledNotificationAsync(AURA_MORNING_NOTIFICATION_ID),
+        cancelScheduledNotificationAsync(AURA_HYDRATION_NOTIFICATION_ID),
+        cancelScheduledNotificationAsync(AURA_MOVE_NOTIFICATION_ID),
+        cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX),
     ]);
 }
 
@@ -476,18 +487,8 @@ export async function startAuraReminderNotification(): Promise<void> {
 
     await createNotificationChannel();
     await createAuraReminderCategory();
-    await cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID);
-
-    await scheduleNotificationAsync({
-        identifier: AURA_REMINDER_NOTIFICATION_ID,
-        content: getAuraReminderContent(),
-        trigger: {
-            type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-            seconds: REMINDER_INTERVAL_SECONDS,
-            repeats: true,
-            channelId: AURA_REMINDER_CHANNEL_ID,
-        },
-    });
+    // Remove the legacy repeating three-hour schedule during upgrade.
+    await cancelLegacyAuraNotifications();
 
     // Persist the enabled flag before anything else. Previously a strict trigger
     // round-trip check ran here and threw on a shape mismatch (common on
@@ -499,12 +500,11 @@ export async function startAuraReminderNotification(): Promise<void> {
             ENABLED_STORAGE_VALUE
         );
     } catch (storageError) {
-        await cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID);
+        await cancelAuraEngagementNotifications();
         throw storageError;
     }
 
-    // Engagement notifications are scheduled independently and never throw
-    // (each group is best-effort), so they can't take down the core reminder.
+    // Schedule one daily check-in and one inactivity recovery notification.
     await scheduleAuraEngagementNotifications();
 
     // Best-effort sanity check: log, but never throw, if the reminder somehow
@@ -605,6 +605,7 @@ export async function refreshAuraEngagementNotifications(): Promise<void> {
             return;
         }
 
+        await cancelLegacyAuraNotifications();
         await scheduleAuraEngagementNotifications();
     } catch (error) {
         console.warn("Failed to refresh AURA engagement notifications:", error);
