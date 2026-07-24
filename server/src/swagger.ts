@@ -1250,6 +1250,33 @@
             },
         },
         "/posts/{postId}/comments/{commentId}": {
+            patch: {
+                tags: ["Posts"],
+                summary: "Edit your own comment",
+                parameters: [
+                    { name: "postId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                    { name: "commentId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: ["content"],
+                                properties: {
+                                    content: { type: "string", minLength: 1, maxLength: 500 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: "Comment updated" },
+                    403: { description: "Only the comment author can edit it" },
+                    404: { description: "Comment not found" },
+                },
+            },
             delete: {
                 tags: ["Posts"],
                 summary: "Delete a comment",

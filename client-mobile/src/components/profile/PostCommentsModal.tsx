@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     Text,
     TextInput,
@@ -17,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
     addPostComment,
     deletePostComment,
+    editPostComment,
     getPostComments,
     type PostComment,
     type PostCommentsResponse,
@@ -30,6 +30,7 @@ import TopToast from "../TopToast";
 import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
+import PostSafetyActionsModal from "./PostSafetyActionsModal";
 import {
     blockUser,
     reportSafetyConcern,
@@ -108,6 +109,8 @@ export default function PostCommentsModal({
     const [submitting, setSubmitting] = useState(false);
     const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
     const [commentToDelete, setCommentToDelete] = useState<PostComment | null>(null);
+    const [safetyComment, setSafetyComment] = useState<PostComment | null>(null);
+    const [editingComment, setEditingComment] = useState<PostComment | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [safetyMessage, setSafetyMessage] = useState<string | null>(null);
     const commentsQueryKey = queryKeys.postComments(postId);
@@ -141,6 +144,8 @@ export default function PostCommentsModal({
             setDraft("");
             setErrorMessage(null);
             setCommentToDelete(null);
+            setSafetyComment(null);
+            setEditingComment(null);
         }
     }, [visible]);
 
@@ -155,7 +160,7 @@ export default function PostCommentsModal({
                 ...current,
                 pages: current.pages.map((page, index) => ({
                     ...page,
-                    comments: index === 0 ? update(page.comments) : page.comments,
+                comments: update(page.comments),
                     commentsCount: nextCount,
                 })),
             };
@@ -173,22 +178,42 @@ export default function PostCommentsModal({
         setSubmitting(true);
         setErrorMessage(null);
         try {
-            const response = await addPostComment(token, postId, content);
-            const createdComment = response.comment;
-            if (!createdComment) {
-                throw new Error(response.message || "Could not add comment");
-            }
+            if (editingComment) {
+                const response = await editPostComment(token, postId, editingComment.id, content);
+                const updatedComment = response.comment;
+                if (!updatedComment) {
+                    throw new Error(response.message || "Could not update comment");
+                }
 
-            setDraft("");
-            updateCachedComments(
-                (current) => [
-                    createdComment,
-                    ...current.filter((comment) => comment.id !== createdComment.id),
-                ],
-                response.commentsCount
-            );
+                setDraft("");
+                setEditingComment(null);
+                updateCachedComments(
+                    (current) => current.map((comment) =>
+                        comment.id === updatedComment.id ? updatedComment : comment
+                    ),
+                    response.commentsCount
+                );
+            } else {
+                const response = await addPostComment(token, postId, content);
+                const createdComment = response.comment;
+                if (!createdComment) {
+                    throw new Error(response.message || "Could not add comment");
+                }
+
+                setDraft("");
+                updateCachedComments(
+                    (current) => [
+                        createdComment,
+                        ...current.filter((comment) => comment.id !== createdComment.id),
+                    ],
+                    response.commentsCount
+                );
+            }
         } catch (error) {
-            setErrorMessage(getCommentErrorMessage(error, "Could not add comment"));
+            setErrorMessage(getCommentErrorMessage(
+                error,
+                editingComment ? "Could not update comment" : "Could not add comment"
+            ));
         } finally {
             setSubmitting(false);
         }
@@ -243,53 +268,22 @@ export default function PostCommentsModal({
         }
     };
 
-    const confirmBlockCommentAuthor = (comment: PostComment) => {
-        Alert.alert(
-            `Block ${comment.username}?`,
-            "This removes both follow relationships and hides future posts and comments.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Block",
-                    style: "destructive",
-                    onPress: () => {
-                        void (async () => {
-                            if (!token) return;
-                            try {
-                                await blockUser(token, comment.userId);
-                                queryClient.removeQueries({ queryKey: queryKeys.posts });
-                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-                                setSafetyMessage(`${comment.username} has been blocked.`);
-                                void logAnalyticsEvent("user_blocked", { source: "comments" });
-                                onClose();
-                            } catch (error) {
-                                setSafetyMessage(getCommentErrorMessage(error, "Could not block user."));
-                            }
-                        })();
-                    },
-                },
-            ]
-        );
+    const blockCommentAuthor = async (comment: PostComment) => {
+        if (!token) return;
+        try {
+            await blockUser(token, comment.userId);
+            queryClient.removeQueries({ queryKey: queryKeys.posts });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            setSafetyMessage(`${comment.username} has been blocked.`);
+            void logAnalyticsEvent("user_blocked", { source: "comments" });
+            onClose();
+        } catch (error) {
+            setSafetyMessage(getCommentErrorMessage(error, "Could not block user."));
+        }
     };
 
     const openCommentSafetyActions = (comment: PostComment) => {
-        Alert.alert("Comment options", `Choose an action for ${comment.username}.`, [
-            {
-                text: "Report comment",
-                onPress: () => Alert.alert(
-                    "Why are you reporting this?",
-                    "Your report is private and will be reviewed by the moderation team.",
-                    [
-                        { text: "Spam", onPress: () => void submitCommentReport(comment, "spam") },
-                        { text: "Harassment", onPress: () => void submitCommentReport(comment, "harassment") },
-                        { text: "Other", onPress: () => void submitCommentReport(comment, "other") },
-                    ],
-                    { cancelable: true }
-                ),
-            },
-            { text: "Block user", style: "destructive", onPress: () => confirmBlockCommentAuthor(comment) },
-            { text: "Cancel", style: "cancel" },
-        ]);
+        setSafetyComment(comment);
     };
 
     return (
@@ -375,39 +369,23 @@ export default function PostCommentsModal({
                                                     </Text>
                                                 </TouchableOpacity>
                                                 <View style={styles.commentActions}>
-                                                    {item.canDelete ? (
-                                                        <TouchableOpacity
-                                                            style={styles.deleteButton}
-                                                            accessibilityRole="button"
-                                                            accessibilityLabel="Delete comment"
-                                                            disabled={Boolean(deletingCommentId)}
-                                                            onPress={() => setCommentToDelete(item)}
-                                                        >
-                                                            {deletingCommentId === item.id ? (
-                                                                <ActivityIndicator size="small" color={palette.danger} />
-                                                            ) : (
-                                                                <Ionicons
-                                                                    name="trash-outline"
-                                                                    size={16}
-                                                                    color={palette.textMuted}
-                                                                />
-                                                            )}
-                                                        </TouchableOpacity>
-                                                    ) : null}
-                                                    {item.userId !== currentUser?.id ? (
-                                                        <TouchableOpacity
-                                                            style={styles.deleteButton}
-                                                            accessibilityRole="button"
-                                                            accessibilityLabel="Comment safety options"
-                                                            onPress={() => openCommentSafetyActions(item)}
-                                                        >
+                                                    <TouchableOpacity
+                                                        style={styles.deleteButton}
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel="Comment options"
+                                                        disabled={Boolean(deletingCommentId)}
+                                                        onPress={() => openCommentSafetyActions(item)}
+                                                    >
+                                                        {deletingCommentId === item.id ? (
+                                                            <ActivityIndicator size="small" color={palette.danger} />
+                                                        ) : (
                                                             <Ionicons
                                                                 name="ellipsis-horizontal"
                                                                 size={17}
                                                                 color={palette.textMuted}
                                                             />
-                                                        </TouchableOpacity>
-                                                    ) : null}
+                                                        )}
+                                                    </TouchableOpacity>
                                                 </View>
                                             </View>
                                             <Text style={styles.commentText}>{item.content}</Text>
@@ -450,12 +428,25 @@ export default function PostCommentsModal({
                                 initials={getInitials(currentUser?.username ?? "You")}
                                 size={34}
                             />
+                            {editingComment ? (
+                                <TouchableOpacity
+                                    style={styles.stopEditingButton}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Cancel comment editing"
+                                    onPress={() => {
+                                        setEditingComment(null);
+                                        setDraft("");
+                                    }}
+                                >
+                                    <Ionicons name="close" size={17} color={palette.textSecondary} />
+                                </TouchableOpacity>
+                            ) : null}
                             <View style={styles.inputWrap}>
                                 <TextInput
                                     style={styles.input}
                                     value={draft}
                                     onChangeText={setDraft}
-                                    placeholder="Add a comment..."
+                                    placeholder={editingComment ? "Edit your comment..." : "Add a comment..."}
                                     placeholderTextColor={palette.textMuted}
                                     multiline
                                     maxLength={500}
@@ -479,13 +470,48 @@ export default function PostCommentsModal({
                                 {submitting ? (
                                     <ActivityIndicator size="small" color={palette.onAccent} />
                                 ) : (
-                                    <Ionicons name="arrow-up" size={20} color={palette.onAccent} />
+                                <Ionicons name={editingComment ? "checkmark" : "arrow-up"} size={20} color={palette.onAccent} />
                                 )}
                             </TouchableOpacity>
                         </View>
                     </>
                 )}
             </SequencedBottomSheetModal>
+
+            <PostSafetyActionsModal
+                visible={Boolean(safetyComment)}
+                username={safetyComment?.username ?? "user"}
+                target="comment"
+                onClose={() => setSafetyComment(null)}
+                onEdit={
+                    safetyComment?.userId === currentUser?.id
+                        ? () => {
+                            if (!safetyComment) return;
+                            setEditingComment(safetyComment);
+                            setDraft(safetyComment.content);
+                        }
+                        : undefined
+                }
+                onDelete={
+                    safetyComment?.canDelete
+                        ? () => setCommentToDelete(safetyComment)
+                        : undefined
+                }
+                onReport={
+                    safetyComment?.userId !== currentUser?.id
+                        ? (reason) => {
+                            if (safetyComment) void submitCommentReport(safetyComment, reason);
+                        }
+                        : undefined
+                }
+                onBlock={
+                    safetyComment?.userId !== currentUser?.id
+                        ? () => {
+                            if (safetyComment) void blockCommentAuthor(safetyComment);
+                        }
+                        : undefined
+                }
+            />
 
             <TopToast
                 title={commentToDelete ? "Delete comment?" : undefined}
@@ -579,6 +605,7 @@ const styles = createThemedStyles((colors) => ({
         borderTopColor: colors.border,
         backgroundColor: colors.elevated,
     },
+    stopEditingButton: { width: 28, height: 34, alignItems: "center", justifyContent: "center" },
     inputWrap: {
         flex: 1,
         minHeight: 42,

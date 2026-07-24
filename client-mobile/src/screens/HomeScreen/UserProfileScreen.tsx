@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from "react";
 import {
-    Alert,
     Text,
     TouchableOpacity,
     View,
@@ -16,6 +15,7 @@ import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
+import PostSafetyActionsModal from "../../components/profile/PostSafetyActionsModal";
 import TopToast from "../../components/TopToast";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
@@ -111,6 +111,7 @@ export default function UserProfileScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [followPending, setFollowPending] = useState(false);
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
+    const [isSafetyModalVisible, setSafetyModalVisible] = useState(false);
     const hasLoadedProfileRef = useRef(false);
 
     const fetchProfile = useCallback(async (showLoading = !hasLoadedProfileRef.current) => {
@@ -186,53 +187,24 @@ export default function UserProfileScreen() {
         }
     };
 
-    const confirmBlockUser = () => {
+    const blockProfileUser = () => {
         if (!profile || profile.isOwnProfile) return;
-        Alert.alert(
-            `Block ${displayName}?`,
-            "This removes both follow relationships and hides future profile content.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Block",
-                    style: "destructive",
-                    onPress: () => {
-                        void (async () => {
-                            if (!token) return;
-                            try {
-                                await blockUser(token, profile.id);
-                                queryClient.removeQueries({ queryKey: queryKeys.posts });
-                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-                                void logAnalyticsEvent("user_blocked", { source: "profile" });
-                                navigation.goBack();
-                            } catch {
-                                setToastMsg("Could not block user.");
-                            }
-                        })();
-                    },
-                },
-            ]
-        );
+        void (async () => {
+            if (!token) return;
+            try {
+                await blockUser(token, profile.id);
+                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                void logAnalyticsEvent("user_blocked", { source: "profile" });
+                navigation.goBack();
+            } catch {
+                setToastMsg("Could not block user.");
+            }
+        })();
     };
 
     const openSafetyActions = () => {
-        Alert.alert("Profile options", `Choose an action for ${displayName}.`, [
-            {
-                text: "Report user",
-                onPress: () => Alert.alert(
-                    "Why are you reporting this account?",
-                    "Your report is private and will be reviewed by the moderation team.",
-                    [
-                        { text: "Spam", onPress: () => void submitUserReport("spam") },
-                        { text: "Harassment", onPress: () => void submitUserReport("harassment") },
-                        { text: "Other", onPress: () => void submitUserReport("other") },
-                    ],
-                    { cancelable: true }
-                ),
-            },
-            { text: "Block user", style: "destructive", onPress: confirmBlockUser },
-            { text: "Cancel", style: "cancel" },
-        ]);
+        setSafetyModalVisible(true);
     };
 
     const renderHeader = () => (
@@ -324,6 +296,14 @@ export default function UserProfileScreen() {
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
             {renderHeader()}
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+            <PostSafetyActionsModal
+                visible={isSafetyModalVisible}
+                username={displayName}
+                target="user"
+                onClose={() => setSafetyModalVisible(false)}
+                onReport={(reason) => void submitUserReport(reason)}
+                onBlock={blockProfileUser}
+            />
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
