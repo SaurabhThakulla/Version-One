@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 
 import { clearPersistedQueryCache } from "../lib/queryClient";
+import { cleanupLocalSession } from "../services/sessionCleanup";
 import type { UserRole } from "../types/user";
 
 const LEGACY_TOKEN_KEY = process.env.EXPO_PUBLIC_TOKEN_KEY?.trim() || "auth_token";
@@ -214,6 +215,26 @@ export const useAuthStore = create<AuthState>((set, get) => {
 	};
 
 	const clearAuth = async () => {
+		const currentSession = get();
+		// Drop the authenticated UI immediately. Device and server cleanup can
+		// continue without leaving an expired session visible to the user.
+		set({
+			accessToken: null,
+			refreshToken: null,
+			user: null,
+			token: null,
+			isHydrated: true,
+			pendingSignupOnboarding: false,
+		});
+		try {
+			await cleanupLocalSession({
+				userId: currentSession.user?.id ?? null,
+				accessToken: currentSession.accessToken,
+			});
+		} catch {
+			// Authentication must still be cleared if device cleanup is unavailable.
+		}
+
 		try {
 			await Promise.all([
 				deleteAccessTokenKeys(),

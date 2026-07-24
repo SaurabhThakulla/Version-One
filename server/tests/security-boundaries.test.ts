@@ -41,6 +41,8 @@ test("private posts are visible only to the owner, admins, or users followed by 
     assert.equal(canViewPostFromFacts({ ...base, viewerId: "author" }), true);
     assert.equal(canViewPostFromFacts({ ...base, viewerIsAdmin: true }), true);
     assert.equal(canViewPostFromFacts({ ...base, authorIsPrivate: false }), true);
+    assert.equal(canViewPostFromFacts({ ...base, authorIsPrivate: false, usersBlocked: true }), false);
+    assert.equal(canViewPostFromFacts({ ...base, viewerIsAdmin: true, usersBlocked: true }), true);
 });
 
 test("task mutations reject client-selected historical and future dates", () => {

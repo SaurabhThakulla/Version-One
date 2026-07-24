@@ -44,10 +44,16 @@ import {
 import { useAuthStore } from "../../store/authStore";
 import { useSavedPostsStore } from "../../store/savedPostsStore";
 import { colors } from "../../styling/theme";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useDebounce } from "../../hooks/useDebounce";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import type { RootStackParamList } from "../../types/types";
+import {
+    blockUser,
+    reportSafetyConcern,
+    type SafetyReportReason,
+} from "../../api/safety";
+import { logAnalyticsEvent } from "../../services/analytics";
+import PostSafetyActionsModal from "../../components/profile/PostSafetyActionsModal";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -343,13 +349,13 @@ export default function FeedScreen() {
     const pendingVoteIdsRef = React.useRef<Set<string>>(new Set());
     const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [safetyPost, setSafetyPost] = useState<Post | null>(null);
     const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const [feedMode, setFeedMode] = useState<PostFeed>("all");
     const postsQueryKey = queryKeys.postsFeed(feedMode);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
-    const { isFreeUser } = useAdEligibility();
 
     useEffect(() => {
         void hydrateSavedPosts(user?.id ?? null);
@@ -500,6 +506,10 @@ export default function FeedScreen() {
 
             if (response.success) {
                 setToastMsg("Post created successfully!");
+                void logAnalyticsEvent("community_post_created", {
+                    has_image: Boolean(image),
+                    tag: title.trim(),
+                });
                 // Backend create endpoint does not return the created post entity.
                 // Reconcile optimistic temp ids with server ids after success.
                 void refetch();
@@ -526,6 +536,44 @@ export default function FeedScreen() {
             userId: post.userId,
             username: post.username,
         });
+    };
+
+    const submitPostReport = async (post: Post, reason: SafetyReportReason) => {
+        if (!token) return;
+
+        try {
+            const response = await reportSafetyConcern(token, {
+                targetType: "post",
+                targetId: post.id,
+                reason,
+            });
+            setToastMsg(response.message || "Report submitted for review.");
+            void logAnalyticsEvent("safety_report_submitted", {
+                target_type: "post",
+                reason,
+            });
+        } catch (error) {
+            setToastMsg(error instanceof Error ? error.message : "Could not submit report.");
+        }
+    };
+
+    const blockPostAuthor = (post: Post) => {
+        void (async () => {
+            if (!token) return;
+            try {
+                await blockUser(token, post.userId);
+                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                setToastMsg(`${post.username} has been blocked.`);
+                void logAnalyticsEvent("user_blocked", { source: "feed" });
+            } catch (error) {
+                setToastMsg(error instanceof Error ? error.message : "Could not block user.");
+            }
+        })();
+    };
+
+    const openPostSafetyActions = (post: Post) => {
+        setSafetyPost(post);
     };
 
     const openStoryProfile = useCallback((story: StreakStory) => {
@@ -596,6 +644,11 @@ export default function FeedScreen() {
             return;
         }
 
+        if (postToVote.userId === user?.id) {
+            setToastMsg("You cannot vote on your own post");
+            return;
+        }
+
         if (postId.startsWith("temp-")) {
             setToastMsg("Post is still syncing. Try again in a moment.");
             return;
@@ -629,6 +682,11 @@ export default function FeedScreen() {
                     setToastMsg(response.message || "Failed to vote");
                     return;
                 }
+
+                void logAnalyticsEvent("post_vote_changed", {
+                    voted: response.userVoted ?? !postToVote.userVoted,
+                    feed: feedMode,
+                });
 
                 void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 
@@ -807,7 +865,7 @@ export default function FeedScreen() {
     );
 
     const renderPostItem = ({ item, index }: ListRenderItemInfo<Post>) => {
-        const shouldShowNativeAd = isFreeUser && (index + 1) % 6 === 0;
+        const shouldShowNativeAd = (index + 1) % 6 === 0;
 
         return (
             <View style={styles.feedItem}>
@@ -815,6 +873,7 @@ export default function FeedScreen() {
                     post={item}
                     initials={getInitials(item.username)}
                     onAuthorPress={() => openProfile(item)}
+                    onMore={item.userId !== user?.id ? () => openPostSafetyActions(item) : undefined}
                     onToggleSaved={(saved) =>
                         setToastMsg(saved ? "Saved to your collection" : "Removed from saved")
                     }
@@ -828,7 +887,7 @@ export default function FeedScreen() {
                 />
                 {shouldShowNativeAd ? (
                     <View style={styles.nativeAdWrap}>
-                        <NativeAdCard enabled={isFreeUser} />
+                        <NativeAdCard enabled />
                     </View>
                 ) : null}
             </View>
@@ -880,6 +939,13 @@ export default function FeedScreen() {
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+            <PostSafetyActionsModal
+                visible={Boolean(safetyPost)}
+                username={safetyPost?.username ?? "user"}
+                onClose={() => setSafetyPost(null)}
+                onReport={(reason) => { if (safetyPost) void submitPostReport(safetyPost, reason); }}
+                onBlock={() => { if (safetyPost) blockPostAuthor(safetyPost); }}
+            />
             <FlatList
                 data={visiblePosts}
                 keyExtractor={(post) => post.id}

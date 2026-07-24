@@ -17,6 +17,12 @@ import {
 import { buildPostVisibilityCondition } from "../services/post-visibility.service.js";
 import { POST_VOTE_AURA_AMOUNT } from "../constants/aura.js";
 import { getPostCommentCountSql } from "../services/post-comments.service.js";
+import {
+    decodePostsFeedCursor,
+    encodePostsFeedCursor,
+    POSTS_FEED_SCORE_BASELINE,
+} from "../services/posts-feed.service.js";
+import { buildUserSafetyVisibilityCondition } from "../services/user-safety.service.js";
 
 
 export const PostsRouter = express.Router();
@@ -491,7 +497,12 @@ PostsRouter.get("/streak-stories", async (req: Request<Record<string, never>, un
             .innerJoin(streakSummary, eq(users.id, streakSummary.userId))
             .leftJoin(userProfile, eq(users.id, userProfile.userId))
             .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
-            .where(sql`${streakSummary.currentStreak} > 0`)
+            .where(and(
+                sql`${streakSummary.currentStreak} > 0`,
+                req.userId!.role === "admin"
+                    ? undefined
+                    : buildUserSafetyVisibilityCondition(req.userId!.id, users.id)
+            ))
             .orderBy(sql`md5(${users.id}::text || ${seed})`)
             .offset(offset)
             .limit(limit + 1);
@@ -536,13 +547,18 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
         const currentUserId = req.userId!.id;
         const parsedLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : Number.NaN;
         const limit = Math.min(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 20, 100);
-        const parsedCursor = req.query.cursor ? Number.parseFloat(req.query.cursor) : Number.NaN;
-        const cursorScore = Number.isFinite(parsedCursor) ? parsedCursor : null;
+        const requestedCursor = req.query.cursor?.trim();
+        const cursor = requestedCursor ? decodePostsFeedCursor(requestedCursor) : null;
+        if (requestedCursor && !cursor) {
+            return res.status(400).json({ success: false, message: "Invalid feed cursor" });
+        }
         const feed = req.query.feed === "following" ? "following" : "all";
+        const snapshotAt = cursor?.snapshotAt ?? new Date();
 
         const scoreExpr = sql<number>`
-            ${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5)
-        `;
+            (${posts.votes} + ${POSTS_FEED_SCORE_BASELINE})::float /
+            POWER(EXTRACT(EPOCH FROM (${snapshotAt}::timestamptz - ${posts.createdAt})) / 3600 + 2, 1.5)
+        `.mapWith(Number);
 
         const postList = await db
             .select({
@@ -587,8 +603,15 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
             )
             .where(
                 and(
-                    cursorScore !== null
-                        ? sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) < ${cursorScore}`
+                    sql`${posts.createdAt} <= ${snapshotAt}`,
+                    cursor
+                        ? sql`(
+                            ${scoreExpr} < ${cursor.score}
+                            OR (
+                                ${scoreExpr} = ${cursor.score}
+                                AND ${posts.id} < ${cursor.id}
+                            )
+                        )`
                         : undefined,
                     buildPostVisibilityCondition(
                         currentUserId,
@@ -608,7 +631,8 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
                 )
             )
             .orderBy(
-                sql`${posts.votes}::float / POWER(EXTRACT(EPOCH FROM (NOW() - ${posts.createdAt})) / 3600 + 2, 1.5) DESC`
+                desc(scoreExpr),
+                desc(posts.id)
             )
             .limit(limit + 1);
 
@@ -647,8 +671,13 @@ PostsRouter.get("/get-posts", async (req: Request<Record<string, never>, unknown
             };
         });
 
-        const nextCursor = hasNextPage
-            ? pagePosts[pagePosts.length - 1]!.score
+        const lastPost = pagePosts[pagePosts.length - 1];
+        const nextCursor = hasNextPage && lastPost
+            ? encodePostsFeedCursor({
+                snapshotAt,
+                score: lastPost.score,
+                id: lastPost.id,
+            })
             : null;
 
         return res.status(200).json({

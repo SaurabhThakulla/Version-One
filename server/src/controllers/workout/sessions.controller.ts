@@ -15,6 +15,7 @@ import {
     workoutSessionExercises,
     workoutSessions,
     workoutSessionSets,
+    workoutSplits,
 } from "../../db/workout.schema.js";
 import {
     workoutSessionFinishSchema,
@@ -35,6 +36,7 @@ import {
     toDateKey,
     toDecimalString,
     toNumber,
+    TEMPORARY_WORKOUT_DESCRIPTION,
 } from "./workout.service.js";
 import type { SnapshotExercise } from "./workout.service.js";
 import { claimMutation } from "../../utils/idempotency.js";
@@ -543,6 +545,15 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 userId,
                 workoutDate
             );
+
+            // Empty workouts use a real split while logging so all existing
+            // exercise/set validation remains intact. Remove that one-time
+            // plan after its completed snapshot has been safely stored.
+            if (split?.description === TEMPORARY_WORKOUT_DESCRIPTION) {
+                await tx
+                    .delete(workoutSplits)
+                    .where(and(eq(workoutSplits.id, split.id), eq(workoutSplits.userId, userId)));
+            }
 
             return { session, xpReward, replayed: false };
         });

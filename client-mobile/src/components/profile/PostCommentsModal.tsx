@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     FlatList,
     Text,
     TextInput,
@@ -29,6 +30,12 @@ import TopToast from "../TopToast";
 import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 import PremiumVerificationTick from "../ui/PremiumVerificationTick";
 import AvatarWithFrame from "./AvatarWithFrame";
+import {
+    blockUser,
+    reportSafetyConcern,
+    type SafetyReportReason,
+} from "../../api/safety";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 type Props = {
     visible: boolean;
@@ -102,6 +109,7 @@ export default function PostCommentsModal({
     const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
     const [commentToDelete, setCommentToDelete] = useState<PostComment | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [safetyMessage, setSafetyMessage] = useState<string | null>(null);
     const commentsQueryKey = queryKeys.postComments(postId);
 
     const commentsQuery = useInfiniteQuery({
@@ -214,6 +222,76 @@ export default function PostCommentsModal({
         }, 280);
     };
 
+    const submitCommentReport = async (
+        comment: PostComment,
+        reason: SafetyReportReason
+    ) => {
+        if (!token) return;
+        try {
+            const response = await reportSafetyConcern(token, {
+                targetType: "comment",
+                targetId: comment.id,
+                reason,
+            });
+            setSafetyMessage(response.message || "Report submitted for review.");
+            void logAnalyticsEvent("safety_report_submitted", {
+                target_type: "comment",
+                reason,
+            });
+        } catch (error) {
+            setSafetyMessage(getCommentErrorMessage(error, "Could not submit report."));
+        }
+    };
+
+    const confirmBlockCommentAuthor = (comment: PostComment) => {
+        Alert.alert(
+            `Block ${comment.username}?`,
+            "This removes both follow relationships and hides future posts and comments.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Block",
+                    style: "destructive",
+                    onPress: () => {
+                        void (async () => {
+                            if (!token) return;
+                            try {
+                                await blockUser(token, comment.userId);
+                                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                                setSafetyMessage(`${comment.username} has been blocked.`);
+                                void logAnalyticsEvent("user_blocked", { source: "comments" });
+                                onClose();
+                            } catch (error) {
+                                setSafetyMessage(getCommentErrorMessage(error, "Could not block user."));
+                            }
+                        })();
+                    },
+                },
+            ]
+        );
+    };
+
+    const openCommentSafetyActions = (comment: PostComment) => {
+        Alert.alert("Comment options", `Choose an action for ${comment.username}.`, [
+            {
+                text: "Report comment",
+                onPress: () => Alert.alert(
+                    "Why are you reporting this?",
+                    "Your report is private and will be reviewed by the moderation team.",
+                    [
+                        { text: "Spam", onPress: () => void submitCommentReport(comment, "spam") },
+                        { text: "Harassment", onPress: () => void submitCommentReport(comment, "harassment") },
+                        { text: "Other", onPress: () => void submitCommentReport(comment, "other") },
+                    ],
+                    { cancelable: true }
+                ),
+            },
+            { text: "Block user", style: "destructive", onPress: () => confirmBlockCommentAuthor(comment) },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
     return (
         <>
             <SequencedBottomSheetModal
@@ -296,25 +374,41 @@ export default function PostCommentsModal({
                                                         {formatRelativeTime(item.createdAt)}
                                                     </Text>
                                                 </TouchableOpacity>
-                                                {item.canDelete ? (
-                                                    <TouchableOpacity
-                                                        style={styles.deleteButton}
-                                                        accessibilityRole="button"
-                                                        accessibilityLabel="Delete comment"
-                                                        disabled={Boolean(deletingCommentId)}
-                                                        onPress={() => setCommentToDelete(item)}
-                                                    >
-                                                        {deletingCommentId === item.id ? (
-                                                            <ActivityIndicator size="small" color={palette.danger} />
-                                                        ) : (
+                                                <View style={styles.commentActions}>
+                                                    {item.canDelete ? (
+                                                        <TouchableOpacity
+                                                            style={styles.deleteButton}
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel="Delete comment"
+                                                            disabled={Boolean(deletingCommentId)}
+                                                            onPress={() => setCommentToDelete(item)}
+                                                        >
+                                                            {deletingCommentId === item.id ? (
+                                                                <ActivityIndicator size="small" color={palette.danger} />
+                                                            ) : (
+                                                                <Ionicons
+                                                                    name="trash-outline"
+                                                                    size={16}
+                                                                    color={palette.textMuted}
+                                                                />
+                                                            )}
+                                                        </TouchableOpacity>
+                                                    ) : null}
+                                                    {item.userId !== currentUser?.id ? (
+                                                        <TouchableOpacity
+                                                            style={styles.deleteButton}
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel="Comment safety options"
+                                                            onPress={() => openCommentSafetyActions(item)}
+                                                        >
                                                             <Ionicons
-                                                                name="trash-outline"
-                                                                size={16}
+                                                                name="ellipsis-horizontal"
+                                                                size={17}
                                                                 color={palette.textMuted}
                                                             />
-                                                        )}
-                                                    </TouchableOpacity>
-                                                ) : null}
+                                                        </TouchableOpacity>
+                                                    ) : null}
+                                                </View>
                                             </View>
                                             <Text style={styles.commentText}>{item.content}</Text>
                                         </View>
@@ -395,8 +489,11 @@ export default function PostCommentsModal({
 
             <TopToast
                 title={commentToDelete ? "Delete comment?" : undefined}
-                message={commentToDelete ? "This comment will be removed permanently." : null}
-                onHide={() => setCommentToDelete(null)}
+                message={commentToDelete ? "This comment will be removed permanently." : safetyMessage}
+                onHide={() => {
+                    setCommentToDelete(null);
+                    setSafetyMessage(null);
+                }}
                 actions={commentToDelete ? [
                     {
                         label: "Cancel",
@@ -466,6 +563,7 @@ const styles = createThemedStyles((colors) => ({
     username: { flexShrink: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
     timeLabel: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
     deleteButton: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+    commentActions: { flexDirection: "row", alignItems: "center" },
     commentText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, paddingRight: 6 },
     emptyState: { flex: 1, alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 28 },
     emptyTitle: { color: colors.text, fontFamily: fonts.heading, fontSize: 15 },

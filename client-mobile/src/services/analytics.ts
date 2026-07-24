@@ -66,3 +66,16 @@ export async function setAnalyticsUserId(userId: string | null) {
         // Treat unavailable analytics as a no-op.
     }
 }
+
+export async function setAnalyticsUserProperties(
+    properties: Record<string, string | null>
+) {
+    const analytics = getAnalyticsInstance();
+    if (!analytics) return;
+
+    try {
+        await analytics.setUserProperties(properties);
+    } catch {
+        // Analytics must remain best-effort on unsupported native builds.
+    }
+}

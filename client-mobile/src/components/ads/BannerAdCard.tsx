@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
-import { getGoogleMobileAdsModule } from "../../lib/googleMobileAds";
+import { getGoogleMobileAdsModule, isExpoGo } from "../../lib/googleMobileAds";
 import { colors, fonts, radii } from "../../styling/theme";
 
 type BannerAdCardProps = {
@@ -14,6 +14,18 @@ type BannerAdCardProps = {
 export default function BannerAdCard({ enabled, unitId = AD_UNIT_IDS.banner }: BannerAdCardProps) {
     const [hasFailed, setHasFailed] = useState(false);
     const googleMobileAds = getGoogleMobileAdsModule();
+
+    if (enabled && isExpoGo()) {
+        return (
+            <View style={styles.card}>
+                <Text style={styles.label}>Sponsored · Expo preview</Text>
+                <View style={styles.preview}>
+                    <Text style={styles.previewTitle}>Banner ad</Text>
+                    <Text style={styles.previewText}>Real AdMob content appears in a development or production build.</Text>
+                </View>
+            </View>
+        );
+    }
 
     function handleAdFailed(error: Error) {
         setHasFailed(true);
@@ -74,4 +86,7 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         overflow: "hidden",
     },
+    preview: { minHeight: 64, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted },
+    previewTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
+    previewText: { marginTop: 3, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10, textAlign: "center" },
 }));

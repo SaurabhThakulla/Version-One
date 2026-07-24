@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import {
+    Alert,
     Text,
     TouchableOpacity,
     View,
@@ -24,6 +25,12 @@ import { DetailChartCard } from "./ProfileScreen";
 import { followUser, unfollowUser, type FollowKind } from "../../api/follows";
 import { queryClient } from "../../lib/queryClient";
 import { queryKeys } from "../../hooks/queries/queryKeys";
+import {
+    blockUser,
+    reportSafetyConcern,
+    type SafetyReportReason,
+} from "../../api/safety";
+import { logAnalyticsEvent } from "../../services/analytics";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
@@ -161,6 +168,73 @@ export default function UserProfileScreen() {
         }
     };
 
+    const submitUserReport = async (reason: SafetyReportReason) => {
+        if (!token || !profile || profile.isOwnProfile) return;
+        try {
+            const response = await reportSafetyConcern(token, {
+                targetType: "user",
+                targetId: profile.id,
+                reason,
+            });
+            setToastMsg(response.message || "Report submitted for review.");
+            void logAnalyticsEvent("safety_report_submitted", {
+                target_type: "user",
+                reason,
+            });
+        } catch {
+            setToastMsg("Could not submit report.");
+        }
+    };
+
+    const confirmBlockUser = () => {
+        if (!profile || profile.isOwnProfile) return;
+        Alert.alert(
+            `Block ${displayName}?`,
+            "This removes both follow relationships and hides future profile content.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Block",
+                    style: "destructive",
+                    onPress: () => {
+                        void (async () => {
+                            if (!token) return;
+                            try {
+                                await blockUser(token, profile.id);
+                                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                                void logAnalyticsEvent("user_blocked", { source: "profile" });
+                                navigation.goBack();
+                            } catch {
+                                setToastMsg("Could not block user.");
+                            }
+                        })();
+                    },
+                },
+            ]
+        );
+    };
+
+    const openSafetyActions = () => {
+        Alert.alert("Profile options", `Choose an action for ${displayName}.`, [
+            {
+                text: "Report user",
+                onPress: () => Alert.alert(
+                    "Why are you reporting this account?",
+                    "Your report is private and will be reviewed by the moderation team.",
+                    [
+                        { text: "Spam", onPress: () => void submitUserReport("spam") },
+                        { text: "Harassment", onPress: () => void submitUserReport("harassment") },
+                        { text: "Other", onPress: () => void submitUserReport("other") },
+                    ],
+                    { cancelable: true }
+                ),
+            },
+            { text: "Block user", style: "destructive", onPress: confirmBlockUser },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+
     const renderHeader = () => (
         <View style={styles.topBar}>
             <TouchableOpacity
@@ -174,7 +248,18 @@ export default function UserProfileScreen() {
             <Text style={styles.topBarTitle} numberOfLines={1}>
                 {displayName}
             </Text>
-            <View style={styles.backButton} />
+            {profile && !profile.isOwnProfile ? (
+                <TouchableOpacity
+                    style={styles.backButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Profile safety options"
+                    onPress={openSafetyActions}
+                >
+                    <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+                </TouchableOpacity>
+            ) : (
+                <View style={styles.backButton} />
+            )}
         </View>
     );
 

@@ -59,7 +59,14 @@ import {
     startAuraReminderNotification,
     stopAuraReminderNotification,
 } from "../../services/notifications/auraReminderNotification";
+import {
+    disableAuraPushNotifications,
+    enableAuraPushNotifications,
+    getAuraPushOptIn,
+} from "../../services/notifications/auraPushNotifications";
+import { logAnalyticsEvent } from "../../services/analytics";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsView = "settings" | "activity";
@@ -112,6 +119,8 @@ export default function SettingsScreen() {
     const [isRemoveAvatarConfirmationVisible, setIsRemoveAvatarConfirmationVisible] = useState(false);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
+    const [isBlockedUsersVisible, setIsBlockedUsersVisible] = useState(false);
+    const [unblockingUserId, setUnblockingUserId] = useState<string | null>(null);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [profileBannerDraftId, setProfileBannerDraftId] = useState<string | null | undefined>(undefined);
@@ -119,6 +128,8 @@ export default function SettingsScreen() {
     const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
+    const [isPushUpdatesEnabled, setIsPushUpdatesEnabled] = useState(false);
+    const [isPushUpdatesUpdating, setIsPushUpdatesUpdating] = useState(false);
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
     const [editTitle, setEditTitle] = useState("");
@@ -142,6 +153,12 @@ export default function SettingsScreen() {
             return getMyPosts(token);
         },
     });
+    const blockedUsersQuery = useQuery({
+        queryKey: ["safety", "blocked-users"] as const,
+        enabled: Boolean(token && isBlockedUsersVisible),
+        queryFn: () => getBlockedUsers(token!),
+        refetchOnMount: "always",
+    });
 
     useEffect(() => {
         if (typeof profile?.isPrivate === "boolean") {
@@ -158,10 +175,14 @@ export default function SettingsScreen() {
 
         const loadAuraReminderStatus = async () => {
             setIsAuraReminderLoading(true);
-            const isEnabled = await getAuraReminderStatus();
+            const [isEnabled, pushOptIn] = await Promise.all([
+                getAuraReminderStatus(),
+                getAuraPushOptIn(),
+            ]);
 
             if (isMounted) {
                 setIsAuraReminderEnabled(isEnabled);
+                setIsPushUpdatesEnabled(pushOptIn);
                 setIsAuraReminderLoading(false);
             }
         };
@@ -315,18 +336,58 @@ export default function SettingsScreen() {
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
                 setToastMsg("Aurax.Fit reminders enabled.");
+                void logAnalyticsEvent("notification_preference_changed", {
+                    notification_type: "daily_coaching",
+                    enabled: true,
+                });
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
             setToastMsg("Aurax.Fit reminders disabled.");
+            void logAnalyticsEvent("notification_preference_changed", {
+                notification_type: "daily_coaching",
+                enabled: false,
+            });
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
             setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
+        }
+    };
+
+    const handlePushUpdatesToggle = async (shouldEnable: boolean) => {
+        if (isPushUpdatesUpdating) return;
+        setIsPushUpdatesUpdating(true);
+
+        try {
+            if (shouldEnable) {
+                const enabled = await enableAuraPushNotifications();
+                setIsPushUpdatesEnabled(enabled);
+                setToastMsg(
+                    enabled
+                        ? "Community and product updates enabled."
+                        : "Allow notifications in device settings to enable updates."
+                );
+                if (!enabled) return;
+            } else {
+                await disableAuraPushNotifications();
+                setIsPushUpdatesEnabled(false);
+                setToastMsg("Community and product updates disabled.");
+            }
+
+            void logAnalyticsEvent("notification_preference_changed", {
+                notification_type: "community_updates",
+                enabled: shouldEnable,
+            });
+        } catch {
+            setIsPushUpdatesEnabled(await getAuraPushOptIn());
+            setToastMsg("Could not update notification preference. Please try again.");
+        } finally {
+            setIsPushUpdatesUpdating(false);
         }
     };
 
@@ -357,6 +418,21 @@ export default function SettingsScreen() {
         } catch {
             setIsPrivateAccount(!shouldBePrivate);
             setToastMsg("Could not update privacy. Please try again.");
+        }
+    };
+
+    const handleUnblockUser = async (userId: string) => {
+        if (!token || unblockingUserId) return;
+        setUnblockingUserId(userId);
+        try {
+            const response = await unblockUser(token, userId);
+            setToastMsg(response.message || "User unblocked.");
+            await blockedUsersQuery.refetch();
+            void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
+        } catch (error) {
+            setToastMsg(getMutationMessage(error, "Could not unblock user."));
+        } finally {
+            setUnblockingUserId(null);
         }
     };
 
@@ -611,12 +687,16 @@ export default function SettingsScreen() {
     const showAuraReminderSetting = matchesSettingsSearch(
         "notifications",
         "aura reminder",
-        "progress reminders"
+        "progress reminders",
+        "community updates",
+        "product updates"
     );
     const showPrivateAccountSetting = matchesSettingsSearch(
         "who can see your content",
         "private account",
-        "privacy"
+        "privacy",
+        "blocked accounts",
+        "unblock"
     );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
@@ -830,10 +910,10 @@ export default function SettingsScreen() {
                                         </View>
                                         <View style={styles.settingsActionCopy}>
                                             <Text style={styles.settingsActionTitle}>
-                                                Aurax.Fit reminder
+                                                Daily progress reminder
                                             </Text>
                                             <Text style={styles.settingsActionSubtitle}>
-                                                Get progress reminders every 3 hours.
+                                                One evening check-in, plus a comeback reminder after a week away.
                                             </Text>
                                             {isAuraReminderEnabled ? (
                                                 <TouchableOpacity
@@ -865,6 +945,41 @@ export default function SettingsScreen() {
                                             }}
                                             thumbColor={
                                                 isAuraReminderEnabled
+                                                    ? colors.accent
+                                                    : colors.textMuted
+                                            }
+                                            ios_backgroundColor={colors.inactive}
+                                        />
+                                    </View>
+                                    <View style={styles.settingsAction}>
+                                        <View style={styles.settingsActionIcon}>
+                                            <Ionicons
+                                                name="megaphone-outline"
+                                                size={22}
+                                                color={colors.text}
+                                            />
+                                        </View>
+                                        <View style={styles.settingsActionCopy}>
+                                            <Text style={styles.settingsActionTitle}>
+                                                Community and product updates
+                                            </Text>
+                                            <Text style={styles.settingsActionSubtitle}>
+                                                Optional announcements and social updates. You can turn these off anytime.
+                                            </Text>
+                                        </View>
+                                        <Switch
+                                            accessibilityLabel="Community and product updates"
+                                            disabled={isAuraReminderLoading || isPushUpdatesUpdating}
+                                            value={isPushUpdatesEnabled}
+                                            onValueChange={(value) => {
+                                                void handlePushUpdatesToggle(value);
+                                            }}
+                                            trackColor={{
+                                                false: colors.inactive,
+                                                true: colors.accentBorder,
+                                            }}
+                                            thumbColor={
+                                                isPushUpdatesEnabled
                                                     ? colors.accent
                                                     : colors.textMuted
                                             }
@@ -910,6 +1025,24 @@ export default function SettingsScreen() {
                                             ios_backgroundColor={colors.inactive}
                                         />
                                     </View>
+                                    <TouchableOpacity
+                                        style={styles.settingsAction}
+                                        activeOpacity={0.82}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Manage blocked accounts"
+                                        onPress={() => setIsBlockedUsersVisible(true)}
+                                    >
+                                        <View style={styles.settingsActionIcon}>
+                                            <Ionicons name="ban-outline" size={22} color={colors.text} />
+                                        </View>
+                                        <View style={styles.settingsActionCopy}>
+                                            <Text style={styles.settingsActionTitle}>Blocked accounts</Text>
+                                            <Text style={styles.settingsActionSubtitle}>
+                                                Review or unblock people you have blocked.
+                                            </Text>
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                                    </TouchableOpacity>
                                 </>
                             ) : null}
 
@@ -1140,6 +1273,78 @@ export default function SettingsScreen() {
                     )}
                 </ScrollView>
             </View>
+
+            <Modal
+                visible={isBlockedUsersVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setIsBlockedUsersVisible(false)}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View style={[styles.editModalCard, { maxHeight: "75%" }]}>
+                        <View style={styles.settingsSheetHeader}>
+                            <View style={styles.settingsActionCopy}>
+                                <Text style={styles.editModalTitle}>Blocked accounts</Text>
+                                <Text style={styles.settingsActionSubtitle}>
+                                    Blocked people cannot view or interact with your profile content.
+                                </Text>
+                            </View>
+                            <TouchableOpacity
+                                style={styles.settingsHeaderBackButton}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close blocked accounts"
+                                onPress={() => setIsBlockedUsersVisible(false)}
+                            >
+                                <Ionicons name="close" size={22} color={colors.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {blockedUsersQuery.isLoading ? (
+                            <ActivityIndicator style={{ marginVertical: 28 }} color={colors.accent} />
+                        ) : blockedUsersQuery.isError ? (
+                            <View style={{ paddingVertical: 24 }}>
+                                <Text style={styles.emptyText}>Could not load blocked accounts.</Text>
+                                <TouchableOpacity
+                                    style={[styles.cancelEditButton, { flex: 0, minHeight: 40 }]}
+                                    onPress={() => void blockedUsersQuery.refetch()}
+                                >
+                                    <Text style={styles.cancelEditText}>Try again</Text>
+                                </TouchableOpacity>
+                            </View>
+                        ) : (blockedUsersQuery.data?.users.length ?? 0) === 0 ? (
+                            <Text style={[styles.emptyText, { paddingVertical: 28 }]}>No blocked accounts</Text>
+                        ) : (
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                {blockedUsersQuery.data?.users.map((blockedUser) => (
+                                    <View key={blockedUser.userId} style={styles.settingsAction}>
+                                        <AvatarWithFrame
+                                            avatarUrl={blockedUser.avatarUrl}
+                                            frame={blockedUser.activeFrame}
+                                            initials={getInitials(blockedUser.username)}
+                                            size={40}
+                                        />
+                                        <View style={styles.settingsActionCopy}>
+                                            <Text style={styles.settingsActionTitle}>{blockedUser.username}</Text>
+                                            <Text style={styles.settingsActionSubtitle}>Blocked</Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            style={[styles.cancelEditButton, { flex: 0, minHeight: 38 }]}
+                                            disabled={Boolean(unblockingUserId)}
+                                            onPress={() => void handleUnblockUser(blockedUser.userId)}
+                                        >
+                                            {unblockingUserId === blockedUser.userId ? (
+                                                <ActivityIndicator size="small" color={colors.accent} />
+                                            ) : (
+                                                <Text style={styles.cancelEditText}>Unblock</Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        )}
+                    </View>
+                </View>
+            </Modal>
 
             <Modal
                 visible={!!editingPost}

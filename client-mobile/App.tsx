@@ -44,12 +44,17 @@ import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
-import { registerAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
+import { syncAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
 import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
 import { useToastStore } from "./src/store/toastStore";
-import { logAnalyticsScreen } from "./src/services/analytics";
+import {
+  logAnalyticsEvent,
+  logAnalyticsScreen,
+  setAnalyticsUserId,
+  setAnalyticsUserProperties,
+} from "./src/services/analytics";
 import "./src/config/accessibilityText";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -105,6 +110,10 @@ function App() {
     }
 
     pendingReminderAction.current = null;
+    void logAnalyticsEvent("notification_opened", {
+      notification_type: "daily_coaching",
+      action,
+    });
 
     if (action !== "view-steps") {
       if (action === "add-water") {
@@ -133,6 +142,16 @@ function App() {
 
     navigationRef.navigate("StepCounterScreen");
   }, [token, user?.id]);
+
+  useEffect(() => {
+    void setAnalyticsUserId(user?.id ?? null);
+    if (user?.id) {
+      void setAnalyticsUserProperties({
+        membership_role: user.role ?? "freemium",
+        onboarding_pending: pendingSignupOnboarding ? "true" : "false",
+      });
+    }
+  }, [pendingSignupOnboarding, user?.id, user?.role]);
 
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
@@ -191,14 +210,14 @@ function App() {
     }
   }, [resetActiveWorkout, token]);
 
-  // Register this device for push once per session; the server upsert is
-  // idempotent and we stop retrying after the first success.
+  // Re-register only after the user has explicitly opted in from Settings.
+  // This sync path never displays the OS permission prompt.
   const ensurePushRegistration = useCallback(async () => {
     if (!token || pushRegisteredRef.current) {
       return;
     }
 
-    const registeredToken = await registerAuraPushNotifications();
+    const registeredToken = await syncAuraPushNotifications();
     if (registeredToken) {
       pushRegisteredRef.current = true;
     }
