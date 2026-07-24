@@ -48,7 +48,7 @@ function Action({ icon, label, destructive = false, onPress }: { icon: keyof typ
 }
 
 const styles = createThemedStyles((colors) => ({
-    backdrop: { flex: 1, justifyContent: "flex-end", padding: 16, backgroundColor: "rgba(0,0,0,0.55)" },
+    backdrop: { flex: 1, justifyContent: "center", padding: 16, backgroundColor: "rgba(0,0,0,0.55)" },
     card: { padding: 18, paddingBottom: 22, gap: 18, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.homeCardSurface },
     header: { flexDirection: "row", alignItems: "flex-start", gap: 12 }, titleWrap: { flex: 1, gap: 5 },
     title: { color: colors.text, fontFamily: fonts.heading, fontSize: 20 }, description: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
