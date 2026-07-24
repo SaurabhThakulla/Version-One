@@ -29,7 +29,6 @@ import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboard
 import { useHomeSummaryQuery } from "../../hooks/queries/useHomeSummaryQuery";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
@@ -361,7 +360,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.accessToken);
-    const { isFreeUser } = useAdEligibility();
     const todayDate = getLocalDateKey();
     const homeSummaryQuery = useHomeSummaryQuery(todayDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
@@ -941,24 +939,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </TouchableOpacity>
                 </ScrollView>
 
-                {isFreeUser ? (
-                    <BannerAdCard enabled={isFreeUser} />
-                ) : (
-                <View style={styles.qrCard}>
-                    <View style={styles.qrIconBox}>
-                        <Ionicons name="scan-outline" size={24} color={colors.accent} />
-                    </View>
-
-                    <View style={styles.qrCopy}>
-                        <Text style={styles.qrTitle}>QR Check-in</Text>
-                        <Text style={styles.qrSubtitle}>
-                            Scan your gym or meal QR to auto-log tasks.
-                        </Text>
-                    </View>
-
-                    <ActionButton title="Scan Now" variant="accent" />
-                </View>
-                )}
+                <BannerAdCard enabled />
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>

@@ -10,7 +10,6 @@ import {
     Easing,
     RefreshControl,
     FlatList,
-    Alert,
     type ListRenderItemInfo,
 } from "react-native";
 import {
@@ -45,7 +44,6 @@ import {
 import { useAuthStore } from "../../store/authStore";
 import { useSavedPostsStore } from "../../store/savedPostsStore";
 import { colors } from "../../styling/theme";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useDebounce } from "../../hooks/useDebounce";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import type { RootStackParamList } from "../../types/types";
@@ -55,6 +53,7 @@ import {
     type SafetyReportReason,
 } from "../../api/safety";
 import { logAnalyticsEvent } from "../../services/analytics";
+import PostSafetyActionsModal from "../../components/profile/PostSafetyActionsModal";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -350,13 +349,13 @@ export default function FeedScreen() {
     const pendingVoteIdsRef = React.useRef<Set<string>>(new Set());
     const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
+    const [safetyPost, setSafetyPost] = useState<Post | null>(null);
     const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const [feedMode, setFeedMode] = useState<PostFeed>("all");
     const postsQueryKey = queryKeys.postsFeed(feedMode);
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const hydrateSavedPosts = useSavedPostsStore((state) => state.hydrate);
-    const { isFreeUser } = useAdEligibility();
 
     useEffect(() => {
         void hydrateSavedPosts(user?.id ?? null);
@@ -558,52 +557,23 @@ export default function FeedScreen() {
         }
     };
 
-    const confirmBlockAuthor = (post: Post) => {
-        Alert.alert(
-            `Block ${post.username}?`,
-            "You will no longer see each other's posts, comments, profiles, or follows.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Block",
-                    style: "destructive",
-                    onPress: () => {
-                        void (async () => {
-                            if (!token) return;
-                            try {
-                                await blockUser(token, post.userId);
-                                queryClient.removeQueries({ queryKey: queryKeys.posts });
-                                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-                                setToastMsg(`${post.username} has been blocked.`);
-                                void logAnalyticsEvent("user_blocked", { source: "feed" });
-                            } catch (error) {
-                                setToastMsg(error instanceof Error ? error.message : "Could not block user.");
-                            }
-                        })();
-                    },
-                },
-            ]
-        );
+    const blockPostAuthor = (post: Post) => {
+        void (async () => {
+            if (!token) return;
+            try {
+                await blockUser(token, post.userId);
+                queryClient.removeQueries({ queryKey: queryKeys.posts });
+                void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+                setToastMsg(`${post.username} has been blocked.`);
+                void logAnalyticsEvent("user_blocked", { source: "feed" });
+            } catch (error) {
+                setToastMsg(error instanceof Error ? error.message : "Could not block user.");
+            }
+        })();
     };
 
     const openPostSafetyActions = (post: Post) => {
-        Alert.alert("Post options", `Choose an action for ${post.username}'s post.`, [
-            {
-                text: "Report post",
-                onPress: () => Alert.alert(
-                    "Why are you reporting this?",
-                    "Your report is private and will be reviewed by the moderation team.",
-                    [
-                        { text: "Spam", onPress: () => void submitPostReport(post, "spam") },
-                        { text: "Harassment", onPress: () => void submitPostReport(post, "harassment") },
-                        { text: "Other", onPress: () => void submitPostReport(post, "other") },
-                    ],
-                    { cancelable: true }
-                ),
-            },
-            { text: "Block user", style: "destructive", onPress: () => confirmBlockAuthor(post) },
-            { text: "Cancel", style: "cancel" },
-        ]);
+        setSafetyPost(post);
     };
 
     const openStoryProfile = useCallback((story: StreakStory) => {
@@ -890,7 +860,7 @@ export default function FeedScreen() {
     );
 
     const renderPostItem = ({ item, index }: ListRenderItemInfo<Post>) => {
-        const shouldShowNativeAd = isFreeUser && (index + 1) % 6 === 0;
+        const shouldShowNativeAd = (index + 1) % 6 === 0;
 
         return (
             <View style={styles.feedItem}>
@@ -912,7 +882,7 @@ export default function FeedScreen() {
                 />
                 {shouldShowNativeAd ? (
                     <View style={styles.nativeAdWrap}>
-                        <NativeAdCard enabled={isFreeUser} />
+                        <NativeAdCard enabled />
                     </View>
                 ) : null}
             </View>
@@ -964,6 +934,13 @@ export default function FeedScreen() {
             <View style={styles.backgroundGlowGreen} />
             <View style={styles.backgroundGlowBlue} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
+            <PostSafetyActionsModal
+                visible={Boolean(safetyPost)}
+                username={safetyPost?.username ?? "user"}
+                onClose={() => setSafetyPost(null)}
+                onReport={(reason) => { if (safetyPost) void submitPostReport(safetyPost, reason); }}
+                onBlock={() => { if (safetyPost) blockPostAuthor(safetyPost); }}
+            />
             <FlatList
                 data={visiblePosts}
                 keyExtractor={(post) => post.id}

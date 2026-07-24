@@ -198,7 +198,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                         <View style={styles.equippedBannerScrim} />
                     </ImageBackground>
                 ) : null}
-                <Text style={[styles.rankNumber, isCurrentUser && styles.rankNumberCurrent]}>{item.rank}</Text>
+                <Text style={[styles.rankNumber, item.bannerUrl && styles.textOnBanner, isCurrentUser && styles.rankNumberCurrent]}>{item.rank}</Text>
                 <AvatarWithFrame
                     avatarUrl={item.avatarUrl}
                     frame={item.activeFrame}
@@ -206,14 +206,14 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                     size={38}
                 />
                 <View style={styles.tableUserCopy}>
-                    <Text style={styles.username} numberOfLines={1}>{item.username}</Text>
+                    <Text style={[styles.username, item.bannerUrl && styles.textOnBanner]} numberOfLines={1}>{item.username}</Text>
                 </View>
                 <View style={styles.rowMeta}>
                     <View style={styles.auraValueRow}>
                         <Ionicons name="flash" size={14} color={colors.accent} />
-                        <Text style={styles.auraValue}>{item.aura.toLocaleString()}</Text>
+                        <Text style={[styles.auraValue, item.bannerUrl && styles.textOnBanner]}>{item.aura.toLocaleString()}</Text>
                     </View>
-                    <Text style={styles.auraCaption}>Aura</Text>
+                    <Text style={[styles.auraCaption, item.bannerUrl && styles.mutedTextOnBanner]}>Aura</Text>
                 </View>
             </TouchableOpacity>
         );
@@ -566,6 +566,8 @@ const styles = createThemedStyles((colors) => ({
     },
     auraValue: { color: colors.text, fontFamily: fonts.heading, fontSize: 14 },
     auraCaption: { color: colors.textTertiary, fontFamily: fonts.labelStrong, fontSize: 8, letterSpacing: 0.7 },
+    textOnBanner: { color: "#FFFFFF" },
+    mutedTextOnBanner: { color: "#D6DCE8" },
     rewardBadge: {
         marginTop: 3,
         paddingHorizontal: 6,
@@ -603,8 +605,8 @@ const styles = createThemedStyles((colors) => ({
     },
     monthlyRewardCopy: { flex: 1, gap: 4 },
     monthlyRewardEyebrow: { color: "#D268FF", fontFamily: fonts.labelStrong, fontSize: 11, letterSpacing: 0.8 },
-    monthlyRewardTitle: { color: colors.text, fontFamily: fonts.heading, fontSize: 17 },
-    monthlyRewardText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
+    monthlyRewardTitle: { color: "#FFFFFF", fontFamily: fonts.heading, fontSize: 17 },
+    monthlyRewardText: { color: "#C9C4D8", fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
     coinPassText: { color: "#FFDA43", fontFamily: fonts.labelStrong },
     coinPassCard: { width: 62, height: 52, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 8, borderWidth: 1, borderColor: "#D265FF", backgroundColor: "#7621B9", transform: [{ rotate: "6deg" }] },
     coinPassCardText: { color: "#FFFFFF", fontFamily: fonts.heading, fontSize: 9, lineHeight: 11 },
@@ -617,11 +619,11 @@ const styles = createThemedStyles((colors) => ({
     podiumBannerScrim: { flex: 1, backgroundColor: "rgba(4, 7, 18, 0.55)" },
     floatingRankHeader: { minHeight: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3 },
     floatingRankNumber: { fontFamily: fonts.heading, fontSize: 12 },
-    podiumName: { width: "100%", marginTop: 7, paddingHorizontal: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 9, textAlign: "center" },
+    podiumName: { width: "100%", marginTop: 7, paddingHorizontal: 1, color: "#FFFFFF", fontFamily: fonts.labelStrong, fontSize: 9, textAlign: "center" },
     podiumAuraRow: { marginTop: 5, flexDirection: "row", alignItems: "center", gap: 1 },
-    podiumAura: { color: colors.text, fontFamily: fonts.heading, fontSize: 9 },
+    podiumAura: { color: "#FFFFFF", fontFamily: fonts.heading, fontSize: 9 },
     podiumAuraWinner: { color: "#FFDA43" },
-    podiumAuraUnit: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 8 },
+    podiumAuraUnit: { color: "#B8B3C8", fontFamily: fonts.body, fontSize: 8 },
     podiumRewardBadge: { marginTop: 5, paddingHorizontal: 5, paddingVertical: 3, flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 6, backgroundColor: "rgba(36,150,72,0.18)" },
     podiumRewardText: { color: "#59ED70", fontFamily: fonts.labelStrong, fontSize: 7 },
     weeklyCoinRewardBadge: { marginTop: 5, paddingHorizontal: 5, paddingVertical: 3, flexDirection: "row", alignItems: "center", gap: 3, borderRadius: 6, backgroundColor: "rgba(170,120,20,0.25)" },
@@ -653,12 +655,12 @@ const styles = createThemedStyles((colors) => ({
     currentRankBlock: { minWidth: 70, gap: 3 },
     currentRank: { color: "#277DFF", fontFamily: fonts.heading, fontSize: 28 },
     currentCopy: { flex: 1 },
-    currentUsername: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
-    currentCaption: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10 },
+    currentUsername: { color: "#FFFFFF", fontFamily: fonts.labelStrong, fontSize: 13 },
+    currentCaption: { color: "#B9C7DD", fontFamily: fonts.body, fontSize: 10 },
     currentAuraBlock: { alignItems: "flex-end", gap: 4 },
     currentAura: { color: "#277DFF", fontFamily: fonts.heading, fontSize: 17 },
     currentTrendRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-    currentTrendText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 9 },
+    currentTrendText: { color: "#B9C7DD", fontFamily: fonts.body, fontSize: 9 },
     modalBackdrop: {
         flex: 1,
         padding: 20,

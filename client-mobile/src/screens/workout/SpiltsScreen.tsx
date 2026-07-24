@@ -10,7 +10,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
-import { CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
+import { CompletedWorkoutSession, TEMPORARY_WORKOUT_DESCRIPTION, WorkoutSplit } from "../../api/workout";
 import {
     useWorkoutCatalogQuery,
     useWorkoutHistoryQuery,
@@ -214,9 +214,10 @@ export default function WorkoutScreen() {
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
     const visibleSplits = useMemo(() => {
         const query = search.trim().toLowerCase();
+        const savedSplits = splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION);
         return query
-            ? splits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
-            : splits;
+            ? savedSplits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
+            : savedSplits;
     }, [search, splits]);
     const visibleTemplates = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -231,35 +232,28 @@ export default function WorkoutScreen() {
     useRefreshOnFocus(historyQuery.refetch, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
-        if (!token || !userId || splits.length === 0) {
-            return;
-        }
-
-        const split = splits[0];
-        if (!split) {
+        if (!token || !userId || createSplitMutation.isPending) {
             return;
         }
 
         if (hasActiveWorkout) {
-            setPendingStartSplit(split);
+            setError("Finish or discard your active workout first.");
             return;
         }
-
-        const startedAt = new Date().toISOString();
-        setActiveWorkout({ splitId: split.id, splitTitle: split.title, sessionId: null, startedAt });
-        await startWorkoutDraft({
-            userId,
-            splitId: split.id,
-            splitTitle: split.title,
-            sessionId: null,
-            startedAt,
-            split,
-        });
-        navigation.navigate("WorkoutLogScreen", {
-            splitId: split.id,
-            splitTitle: split.title,
-            mode: "active",
-        });
+        try {
+            setError(null);
+            const response = await createSplitMutation.mutateAsync({
+                title: "Empty Workout",
+                description: TEMPORARY_WORKOUT_DESCRIPTION,
+            });
+            const split = response.split;
+            if (!response.success || !split) {
+                throw new Error(response.message || "Could not start empty workout");
+            }
+            await handleStartRoutine(split);
+        } catch (startError) {
+            setError(startError instanceof Error ? startError.message : "Could not start empty workout");
+        }
     };
 
     const handleStartRoutine = async (split: WorkoutSplit) => {
@@ -583,9 +577,9 @@ export default function WorkoutScreen() {
                             </TouchableOpacity>
                         )}
                     />
-                    <TouchableOpacity style={styles.outlineAction} onPress={() => setSearch("")}>
+                    <TouchableOpacity style={styles.outlineAction} onPress={() => void handleStartEmptyWorkout()} disabled={createSplitMutation.isPending}>
                         <Ionicons name="options-outline" size={18} color={colors.text} />
-                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>Empty Workout</Text>
+                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>{createSplitMutation.isPending ? "Starting..." : "Empty Workout"}</Text>
                     </TouchableOpacity>
                 </View>}
                 {activeTab === "templates" ? (
@@ -608,7 +602,7 @@ export default function WorkoutScreen() {
                                     <View style={styles.templateExerciseList}>
                                         {template.exercises.map((exercise) => (
                                             <Text key={`${template.id}-${exercise.title}`} style={styles.templateExercise}>
-                                                {exercise.title} · {exercise.sets} × {exercise.reps}
+                                                {exercise.title} · {exercise.sets} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {exercise.reps}
                                             </Text>
                                         ))}
                                     </View>

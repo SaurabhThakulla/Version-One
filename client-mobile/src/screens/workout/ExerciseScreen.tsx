@@ -23,7 +23,7 @@ import {
 } from "expo-notifications/build/NotificationChannelManager.types";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
-import { type CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
+import { deleteWorkoutSplit, TEMPORARY_WORKOUT_DESCRIPTION, type CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import {
     ActiveWorkoutSetDraft,
@@ -1120,6 +1120,13 @@ export default function WorkoutLogScreen() {
         discardInFlightRef.current = true;
         try {
             setSaving(true);
+            if (token && split?.description === TEMPORARY_WORKOUT_DESCRIPTION) {
+                try {
+                    await deleteWorkoutSplit(token, split.id);
+                } catch (cleanupError) {
+                    console.error("Failed to clean up temporary workout:", cleanupError);
+                }
+            }
             await clearWorkoutDraft(userId);
             resetActiveWorkout();
             setPendingDiscardSession(false);
@@ -1740,17 +1747,21 @@ export default function WorkoutLogScreen() {
             >
                 <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
                     <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 8 }}>Finish Workout</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                            <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}>Finish Workout</Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Close finish workout dialog"
+                                onPress={() => setPendingEndSession(false)}
+                                style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 17, backgroundColor: colors.elevated }}
+                            >
+                                <Ionicons name="close" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
                         <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 18 }}>
                             Are you sure you want to finish?
                         </Text>
                         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
-                            <TouchableOpacity
-                                onPress={() => setPendingEndSession(false)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
-                            >
-                                <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>Wait</Text>
-                            </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={() => {
                                     setPendingEndSession(false);

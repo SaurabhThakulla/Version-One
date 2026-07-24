@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import {
@@ -19,6 +19,7 @@ import { workoutSessionFinishSchema } from "../../utils/workout.zod.js";
 import { posts } from "../../db/schema.js";
 
 export type WorkoutTrackingType = "strength" | "cardio";
+export const TEMPORARY_WORKOUT_DESCRIPTION = "__temporary_workout__";
 
 export type WorkoutSplitDetail = {
     id: string;
@@ -268,7 +269,10 @@ export const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSpl
     const splits = await db
         .select()
         .from(workoutSplits)
-        .where(eq(workoutSplits.userId, userId))
+        .where(and(
+            eq(workoutSplits.userId, userId),
+            ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+        ))
         .orderBy(asc(workoutSplits.createdAt));
 
     const exercises = await db
