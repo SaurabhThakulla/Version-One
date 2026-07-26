@@ -355,6 +355,8 @@ type HomeScreenProps = {
     onTabPress?: (tab: "Tasks") => void;
 };
 
+type PlanActivityLayout = "list" | "swipe";
+
 export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const navigation = useNavigation<NavigationProp>();
     const { width } = useWindowDimensions();
@@ -366,6 +368,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
+    const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
     const taskSummary = homeSummaryQuery.data?.tasks;
     const hydration = homeSummaryQuery.data?.hydration ?? null;
     const nutrition = homeSummaryQuery.data?.nutrition;
@@ -380,6 +383,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const isAdmin = user?.role === "admin";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
+    const planActivityListCardWidth = Math.max(width - 32, 0);
     const workoutActivityCardWidth = Math.min(Math.max(width * 0.78, 270), 320);
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
@@ -745,14 +749,46 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                 <View style={styles.sectionHeaderRow}>
                     <Text style={styles.sectionHeading}>Plan & Activity</Text>
-                    <Text style={styles.sectionHint}>Swipe</Text>
+                    <View style={styles.layoutToggle} accessibilityRole="tablist" accessibilityLabel="Plan and activity layout">
+                        <TouchableOpacity
+                            activeOpacity={0.84}
+                            style={[styles.layoutToggleOption, planActivityLayout === "list" && styles.layoutToggleOptionActive]}
+                            accessibilityRole="tab"
+                            accessibilityLabel="Show features in list mode"
+                            accessibilityState={{ selected: planActivityLayout === "list" }}
+                            onPress={() => setPlanActivityLayout("list")}
+                        >
+                            <Ionicons name="list-outline" size={14} color={planActivityLayout === "list" ? colors.onAccent : colors.textMuted} />
+                            <Text style={[styles.layoutToggleText, planActivityLayout === "list" && styles.layoutToggleTextActive]}>List</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            activeOpacity={0.84}
+                            style={[styles.layoutToggleOption, planActivityLayout === "swipe" && styles.layoutToggleOptionActive]}
+                            accessibilityRole="tab"
+                            accessibilityLabel="Show features in swipe mode"
+                            accessibilityState={{ selected: planActivityLayout === "swipe" }}
+                            onPress={() => setPlanActivityLayout("swipe")}
+                        >
+                            <Ionicons name="swap-horizontal-outline" size={15} color={planActivityLayout === "swipe" ? colors.onAccent : colors.textMuted} />
+                            <Text style={[styles.layoutToggleText, planActivityLayout === "swipe" && styles.layoutToggleTextActive]}>Swipe</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <ScrollView
-                    horizontal
+                    horizontal={planActivityLayout === "swipe"}
+                    scrollEnabled={planActivityLayout === "swipe"}
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.planActivityRailContent}
-                    style={styles.planActivityRail}
+                    contentContainerStyle={
+                        planActivityLayout === "swipe"
+                            ? styles.planActivityRailContent
+                            : styles.planActivityListContent
+                    }
+                    style={
+                        planActivityLayout === "swipe"
+                            ? styles.planActivityRail
+                            : styles.planActivityList
+                    }
                 >
                     <TouchableOpacity
                         activeOpacity={0.9}
@@ -761,25 +797,33 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             styles.featureCard,
                             styles.planActivitySurface,
                             styles.workoutFeatureCard,
-                            styles.planActivityRailCard,
-                            { width: workoutActivityCardWidth },
+                            planActivityLayout === "swipe"
+                                ? styles.planActivityRailCard
+                                : styles.planActivityListCard,
+                            { width: planActivityLayout === "swipe" ? workoutActivityCardWidth : planActivityListCardWidth },
                         ]}
                     >
-                        <View style={styles.workoutFeatureHeader}>
+                        <View
+                            style={styles.workoutFeatureHeader}
+                        >
                             <View style={styles.workoutTopChip}>
                                 <Ionicons name="barbell-outline" size={14} color={colors.text} />
-                                <Text style={styles.workoutTopChipText}>Workout</Text>
                             </View>
+                            <Text
+                                style={styles.workoutFeatureTitle}
+                                numberOfLines={2}
+                            >
+                                TODAY'S WORKOUT
+                            </Text>
 
                         </View>
 
-                        <View style={styles.workoutFeatureContent}>
-                            <View style={styles.workoutFeatureCopyBlock}>
-                                <Text style={styles.workoutFeatureTitle}>TODAY'S WORKOUT</Text>
-                                <Text style={styles.workoutFeatureSubtitle} numberOfLines={3} ellipsizeMode="tail">
-                                    Start your personalized training session and stay on track.
-                                </Text>
-
+                        <View
+                            style={styles.workoutFeatureContent}
+                        >
+                            <View
+                                style={styles.workoutFeatureCopyBlock}
+                            >
                                 <View style={styles.workoutPillRow}>
                                     <View style={styles.workoutPill}>
                                         <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
@@ -809,7 +853,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 </TouchableOpacity>
                             </View>
 
-                            <View style={styles.workoutIllustration}>
+                            <View
+                                style={styles.workoutIllustration}
+                            >
                                 <Image
                                     source={workoutAthleteImage}
                                     style={styles.workoutAthleteImage}
@@ -823,8 +869,10 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         activeOpacity={0.88}
                         style={[
                             styles.nutritionRemainingCard,
-                            styles.planActivityRailCard,
-                            { width: planActivityCardWidth },
+                            planActivityLayout === "swipe"
+                                ? styles.planActivityRailCard
+                                : styles.planActivityListCard,
+                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
                         ]}
                         onPress={handleNutritionPress}
                     >
@@ -838,14 +886,19 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             <View style={styles.nutritionIconBox}>
                                 <Ionicons name="nutrition-outline" size={25} color={colors.accent} />
                             </View>
-                            <Text style={styles.nutritionCardTitle}>Nutrition</Text>
+                            <Text style={styles.nutritionCardTitle} numberOfLines={1}>Nutrition</Text>
                         </View>
                         <View style={styles.nutritionDivider} />
                         <View style={styles.nutritionRemainingCopy}>
-                            <Text style={styles.nutritionRemainingValue}>
+                            <Text style={styles.nutritionRemainingValue} numberOfLines={1}>
                                 {nutritionCardRemainingValue}
                             </Text>
-                            <Text style={styles.nutritionRemainingUnit}>{nutritionCardRemainingLabel}</Text>
+                            <Text
+                                style={styles.nutritionRemainingUnit}
+                                numberOfLines={2}
+                            >
+                                {nutritionCardRemainingLabel}
+                            </Text>
                         </View>
                         <View style={styles.nutritionDiaryButton}>
                             <View style={styles.nutritionDiaryButtonIcon}>
@@ -859,8 +912,10 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         style={[
                             styles.activityCard,
                             styles.planActivitySurface,
-                            styles.planActivityRailCard,
-                            { width: planActivityCardWidth },
+                            planActivityLayout === "swipe"
+                                ? styles.planActivityRailCard
+                                : styles.planActivityListCard,
+                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
                         ]}
                         onPress={handleStepsPress}
                     >
@@ -868,7 +923,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
                             </View>
-                            <Text style={styles.activityTitle}>Steps</Text>
+                            <Text style={styles.activityTitle} numberOfLines={1}>Steps</Text>
                         </View>
 
                         <View style={styles.stepsVisualRow}>
@@ -896,7 +951,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta}>{stepMetaText}</Text>
+                            <Text style={styles.activityMeta} numberOfLines={1}>{stepMetaText}</Text>
                             <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
                         </View>
                     </TouchableOpacity>
@@ -907,15 +962,17 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         style={[
                             styles.activityCard,
                             styles.planActivitySurface,
-                            styles.planActivityRailCard,
-                            { width: planActivityCardWidth },
+                            planActivityLayout === "swipe"
+                                ? styles.planActivityRailCard
+                                : styles.planActivityListCard,
+                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
                         ]}
                     >
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="water-outline" size={20} color={colors.accent} />
                             </View>
-                            <Text style={styles.activityTitle}>Hydration</Text>
+                            <Text style={styles.activityTitle} numberOfLines={1}>Hydration</Text>
                         </View>
 
                         <View style={styles.waterVisualRow}>
@@ -933,7 +990,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta}>{hydrationMetaText}</Text>
+                            <Text style={styles.activityMeta} numberOfLines={1}>{hydrationMetaText}</Text>
                             <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
                         </View>
                     </TouchableOpacity>

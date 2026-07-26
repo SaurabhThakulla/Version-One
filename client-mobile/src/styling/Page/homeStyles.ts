@@ -287,10 +287,39 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textTertiary,
     },
 
-    sectionHint: {
-        color: colors.accent,
+    layoutToggle: {
+        flexDirection: "row",
+        alignItems: "center",
+        padding: 3,
+        gap: 2,
+        borderRadius: radii.pill,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    layoutToggleOption: {
+        minHeight: 30,
+        paddingHorizontal: 9,
+        borderRadius: radii.pill,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+    },
+
+    layoutToggleOptionActive: {
+        backgroundColor: colors.accent,
+    },
+
+    layoutToggleText: {
+        color: colors.textMuted,
         fontFamily: fonts.labelStrong,
-        fontSize: 12,
+        fontSize: 11,
+    },
+
+    layoutToggleTextActive: {
+        color: colors.onAccent,
     },
 
     featureGrid: {
@@ -309,6 +338,19 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     planActivityRailCard: {
+        flexShrink: 0,
+    },
+
+    planActivityList: {
+        overflow: "visible",
+    },
+
+    planActivityListContent: {
+        gap: 12,
+    },
+
+    planActivityListCard: {
+        width: "100%",
         flexShrink: 0,
     },
 
@@ -424,11 +466,13 @@ export const styles = createThemedStyles((colors) => ({
         zIndex: 1,
     },
 
+
     workoutFeatureCopyBlock: {
         flex: 1,
         minWidth: 0,
         paddingRight: 6,
     },
+
 
     workoutFeatureTitle: {
         color: colors.text,
@@ -437,6 +481,7 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 23,
         fontWeight: "900",
     },
+
 
     workoutFeatureSubtitle: {
         color: colors.textSecondary,
@@ -491,6 +536,7 @@ export const styles = createThemedStyles((colors) => ({
         elevation: 4,
     },
 
+
     workoutStartIcon: {
         width: 26,
         height: 26,
@@ -516,6 +562,7 @@ export const styles = createThemedStyles((colors) => ({
         marginRight: -8,
         marginBottom: -8,
     },
+
 
     workoutAthleteImage: {
         width: "100%",
@@ -810,6 +857,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     activityMeta: {
+        flex: 1,
+        minWidth: 0,
+        paddingRight: 4,
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 11,
