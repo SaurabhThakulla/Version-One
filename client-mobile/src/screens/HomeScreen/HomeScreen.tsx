@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     Animated,
     ActivityIndicator,
+    Alert,
     Easing,
     ScrollView,
     Image,
@@ -369,6 +370,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
+    const [showMoreDashboard, setShowMoreDashboard] = useState(false);
     const taskSummary = homeSummaryQuery.data?.tasks;
     const hydration = homeSummaryQuery.data?.hydration ?? null;
     const nutrition = homeSummaryQuery.data?.nutrition;
@@ -504,6 +506,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const handleAdminOnboardingPress = () => {
         navigation.navigate("PreSignup");
     };
+    const handleStartHerePress = () => tasksLeft > 0 ? onTabPress?.("Tasks") : handleWorkoutPress();
+    const handleExplainPress = () => Alert.alert("Your progress, in plain language", "Calories are your daily energy target. Macros are protein, carbs, and fat. XP rewards consistency. Hydration tracks your water. Workouts record your training progress.", [{ text: "Got it" }]);
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
         return reference ? getLocalDateKey(new Date(reference)) === todayDate : false;
@@ -629,6 +633,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
             onPress: handleHydrationPress,
         },
     ];
+    const visibleOverviewMessages = showMoreDashboard ? overviewMessages : overviewMessages.slice(0, 3);
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <SmoothScrollView
@@ -745,6 +750,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={[styles.heroProgressFill, { width: `${taskPercent}%` }]} />
                     </View>
                 </View>
+
+                <View style={styles.startHereCard}><View style={styles.startHereCopy}><Text style={styles.startHereEyebrow}>START HERE</Text><Text style={styles.startHereTitle}>{tasksLeft > 0 ? "Complete one small goal" : "Start your first workout"}</Text><Text style={styles.startHereSubtitle}>{tasksLeft > 0 ? "One completed goal is the easiest way to build momentum." : "A short session is enough to start tracking your progress."}</Text></View><TouchableOpacity style={styles.startHereButton} onPress={handleStartHerePress}><Text style={styles.startHereButtonText}>{tasksLeft > 0 ? "View goals" : "Start"}</Text><Ionicons name="arrow-forward" size={18} color={colors.onAccent} /></TouchableOpacity><TouchableOpacity onPress={handleExplainPress} accessibilityLabel="Explain Aurax progress"><Ionicons name="help-circle-outline" size={20} color={colors.accent} /></TouchableOpacity></View>
 
                 <View style={styles.sectionHeaderRow}>
                     <Text style={styles.sectionHeading}>Plan & Activity</Text>
@@ -984,7 +991,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         bounces={false}
                         nestedScrollEnabled
                     >
-                        {overviewMessages.map((message) => (
+                        {visibleOverviewMessages.map((message) => (
                             <TouchableOpacity
                                 key={message.key}
                                 activeOpacity={0.86}
@@ -1030,3 +1037,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         </SafeAreaView>
     );
 }
+
+
+
+
+
+

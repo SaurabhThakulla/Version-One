@@ -1348,4 +1348,15 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textAlign: "center",
     },
+    startHereCard: { marginTop: 14, padding: 16, borderRadius: radii.card, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder, flexDirection: "row", alignItems: "center", gap: 12 },
+    startHereCopy: { flex: 1 },
+    startHereEyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 11, letterSpacing: 1 },
+    startHereTitle: { color: colors.text, fontFamily: fonts.heading, fontSize: 17, marginTop: 5 },
+    startHereSubtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 17, marginTop: 4 },
+    startHereButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: radii.button, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 6 },
+    startHereButtonText: { color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13 },
+    showMoreDashboardButton: { minHeight: 42, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
+    showMoreDashboardText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 },
 }));
+
+
