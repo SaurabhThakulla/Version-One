@@ -28,18 +28,14 @@ import { styles } from "../../styling/Page/postsStyles";
 import TopToast from "../../components/TopToast";
 import { PostCardSkeleton } from "../../components/profile/PostCardWithAuthorBanner";
 import SavablePostCard from "../../components/profile/SavablePostCard";
-import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
 import {
     addPost,
     getPosts,
-    getStreakStories,
     POST_TAGS,
     votePost,
     type Post,
     type PostFeed,
     type PostsResponse,
-    type StreakStoriesResponse,
-    type StreakStory,
 } from "../../api/posts";
 import { useAuthStore } from "../../store/authStore";
 import { useSavedPostsStore } from "../../store/savedPostsStore";
@@ -58,9 +54,6 @@ import PostSafetyActionsModal from "../../components/profile/PostSafetyActionsMo
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 type PostsInfiniteData = InfiniteData<PostsResponse, string | null>;
-type StreakStoriesInfiniteData = InfiniteData<StreakStoriesResponse, string | null>;
-
-const STORY_CARD_WIDTH = 82;
 
 const getInitials = (username: string) => username.substring(0, 1).toUpperCase();
 
@@ -73,14 +66,6 @@ const uniqueById = <T extends { id: string }>(items: T[]): T[] => {
     });
 };
 
-const uniqueStoriesByUser = (stories: StreakStory[]): StreakStory[] => {
-    const seen = new Set<string>();
-    return stories.filter((story) => {
-        if (seen.has(story.userId)) return false;
-        seen.add(story.userId);
-        return true;
-    });
-};
 
 const createOptimisticPostsPage = (post: Post): PostsResponse => ({
     success: true,
@@ -311,38 +296,6 @@ function VoteControl({
     );
 }
 
-const StreakStoryCard = React.memo(function StreakStoryCard({
-    story,
-    onPress,
-}: {
-    story: StreakStory;
-    onPress: (story: StreakStory) => void;
-}) {
-    return (
-        <TouchableOpacity
-            activeOpacity={0.84}
-            style={styles.storyCard}
-            onPress={() => onPress(story)}
-        >
-            <View style={styles.storyAvatarRing}>
-                <AvatarWithFrame
-                    avatarUrl={story.avatarUrl}
-                    frame={story.activeFrame}
-                    initials={getInitials(story.username)}
-                    size={54}
-                />
-            </View>
-            <Text style={styles.storyName} numberOfLines={1}>
-                {story.username}
-            </Text>
-            <View style={styles.storyStreakPill}>
-                <Ionicons name="flame" size={11} color={colors.warning} />
-                <Text style={styles.storyStreakText}>{story.currentStreak}</Text>
-            </View>
-        </TouchableOpacity>
-    );
-});
-
 export default function FeedScreen() {
     const navigation = useNavigation<NavigationProp>();
     const queryClient = useQueryClient();
@@ -350,7 +303,6 @@ export default function FeedScreen() {
     const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(() => new Set());
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [safetyPost, setSafetyPost] = useState<Post | null>(null);
-    const [storySeed, setStorySeed] = useState(() => `${Date.now()}-${Math.random()}`);
     const [feedMode, setFeedMode] = useState<PostFeed>("all");
     const postsQueryKey = queryKeys.postsFeed(feedMode);
     const token = useAuthStore((state) => state.accessToken);
@@ -389,41 +341,10 @@ export default function FeedScreen() {
         getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     });
 
-    const {
-        data: streakStoriesData,
-        fetchNextPage: fetchNextStreakStoriesPage,
-        hasNextPage: hasNextStreakStoriesPage,
-        isFetchingNextPage: isFetchingNextStreakStoriesPage,
-        isLoading: isStreakStoriesLoading,
-    } = useInfiniteQuery<
-        StreakStoriesResponse,
-        Error,
-        StreakStoriesInfiniteData,
-        readonly ["posts", "streak-stories", string],
-        string | null
-    >({
-        queryKey: ["posts", "streak-stories", storySeed] as const,
-        enabled: Boolean(token),
-        initialPageParam: null,
-        queryFn: ({ pageParam }) => {
-            if (!token) {
-                throw new Error("Missing auth token");
-            }
-
-            return getStreakStories(token, pageParam, storySeed);
-        },
-        getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    });
-
     const fetchedPosts = useMemo(
         () => uniqueById(postsData?.pages.flatMap((page) => page.posts) ?? []),
         [postsData]
     );
-    const streakStories = useMemo(
-        () => uniqueStoriesByUser(streakStoriesData?.pages.flatMap((page) => page.stories) ?? []),
-        [streakStoriesData]
-    );
-
     // Keep the input instant, but defer the list filtering to a debounced
     // value so fast typing doesn't re-filter the whole feed on every keystroke.
     const debouncedSearchQuery = useDebounce(searchQuery, 600);
@@ -443,7 +364,6 @@ export default function FeedScreen() {
     const handleRefresh = useCallback(async () => {
         if (!token) return;
 
-        setStorySeed(`${Date.now()}-${Math.random()}`);
         await refetch();
     }, [refetch, token]);
 
@@ -575,53 +495,6 @@ export default function FeedScreen() {
     const openPostSafetyActions = (post: Post) => {
         setSafetyPost(post);
     };
-
-    const openStoryProfile = useCallback((story: StreakStory) => {
-        navigation.navigate("UserProfile", {
-            userId: story.userId,
-            username: story.username,
-        });
-    }, [navigation]);
-
-    const handleStreakStoriesEndReached = useCallback(() => {
-        if (!hasNextStreakStoriesPage || isFetchingNextStreakStoriesPage || isStreakStoriesLoading) {
-            return;
-        }
-
-        void fetchNextStreakStoriesPage();
-    }, [
-        fetchNextStreakStoriesPage,
-        hasNextStreakStoriesPage,
-        isFetchingNextStreakStoriesPage,
-        isStreakStoriesLoading,
-    ]);
-
-    const renderStreakStory = useCallback(
-        ({ item }: ListRenderItemInfo<StreakStory>) => (
-            <StreakStoryCard story={item} onPress={openStoryProfile} />
-        ),
-        [openStoryProfile]
-    );
-
-    const renderStreakStoriesFooter = useCallback(
-        () => (
-            isFetchingNextStreakStoriesPage ? (
-                <View style={styles.storyLoadingCard}>
-                    <ActivityIndicator size="small" color={colors.accent} />
-                </View>
-            ) : null
-        ),
-        [isFetchingNextStreakStoriesPage]
-    );
-
-    const getStreakStoryLayout = useCallback(
-        (_: ArrayLike<StreakStory> | null | undefined, index: number) => ({
-            length: STORY_CARD_WIDTH,
-            offset: STORY_CARD_WIDTH * index,
-            index,
-        }),
-        []
-    );
 
     const setVotePending = useCallback((postId: string, isPending: boolean) => {
         const nextPendingVoteIds = new Set(pendingVoteIdsRef.current);
@@ -755,11 +628,7 @@ export default function FeedScreen() {
                 </View>
             </View>
 
-            <View style={styles.storiesSection}>
-                <View style={styles.storiesHeader}>
-                    <View>
-                        <Text style={styles.sectionTitle}>Streaks</Text>
-                    </View>
+            <View style={{ alignItems: "flex-end", marginTop: 18, marginBottom: 4 }}>
                     <CreateActionCard
                         title="Add Post"
                         description="Share workout progress, questions, meals, and milestone updates from one reusable action card."
@@ -792,31 +661,6 @@ export default function FeedScreen() {
                         )}
                     />
                 </View>
-                {isStreakStoriesLoading && streakStories.length === 0 ? (
-                    <View style={styles.storiesSkeletonRow}>
-                        {[0, 1, 2, 3, 4].map((item) => (
-                            <View key={`story-skeleton-${item}`} style={styles.storySkeleton} />
-                        ))}
-                    </View>
-                ) : streakStories.length > 0 ? (
-                    <FlatList
-                        horizontal
-                        data={streakStories}
-                        keyExtractor={(story) => story.userId}
-                        renderItem={renderStreakStory}
-                        ListFooterComponent={renderStreakStoriesFooter}
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.storiesRail}
-                        onEndReached={handleStreakStoriesEndReached}
-                        onEndReachedThreshold={0.65}
-                        getItemLayout={getStreakStoryLayout}
-                        initialNumToRender={5}
-                        maxToRenderPerBatch={5}
-                        windowSize={3}
-                        removeClippedSubviews
-                    />
-                ) : null}
-            </View>
 
             <View
                 style={styles.feedTabs}
