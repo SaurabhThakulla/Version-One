@@ -602,7 +602,7 @@ export default function WorkoutScreen() {
                                     <View style={styles.templateExerciseList}>
                                         {template.exercises.map((exercise) => (
                                             <Text key={`${template.id}-${exercise.title}`} style={styles.templateExercise}>
-                                                {exercise.title} · {exercise.sets} ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {exercise.reps}
+                                                {exercise.title} | {exercise.sets} sets x {exercise.reps} reps
                                             </Text>
                                         ))}
                                     </View>
