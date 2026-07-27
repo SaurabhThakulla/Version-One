@@ -37,8 +37,16 @@ export const queryKeys = {
     },
     steps: {
         all: ["steps"] as const,
-        caloriesByDate: function (date?: string | null) {
-            return ["steps", "calories", date ?? "today"] as const;
+        caloriesByDate: function (
+            userId?: string | null,
+            date?: string | null
+        ) {
+            return [
+                "steps",
+                userId ?? "anonymous",
+                "calories",
+                date ?? "today",
+            ] as const;
         },
     },
     workouts: {

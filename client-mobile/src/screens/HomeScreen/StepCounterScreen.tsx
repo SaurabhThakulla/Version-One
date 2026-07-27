@@ -15,34 +15,29 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Pedometer } from "expo-sensors";
 
 import { styles } from "../../styling/Page/stepsStyles";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import {
-    hasStepReadPermission,
-    isHealthConnectAvailable,
     openHealthConnectApp,
-    readStepsBetween,
     requestStepReadPermission,
 } from "../../services/health/healthConnectSteps";
+import { estimateStepCalories } from "../../services/health/stepHistory";
 import {
-    estimateStepCalories,
-    getStepStorageKey as stepStorageKeyForDateKey,
-    readStoredStepsForDateKey,
-} from "../../services/health/stepHistory";
+    getStepSourceLabel,
+    StepTrackingService,
+    type StepTrackingSource,
+} from "../../services/health/StepTrackingService";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
 type StepRangeKey = "week" | "month" | "threeMonths" | "year";
 type StepRangeOption = { key: StepRangeKey; label: string; days: number; premium?: boolean };
-// Where a day's step total is read from. iOS reads CoreMotion history on open;
-// Android reads Health Connect so steps counted while the app was closed appear.
-type StepHistorySource = "ios-pedometer" | "android-health-connect" | "stored";
 type HealthConnectStatus = "unknown" | "unavailable" | "denied" | "granted";
 
 const DEFAULT_STEP_GOAL = 10000;
@@ -81,10 +76,6 @@ function isSameLocalDay(first: Date, second: Date) {
 
 function getDateKey(date: Date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function getStepStorageKey(date: Date) {
-    return stepStorageKeyForDateKey(getDateKey(date));
 }
 
 function formatNumber(value: number) {
@@ -154,16 +145,6 @@ function parseDateKey(dateKey: string) {
     return new Date(year, month - 1, day);
 }
 
-async function readStoredStepsForDay(date: Date) {
-    return readStoredStepsForDateKey(getDateKey(date));
-}
-
-function getDayBounds(date: Date) {
-    const start = startOfLocalDay(date);
-    const end = isSameLocalDay(date, new Date()) ? new Date() : addDays(start, 1);
-    return { start, end };
-}
-
 function getStepRangeOption(key: StepRangeKey) {
     return STEP_RANGE_OPTIONS.find((option) => option.key === key) ?? STEP_RANGE_OPTIONS[0];
 }
@@ -194,50 +175,27 @@ const formatDateLabel = (dateKey: string) => {
     return getRangeDateLabel(dateKey);
 };
 
-async function readStepsForDay(date: Date, source: StepHistorySource): Promise<number> {
-    if (source === "ios-pedometer") {
-        try {
-            const { start, end } = getDayBounds(date);
-            const result = await Pedometer.getStepCountAsync(start, end);
-            const steps = Math.max(0, Math.round(result.steps ?? 0));
-            await AsyncStorage.setItem(getStepStorageKey(date), String(steps));
-            return steps;
-        } catch (error) {
-            return readStoredStepsForDay(date);
-        }
-    }
-
-    if (source === "android-health-connect") {
-        const { start, end } = getDayBounds(date);
-        const healthConnectSteps = await readStepsBetween(start, end);
-        const storedSteps = await readStoredStepsForDay(date);
-        // Health Connect only holds steps once some app writes them, so keep
-        // whichever is higher — that way the live steps we counted and cached
-        // locally are never lost when no provider is feeding Health Connect.
-        const steps = Math.max(healthConnectSteps ?? 0, storedSteps);
-        await AsyncStorage.setItem(getStepStorageKey(date), String(steps));
-        return steps;
-    }
-
-    return readStoredStepsForDay(date);
-}
-
 async function readStepRecordsForDates(
+    userId: string,
     dates: Date[],
-    source: StepHistorySource,
+    source: StepTrackingSource,
     goal: number
 ): Promise<StepRecord[]> {
-    return Promise.all(
-        dates.map(async (date) => {
-            const steps = await readStepsForDay(date, source);
-            return {
-                day: DAY_LABELS[date.getDay()],
-                dateKey: getDateKey(date),
-                steps,
-                type: getRecordType(date, steps, goal),
-            } satisfies StepRecord;
-        })
+    const totals = await StepTrackingService.readStepsForDates(
+        userId,
+        dates,
+        source
     );
+
+    return dates.map((date, index) => {
+        const steps = totals[index] ?? 0;
+        return {
+            day: DAY_LABELS[date.getDay()],
+            dateKey: getDateKey(date),
+            steps,
+            type: getRecordType(date, steps, goal),
+        } satisfies StepRecord;
+    });
 }
 
 function getDeltaText(current: number, previous: number, suffix = "") {
@@ -249,9 +207,9 @@ function getDeltaText(current: number, previous: number, suffix = "") {
 export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
+    const userId = useAuthStore((state) => state.user?.id ?? null);
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const watcherSessionRef = useRef(0);
-    const baseStepsRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
@@ -267,7 +225,7 @@ export default function StepCounterScreen() {
     const [weekData, setWeekData] = useState<StepRecord[]>([]);
     const [rangeData, setRangeData] = useState<StepRecord[]>([]);
     const [selectedRangeKey, setSelectedRangeKey] = useState<StepRangeKey>("week");
-    const [historySource, setHistorySource] = useState<StepHistorySource>("stored");
+    const [historySource, setHistorySource] = useState<StepTrackingSource>("unavailable");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
@@ -305,14 +263,23 @@ export default function StepCounterScreen() {
 
     const loadRangeData = useCallback(async (
         rangeKey: StepRangeKey,
-        source: StepHistorySource,
+        source: StepTrackingSource,
         goal: number,
     ) => {
+        if (!userId) {
+            return;
+        }
+
         const range = getStepRangeOption(rangeKey);
         setIsRangeLoading(true);
 
         try {
-            const records = await readStepRecordsForDates(getRecentDates(range.days), source, goal);
+            const records = await readStepRecordsForDates(
+                userId,
+                getRecentDates(range.days),
+                source,
+                goal
+            );
             setRangeData(records);
 
             if (rangeKey === "week") {
@@ -323,139 +290,142 @@ export default function StepCounterScreen() {
         } finally {
             setIsRangeLoading(false);
         }
-    }, []);
+    }, [userId]);
 
     const refreshStepData = useCallback(async (
         showLoading = true,
         goal = stepGoalRef.current,
         allowPermissionRequest = true,
-    ) => {
+    ): Promise<StepTrackingSource> => {
         if (showLoading) setIsLoading(true);
 
         try {
-            const available = await Pedometer.isAvailableAsync();
-            setIsAvailable(available);
-
-            // Live, on-screen step updates come from the device pedometer on both
-            // platforms; gate them on the motion / activity-recognition permission.
-            let canTrackLive = false;
-            if (available) {
-                const currentPermission = await Pedometer.getPermissionsAsync();
-                const finalPermission = currentPermission.granted
-                    ? currentPermission
-                    : allowPermissionRequest
-                        ? await Pedometer.requestPermissionsAsync()
-                        : currentPermission;
-                canTrackLive = finalPermission.granted;
-                setPermissionGranted(canTrackLive);
-            } else {
+            if (!userId) {
+                setIsAvailable(false);
                 setPermissionGranted(false);
+                setHistorySource("unavailable");
+                setStatusMessage("Sign in to keep step history separate and secure.");
+                return "unavailable";
             }
 
-            // Pick the day-by-day history source. Android uses Health Connect so
-            // steps walked while AURA was closed are included.
-            let source: StepHistorySource = "stored";
-            let nextHealthConnectStatus: HealthConnectStatus = "unknown";
+            const snapshot = await StepTrackingService.refresh(userId, {
+                requestActivityPermission: allowPermissionRequest,
+            });
+            const nextHealthConnectStatus: HealthConnectStatus =
+                snapshot.healthConnectStatus === "not_applicable"
+                    ? "unknown"
+                    : snapshot.healthConnectStatus;
+            const recentDates = getRecentDates(7);
+            const records = await readStepRecordsForDates(
+                userId,
+                recentDates,
+                snapshot.source,
+                goal
+            );
+            const normalizedRecords = records.map((record) =>
+                record.dateKey === snapshot.dateKey
+                    ? {
+                        ...record,
+                        steps: snapshot.steps,
+                        type: getRecordType(
+                            new Date(),
+                            snapshot.steps,
+                            goal
+                        ),
+                    }
+                    : record
+            );
 
-            if (Platform.OS === "ios") {
-                if (canTrackLive) source = "ios-pedometer";
-            } else if (Platform.OS === "android") {
-                if (!(await isHealthConnectAvailable())) {
-                    nextHealthConnectStatus = "unavailable";
-                } else {
-                    const granted = await hasStepReadPermission();
-                    nextHealthConnectStatus = granted ? "granted" : "denied";
-                    if (granted) source = "android-health-connect";
-                }
-            }
-
+            setIsAvailable(snapshot.source !== "unavailable");
+            setPermissionGranted(snapshot.activityPermissionGranted);
             setHealthConnectStatus(nextHealthConnectStatus);
-            setHistorySource(source);
-
-            const records = await readStepRecordsForDates(getRecentDates(7), source, goal);
-
-            const nextTodaySteps = records[records.length - 1]?.steps ?? 0;
-            baseStepsRef.current = nextTodaySteps;
-            setTodaySteps(nextTodaySteps);
-            setWeekData(records);
+            setHistorySource(snapshot.source);
+            setTodaySteps(snapshot.steps);
+            setWeekData(normalizedRecords);
             if (selectedRangeKey === "week") {
-                setRangeData(records);
+                setRangeData(normalizedRecords);
             } else {
-                void loadRangeData(selectedRangeKey, source, goal);
+                void loadRangeData(selectedRangeKey, snapshot.source, goal);
             }
 
-            if (Platform.OS === "ios") {
-                if (!available) {
-                    setStatusMessage("Step counter is not available on this device.");
-                } else if (!canTrackLive) {
-                    setStatusMessage("Allow step permission to track your steps.");
-                } else {
-                    setStatusMessage(null);
-                }
-            } else if (nextHealthConnectStatus === "granted") {
+            if (snapshot.source === "health_connect") {
                 setStatusMessage(null);
-            } else if (nextHealthConnectStatus === "unavailable") {
-                setStatusMessage("Set up Health Connect to sync steps counted while Aurax.Fit is closed. Live steps still show while this screen is open.");
-            } else if (nextHealthConnectStatus === "denied") {
-                setStatusMessage("Open Health Connect and allow step access to include steps counted while Aurax.Fit is closed.");
-            } else if (!canTrackLive) {
+            } else if (snapshot.source === "recording_api") {
+                setStatusMessage(
+                    "Battery-efficient phone step recording is active in the background."
+                );
+            } else if (snapshot.source === "phone_sensor_foreground") {
+                setStatusMessage(
+                    "Phone sensor fallback is foreground only. It does not track steps while Aurax.Fit is closed."
+                );
+            } else if (!snapshot.activityPermissionGranted) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
+            } else if (nextHealthConnectStatus === "denied") {
+                setStatusMessage("Allow Health Connect step access to sync your step history.");
             } else {
-                setStatusMessage(null);
+                setStatusMessage("Step tracking is not available on this device.");
             }
+            return snapshot.source;
         } catch (error) {
             setStatusMessage("Unable to sync steps right now. Pull down to try again.");
+            setHistorySource("unavailable");
+            return "unavailable";
         } finally {
             setIsLoading(false);
         }
-    }, [loadRangeData, selectedRangeKey]);
+    }, [loadRangeData, selectedRangeKey, userId]);
 
-    const startLiveStepWatcher = useCallback(async (shouldStart: () => boolean = () => true) => {
+    const startLiveStepWatcher = useCallback(async (
+        source: StepTrackingSource,
+        shouldStart: () => boolean = () => true
+    ) => {
         stopLiveStepWatcher();
-        if (!shouldStart()) return;
+        if (!shouldStart() || !userId) return;
 
         const sessionId = watcherSessionRef.current;
 
         try {
-            const available = await Pedometer.isAvailableAsync();
-            if (!shouldStart() || sessionId !== watcherSessionRef.current || !available) return;
+            const subscription = await StepTrackingService.startForegroundTracking(
+                userId,
+                source,
+                (snapshot) => {
+                    if (
+                        !shouldStart()
+                        || sessionId !== watcherSessionRef.current
+                    ) {
+                        return;
+                    }
 
-            const permission = await Pedometer.getPermissionsAsync();
-            if (!shouldStart() || sessionId !== watcherSessionRef.current || !permission.granted) return;
+                    const nextSteps = snapshot.steps;
+                    const todayKey = snapshot.dateKey;
 
-            let liveStepOffset: number | null = null;
-            const subscription = Pedometer.watchStepCount((result) => {
-                if (!shouldStart() || sessionId !== watcherSessionRef.current) return;
-
-                const liveSteps = Math.max(0, Math.round(result.steps ?? 0));
-                if (liveStepOffset === null) {
-                    liveStepOffset = liveSteps;
+                    setTodaySteps(nextSteps);
+                    setWeekData((currentRecords) => currentRecords.map((record) => {
+                        if (record.dateKey !== todayKey) return record;
+                        return {
+                            ...record,
+                            steps: nextSteps,
+                            type: getRecordType(
+                                new Date(),
+                                nextSteps,
+                                stepGoalRef.current
+                            ),
+                        };
+                    }));
+                    setRangeData((currentRecords) => currentRecords.map((record) => {
+                        if (record.dateKey !== todayKey) return record;
+                        return {
+                            ...record,
+                            steps: nextSteps,
+                            type: getRecordType(
+                                new Date(),
+                                nextSteps,
+                                stepGoalRef.current
+                            ),
+                        };
+                    }));
                 }
-
-                const sessionSteps = Math.max(0, liveSteps - liveStepOffset);
-                const nextSteps = baseStepsRef.current + sessionSteps;
-                const todayKey = getDateKey(new Date());
-
-                setTodaySteps(nextSteps);
-                setWeekData((currentRecords) => currentRecords.map((record) => {
-                    if (record.dateKey !== todayKey) return record;
-                    return {
-                        ...record,
-                        steps: nextSteps,
-                        type: getRecordType(new Date(), nextSteps, stepGoalRef.current),
-                    };
-                }));
-                setRangeData((currentRecords) => currentRecords.map((record) => {
-                    if (record.dateKey !== todayKey) return record;
-                    return {
-                        ...record,
-                        steps: nextSteps,
-                        type: getRecordType(new Date(), nextSteps, stepGoalRef.current),
-                    };
-                }));
-
-                void AsyncStorage.setItem(getStepStorageKey(new Date()), String(nextSteps));
-            });
+            );
 
             if (!shouldStart() || sessionId !== watcherSessionRef.current) {
                 subscription.remove();
@@ -465,7 +435,7 @@ export default function StepCounterScreen() {
             subscriptionRef.current = subscription;
         } catch (error) {
         }
-    }, [stopLiveStepWatcher]);
+    }, [stopLiveStepWatcher, userId]);
 
     useFocusEffect(
         useCallback(() => {
@@ -475,9 +445,9 @@ export default function StepCounterScreen() {
             async function bootstrapStepCounter() {
                 const loadedGoal = await loadStepGoal();
                 if (!shouldStart()) return;
-                await refreshStepData(true, loadedGoal);
+                const source = await refreshStepData(true, loadedGoal);
                 if (!shouldStart()) return;
-                await startLiveStepWatcher(shouldStart);
+                await startLiveStepWatcher(source, shouldStart);
             }
 
             void bootstrapStepCounter();
@@ -490,13 +460,20 @@ export default function StepCounterScreen() {
     );
 
     useEffect(() => {
+        if (!userId) {
+            setSelectedDateSteps(0);
+            setSelectedPreviousDateSteps(0);
+            return;
+        }
+
         let isMounted = true;
         const previousDate = addDays(selectedDate, -1);
 
-        void Promise.all([
-            readStepsForDay(selectedDate, historySource),
-            readStepsForDay(previousDate, historySource),
-        ]).then(([steps, previousSteps]) => {
+        void StepTrackingService.readStepsForDates(
+            userId,
+            [selectedDate, previousDate],
+            historySource
+        ).then(([steps = 0, previousSteps = 0]) => {
             if (!isMounted) {
                 return;
             }
@@ -508,10 +485,10 @@ export default function StepCounterScreen() {
         return () => {
             isMounted = false;
         };
-    }, [historySource, selectedDate, selectedDateKey]);
+    }, [historySource, selectedDate, selectedDateKey, userId]);
 
     useEffect(() => {
-        if (!isCalendarVisible) {
+        if (!isCalendarVisible || !userId) {
             return;
         }
 
@@ -524,25 +501,26 @@ export default function StepCounterScreen() {
             (_item, index) => new Date(year, month, index + 1)
         );
 
-        void Promise.all(
-            monthDates.map(async (date) => {
-                const steps = await readStepsForDay(date, historySource);
-                return steps > 0 ? getDateKey(date) : null;
-            })
-        ).then((dateKeys) => {
+        void StepTrackingService.readStepsForDates(
+            userId,
+            monthDates,
+            historySource
+        ).then((totals) => {
             if (!isMounted) {
                 return;
             }
 
             setCalendarStepDateKeys(
-                dateKeys.filter((dateKey): dateKey is string => Boolean(dateKey))
+                monthDates
+                    .filter((_date, index) => (totals[index] ?? 0) > 0)
+                    .map(getDateKey)
             );
         });
 
         return () => {
             isMounted = false;
         };
-    }, [historySource, isCalendarVisible, visibleCalendarMonth]);
+    }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
 
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
@@ -554,8 +532,12 @@ export default function StepCounterScreen() {
             if (granted) {
                 setStatusMessage("Health Connect steps access enabled.");
                 stopLiveStepWatcher();
-                await refreshStepData(false, stepGoalRef.current, false);
-                await startLiveStepWatcher();
+                const source = await refreshStepData(
+                    false,
+                    stepGoalRef.current,
+                    false
+                );
+                await startLiveStepWatcher(source);
                 return;
             }
 
@@ -571,8 +553,12 @@ export default function StepCounterScreen() {
         setIsRefreshing(true);
         try {
             stopLiveStepWatcher();
-            await refreshStepData(false, stepGoalRef.current, false);
-            await startLiveStepWatcher();
+            const source = await refreshStepData(
+                false,
+                stepGoalRef.current,
+                false
+            );
+            await startLiveStepWatcher(source);
         } finally {
             setIsRefreshing(false);
         }
@@ -592,8 +578,8 @@ export default function StepCounterScreen() {
         setGoalDraft(String(normalizedGoal));
         setStatusMessage("Daily step goal updated.");
         stopLiveStepWatcher();
-        await refreshStepData(false, normalizedGoal);
-        await startLiveStepWatcher();
+        const source = await refreshStepData(false, normalizedGoal);
+        await startLiveStepWatcher(source);
     }, [goalDraft, refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
@@ -723,6 +709,9 @@ export default function StepCounterScreen() {
                                 {isSelectedDateToday ? "steps today" : "steps logged"}
                             </Text>
                             <Text style={styles.ringGoal}>Goal: {formatNumber(stepGoal)}</Text>
+                            <Text style={[styles.ringGoal, { marginTop: spacing.xs }]}>
+                                Source: {getStepSourceLabel(historySource)}
+                            </Text>
                         </View>
                     </View>
 
@@ -826,13 +815,17 @@ export default function StepCounterScreen() {
                         <MaterialCommunityIcons name="format-quote-close" size={20} color={colors.accent} />
                     </View>
                     <Text style={styles.motiveText}>
-                        {Platform.OS === "ios"
-                            ? (permissionGranted && isAvailable
-                                ? "Aurax.Fit reads your device step history when this screen opens."
-                                : "Allow motion access so Aurax.Fit can show your step history.")
-                            : (healthConnectStatus === "granted"
-                                ? "Aurax.Fit syncs steps from Health Connect — including steps counted while the app is closed."
-                                : "Connect Health Connect to count steps while Aurax.Fit is closed. Live steps still show while this screen is open.")}
+                        {historySource === "health_connect"
+                            ? "Aurax.Fit uses Health Connect's aggregated daily step total."
+                            : historySource === "recording_api"
+                                ? "Aurax.Fit uses Android's battery-efficient Recording API for phone steps, including while the app is closed."
+                                : historySource === "phone_sensor_foreground"
+                                    ? (Platform.OS === "ios"
+                                        ? "Aurax.Fit reads Core Motion while this screen is active."
+                                        : "Aurax.Fit is using the phone step sensor only while the app is in the foreground.")
+                                    : permissionGranted && isAvailable
+                                        ? "Pull down to try reading your steps again."
+                                        : "Allow motion or physical activity access to show phone steps."}
                     </Text>
                 </View>
             </ScrollView>

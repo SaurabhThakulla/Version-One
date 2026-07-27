@@ -3,6 +3,7 @@ import {
     Animated,
     ActivityIndicator,
     Alert,
+    AppState,
     Easing,
     ScrollView,
     Image,
@@ -33,13 +34,13 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
+import { StepTrackingService } from "../../services/health/StepTrackingService";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
 
 const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
-const STEP_HISTORY_STORAGE_PREFIX = "aura_steps_";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -52,9 +53,6 @@ const padDatePart = (value: number) => String(value).padStart(2, "0");
 
 const getLocalDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
-
-const getStepStorageKey = (date = new Date()) =>
-    `${STEP_HISTORY_STORAGE_PREFIX}${getLocalDateKey(date)}`;
 
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
@@ -420,25 +418,28 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : hydrationGoalMl > 0
             ? `of ${formatLiters(hydrationGoalMl)} L`
             : "set goal";
-    const hydrationMetaText = hydrationLoading
-        ? "Syncing water"
-        : hydrationGoalMl > 0
-            ? `${hydrationProgress}% hydrated`
-            : "Set your goal";
-
+   const hydrationMetaText = hydrationLoading
+       ? "Syncing water"
+       : hydrationGoalMl > 0
+           ? `${hydrationProgress}% hydrated`
+           : "Set your goal";
     const loadTodaySteps = useCallback(async () => {
         try {
-            const [rawSteps, rawGoal, plan] = await Promise.all([
-                AsyncStorage.getItem(getStepStorageKey()),
+            if (!user?.id) {
+                setTodaySteps(null);
+                return;
+            }
+
+            const [snapshot, rawGoal, plan] = await Promise.all([
+                StepTrackingService.refresh(user.id),
                 AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
                 getLocalOnboardingPlan(),
             ]);
 
-            const parsedSteps = rawSteps != null ? Number(rawSteps) : NaN;
             const parsedGoal = rawGoal != null ? Number(rawGoal) : NaN;
             const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
 
-            setTodaySteps(Number.isFinite(parsedSteps) ? Math.max(0, Math.round(parsedSteps)) : null);
+            setTodaySteps(snapshot.steps);
             setStepGoal(
                 Number.isFinite(parsedGoal) && parsedGoal > 0
                     ? Math.round(parsedGoal)
@@ -448,7 +449,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
             setTodaySteps(null);
             setStepGoal(DEFAULT_STEP_GOAL);
         }
-    }, []);
+    }, [user?.id]);
 
     useEffect(() => {
         let isMounted = true;
@@ -467,6 +468,17 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     useEffect(() => {
         void loadTodaySteps();
     }, [loadTodaySteps]);
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (state) => {
+            if (state === "active") {
+                void loadTodaySteps();
+            }
+        });
+
+        return () => subscription.remove();
+    }, [loadTodaySteps]);
+
     useRefreshOnFocus(homeSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
     useRefreshOnFocus(loadTodaySteps, true);
@@ -525,9 +537,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : 0;
     const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
     const stepGoalText = formatRoundedNumber(stepGoal);
-    const stepMetaText = todaySteps == null
-        ? "Open steps to sync"
-        : `${Math.round(stepPercent)}% of goal`;
+   const stepMetaText = todaySteps == null
+       ? "Open steps to sync"
+       : `${Math.round(stepPercent)}% of goal`;
     const hasMacroGoals = [
         nutrition?.proteinGoal ?? 0,
         nutrition?.carbsGoal ?? 0,
@@ -837,6 +849,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             <Text style={styles.nutritionDiaryButtonText}>Start workout</Text>
                         </View>
                     </TouchableOpacity>
+                    {planActivityLayout === "list" ? (
+                        <View style={{ width: planActivityListCardWidth }}>
+                            <BannerAdCard enabled />
+                        </View>
+                    ) : null}
                     <TouchableOpacity
                         activeOpacity={0.88}
                         style={[
@@ -923,8 +940,12 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta} numberOfLines={1}>{stepMetaText}</Text>
-                            <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                            <View style={styles.nutritionDiaryButton}>
+                                <View style={styles.nutritionDiaryButtonIcon}>
+                                    <Ionicons name="footsteps-outline" size={14} color={colors.inverseText} />
+                                </View>
+                                <Text style={styles.nutritionDiaryButtonText}>View steps</Text>
+                            </View>
                         </View>
                     </TouchableOpacity>
 
@@ -962,12 +983,17 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         </View>
 
                         <View style={styles.activityFooter}>
-                            <Text style={styles.activityMeta} numberOfLines={1}>{hydrationMetaText}</Text>
-                            <Ionicons name="add-circle-outline" size={16} color={colors.accent} />
+                            <View style={styles.nutritionDiaryButton}>
+                                <View style={styles.nutritionDiaryButtonIcon}>
+                                    <Ionicons name="water-outline" size={14} color={colors.inverseText} />
+                                </View>
+                                <Text style={styles.nutritionDiaryButtonText}>Add water</Text>
+                            </View>
                         </View>
                     </TouchableOpacity>
                 </ScrollView>
 
+                {planActivityLayout === "swipe" ? <BannerAdCard enabled /> : null}
                 <BannerAdCard enabled />
 
                 <View style={styles.chartCard}>
@@ -1037,9 +1063,4 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         </SafeAreaView>
     );
 }
-
-
-
-
-
 
