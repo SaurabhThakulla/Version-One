@@ -53,7 +53,7 @@ const MAX_BOTTLE_FILL = 100;
 // Each tap is one server-defined step (200 ml); used only for optimistic display.
 const STEP_ML = 200;
 // Save once the user stops tapping for this long.
-const FLUSH_DELAY_MS = 1000;
+const FLUSH_DELAY_MS = 350;
 
 const formatLiters = (ml: number) => (ml / 1000).toFixed(1);
 
@@ -136,6 +136,10 @@ export default function HydrationScreen() {
     const [pendingSteps, setPendingSteps] = useState(0);
     const pendingStepsRef = useRef(0);
     const isFlushingRef = useRef(false);
+    // Serialize premium writes so rapid taps cannot be overwritten by stale responses.
+    const premiumHydrationWriteChainRef = useRef(Promise.resolve());
+    const premiumHydrationVersionRef = useRef(0);
+    const premiumHydrationNeedsSyncRef = useRef(false);
 
     const setPending = useCallback((next: number) => {
         pendingStepsRef.current = next;
@@ -334,9 +338,9 @@ export default function HydrationScreen() {
     // useOfflineSync has nothing to replay and can't double-count). We only fall
     // back to the local queue when offline or when the request fails, reusing the
     // same clientMutationId so the eventual replay is deduped server-side.
-    const savePremiumHydrationAction = useCallback(async (action: HydrationAction) => {
+    const savePremiumHydrationAction = useCallback((action: HydrationAction) => {
         if (!userId) {
-            return;
+            return Promise.resolve();
         }
 
         const current = hydrationRef.current;
@@ -347,42 +351,61 @@ export default function HydrationScreen() {
         const nextHydration = buildOptimisticHydration(action);
         hydrationRef.current = nextHydration;
         setOfflineHydration(nextHydration);
-        cacheHydrationResponse({ hydration: nextHydration });
 
         const clientMutationId = createClientMutationId("hydration");
+        const version = ++premiumHydrationVersionRef.current;
 
-        if (isOnline && token) {
-            try {
-                const response = await updateHydration(
-                    token,
+        const write = premiumHydrationWriteChainRef.current.then(async () => {
+            let response: { hydration: Hydration } | null = null;
+
+            if (isOnline && token) {
+                try {
+                    response = await updateHydration(
+                        token,
+                        action,
+                        nextHydration.entryDate,
+                        clientMutationId
+                    );
+                    await saveHydrationMirror(userId, response.hydration);
+                } catch (error) {
+                    console.warn("Hydration sync failed, queuing for retry:", error);
+                }
+            }
+
+            if (!response) {
+                premiumHydrationNeedsSyncRef.current = true;
+                await createHydrationLog({
+                    userId,
+                    entryDate: nextHydration.entryDate,
                     action,
-                    nextHydration.entryDate,
-                    clientMutationId
+                    intakeMl: nextHydration.intakeMl,
+                    goalMl: nextHydration.goalMl,
+                    clientMutationId,
+                });
+                setFeedback(
+                    isOnline
+                        ? "Saved offline. We'll retry syncing soon."
+                        : "Saved offline. We'll sync when you're back online."
                 );
-                await saveHydrationMirror(userId, response.hydration);
+                return;
+            }
+
+            // Only the latest successful response may settle the displayed state.
+            if (
+                version === premiumHydrationVersionRef.current &&
+                nextHydration.entryDate === selectedDateKey &&
+                !premiumHydrationNeedsSyncRef.current
+            ) {
+                hydrationRef.current = response.hydration;
                 setOfflineHydration(response.hydration);
                 cacheHydrationResponse(response);
                 setFeedback("");
-                return;
-            } catch (error) {
-                console.warn("Hydration sync failed, queuing for retry:", error);
             }
-        }
-
-        await createHydrationLog({
-            userId,
-            entryDate: nextHydration.entryDate,
-            action,
-            intakeMl: nextHydration.intakeMl,
-            goalMl: nextHydration.goalMl,
-            clientMutationId,
         });
-        setFeedback(
-            isOnline
-                ? "Saved offline. We'll retry syncing soon."
-                : "Saved offline. We'll sync when you're back online."
-        );
-    }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, token, userId]);
+
+        premiumHydrationWriteChainRef.current = write.catch(() => undefined);
+        return write;
+    }, [buildOptimisticHydration, cacheHydrationResponse, isOnline, selectedDateKey, token, userId]);
 
     const savePremiumHydrationGoal = useCallback(async (goalMlValue: number) => {
         if (!userId) {
