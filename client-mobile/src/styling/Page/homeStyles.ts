@@ -426,147 +426,23 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "900",
     },
 
-    workoutFeatureHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 8,
-        zIndex: 1,
+    workoutGlow: {
+        position: "absolute",
+        top: -72,
+        right: -68,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
+        backgroundColor: colors.accentSoft,
     },
 
-    workoutTopChip: {
-        minHeight: 28,
-        paddingHorizontal: 10,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        shadowColor: colors.accent,
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 2,
-    },
-
-    workoutTopChipText: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    workoutFeatureContent: {
-        flex: 1,
-        marginTop: 10,
-        flexDirection: "row",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-        zIndex: 1,
-    },
-
-
-    workoutFeatureCopyBlock: {
-        flex: 1,
-        minWidth: 0,
-        paddingRight: 6,
-    },
-
-
-    workoutFeatureTitle: {
-        color: colors.text,
-        fontFamily: fonts.display,
-        fontSize: 21,
-        lineHeight: 23,
-        fontWeight: "900",
-    },
-
-
-    workoutFeatureSubtitle: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-        lineHeight: 15,
-        marginTop: 7,
-        maxWidth: 152,
-    },
-
-    workoutPillRow: {
-        marginTop: 10,
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 6,
-    },
-
-    workoutPill: {
-        minHeight: 24,
-        paddingHorizontal: 7,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-    },
-
-    workoutPillText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-    },
-
-    workoutStartButton: {
-        marginTop: 12,
-        minHeight: 40,
-        maxWidth: 160,
-        borderRadius: 20,
-        backgroundColor: colors.accent,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 9,
-        paddingVertical: 7,
-        gap: 10,
-        shadowColor: colors.accent,
-        shadowOpacity: 0.35,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 5 },
-        elevation: 4,
-    },
-
-
-    workoutStartIcon: {
-        width: 26,
-        height: 26,
-        borderRadius: 13,
-        backgroundColor: colors.accentBorder,
-        alignItems: "center",
-        justifyContent: "center",
-        transform: [{ rotate: "45deg" }],
-    },
-
-    workoutStartButtonText: {
-        flexShrink: 1,
-        color: colors.onAccent,
-        fontFamily: fonts.button,
-        fontSize: 11,
-        fontWeight: "800",
-        textAlign: "center",
-    },
-
-    workoutIllustration: {
-        width: 82,
-        height: 136,
-        marginRight: -8,
-        marginBottom: -8,
-    },
-
-
-    workoutAthleteImage: {
-        width: "100%",
-        height: "100%",
+    workoutAthleteCardImage: {
+        position: "absolute",
+        right: -10,
+        bottom: -8,
+        width: 118,
+        height: 158,
+        opacity: 0.84,
     },
 
     featureButton: {

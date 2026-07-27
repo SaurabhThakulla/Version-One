@@ -384,7 +384,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const planActivityListCardWidth = Math.max(width - 32, 0);
-    const workoutActivityCardWidth = Math.min(Math.max(width * 0.78, 270), 320);
     const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
@@ -800,71 +799,37 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             planActivityLayout === "swipe"
                                 ? styles.planActivityRailCard
                                 : styles.planActivityListCard,
-                            { width: planActivityLayout === "swipe" ? workoutActivityCardWidth : planActivityListCardWidth },
+                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
                         ]}
                     >
-                        <View
-                            style={styles.workoutFeatureHeader}
-                        >
-                            <View style={styles.workoutTopChip}>
-                                <Ionicons name="barbell-outline" size={14} color={colors.text} />
+                        <View style={styles.workoutGlow} />
+                        <Image
+                            source={workoutAthleteImage}
+                            style={styles.workoutAthleteCardImage}
+                            resizeMode="contain"
+                        />
+                        <View style={styles.nutritionCardHeader}>
+                            <View style={styles.nutritionIconBox}>
+                                <Ionicons name="barbell-outline" size={22} color={colors.accent} />
                             </View>
-                            <Text
-                                style={styles.workoutFeatureTitle}
-                                numberOfLines={2}
-                            >
-                                TODAY'S WORKOUT
-                            </Text>
-
+                            <Text style={styles.nutritionCardTitle} numberOfLines={1}>Workout</Text>
                         </View>
-
-                        <View
-                            style={styles.workoutFeatureContent}
-                        >
-                            <View
-                                style={styles.workoutFeatureCopyBlock}
-                            >
-                                <View style={styles.workoutPillRow}>
-                                    <View style={styles.workoutPill}>
-                                        <Ionicons name="barbell-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
-                                            Strength
-                                        </Text>
-                                    </View>
-                                    <View style={styles.workoutPill}>
-                                        <Ionicons name="timer-outline" size={12} color={colors.textSecondary} />
-                                        <Text style={styles.workoutPillText} numberOfLines={1} ellipsizeMode="tail">
-                                            Recovery
-                                        </Text>
-                                    </View>
-                                </View>
-
-                                <TouchableOpacity
-                                    activeOpacity={0.86}
-                                    style={styles.workoutStartButton}
-                                    onPress={handleWorkoutPress}
-                                >
-                                    <View style={styles.workoutStartIcon}>
-                                        <Ionicons name="arrow-up-outline" size={16} color={colors.inverseText} />
-                                    </View>
-                                    <Text style={styles.workoutStartButtonText} numberOfLines={1} ellipsizeMode="tail">
-                                        Start Workout
-                                    </Text>
-                                </TouchableOpacity>
+                        <View style={styles.nutritionDivider} />
+                        <View style={styles.nutritionRemainingCopy}>
+                            <Text style={styles.nutritionRemainingValue} numberOfLines={1}>
+                                Today's
+                            </Text>
+                            <Text style={styles.nutritionRemainingUnit} numberOfLines={1}>
+                                workout · Strength
+                            </Text>
+                        </View>
+                        <View style={styles.nutritionDiaryButton}>
+                            <View style={styles.nutritionDiaryButtonIcon}>
+                                <Ionicons name="arrow-forward" size={15} color={colors.inverseText} />
                             </View>
-
-                            <View
-                                style={styles.workoutIllustration}
-                            >
-                                <Image
-                                    source={workoutAthleteImage}
-                                    style={styles.workoutAthleteImage}
-                                    resizeMode="contain"
-                                />
-                            </View>
+                            <Text style={styles.nutritionDiaryButtonText}>Start workout</Text>
                         </View>
                     </TouchableOpacity>
-
                     <TouchableOpacity
                         activeOpacity={0.88}
                         style={[
