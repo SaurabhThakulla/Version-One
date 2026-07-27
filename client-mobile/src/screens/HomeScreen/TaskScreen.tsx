@@ -28,6 +28,7 @@ import CreateActionCard from "../../components/ui/CreateActionCard";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import TopToast from "../../components/TopToast";
+import BannerAdCard from "../../components/ads/BannerAdCard";
 import { useAuthStore } from "../../store/authStore";
 import { Task, type TasksResponse } from "../../api/tasks";
 import {
@@ -44,6 +45,7 @@ import {
     useUpdateTaskMutation,
 } from "../../hooks/mutations/useTaskMutation";
 import { colors } from "../../styling/theme";
+import { AD_UNIT_IDS } from "../../config/ads";
 import { useThemeStore } from "../../store/themeStore";
 import { getLocalDateKey } from "../../utils/date";
 import { syncLoggedDatesMonthCache } from "../../utils/loggedDatesCache";
@@ -239,7 +241,7 @@ const TaskRow = memo(function TaskRow({
                         isMutating && styles.checkButtonMuted,
                     ]}
                     onPress={handlePress}
-                    disabled={isMutating || item.id.startsWith("temp-")}
+                    disabled={item.id.startsWith("temp-")}
                     activeOpacity={0.78}
                     accessibilityRole="button"
                     accessibilityLabel={item.status ? "Mark task pending" : "Mark task finished"}
@@ -330,6 +332,9 @@ export default function TaskScreen() {
     const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
     const pendingToggleIdsRef = React.useRef<Set<string>>(new Set());
     const [pendingToggleIds, setPendingToggleIds] = useState<Set<string>>(() => new Set());
+    const toggleWriteChainsRef = React.useRef<Map<string, Promise<void>>>(new Map());
+    const toggleVersionsRef = React.useRef<Map<string, number>>(new Map());
+    const confirmedToggleStatusRef = React.useRef<Map<string, boolean>>(new Map());
 
     const currentDateKey = useMemo(() => getLocalDateKey(today), [today]);
     const selectedDateKey = useMemo(() => getLocalDateKey(selectedDate), [selectedDate]);
@@ -490,28 +495,35 @@ export default function TaskScreen() {
             return;
         }
 
-        if (pendingToggleIdsRef.current.has(taskToToggle.id)) {
-            return;
+        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
+        const cachedTask = queryClient
+            .getQueryData<TasksResponse>(tasksQueryKey)
+            ?.tasks.find((task) => task.id === taskToToggle.id);
+        const currentStatus = cachedTask?.status ?? taskToToggle.status;
+        const nextStatus = !currentStatus;
+        const taskId = taskToToggle.id;
+        const nextVersion = (toggleVersionsRef.current.get(taskId) ?? 0) + 1;
+
+        toggleVersionsRef.current.set(taskId, nextVersion);
+        if (!confirmedToggleStatusRef.current.has(taskId)) {
+            confirmedToggleStatusRef.current.set(taskId, currentStatus);
         }
 
-        const nextStatus = !taskToToggle.status;
-        const tasksQueryKey = queryKeys.tasks.byDate(selectedDateKey);
-
-        setTaskTogglePending(taskToToggle.id, true);
-        void queryClient.cancelQueries({ queryKey: tasksQueryKey });
         queryClient.setQueryData<TasksResponse>(
             tasksQueryKey,
             (currentData) => updateTaskInResponse(
                 currentData,
-                taskToToggle.id,
+                taskId,
                 (task) => ({ ...task, status: nextStatus })
             )
         );
+        setTaskTogglePending(taskId, true);
 
-        void (async () => {
+        const previousWrite = toggleWriteChainsRef.current.get(taskId) ?? Promise.resolve();
+        const write = previousWrite.then(async () => {
             try {
                 const response = await updateTaskMutation.mutateAsync({
-                    taskId: taskToToggle.id,
+                    taskId,
                     status: nextStatus,
                     date: selectedDateKey,
                     currentDate: currentDateKey,
@@ -519,32 +531,37 @@ export default function TaskScreen() {
                 });
 
                 if (!response.success) {
+                    throw new Error(response.message || "Failed to update task");
+                }
+
+                confirmedToggleStatusRef.current.set(taskId, nextStatus);
+            } catch (error) {
+                const isLatest = toggleVersionsRef.current.get(taskId) === nextVersion;
+                if (isLatest) {
+                    const rollbackStatus = confirmedToggleStatusRef.current.get(taskId)
+                        ?? currentStatus;
                     queryClient.setQueryData<TasksResponse>(
                         tasksQueryKey,
                         (currentData) => updateTaskInResponse(
                             currentData,
-                            taskToToggle.id,
-                            () => taskToToggle
+                            taskId,
+                            (task) => ({ ...task, status: rollbackStatus })
                         )
                     );
-                    setToastMsg(response.message || "Failed to update task");
+                    confirmedToggleStatusRef.current.delete(taskId);
+                    setToastMsg(error instanceof Error ? error.message : "Failed to update task");
+                    setTaskTogglePending(taskId, false);
                 }
-            } catch (error) {
-                queryClient.setQueryData<TasksResponse>(
-                    tasksQueryKey,
-                    (currentData) => updateTaskInResponse(
-                        currentData,
-                        taskToToggle.id,
-                        () => taskToToggle
-                    )
-                );
-                setToastMsg("Failed to update task");
             } finally {
-                setTaskTogglePending(taskToToggle.id, false);
+                if (toggleVersionsRef.current.get(taskId) === nextVersion) {
+                    setTaskTogglePending(taskId, false);
+                    toggleWriteChainsRef.current.delete(taskId);
+                }
             }
-        })();
-    };
+        });
 
+        toggleWriteChainsRef.current.set(taskId, write);
+    };
     const handleDeleteTask = async (taskId: string, taskTitle: string) => {
         setPendingDelete({ id: taskId, title: taskTitle });
     };
@@ -878,7 +895,12 @@ export default function TaskScreen() {
                         contentContainerStyle={styles.taskList}
                         ListHeaderComponent={renderListHeader(openCreateModal)}
                         ListEmptyComponent={renderEmptyState}
-                        ListFooterComponent={renderCreateButton(openCreateModal)}
+                        ListFooterComponent={() => (
+                            <>
+                                <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
+                                {renderCreateButton(openCreateModal)}
+                            </>
+                        )}
                         showsVerticalScrollIndicator={false}
                         extraData={`${taskFilter}-${pendingToggleIds.size}-${mutatingTaskId ?? ""}`}
                         renderItem={({ item }) => (
