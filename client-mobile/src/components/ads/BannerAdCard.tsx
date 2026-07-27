@@ -14,14 +14,22 @@ type BannerAdCardProps = {
 export default function BannerAdCard({ enabled, unitId = AD_UNIT_IDS.banner }: BannerAdCardProps) {
     const [hasFailed, setHasFailed] = useState(false);
     const googleMobileAds = getGoogleMobileAdsModule();
+    const isConfigured = isAdUnitConfigured(unitId);
 
-    if (enabled && isExpoGo()) {
+    if (isExpoGo() || (enabled && !isConfigured)) {
+        const isExpoPreview = isExpoGo();
         return (
             <View style={styles.card}>
-                <Text style={styles.label}>Sponsored · Expo preview</Text>
+                <Text style={styles.label}>Ad space</Text>
                 <View style={styles.preview}>
-                    <Text style={styles.previewTitle}>Banner ad</Text>
-                    <Text style={styles.previewText}>Real AdMob content appears in a development or production build.</Text>
+                    <Text style={styles.previewTitle}>
+                        {isExpoPreview ? "Ads unavailable in Expo Go" : "Banner ad not configured"}
+                    </Text>
+                    <Text style={styles.previewText}>
+                        {isExpoPreview
+                            ? "Real banner ads appear here in development and production builds."
+                            : "Add this screen's AdMob banner unit ID to show a real ad."}
+                    </Text>
                 </View>
             </View>
         );
@@ -35,7 +43,7 @@ export default function BannerAdCard({ enabled, unitId = AD_UNIT_IDS.banner }: B
         !enabled ||
         hasFailed ||
         !googleMobileAds ||
-        !isAdUnitConfigured(unitId)
+        !isConfigured
     ) {
         return null;
     }
@@ -87,6 +95,6 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     preview: { minHeight: 64, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted },
-    previewTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 13 },
-    previewText: { marginTop: 3, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 10, textAlign: "center" },
+    previewTitle: { color: colors.textSecondary, fontFamily: fonts.labelStrong, fontSize: 11 },
+    previewText: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 9, textAlign: "center" },
 }));
