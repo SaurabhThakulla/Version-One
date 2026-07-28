@@ -1,5 +1,6 @@
 import api from "./axios";
 import type { DailyXpReward } from "./xp";
+import type { GlobalDailyNutrientTargets } from "../constants/nutritionTargets";
 
 export type FoodDiaryServingUnit =
     | "g"
@@ -111,6 +112,7 @@ export type NutritionSummaryResponse = {
     saturatedFatGoal?: number;
     transFatGoal?: number;
     cholesterolGoal?: number;
+    globalNutrientTargets: GlobalDailyNutrientTargets;
 };
 
 export type SetCalorieGoalPayload = {
@@ -118,9 +120,6 @@ export type SetCalorieGoalPayload = {
     protein?: number;
     carbs?: number;
     fat?: number;
-    saturatedFat?: number;
-    transFat?: number;
-    cholesterol?: number;
     effectiveDate: string;
 };
 
@@ -134,6 +133,7 @@ export type SetCalorieGoalResponse = {
     saturatedFatGoal?: number;
     transFatGoal?: number;
     cholesterolGoal?: number;
+    globalNutrientTargets: GlobalDailyNutrientTargets;
 };
 
 export type FoodDiaryPayload = {

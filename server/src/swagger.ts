@@ -2509,7 +2509,7 @@
                 tags: ["Food Diary"],
                 summary: "Aggregated nutrition totals for a date",
                 parameters: [{ name: "date", in: "query", schema: { type: "string", format: "date" } }],
-                responses: { 200: { description: "Nutrition summary (calories, protein, carbs, fat)" } },
+                responses: { 200: { description: "Nutrition summary with personal calorie/macros and app-wide nutrient targets" } },
             },
         },
         "/foods/nutrition-goal": {
@@ -2520,7 +2520,7 @@
             },
             put: {
                 tags: ["Food Diary"],
-                summary: "Set nutrition goal (full macro targets)",
+                summary: "Set personal calorie and macro targets; detailed nutrient limits remain app-wide",
                 requestBody: {
                     required: true,
                     content: { "application/json": { schema: { type: "object", properties: { calories: { type: "number" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" } } } } },

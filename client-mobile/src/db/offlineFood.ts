@@ -9,6 +9,7 @@ import type {
 } from "../api/foodDiary";
 import { setCachedFoodDiaryLoggedDate } from "./foodDiaryLoggedDates";
 import { createClientMutationId, createLocalId, getSQLiteDb, nowIso } from "./sqlite";
+import { GLOBAL_DAILY_NUTRIENT_TARGETS } from "../constants/nutritionTargets";
 
 type MealType = FoodDiaryMeal["mealType"];
 
@@ -680,6 +681,8 @@ export async function getLocalNutritionSummary(
         saturatedFatGoal: previous?.saturatedFatGoal,
         transFatGoal: previous?.transFatGoal,
         cholesterolGoal: previous?.cholesterolGoal,
+        globalNutrientTargets:
+            previous?.globalNutrientTargets ?? GLOBAL_DAILY_NUTRIENT_TARGETS,
     } satisfies NutritionSummaryResponse;
 }
 
@@ -721,5 +724,7 @@ export function addMealToNutritionSummary(
         saturatedFatGoal: current?.saturatedFatGoal,
         transFatGoal: current?.transFatGoal,
         cholesterolGoal: current?.cholesterolGoal,
+        globalNutrientTargets:
+            current?.globalNutrientTargets ?? GLOBAL_DAILY_NUTRIENT_TARGETS,
     };
 }
