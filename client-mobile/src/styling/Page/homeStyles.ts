@@ -482,6 +482,55 @@ export const styles = createThemedStyles((colors) => ({
         opacity: 0.9,
     },
 
+    activityArtworkGlow: {
+        position: "absolute",
+        top: -70,
+        right: -70,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
+        backgroundColor: colors.accentSoft,
+    },
+
+    stepsCircleArtwork: {
+        position: "absolute",
+        right: 12,
+        top: 73,
+        width: 86,
+        height: 86,
+        zIndex: 1,
+    },
+
+    stepsCircleValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 13,
+        fontWeight: "900",
+        lineHeight: 16,
+    },
+
+    stepsCircleLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 9,
+        fontWeight: "700",
+        marginTop: 1,
+    },
+
+    stepsMetricCopy: {
+        zIndex: 2,
+        maxWidth: 112,
+    },
+
+    hydrationCardImage: {
+        position: "absolute",
+        right: -2,
+        top: 48,
+        width: 118,
+        height: 168,
+        opacity: 0.92,
+    },
+
     nutritionCardHeader: {
         flexDirection: "row",
         alignItems: "center",
@@ -611,48 +660,12 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 14,
     },
 
-    stepsVisualRow: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        marginVertical: 8,
-        zIndex: 1,
-    },
-
-    stepsRingWrap: {
-        width: 80,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    stepsCopy: {
-        flex: 1,
-        alignItems: "flex-start",
-    },
-
     stepsCopyLabel: {
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 10,
         fontWeight: "800",
         textTransform: "uppercase",
-    },
-
-    stepsCopyValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 19,
-        fontWeight: "900",
-        marginTop: 2,
-    },
-
-    stepsTargetText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        marginTop: 2,
     },
 
     stepsProgressTrack: {
@@ -669,42 +682,6 @@ export const styles = createThemedStyles((colors) => ({
         height: "100%",
         borderRadius: 999,
         backgroundColor: colors.accent,
-    },
-
-    waterVisualRow: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        marginVertical: 8,
-        zIndex: 1,
-    },
-
-    activityBottleWrap: {
-        width: 70,
-        height: 112,
-        alignItems: "center",
-        justifyContent: "flex-end",
-    },
-
-    waterCopy: {
-        flex: 1,
-        alignItems: "flex-start",
-    },
-
-    waterValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 19,
-        fontWeight: "900",
-    },
-
-    waterGoalText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        marginTop: 2,
     },
 
     waterProgressTrack: {
@@ -730,16 +707,6 @@ export const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "space-between",
         zIndex: 1,
-    },
-
-    activityMeta: {
-        flex: 1,
-        minWidth: 0,
-        paddingRight: 4,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        fontWeight: "700",
     },
 
     progressCard: {
@@ -922,22 +889,6 @@ export const styles = createThemedStyles((colors) => ({
     cardLabelText: {
         color: colors.textSecondary,
         fontSize: 13,
-    },
-
-    stepsValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 13,
-        fontWeight: "900",
-        lineHeight: 15,
-    },
-
-    stepsGoal: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 9,
-        fontWeight: "700",
-        marginTop: 1,
     },
 
     waterCardBody: {
@@ -1348,13 +1299,6 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textAlign: "center",
     },
-    startHereCard: { marginTop: 14, padding: 16, borderRadius: radii.card, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentBorder, flexDirection: "row", alignItems: "center", gap: 12 },
-    startHereCopy: { flex: 1 },
-    startHereEyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 11, letterSpacing: 1 },
-    startHereTitle: { color: colors.text, fontFamily: fonts.heading, fontSize: 17, marginTop: 5 },
-    startHereSubtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 17, marginTop: 4 },
-    startHereButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: radii.button, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 6 },
-    startHereButtonText: { color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 13 },
     showMoreDashboardButton: { minHeight: 42, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
     showMoreDashboardText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 },
 }));
