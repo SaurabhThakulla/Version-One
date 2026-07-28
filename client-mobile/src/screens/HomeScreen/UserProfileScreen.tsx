@@ -10,7 +10,7 @@ import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navig
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import WeeklyActivityBars from "../../components/profile/WeeklyActivityBars";
+import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
 import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
@@ -34,8 +34,6 @@ import { logAnalyticsEvent } from "../../services/analytics";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ScreenRoute = RouteProp<RootStackParamList, "UserProfile">;
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function mapDetailsByTimeframe(detailsByTimeframe?: PublicProfile["dietDetailsByTimeframe"]) {
     if (!detailsByTimeframe) {
@@ -270,19 +268,13 @@ export default function UserProfileScreen() {
     const followersCount = profile.followersCount ?? 0;
     const followingCount = profile.followingCount ?? 0;
 
-    // Weekly activity chart values (only when accessible)
-    const activityMap: Record<string, number> = {};
-    profile.weeklyActivity?.forEach((d) => {
-        activityMap[d.day] = Number(d.count);
-    });
-    const weekValues = DAYS.map((d) => activityMap[d] ?? 0);
-
     const xpForNext = profile.xpForNextLevel ?? 0;
     const xpPercent = xpForNext > 0 ? Math.min(100, ((profile.xp ?? 0) / xpForNext) * 100) : 0;
     const exerciseDetail = profile.exerciseDetail;
     const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile.exerciseDetailsByTimeframe);
     const dietDetail = profile.dietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile.dietDetailsByTimeframe);
+    const weeklyAuraActivity = profile.auraActivity?.weekly ?? null;
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
     const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
     const lockedDetailSubtitle = isTargetNotPremium
@@ -436,10 +428,30 @@ export default function UserProfileScreen() {
                             </>
                         )}
 
-                        {/* Weekly activity */}
-                        <View style={styles.sectionCard}>
-                            <Text style={styles.sectionTitle}>Weekly Activity</Text>
-                            <WeeklyActivityBars values={weekValues} days={DAYS} />
+                        <View style={styles.auraCard}>
+                            <View style={styles.auraHeader}>
+                                <View>
+                                    <Text style={styles.auraTitle}>Aura Earned</Text>
+                                    <Text style={styles.auraSubtitle}>Last 7 days · UTC</Text>
+                                </View>
+                                <Text style={styles.auraTotal}>
+                                    {(weeklyAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
+                                </Text>
+                            </View>
+                            {weeklyAuraActivity ? (
+                                <AuraEarnedLineChart points={weeklyAuraActivity.points} />
+                            ) : (
+                                <View style={styles.auraUnavailable}>
+                                    <Ionicons
+                                        name="analytics-outline"
+                                        size={20}
+                                        color={colors.textMuted}
+                                    />
+                                    <Text style={styles.auraUnavailableText}>
+                                        Aura history is unavailable.
+                                    </Text>
+                                </View>
+                            )}
                         </View>
 
                         {/* Posts */}
@@ -720,6 +732,53 @@ const styles = createThemedStyles((colors) => ({
         padding: 18,
         gap: 14,
     },
+    auraCard: {
+        backgroundColor: colors.homeCardSurface,
+        borderRadius: 0,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 16,
+    },
+    auraHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+        gap: 12,
+        marginBottom: 20,
+    },
+    auraTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+        fontWeight: "700",
+    },
+    auraSubtitle: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+    auraTotal: {
+        flexShrink: 1,
+        color: colors.success,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textAlign: "right",
+    },
+    auraUnavailable: {
+        minHeight: 142,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderRadius: radii.input,
+        backgroundColor: colors.surfaceMuted,
+    },
+    auraUnavailableText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
+    },
     lockedDetailCard: {
         minHeight: 112,
         flexDirection: "row",
@@ -799,43 +858,6 @@ const styles = createThemedStyles((colors) => ({
         height: "100%",
         borderRadius: radii.pill,
         backgroundColor: colors.accent,
-    },
-
-    bars: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "flex-end",
-        height: 130,
-    },
-    barWrap: {
-        flex: 1,
-        alignItems: "center",
-        gap: 6,
-        height: "100%",
-        justifyContent: "flex-end",
-    },
-    barValue: {
-        fontFamily: fonts.label,
-        fontSize: 10,
-        color: colors.textMuted,
-    },
-    barTrack: {
-        width: 10,
-        flex: 1,
-        borderRadius: radii.pill,
-        backgroundColor: colors.surfaceMuted,
-        justifyContent: "flex-end",
-        overflow: "hidden",
-    },
-    barFill: {
-        width: "100%",
-        borderRadius: radii.pill,
-        backgroundColor: colors.accent,
-    },
-    barDay: {
-        fontFamily: fonts.label,
-        fontSize: 10,
-        color: colors.textMuted,
     },
 
     postsHeader: {

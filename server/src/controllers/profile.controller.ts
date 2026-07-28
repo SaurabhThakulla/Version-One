@@ -1209,9 +1209,11 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         const xpForNextLevel = user.level * 100;
         // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
         const dietDateKey = profileDateKey;
-        const [tasksDoneToday, weeklyActivity, userPosts, details] = await Promise.all([
+        const [tasksDoneToday, auraActivity, userPosts, details] = await Promise.all([
             getTasksDoneToday(user.id),
-            getWeeklyActivity(user.id),
+            // Other-user profiles expose the same rolling weekly Aura graph as
+            // the owner profile, without querying longer premium history.
+            getProfileAuraActivity(user.id, false),
             db
                 .select({
                     id: posts.id,
@@ -1245,7 +1247,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 streakResetsRemaining: resetsRemaining,
                 streakResetDate: resetDate,
                 tasksDoneToday,
-                weeklyActivity,
+                auraActivity,
                 posts: userPosts,
                 detailsUnlocked: canViewDetails,
                 detailsLockReason,
