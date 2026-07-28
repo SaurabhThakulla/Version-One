@@ -369,6 +369,23 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 4,
     },
 
+    radarCaption: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        marginTop: -4,
+        marginBottom: 14,
+        paddingHorizontal: 10,
+    },
+
+    radarCaptionText: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        textAlign: "center",
+    },
+
     detailDateSelector: {
         minHeight: 50,
         flexDirection: "row",
@@ -517,6 +534,141 @@ export const styles = createThemedStyles((colors) => ({
         textTransform: "uppercase",
     },
 
+    workoutRadarSection: {
+        marginTop: 6,
+        marginBottom: 2,
+    },
+
+    workoutRadarWrap: {
+        alignItems: "center",
+    },
+
+    workoutRadarLegend: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 11,
+        marginTop: -7,
+        marginBottom: 8,
+        paddingHorizontal: 8,
+    },
+
+    workoutRadarLegendItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+    },
+
+    workoutRadarLegendDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 999,
+    },
+
+    workoutRadarLegendTarget: {
+        width: 16,
+        height: 7,
+        borderTopWidth: 2,
+        borderStyle: "dashed",
+        borderColor: colors.textMuted,
+    },
+
+    workoutRadarLegendText: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
+    },
+
+    workoutRadarCaption: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        marginBottom: 14,
+        paddingHorizontal: 10,
+    },
+
+    workoutRadarCaptionText: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        textAlign: "center",
+    },
+
+    workoutWarning: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 10,
+        marginBottom: 18,
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
+    },
+
+    workoutWarningIcon: {
+        width: 32,
+        height: 32,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 10,
+        backgroundColor: colors.homeCardSurface,
+    },
+
+    workoutWarningCopy: {
+        flex: 1,
+    },
+
+    workoutWarningTitle: {
+        color: colors.danger,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        textTransform: "uppercase",
+        letterSpacing: 0.4,
+    },
+
+    workoutWarningText: {
+        marginTop: 3,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 15,
+    },
+
+    workoutMetricHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 6,
+    },
+
+    workoutMetricPillOver: {
+        borderColor: colors.dangerBorder,
+        backgroundColor: colors.dangerSoft,
+    },
+
+    workoutMetricLabelOver: {
+        color: colors.danger,
+    },
+
+    workoutMetricValueOver: {
+        color: colors.danger,
+    },
+
+    workoutMetricTarget: {
+        marginTop: 4,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
+    },
+
+    workoutMetricTargetOver: {
+        color: colors.danger,
+    },
+
     metricGrid: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -541,11 +693,25 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     metricValue: {
-        marginTop: 4,
         color: colors.textSecondary,
         fontSize: 14,
         fontWeight: "700",
         textTransform: "uppercase",
+    },
+
+    metricValueRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        gap: 5,
+        marginTop: 4,
+    },
+
+    metricValueContext: {
+        flexShrink: 1,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
+        textTransform: "lowercase",
     },
 
     moreDetailsButton: {

@@ -47,6 +47,8 @@ export type ProfilePost = {
 export type ProfileMetric = {
     label: string;
     value: number;
+    scoring?: "target" | "minimum" | "maximum" | "distribution";
+    target?: number;
 };
 
 export type ProfileDetailMetrics = {

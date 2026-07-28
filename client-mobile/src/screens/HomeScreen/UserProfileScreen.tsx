@@ -390,12 +390,13 @@ export default function UserProfileScreen() {
                             <>
                                 <DetailChartCard
                                     title="Exercise Detail"
-                                    subtitle="Muscle focus balance"
+                                    subtitle="Recorded muscle focus"
                                     tint={colors.accent}
                                     fill={colors.accentSoft}
                                     metrics={exerciseDetail.metrics}
                                     expandedMetrics={exerciseDetail.expandedMetrics}
                                     timeframeMetrics={exerciseTimeframeMetrics}
+                                    visualization="workout-radar"
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
@@ -405,12 +406,13 @@ export default function UserProfileScreen() {
 
                                 <DetailChartCard
                                     title="Diet Detail"
-                                    subtitle="Food diary nutrition balance"
+                                    subtitle="Goal-normalized nutrition balance"
                                     tint={colors.accent}
                                     fill={colors.accentSoft}
                                     metrics={dietDetail.metrics}
                                     expandedMetrics={dietDetail.expandedMetrics}
                                     timeframeMetrics={dietTimeframeMetrics}
+                                    visualization="nutrition-radar"
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                                     isFreemium={!profile.viewerIsPremium}
