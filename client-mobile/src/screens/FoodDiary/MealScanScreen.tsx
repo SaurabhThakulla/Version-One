@@ -811,6 +811,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 sheetStyle={styles.sheet}
                 containerStyle={styles.sheetContainer}
                 backdropColor={colors.overlay}
+                avoidKeyboard
             >
                 {() => (
                     <>

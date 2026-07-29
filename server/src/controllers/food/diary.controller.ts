@@ -37,6 +37,7 @@ import {
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
 import { getRequestDateKey } from "../../utils/task-security.js";
+import { GLOBAL_DAILY_NUTRIENT_TARGETS } from "../../constants/nutrition-targets.js";
 
 export const diaryRouter = express.Router();
 
@@ -252,9 +253,10 @@ export const getNutritionSummaryPayload = async (userId: string, date = getToday
         proteinGoal: toNumber(goal?.protein),
         carbsGoal: toNumber(goal?.carbs),
         fatGoal: toNumber(goal?.fat),
-        saturatedFatGoal: toNumber(goal?.saturatedFat),
-        transFatGoal: toNumber(goal?.transFat),
-        cholesterolGoal: toNumber(goal?.cholesterol),
+        saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
+        transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
+        cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+        globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
     };
 };
 
@@ -614,6 +616,7 @@ diaryRouter.get("/nutrition-goal", async (req: Request, res: Response) => {
             message: "Fetched nutrition goal",
             date,
             goal,
+            globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -647,11 +650,11 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
             carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
             fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
-            fiber: parsed.fiber?.toString() ?? null,
-            sugar: parsed.sugar?.toString() ?? null,
-            saturatedFat: parsed.saturatedFat?.toString() ?? null,
-            transFat: parsed.transFat?.toString() ?? null,
-            cholesterol: parsed.cholesterol?.toString() ?? null,
+            fiber: null,
+            sugar: null,
+            saturatedFat: null,
+            transFat: null,
+            cholesterol: null,
             effectiveDate: parsed.effectiveDate,
             updatedAt: new Date(),
         };
@@ -675,9 +678,10 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
-            saturatedFatGoal: toNumber(goal?.saturatedFat),
-            transFatGoal: toNumber(goal?.transFat),
-            cholesterolGoal: toNumber(goal?.cholesterol),
+            saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
+            transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
+            cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+            globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -729,11 +733,11 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
                     protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
                     carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
                     fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
-                    fiber: inheritedGoal?.fiber ?? null,
-                    sugar: inheritedGoal?.sugar ?? null,
-                    saturatedFat: inheritedGoal?.saturatedFat ?? null,
-                    transFat: inheritedGoal?.transFat ?? null,
-                    cholesterol: inheritedGoal?.cholesterol ?? null,
+                    fiber: null,
+                    sugar: null,
+                    saturatedFat: null,
+                    transFat: null,
+                    cholesterol: null,
                     effectiveDate: parsed.effectiveDate,
                 })
                 .returning();
@@ -745,9 +749,10 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
-            saturatedFatGoal: toNumber(goal?.saturatedFat),
-            transFatGoal: toNumber(goal?.transFat),
-            cholesterolGoal: toNumber(goal?.cholesterol),
+            saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
+            transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
+            cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+            globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {
         if (error instanceof ZodError) {

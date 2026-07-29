@@ -287,10 +287,39 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textTertiary,
     },
 
-    sectionHint: {
-        color: colors.accent,
+    layoutToggle: {
+        flexDirection: "row",
+        alignItems: "center",
+        padding: 3,
+        gap: 2,
+        borderRadius: radii.pill,
+        backgroundColor: colors.elevated,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    layoutToggleOption: {
+        minHeight: 30,
+        paddingHorizontal: 9,
+        borderRadius: radii.pill,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+    },
+
+    layoutToggleOptionActive: {
+        backgroundColor: colors.accent,
+    },
+
+    layoutToggleText: {
+        color: colors.textMuted,
         fontFamily: fonts.labelStrong,
-        fontSize: 12,
+        fontSize: 11,
+    },
+
+    layoutToggleTextActive: {
+        color: colors.onAccent,
     },
 
     featureGrid: {
@@ -309,6 +338,19 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     planActivityRailCard: {
+        flexShrink: 0,
+    },
+
+    planActivityList: {
+        overflow: "visible",
+    },
+
+    planActivityListContent: {
+        gap: 12,
+    },
+
+    planActivityListCard: {
+        width: "100%",
         flexShrink: 0,
     },
 
@@ -384,142 +426,23 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "900",
     },
 
-    workoutFeatureHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 8,
-        zIndex: 1,
+    workoutGlow: {
+        position: "absolute",
+        top: -72,
+        right: -68,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
+        backgroundColor: colors.accentSoft,
     },
 
-    workoutTopChip: {
-        minHeight: 28,
-        paddingHorizontal: 10,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        shadowColor: colors.accent,
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 2,
-    },
-
-    workoutTopChipText: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-    },
-
-    workoutFeatureContent: {
-        flex: 1,
-        marginTop: 10,
-        flexDirection: "row",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-        zIndex: 1,
-    },
-
-    workoutFeatureCopyBlock: {
-        flex: 1,
-        minWidth: 0,
-        paddingRight: 6,
-    },
-
-    workoutFeatureTitle: {
-        color: colors.text,
-        fontFamily: fonts.display,
-        fontSize: 21,
-        lineHeight: 23,
-        fontWeight: "900",
-    },
-
-    workoutFeatureSubtitle: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-        lineHeight: 15,
-        marginTop: 7,
-        maxWidth: 152,
-    },
-
-    workoutPillRow: {
-        marginTop: 10,
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 6,
-    },
-
-    workoutPill: {
-        minHeight: 24,
-        paddingHorizontal: 7,
-        borderRadius: 999,
-        backgroundColor: colors.elevated,
-        borderWidth: 1,
-        borderColor: colors.border,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-    },
-
-    workoutPillText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-    },
-
-    workoutStartButton: {
-        marginTop: 12,
-        minHeight: 40,
-        maxWidth: 160,
-        borderRadius: 20,
-        backgroundColor: colors.accent,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 9,
-        paddingVertical: 7,
-        gap: 10,
-        shadowColor: colors.accent,
-        shadowOpacity: 0.35,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 5 },
-        elevation: 4,
-    },
-
-    workoutStartIcon: {
-        width: 26,
-        height: 26,
-        borderRadius: 13,
-        backgroundColor: colors.accentBorder,
-        alignItems: "center",
-        justifyContent: "center",
-        transform: [{ rotate: "45deg" }],
-    },
-
-    workoutStartButtonText: {
-        flexShrink: 1,
-        color: colors.onAccent,
-        fontFamily: fonts.button,
-        fontSize: 11,
-        fontWeight: "800",
-        textAlign: "center",
-    },
-
-    workoutIllustration: {
-        width: 82,
-        height: 136,
-        marginRight: -8,
-        marginBottom: -8,
-    },
-
-    workoutAthleteImage: {
-        width: "100%",
-        height: "100%",
+    workoutAthleteCardImage: {
+        position: "absolute",
+        right: -10,
+        bottom: -8,
+        width: 118,
+        height: 158,
+        opacity: 0.84,
     },
 
     featureButton: {
@@ -557,6 +480,55 @@ export const styles = createThemedStyles((colors) => ({
         height: 132,
         borderRadius: 66,
         opacity: 0.9,
+    },
+
+    activityArtworkGlow: {
+        position: "absolute",
+        top: -70,
+        right: -70,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
+        backgroundColor: colors.accentSoft,
+    },
+
+    stepsCircleArtwork: {
+        position: "absolute",
+        right: 12,
+        top: 73,
+        width: 86,
+        height: 86,
+        zIndex: 1,
+    },
+
+    stepsCircleValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 13,
+        fontWeight: "900",
+        lineHeight: 16,
+    },
+
+    stepsCircleLabel: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 9,
+        fontWeight: "700",
+        marginTop: 1,
+    },
+
+    stepsMetricCopy: {
+        zIndex: 2,
+        maxWidth: 112,
+    },
+
+    hydrationCardImage: {
+        position: "absolute",
+        right: -2,
+        top: 48,
+        width: 118,
+        height: 168,
+        opacity: 0.92,
     },
 
     nutritionCardHeader: {
@@ -688,48 +660,12 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 14,
     },
 
-    stepsVisualRow: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        marginVertical: 8,
-        zIndex: 1,
-    },
-
-    stepsRingWrap: {
-        width: 80,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    stepsCopy: {
-        flex: 1,
-        alignItems: "flex-start",
-    },
-
     stepsCopyLabel: {
         color: colors.textTertiary,
         fontFamily: fonts.body,
         fontSize: 10,
         fontWeight: "800",
         textTransform: "uppercase",
-    },
-
-    stepsCopyValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 19,
-        fontWeight: "900",
-        marginTop: 2,
-    },
-
-    stepsTargetText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        marginTop: 2,
     },
 
     stepsProgressTrack: {
@@ -746,42 +682,6 @@ export const styles = createThemedStyles((colors) => ({
         height: "100%",
         borderRadius: 999,
         backgroundColor: colors.accent,
-    },
-
-    waterVisualRow: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        marginVertical: 8,
-        zIndex: 1,
-    },
-
-    activityBottleWrap: {
-        width: 70,
-        height: 112,
-        alignItems: "center",
-        justifyContent: "flex-end",
-    },
-
-    waterCopy: {
-        flex: 1,
-        alignItems: "flex-start",
-    },
-
-    waterValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 19,
-        fontWeight: "900",
-    },
-
-    waterGoalText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        marginTop: 2,
     },
 
     waterProgressTrack: {
@@ -807,13 +707,6 @@ export const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "space-between",
         zIndex: 1,
-    },
-
-    activityMeta: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        fontWeight: "700",
     },
 
     progressCard: {
@@ -996,22 +889,6 @@ export const styles = createThemedStyles((colors) => ({
     cardLabelText: {
         color: colors.textSecondary,
         fontSize: 13,
-    },
-
-    stepsValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 13,
-        fontWeight: "900",
-        lineHeight: 15,
-    },
-
-    stepsGoal: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 9,
-        fontWeight: "700",
-        marginTop: 1,
     },
 
     waterCardBody: {
@@ -1422,4 +1299,8 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textAlign: "center",
     },
+    showMoreDashboardButton: { minHeight: 42, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
+    showMoreDashboardText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 },
 }));
+
+

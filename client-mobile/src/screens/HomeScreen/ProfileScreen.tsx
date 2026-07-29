@@ -62,6 +62,11 @@ import {
 import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
+import {
+    GLOBAL_DAILY_NUTRIENT_TARGETS,
+    GLOBAL_MACRO_TARGET_SHARES,
+    type GlobalDailyNutrientTargetKey,
+} from "../../constants/nutritionTargets";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
 import type { FollowKind } from "../../api/follows";
 import {
@@ -76,9 +81,12 @@ import {
 export type ProfileMetric = {
     label: string;
     value: number;
+    scoring?: "target" | "minimum" | "maximum" | "distribution";
+    target?: number;
 };
 
 type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
+type DetailVisualization = "nutrition-radar" | "workout-radar";
 
 type DetailChartCardProps = {
     title: string;
@@ -88,6 +96,7 @@ type DetailChartCardProps = {
     metrics: ProfileMetric[];
     expandedMetrics: ProfileMetric[];
     timeframeMetrics?: Partial<Record<DetailTimeframe, DetailChartMetrics>>;
+    visualization: DetailVisualization;
     isExpanded: boolean;
     onToggleExpanded: () => void;
     isFreemium?: boolean;
@@ -210,47 +219,158 @@ const AURA_ACTIVITY_RANGES: Array<{
     { key: "yearly", label: "Year", premium: true },
 ];
 
-const NUTRIENT_TARGETS = {
-    fiber: 30,
-    sugar: 50,
-    saturatedFat: 20,
-    transFat: 2,
-    cholesterol: 300,
-    sodium: 2300,
-    potassium: 3500,
-    calcium: 1000,
-    iron: 18,
-    vitaminA: 900,
-    vitaminC: 90,
-    vitaminD: 20,
-    vitaminB12: 2.4,
-};
+const MAXIMUM_NUTRIENT_LABELS = new Set<string>([
+    "Sugar",
+    "Sat Fat",
+    "Trans Fat",
+    "Cholesterol",
+    "Sodium",
+]);
 
 const EXPANDED_DIET_NUTRIENTS: Array<{
     label: string;
     group: NutrientGroup;
-    key: keyof NonNullable<FoodDiaryNutrientSnapshot["macro"]> | keyof NonNullable<FoodDiaryNutrientSnapshot["micro"]>;
-    target: number;
+    key: GlobalDailyNutrientTargetKey;
+    scoring: "minimum" | "maximum";
 }> = [
-    { label: "Fiber", group: "macro", key: "fiber", target: NUTRIENT_TARGETS.fiber },
-    { label: "Sugar", group: "macro", key: "sugar", target: NUTRIENT_TARGETS.sugar },
-    { label: "Sat Fat", group: "macro", key: "saturatedFat", target: NUTRIENT_TARGETS.saturatedFat },
-    { label: "Trans Fat", group: "macro", key: "transFat", target: NUTRIENT_TARGETS.transFat },
-    { label: "Cholesterol", group: "micro", key: "cholesterol", target: NUTRIENT_TARGETS.cholesterol },
-    { label: "Sodium", group: "micro", key: "sodium", target: NUTRIENT_TARGETS.sodium },
-    { label: "Potassium", group: "micro", key: "potassium", target: NUTRIENT_TARGETS.potassium },
-    { label: "Calcium", group: "micro", key: "calcium", target: NUTRIENT_TARGETS.calcium },
-    { label: "Iron", group: "micro", key: "iron", target: NUTRIENT_TARGETS.iron },
-    { label: "Vitamin A", group: "micro", key: "vitaminA", target: NUTRIENT_TARGETS.vitaminA },
-    { label: "Vitamin C", group: "micro", key: "vitaminC", target: NUTRIENT_TARGETS.vitaminC },
-    { label: "Vitamin D", group: "micro", key: "vitaminD", target: NUTRIENT_TARGETS.vitaminD },
-    { label: "B12", group: "micro", key: "vitaminB12", target: NUTRIENT_TARGETS.vitaminB12 },
+    { label: "Fiber", group: "macro", key: "fiber", scoring: "minimum" },
+    { label: "Sugar", group: "macro", key: "sugar", scoring: "maximum" },
+    { label: "Sat Fat", group: "macro", key: "saturatedFat", scoring: "maximum" },
+    { label: "Trans Fat", group: "macro", key: "transFat", scoring: "maximum" },
+    { label: "Cholesterol", group: "micro", key: "cholesterol", scoring: "maximum" },
+    { label: "Sodium", group: "micro", key: "sodium", scoring: "maximum" },
+    { label: "Potassium", group: "micro", key: "potassium", scoring: "minimum" },
+    { label: "Calcium", group: "micro", key: "calcium", scoring: "minimum" },
+    { label: "Iron", group: "micro", key: "iron", scoring: "minimum" },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", scoring: "minimum" },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", scoring: "minimum" },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", scoring: "minimum" },
+    { label: "B12", group: "micro", key: "vitaminB12", scoring: "minimum" },
 ];
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 const clampRecoveryScore = (value: number) => Math.max(30, Math.min(100, Math.round(value)));
 const RECOVERY_LOOKBACK_DAYS = 7;
 const RECOVERY_LOOKBACK_MS = RECOVERY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
+
+function getMetricScoring(metric: ProfileMetric): NonNullable<ProfileMetric["scoring"]> {
+    if (metric.scoring) {
+        return metric.scoring;
+    }
+
+    if (GLOBAL_MACRO_TARGET_SHARES[metric.label] !== undefined) {
+        return "target";
+    }
+
+    if (MAXIMUM_NUTRIENT_LABELS.has(metric.label)) {
+        return "maximum";
+    }
+
+    return "minimum";
+}
+
+function getMetricTarget(metric: ProfileMetric) {
+    return Math.max(
+        metric.target
+            ?? GLOBAL_MACRO_TARGET_SHARES[metric.label]
+            ?? 100,
+        1
+    );
+}
+
+function getNutritionBalanceScore(metric: ProfileMetric) {
+    const value = clampPercent(metric.value);
+    const target = getMetricTarget(metric);
+
+    switch (getMetricScoring(metric)) {
+        case "target":
+            return clampPercent(100 - (Math.abs(value - target) / target) * 100);
+        case "maximum":
+            return clampPercent((value / target) * 100);
+        case "minimum":
+            return clampPercent((value / target) * 100);
+        default:
+            return value;
+    }
+}
+
+function getRadarVisualRatio(score: number) {
+    const normalized = clampPercent(score) / 100;
+    return normalized <= 0 ? 0 : 0.12 + 0.88 * Math.sqrt(normalized);
+}
+
+function getMetricValueContext(
+    metric: ProfileMetric,
+    visualization: DetailVisualization
+) {
+    if (visualization === "workout-radar") {
+        return "focus";
+    }
+
+    switch (getMetricScoring(metric)) {
+        case "target":
+            return "intake";
+        case "maximum":
+            return "of limit";
+        case "minimum":
+            return "of goal";
+        default:
+            return "recorded";
+    }
+}
+
+function getWorkoutMetricTarget(metric: ProfileMetric) {
+    return typeof metric.target === "number" && Number.isFinite(metric.target)
+        ? clampPercent(metric.target)
+        : null;
+}
+
+const WORKOUT_TARGET_RING_RATIO = 0.68;
+
+function getWorkoutRadarVisualRatio(
+    value: number,
+    target: number | null,
+    highestValue: number
+) {
+    const safeValue = clampPercent(value);
+    if (target === null) {
+        return highestValue > 0
+            ? getRadarVisualRatio((safeValue / highestValue) * 100)
+            : 0;
+    }
+
+    if (target <= 0) {
+        return safeValue > 0 ? 1 : 0;
+    }
+
+    const relativeToTarget = safeValue / target;
+    if (relativeToTarget <= 1) {
+        return WORKOUT_TARGET_RING_RATIO * Math.sqrt(relativeToTarget);
+    }
+
+    const overTargetProgress = Math.min((relativeToTarget - 1) / 0.5, 1);
+    return WORKOUT_TARGET_RING_RATIO
+        + (1 - WORKOUT_TARGET_RING_RATIO) * overTargetProgress;
+}
+
+function getMacroTargetSharesFromSummary(
+    nutritionSummary: NutritionSummaryResponse | undefined
+) {
+    const proteinCalories = Math.max(nutritionSummary?.proteinGoal ?? 0, 0) * 4;
+    const carbsCalories = Math.max(nutritionSummary?.carbsGoal ?? 0, 0) * 4;
+    const fatCalories = Math.max(nutritionSummary?.fatGoal ?? 0, 0) * 9;
+    const totalCalories = proteinCalories + carbsCalories + fatCalories;
+
+    if (totalCalories <= 0) {
+        return { ...GLOBAL_MACRO_TARGET_SHARES };
+    }
+
+    return {
+        Protein: Math.round((proteinCalories / totalCalories) * 100),
+        Carbs: Math.round((carbsCalories / totalCalories) * 100),
+        Fats: Math.round((fatCalories / totalCalories) * 100),
+    };
+}
 
 function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
     const seenLabels = new Set<string>();
@@ -368,7 +488,7 @@ function calculateFoodRecoveryScore(
     const proteinGoal = nutritionSummary?.proteinGoal ?? 0;
     const fiberScore = percentOfTarget(
         sumNutrientValue(meals, "macro", "fiber"),
-        NUTRIENT_TARGETS.fiber
+        GLOBAL_DAILY_NUTRIENT_TARGETS.fiber
     );
 
     const calorieScore = calculateTargetCloseness(caloriesConsumed, calorieGoal);
@@ -416,7 +536,7 @@ function calculateProfileRecoveryScore(
 function buildDietDetailMetrics(
     nutritionSummary: NutritionSummaryResponse | undefined,
     meals: FoodDiaryMeal[]
-) {
+): DetailChartMetrics {
     const proteinGrams = nutritionSummary?.proteinGrams
         ?? meals.reduce((sum, meal) => sum + meal.proteinGrams, 0);
     const carbsGrams = nutritionSummary?.carbsGrams
@@ -431,24 +551,29 @@ function buildDietDetailMetrics(
     const fatCalories = fatGrams * 9;
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
     const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
+    const macroTargetShares = getMacroTargetSharesFromSummary(nutritionSummary);
+    const globalNutrientTargets = nutritionSummary?.globalNutrientTargets
+        ?? GLOBAL_DAILY_NUTRIENT_TARGETS;
 
     const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
         label: nutrient.label,
         value: percentOfTarget(
             sumNutrientValue(meals, nutrient.group, String(nutrient.key)),
-            nutrient.target
+            globalNutrientTargets[nutrient.key]
         ),
+        scoring: nutrient.scoring,
+        target: 100,
     }));
     const valueByLabel = new Map(expandedMetrics.map((metric) => [metric.label, metric.value]));
 
     return {
         metrics: [
-            { label: "Protein", value: Math.round((proteinCalories / calorieBase) * 100) },
-            { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100) },
-            { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100) },
-            { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0 },
-            { label: "Sugar", value: valueByLabel.get("Sugar") ?? 0 },
-            { label: "Cholesterol", value: valueByLabel.get("Cholesterol") ?? 0 },
+            { label: "Protein", value: Math.round((proteinCalories / calorieBase) * 100), scoring: "target", target: macroTargetShares.Protein },
+            { label: "Carbs", value: Math.round((carbsCalories / calorieBase) * 100), scoring: "target", target: macroTargetShares.Carbs },
+            { label: "Fats", value: Math.round((fatCalories / calorieBase) * 100), scoring: "target", target: macroTargetShares.Fats },
+            { label: "Fiber", value: valueByLabel.get("Fiber") ?? 0, scoring: "minimum", target: 100 },
+            { label: "Sugar", value: valueByLabel.get("Sugar") ?? 0, scoring: "maximum", target: 100 },
+            { label: "Cholesterol", value: valueByLabel.get("Cholesterol") ?? 0, scoring: "maximum", target: 100 },
         ],
         expandedMetrics,
     };
@@ -474,6 +599,67 @@ function mapDetailsByTimeframe(
     );
 }
 
+function applyExerciseTargets(
+    actual: DetailChartMetrics,
+    planned: DetailChartMetrics
+): DetailChartMetrics {
+    const hasPlan = [...planned.metrics, ...planned.expandedMetrics]
+        .some((metric) => clampPercent(metric.value) > 0);
+    if (!hasPlan) {
+        return actual;
+    }
+
+    const applyTargets = (
+        actualMetrics: ProfileMetric[],
+        plannedMetrics: ProfileMetric[]
+    ) => {
+        const targetByLabel = new Map(
+            plannedMetrics.map((metric) => [metric.label, clampPercent(metric.value)])
+        );
+
+        return actualMetrics.map((metric) => ({
+            ...metric,
+            target: targetByLabel.get(metric.label) ?? 0,
+        }));
+    };
+
+    return {
+        metrics: applyTargets(actual.metrics, planned.metrics),
+        expandedMetrics: applyTargets(actual.expandedMetrics, planned.expandedMetrics),
+    };
+}
+
+function applyExerciseTimeframeTargets(
+    details: Partial<Record<DetailTimeframe, DetailChartMetrics>> | undefined,
+    planned: DetailChartMetrics
+) {
+    if (!details) {
+        return undefined;
+    }
+
+    return Object.fromEntries(
+        Object.entries(details).map(([timeframe, metrics]) => [
+            timeframe,
+            applyExerciseTargets(metrics, planned),
+        ])
+    ) as Partial<Record<DetailTimeframe, DetailChartMetrics>>;
+}
+
+function getPlannedExerciseWeight(
+    sets: WorkoutSplit["exercises"][number]["sets"]
+) {
+    const volume = sets.reduce(
+        (sum, set) => sum + Math.max(set.reps, 0) * Math.max(set.weight, 0),
+        0
+    );
+    if (volume > 0) {
+        return volume;
+    }
+
+    const reps = sets.reduce((sum, set) => sum + Math.max(set.reps, 0), 0);
+    return reps > 0 ? reps : Math.max(sets.length, 1);
+}
+
 function buildExerciseDetailMetrics(
     splits: WorkoutSplit[],
     catalogExercises: WorkoutCatalogExercise[]
@@ -485,13 +671,14 @@ function buildExerciseDetailMetrics(
 
     splits.forEach((split) => {
         split.exercises.forEach((exercise) => {
+            const exerciseWeight = getPlannedExerciseWeight(exercise.sets);
             const catalogExercise = exercise.exerciseCatalogId
                 ? catalogById.get(exercise.exerciseCatalogId)
                 : null;
 
             if (catalogExercise?.targets.length) {
                 catalogExercise.targets.forEach((target) => {
-                    const weight = target.percentage / 100;
+                    const weight = exerciseWeight * (target.percentage / 100);
                     const muscle = target.muscleGroup;
                     const parentLabel = muscle.parentSlug
                         ? PARENT_MUSCLE_LABEL_BY_SLUG[muscle.parentSlug]
@@ -512,12 +699,12 @@ function buildExerciseDetailMetrics(
             }
 
             if (PARENT_MUSCLE_LABELS.includes(targetLabel)) {
-                addMetricValue(parentCounts, targetLabel, 1);
+                addMetricValue(parentCounts, targetLabel, exerciseWeight);
             } else {
-                addMetricValue(childCounts, targetLabel, 1);
-                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], 1);
+                addMetricValue(childCounts, targetLabel, exerciseWeight);
+                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], exerciseWeight);
             }
-            totalWeight += 1;
+            totalWeight += exerciseWeight;
         });
     });
 
@@ -525,6 +712,7 @@ function buildExerciseDetailMetrics(
     const toMetric = (label: string): ProfileMetric => ({
         label,
         value: Math.round(((parentCounts.get(label) ?? childCounts.get(label) ?? 0) / safeTotal) * 100),
+        scoring: "distribution",
     });
 
     const knownLabels = new Set([...PARENT_MUSCLE_LABELS, ...CHILD_MUSCLE_LABELS]);
@@ -610,6 +798,7 @@ export function DetailChartCard({
     metrics,
     expandedMetrics,
     timeframeMetrics,
+    visualization,
     isExpanded,
     onToggleExpanded,
     isFreemium = false,
@@ -621,7 +810,7 @@ export function DetailChartCard({
     const center = size / 2;
     const radius = isExpanded ? 82 : 92;
     const labelRadius = isExpanded ? 104 : 112;
-    const labelFontSize = isExpanded ? 9 : 12;
+    const labelFontSize = isExpanded ? 9 : 11;
     const [selectedTimeframe, setSelectedTimeframe] =
         useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
@@ -633,17 +822,73 @@ export function DetailChartCard({
             ? activeExpandedMetrics
             : getUniqueMetricsByLabel([...activeMetrics, ...activeExpandedMetrics])
         : activeMetrics;
+    // The collapsed web stays concise; More details switches the web and tiles
+    // to the full nutrient or muscle breakdown.
     const graphMetrics = visibleTileMetrics;
     const total = graphMetrics.length;
-    const highestScore = Math.max(...graphMetrics.map((metric) => clampPercent(metric.value)), 0);
-    const chartMaxScore = Math.max(highestScore * 1.1, 1);
-    const shapePoints = graphMetrics
+    const hasGraphData = graphMetrics.some((metric) => clampPercent(metric.value) > 0);
+    const nutritionRadarPoints = graphMetrics
         .map((metric, index) => {
-            const scoreRatio = Math.min(clampPercent(metric.value) / chartMaxScore, 1);
-            const point = getChartPoint(index, total, radius * scoreRatio, center);
-            return `${point.x},${point.y}`;
-        })
+            const score = hasGraphData ? getNutritionBalanceScore(metric) : 0;
+            const visualRatio = getRadarVisualRatio(score);
+            return {
+                ...getChartPoint(index, total, radius * visualRatio, center),
+                score,
+            };
+        });
+    const nutritionShapePoints = nutritionRadarPoints
+        .map((point) => `${point.x},${point.y}`)
         .join(" ");
+    const highestWorkoutValue = Math.max(
+        ...graphMetrics.map((metric) => clampPercent(metric.value)),
+        0
+    );
+    const hasWorkoutTargets = graphMetrics.some(
+        (metric) => getWorkoutMetricTarget(metric) !== null
+    );
+    const workoutRadarPoints = graphMetrics.map((metric, index) => {
+        const value = clampPercent(metric.value);
+        const target = getWorkoutMetricTarget(metric);
+        const visualRatio = getWorkoutRadarVisualRatio(
+            value,
+            target,
+            highestWorkoutValue
+        );
+        const targetRatio = target === null
+            ? null
+            : target > 0
+                ? WORKOUT_TARGET_RING_RATIO
+                : 0;
+
+        return {
+            ...getChartPoint(index, total, radius * visualRatio, center),
+            targetPoint: targetRatio === null
+                ? null
+                : getChartPoint(index, total, radius * targetRatio, center),
+            value,
+            target,
+            isOverTarget: target !== null && value > target,
+        };
+    });
+    const workoutShapePoints = workoutRadarPoints
+        .map((point) => `${point.x},${point.y}`)
+        .join(" ");
+    const workoutTargetShapePoints = workoutRadarPoints
+        .map((point) => point.targetPoint ?? { x: center, y: center })
+        .map((point) => `${point.x},${point.y}`)
+        .join(" ");
+    const warningCandidates = getUniqueMetricsByLabel([
+        ...graphMetrics,
+        ...visibleTileMetrics,
+    ]);
+    const overTargetMetrics = warningCandidates.filter((metric) => {
+        const target = getWorkoutMetricTarget(metric);
+        return target !== null && clampPercent(metric.value) > target;
+    });
+    const overTargetNames = overTargetMetrics
+        .slice(0, 3)
+        .map((metric) => metric.label)
+        .join(", ");
     useEffect(() => {
         if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
             setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
@@ -680,9 +925,15 @@ export function DetailChartCard({
                 />
             </TouchableOpacity>
 
-            <View style={styles.detailChartWrap}>
+            {visualization === "nutrition-radar" ? (
+                <>
+            <View
+                style={styles.detailChartWrap}
+                accessible
+                accessibilityLabel="Nutrition balance radar normalized against each goal"
+            >
                 <Svg width={size} height={size}>
-                    {[0.17, 0.33, 0.5, 0.67, 0.83, 1].map((scale) => {
+                    {[0.25, 0.5, 0.75, 1].map((scale) => {
                         const points = graphMetrics
                             .map((_, index) => {
                                 const point = getChartPoint(index, total, radius * scale, center);
@@ -730,19 +981,281 @@ export function DetailChartCard({
                             </React.Fragment>
                         );
                     })}
-                    <Polygon points={shapePoints} fill={fill} stroke={tint} strokeWidth={2} />
+                    <Polygon points={nutritionShapePoints} fill={fill} stroke={tint} strokeWidth={2} />
+                    {nutritionRadarPoints.map((point, index) => (
+                        <Circle
+                            key={`radar-point-${getMetricRenderKey(graphMetrics[index], index)}`}
+                            cx={point.x}
+                            cy={point.y}
+                            r={3.5}
+                            fill={tint}
+                            stroke={colors.homeCardSurface}
+                            strokeWidth={1.5}
+                        />
+                    ))}
                     <Circle cx={center} cy={center} r={4} fill={tint} />
                 </Svg>
+            </View>
+
+            <View style={styles.radarCaption}>
+                <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
+                <Text style={styles.radarCaptionText}>
+                    Goal-normalized intake; limits fill as intake increases
+                </Text>
             </View>
 
             <View style={styles.metricGrid}>
                 {visibleTileMetrics.map((metric, index) => (
                     <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
                         <Text style={styles.metricLabel}>{metric.label}</Text>
-                        <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
+                        <View style={styles.metricValueRow}>
+                            <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
+                            <Text style={styles.metricValueContext}>
+                                {getMetricValueContext(metric, visualization)}
+                            </Text>
+                        </View>
                     </View>
                 ))}
             </View>
+                </>
+            ) : (
+                <View style={styles.workoutRadarSection}>
+                    <View
+                        style={styles.workoutRadarWrap}
+                        accessible
+                        accessibilityLabel="Workout focus radar compared with planned split targets"
+                    >
+                        <Svg width={size} height={size}>
+                            {[0.25, 0.5, 0.75, 1].map((scale) => {
+                                const points = graphMetrics
+                                    .map((_, index) => {
+                                        const point = getChartPoint(index, total, radius * scale, center);
+                                        return `${point.x},${point.y}`;
+                                    })
+                                    .join(" ");
+
+                                return (
+                                    <Polygon
+                                        key={scale}
+                                        points={points}
+                                        fill="transparent"
+                                        stroke={colors.borderStrong}
+                                        strokeWidth={1.15}
+                                    />
+                                );
+                            })}
+                            {graphMetrics.map((metric, index) => {
+                                const edge = getChartPoint(index, total, radius, center);
+                                const chartLabel = getChartLabelText(metric.label);
+                                const label = getChartLabelPlacement(
+                                    index,
+                                    total,
+                                    labelRadius,
+                                    center,
+                                    size,
+                                    chartLabel,
+                                    labelFontSize
+                                );
+                                const isOverTarget = workoutRadarPoints[index]?.isOverTarget;
+
+                                return (
+                                    <React.Fragment key={`workout-axis-${getMetricRenderKey(metric, index)}`}>
+                                        <Line
+                                            x1={center}
+                                            y1={center}
+                                            x2={edge.x}
+                                            y2={edge.y}
+                                            stroke={colors.borderStrong}
+                                            strokeWidth={1.15}
+                                        />
+                                        <SvgText
+                                            x={label.x}
+                                            y={label.y}
+                                            fill={isOverTarget ? colors.danger : colors.text}
+                                            fontSize={labelFontSize}
+                                            fontWeight={isOverTarget ? "700" : "500"}
+                                            textAnchor={label.textAnchor}
+                                        >
+                                            {chartLabel}
+                                        </SvgText>
+                                    </React.Fragment>
+                                );
+                            })}
+                            {hasWorkoutTargets ? (
+                                <Polygon
+                                    points={workoutTargetShapePoints}
+                                    fill="transparent"
+                                    stroke={colors.textMuted}
+                                    strokeWidth={1.6}
+                                    strokeDasharray="6 5"
+                                />
+                            ) : null}
+                            <Polygon
+                                points={workoutShapePoints}
+                                fill={fill}
+                                stroke={tint}
+                                strokeWidth={2.4}
+                            />
+                            {workoutRadarPoints.map((point, index) => (
+                                <React.Fragment key={`workout-point-${getMetricRenderKey(graphMetrics[index], index)}`}>
+                                    {point.isOverTarget && point.targetPoint ? (
+                                        <Line
+                                            x1={point.targetPoint.x}
+                                            y1={point.targetPoint.y}
+                                            x2={point.x}
+                                            y2={point.y}
+                                            stroke={colors.danger}
+                                            strokeWidth={3}
+                                            strokeLinecap="round"
+                                        />
+                                    ) : null}
+                                    {point.targetPoint ? (
+                                        <Circle
+                                            cx={point.targetPoint.x}
+                                            cy={point.targetPoint.y}
+                                            r={2.8}
+                                            fill={colors.homeCardSurface}
+                                            stroke={colors.textMuted}
+                                            strokeWidth={1.3}
+                                        />
+                                    ) : null}
+                                    <Circle
+                                        cx={point.x}
+                                        cy={point.y}
+                                        r={point.isOverTarget ? 4.5 : 3.5}
+                                        fill={point.isOverTarget ? colors.danger : tint}
+                                        stroke={colors.homeCardSurface}
+                                        strokeWidth={1.5}
+                                    />
+                                </React.Fragment>
+                            ))}
+                            <Circle cx={center} cy={center} r={4} fill={tint} />
+                        </Svg>
+                    </View>
+
+                    <View style={styles.workoutRadarLegend}>
+                        <View style={styles.workoutRadarLegendItem}>
+                            <View style={[styles.workoutRadarLegendDot, { backgroundColor: tint }]} />
+                            <Text style={styles.workoutRadarLegendText}>Recorded focus</Text>
+                        </View>
+                        {hasWorkoutTargets ? (
+                            <>
+                                <View style={styles.workoutRadarLegendItem}>
+                                    <View style={styles.workoutRadarLegendTarget} />
+                                    <Text style={styles.workoutRadarLegendText}>Planned target</Text>
+                                </View>
+                                <View style={styles.workoutRadarLegendItem}>
+                                    <View
+                                        style={[
+                                            styles.workoutRadarLegendDot,
+                                            { backgroundColor: colors.danger },
+                                        ]}
+                                    />
+                                    <Text style={styles.workoutRadarLegendText}>Above target</Text>
+                                </View>
+                            </>
+                        ) : null}
+                    </View>
+
+                    <View style={styles.workoutRadarCaption}>
+                        <Ionicons
+                            name="information-circle-outline"
+                            size={14}
+                            color={colors.textMuted}
+                        />
+                        <Text style={styles.workoutRadarCaptionText}>
+                            {hasWorkoutTargets
+                                ? "Each axis is normalized to its planned muscle share"
+                                : "No planned split found; showing relative recorded focus"}
+                        </Text>
+                    </View>
+
+                    {overTargetMetrics.length > 0 ? (
+                        <View
+                            style={styles.workoutWarning}
+                            accessible
+                            accessibilityRole="alert"
+                            accessibilityLabel={`${overTargetNames} above planned workout focus`}
+                        >
+                            <View style={styles.workoutWarningIcon}>
+                                <Ionicons name="warning-outline" size={18} color={colors.danger} />
+                            </View>
+                            <View style={styles.workoutWarningCopy}>
+                                <Text style={styles.workoutWarningTitle}>
+                                    Above workout target
+                                </Text>
+                                <Text style={styles.workoutWarningText}>
+                                    {overTargetNames}
+                                    {overTargetMetrics.length > 3
+                                        ? ` and ${overTargetMetrics.length - 3} more`
+                                        : ""}
+                                    {overTargetMetrics.length === 1 ? " is" : " are"} above the
+                                    planned focus. Review upcoming sessions to rebalance.
+                                </Text>
+                            </View>
+                        </View>
+                    ) : null}
+
+                    <View style={styles.metricGrid}>
+                        {visibleTileMetrics.map((metric, index) => {
+                            const value = clampPercent(metric.value);
+                            const target = getWorkoutMetricTarget(metric);
+                            const isOverTarget = target !== null && value > target;
+
+                            return (
+                                <View
+                                    key={`workout-pill-${getMetricRenderKey(metric, index)}`}
+                                    style={[
+                                        styles.metricPill,
+                                        isOverTarget && styles.workoutMetricPillOver,
+                                    ]}
+                                    accessible
+                                    accessibilityLabel={
+                                        target === null
+                                            ? `${metric.label}, ${value} percent of recorded focus`
+                                            : `${metric.label}, ${value} percent, target ${target} percent${isOverTarget ? ", above target" : ""}`
+                                    }
+                                >
+                                    <View style={styles.workoutMetricHeader}>
+                                        <Text
+                                            style={[
+                                                styles.metricLabel,
+                                                isOverTarget && styles.workoutMetricLabelOver,
+                                            ]}
+                                        >
+                                            {metric.label}
+                                        </Text>
+                                        {isOverTarget ? (
+                                            <Ionicons name="warning" size={13} color={colors.danger} />
+                                        ) : null}
+                                    </View>
+                                    <View style={styles.metricValueRow}>
+                                        <Text
+                                            style={[
+                                                styles.metricValue,
+                                                isOverTarget && styles.workoutMetricValueOver,
+                                            ]}
+                                        >
+                                            {value}%
+                                        </Text>
+                                        <Text style={styles.metricValueContext}>focus</Text>
+                                    </View>
+                                    {target !== null ? (
+                                        <Text
+                                            style={[
+                                                styles.workoutMetricTarget,
+                                                isOverTarget && styles.workoutMetricTargetOver,
+                                            ]}
+                                        >
+                                            target {target}%
+                                        </Text>
+                                    ) : null}
+                                </View>
+                            );
+                        })}
+                    </View>
+                </View>
+            )}
 
             {!hideDetailsButton ? (
                 <TouchableOpacity
@@ -1424,8 +1937,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []
     );
-    const exerciseDetail = profile?.exerciseDetail ?? fallbackExerciseDetail;
-    const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile?.exerciseDetailsByTimeframe);
+    const exerciseDetail = applyExerciseTargets(
+        profile?.exerciseDetail ?? fallbackExerciseDetail,
+        fallbackExerciseDetail
+    );
+    const exerciseTimeframeMetrics = applyExerciseTimeframeTargets(
+        mapDetailsByTimeframe(profile?.exerciseDetailsByTimeframe),
+        fallbackExerciseDetail
+    );
     const fallbackDietDetail = buildDietDetailMetrics(
         nutritionSummaryQuery.data,
         foodDiaryQuery.data?.meals ?? []
@@ -1652,12 +2171,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <DetailChartCard
                     title="Exercise Detail"
-                    subtitle="Muscle focus balance"
+                    subtitle="Recorded muscle focus"
                     tint={colors.accent}
                     fill={colors.accentSoft}
                     metrics={exerciseDetail.metrics}
                     expandedMetrics={exerciseDetail.expandedMetrics}
                     timeframeMetrics={exerciseTimeframeMetrics}
+                    visualization="workout-radar"
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}
@@ -1667,12 +2187,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <DetailChartCard
                     title="Diet Detail"
-                    subtitle="Food diary nutrition balance"
+                    subtitle="Goal-normalized nutrition balance"
                     tint={colors.accent}
                     fill={colors.accentSoft}
                     metrics={dietDetail.metrics}
                     expandedMetrics={dietDetail.expandedMetrics}
                     timeframeMetrics={dietTimeframeMetrics}
+                    visualization="nutrition-radar"
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     isFreemium={isFreemiumUser}

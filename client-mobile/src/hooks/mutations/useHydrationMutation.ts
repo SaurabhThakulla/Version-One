@@ -50,7 +50,6 @@ export function useUpdateHydrationMutation(date?: string) {
                 response.hydration.intakeMl > 0
             );
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
             void logAnalyticsEvent("hydration_logged", {
                 action,
                 progress_percent: response.hydration.progressPercent,

@@ -21,7 +21,6 @@ import type { RootStackParamList } from "../../types/types";
 import BannerAdCard from "../../components/ads/BannerAdCard";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
 import { AD_UNIT_IDS } from "../../config/ads";
-import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 
 type Props = NativeStackScreenProps<RootStackParamList, "RankingLeaderboard">;
@@ -76,7 +75,6 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
     const insets = useSafeAreaInsets();
     const { width: screenWidth } = useWindowDimensions();
     const podiumColumnWidth = Math.floor((screenWidth - 40) / 3);
-    const { isFreeUser } = useAdEligibility();
     const leaderboardQuery = useLeaderboardQuery();
     const periodSnapshot = leaderboardQuery.data?.data[period];
     const leaders = periodSnapshot?.leaders ?? [];
@@ -327,10 +325,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             {podiumUsers[2] ? renderPodiumUser(podiumUsers[2], "right") : null}
                         </View>
                         <View style={styles.leaderboardAd}>
-                            <BannerAdCard
-                                enabled={isFreeUser}
-                                unitId={AD_UNIT_IDS.leaderboardBanner}
-                            />
+                            <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
                         </View>
                     </View>
                 )}

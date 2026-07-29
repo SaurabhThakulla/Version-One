@@ -283,6 +283,73 @@ PostCommentsRouter.post(
     }
 );
 
+PostCommentsRouter.patch(
+    "/:postId/comments/:commentId",
+    commentRateLimiter,
+    async (req: Request<DeletePostCommentParams>, res: Response) => {
+        try {
+            const postId = parseUuidParam(req.params.postId);
+            const commentId = parseUuidParam(req.params.commentId);
+            if (!postId || !commentId) {
+                return res.status(400).json({ success: false, message: "Invalid comment id" });
+            }
+
+            const parsed = PostCommentBody.safeParse(req.body);
+            if (!parsed.success) {
+                return res.status(400).json({
+                    success: false,
+                    message: parsed.error.issues[0]?.message ?? "Invalid comment",
+                });
+            }
+
+            const [comment] = await db
+                .select({ id: postComments.id, userId: postComments.userId })
+                .from(postComments)
+                .where(and(
+                    eq(postComments.id, commentId),
+                    eq(postComments.postId, postId)
+                ))
+                .limit(1);
+
+            if (!comment) {
+                return res.status(404).json({ success: false, message: "Comment not found" });
+            }
+
+            if (comment.userId !== req.userId!.id) {
+                return res.status(403).json({ success: false, message: "You can only edit your own comment" });
+            }
+
+            await db
+                .update(postComments)
+                .set({ content: parsed.data.content })
+                .where(eq(postComments.id, commentId));
+
+            const [updatedComment] = await db
+                .select(selectCommentFields)
+                .from(postComments)
+                .innerJoin(users, eq(postComments.userId, users.id))
+                .leftJoin(userProfile, eq(postComments.userId, userProfile.userId))
+                .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
+                .where(eq(postComments.id, commentId))
+                .limit(1);
+
+            if (!updatedComment) {
+                return res.status(500).json({ success: false, message: "Failed to load updated comment" });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Comment updated",
+                comment: toCommentResponse(updatedComment, true),
+                commentsCount: await getPostCommentCount(postId),
+            });
+        } catch (error) {
+            console.error("Failed to update post comment:", error);
+            return res.status(500).json({ success: false, message: "Failed to update comment" });
+        }
+    }
+);
+
 PostCommentsRouter.delete(
     "/:postId/comments/:commentId",
     commentRateLimiter,

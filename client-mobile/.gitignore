@@ -5,6 +5,7 @@ node_modules/
 
 # Expo
 .expo/
+.expo-config-check.json
 dist/
 web-build/
 expo-env.d.ts

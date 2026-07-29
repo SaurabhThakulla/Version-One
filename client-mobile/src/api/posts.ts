@@ -348,3 +348,17 @@ export const deletePostComment = async (
     );
     return response.data;
 };
+
+export const editPostComment = async (
+    token: string,
+    postId: string,
+    commentId: string,
+    content: string
+): Promise<PostCommentMutationResponse> => {
+    const response = await api.patch(
+        `/posts/${postId}/comments/${commentId}`,
+        { content },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};

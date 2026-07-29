@@ -24,7 +24,7 @@ import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
 import { getLocalDateKey } from "../utils/date";
-import { readStoredStepsForDateKey } from "../services/health/stepHistory";
+import { StepTrackingService } from "../services/health/StepTrackingService";
 
 type MaterialIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -88,6 +88,7 @@ export default function QuickActionModal({
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id ?? null);
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
@@ -115,21 +116,21 @@ export default function QuickActionModal({
     const sheetTranslateY = useRef(new Animated.Value(280)).current;
 
     const refreshStepSnapshot = useCallback(async () => {
-        const [storedSteps, storedGoal, plan] = await Promise.all([
-            readStoredStepsForDateKey(todayDate),
+        const [snapshot, storedGoal, plan] = await Promise.all([
+            userId ? StepTrackingService.refresh(userId) : Promise.resolve(null),
             AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
             getLocalOnboardingPlan(),
         ]);
         const parsedGoal = Number(storedGoal);
         const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
 
-        setTodaySteps(storedSteps);
+        setTodaySteps(snapshot?.steps ?? 0);
         setStepGoal(
             Number.isFinite(parsedGoal) && parsedGoal > 0
                 ? Math.round(parsedGoal)
                 : fallbackStepGoal
         );
-    }, [todayDate]);
+    }, [userId]);
 
     useEffect(() => {
         let isMounted = true;

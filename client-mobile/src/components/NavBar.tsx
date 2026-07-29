@@ -59,7 +59,7 @@ const navItems: NavItem[] = [
     {
         type: "tab",
         key: "Posts",
-        label: "Posts",
+        label: "Community",
         renderIcon: (active) => (
             <MaterialCommunityIcons
                 name={active ? "chart-box" : "chart-box-outline"}

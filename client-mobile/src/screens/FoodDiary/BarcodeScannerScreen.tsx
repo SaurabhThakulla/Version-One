@@ -366,14 +366,14 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             </>
                         ) : (
                             <View style={styles.resultEmptyCard}>
-                                <Text style={styles.resultEmptyTitle}>Add this product manually</Text>
+                                <Text style={styles.resultEmptyTitle}>No product found</Text>
                                 <Text style={styles.resultEmptyText}>
-                                    Enter its serving and nutrition once. The barcode will be prefilled and ready for future scans.
+                                    We do not have this barcode in our product database yet. We will support it soon.
                                 </Text>
                             </View>
                         )}
 
-                        {!mealType ? (
+                        {isFound && !mealType ? (
                             <>
                                 <Text style={styles.mealPrompt}>
                                     {isFound ? "Add to which meal?" : "Create for which meal?"}

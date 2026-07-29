@@ -4,6 +4,7 @@ import {
     estimateStepCalories,
     readStoredStepsForDateKey,
 } from "../../services/health/stepHistory";
+import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "./queryKeys";
 
 /**
@@ -12,10 +13,17 @@ import { queryKeys } from "./queryKeys";
  * with what the user sees on the steps screen.
  */
 export function useStepCaloriesQuery(dateKey: string) {
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+
     return useQuery({
-        queryKey: queryKeys.steps.caloriesByDate(dateKey),
+        queryKey: queryKeys.steps.caloriesByDate(userId, dateKey),
+        enabled: Boolean(userId),
         queryFn: async function () {
-            const steps = await readStoredStepsForDateKey(dateKey);
+            if (!userId) {
+                return 0;
+            }
+
+            const steps = await readStoredStepsForDateKey(userId, dateKey);
             return estimateStepCalories(steps);
         },
     });
