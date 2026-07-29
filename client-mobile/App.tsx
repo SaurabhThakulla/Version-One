@@ -55,6 +55,7 @@ import {
   setAnalyticsUserId,
   setAnalyticsUserProperties,
 } from "./src/services/analytics";
+import { StepTrackingService } from "./src/services/health/StepTrackingService";
 import "./src/config/accessibilityText";
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -240,17 +241,27 @@ function App() {
     }
 
     void refreshAuraEngagementNotifications();
+    if (user?.id) {
+      void StepTrackingService.refresh(user.id).then(() =>
+        queryClient.invalidateQueries({ queryKey: queryKeys.steps.all })
+      ).catch(() => undefined);
+    }
 
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         setStartupDateKey(getLocalDateKey());
         void ensurePushRegistration();
         void refreshAuraEngagementNotifications();
+        if (user?.id) {
+          void StepTrackingService.refresh(user.id).then(() =>
+            queryClient.invalidateQueries({ queryKey: queryKeys.steps.all })
+          ).catch(() => undefined);
+        }
       }
     });
 
     return () => subscription.remove();
-  }, [isHydrated, token, ensurePushRegistration]);
+  }, [isHydrated, token, user?.id, ensurePushRegistration]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

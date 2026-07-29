@@ -83,11 +83,20 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
 
-    searchWrapper: {
+    communityToolbar: {
         marginTop: 18,
+        marginBottom: 4,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+
+    communityPostAction: {
+        flexShrink: 0,
     },
 
     searchBox: {
+        flex: 1,
         minHeight: 48,
         borderRadius: radii.input,
         backgroundColor: colors.surface,
@@ -107,12 +116,12 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 15,
     },
 
-    storiesSection: {
+    suggestionsSection: {
         marginTop: 18,
         marginHorizontal: -18,
     },
 
-    storiesHeader: {
+    suggestionsHeader: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
@@ -120,10 +129,49 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
 
-    smallPostButton: {
+    suggestionsHeaderCopy: {
+        flex: 1,
+        minWidth: 0,
+        paddingRight: 12,
+    },
+
+    suggestionsTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+    },
+
+    suggestionsHint: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    suggestionsRefreshButton: {
+        minWidth: 78,
         minHeight: 34,
-        paddingHorizontal: 12,
-        paddingVertical: 7,
+        paddingHorizontal: 10,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+    },
+
+    suggestionsRefreshText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+    },
+
+    smallPostButton: {
+        minHeight: 48,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
         borderRadius: 999,
         flexDirection: "row",
         alignItems: "center",
@@ -142,87 +190,98 @@ export const styles = createThemedStyles((colors) => ({
         textAlign: "center",
     },
 
-    storiesHint: {
-        color: colors.textSecondary,
+    suggestionsRail: {
+        paddingHorizontal: 18,
+        paddingVertical: 4,
+        gap: 10,
+    },
+
+    suggestionCard: {
+        width: 112,
+        minHeight: 148,
+        paddingHorizontal: 10,
+        paddingTop: 12,
+        paddingBottom: 10,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+        alignItems: "center",
+    },
+
+    suggestionProfileButton: {
+        width: "100%",
+        minHeight: 82,
+        alignItems: "center",
+    },
+
+    suggestionName: {
+        width: "100%",
+        marginTop: 8,
+        color: colors.text,
         fontFamily: fonts.labelStrong,
         fontSize: 11,
-    },
-
-    storiesRail: {
-        paddingHorizontal: 18,
-    },
-
-    storyCard: {
-        width: 70,
-        alignItems: "center",
-        gap: 6,
-        marginRight: 12,
-    },
-
-    storyAvatarRing: {
-        width: 62,
-        height: 62,
-        borderRadius: 31,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 2,
-        borderColor: colors.accent,
-        backgroundColor: colors.card,
-    },
-
-    storyName: {
-        width: "100%",
-        color: colors.textTertiary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
         textAlign: "center",
     },
 
-    storyStreakPill: {
-        minWidth: 38,
-        height: 20,
-        paddingHorizontal: 7,
-        borderRadius: 999,
-        flexDirection: "row",
+    suggestionFollowButton: {
+        width: "100%",
+        minHeight: 32,
+        marginTop: 8,
+        paddingHorizontal: 8,
+        borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
-        gap: 3,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
+        backgroundColor: colors.accent,
     },
 
-    storyStreakText: {
-        color: colors.text,
+    suggestionFollowingButton: {
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+
+    suggestionFollowText: {
+        color: colors.onAccent,
         fontFamily: fonts.labelStrong,
         fontSize: 10,
     },
 
-    storiesSkeletonRow: {
-        flexDirection: "row",
-        gap: 12,
-        paddingHorizontal: 18,
+    suggestionFollowingText: {
+        color: colors.accent,
     },
 
-    storySkeleton: {
-        width: 70,
-        height: 96,
-        borderRadius: 12,
+    suggestionSkeleton: {
+        width: 112,
+        height: 148,
+        borderRadius: radii.card,
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
     },
 
-    storyLoadingCard: {
-        width: 48,
-        height: 96,
+    suggestionsEmpty: {
+        marginHorizontal: 18,
+        minHeight: 72,
+        padding: 14,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
         alignItems: "center",
         justifyContent: "center",
+    },
+
+    suggestionsEmptyText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
     },
 
     feedTabs: {
         flexDirection: "row",
-        alignSelf: "flex-start",
+        alignSelf: "stretch",
         gap: 6,
         marginTop: 22,
         marginBottom: 18,
@@ -234,8 +293,9 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     feedTab: {
+        flex: 1,
         minHeight: 36,
-        minWidth: 96,
+        minWidth: 0,
         paddingHorizontal: 16,
         borderRadius: 999,
         flexDirection: "row",

@@ -33,7 +33,6 @@ export default function AnimatedProgressRing({
     const reveal = useSharedValue(0);
 
     useEffect(() => {
-        reveal.value = 0;
         reveal.value = withTiming(Math.max(0, Math.min(progress, 100)) / 100, {
             duration,
             easing: Easing.out(Easing.cubic),

@@ -47,6 +47,8 @@ export type ProfilePost = {
 export type ProfileMetric = {
     label: string;
     value: number;
+    scoring?: "target" | "minimum" | "maximum" | "distribution";
+    target?: number;
 };
 
 export type ProfileDetailMetrics = {
@@ -119,7 +121,7 @@ export type PublicProfile = {
     xpForNextLevel?: number;
     longestStreak?: number;
     tasksDoneToday?: number;
-    weeklyActivity?: WeeklyDay[];
+    auraActivity?: ProfileAuraActivity;
     posts?: ProfilePost[];
     detailsUnlocked?: boolean;
     detailsLockReason?: "target_not_premium" | "viewer_not_premium" | null;

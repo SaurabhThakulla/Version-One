@@ -1,22 +1,35 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
-import { userFollows, users } from "../db/schema.js";
+import {
+    profileFrames,
+    userFollows,
+    userProfile,
+    users,
+} from "../db/schema.js";
 import {
     getFollowList,
     getFollowSummary,
     type FollowListKind,
 } from "../services/follow.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
-import { areUsersBlocked } from "../services/user-safety.service.js";
+import {
+    areUsersBlocked,
+    buildUserSafetyVisibilityCondition,
+} from "../services/user-safety.service.js";
 
 export const FollowRouter = express.Router();
 
 type FollowParams = {
     userId: string;
     kind?: string;
+};
+
+type FollowSuggestionQuery = {
+    limit?: string;
+    seed?: string;
 };
 
 const getTargetUser = async (userId: string) => {
@@ -27,6 +40,79 @@ const getTargetUser = async (userId: string) => {
         .limit(1);
     return user ?? null;
 };
+
+FollowRouter.get(
+    "/suggestions",
+    async (
+        req: Request<Record<string, never>, unknown, unknown, FollowSuggestionQuery>,
+        res: Response
+    ) => {
+        try {
+            const viewerId = req.userId!.id;
+            const parsedLimit = Number.parseInt(String(req.query.limit ?? ""), 10);
+            const limit = Math.min(
+                Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 5,
+                10
+            );
+            const seed = typeof req.query.seed === "string" && req.query.seed.trim()
+                ? req.query.seed.trim().slice(0, 80)
+                : new Date().toISOString();
+
+            const rows = await db
+                .select({
+                    userId: users.id,
+                    username: users.username,
+                    role: users.role,
+                    avatarUrl: userProfile.avatarUrl,
+                    frameId: profileFrames.id,
+                    frameName: profileFrames.name,
+                    frameImageUrl: profileFrames.imageUrl,
+                    framePriceCoins: profileFrames.priceCoins,
+                })
+                .from(users)
+                .leftJoin(userProfile, eq(users.id, userProfile.userId))
+                .leftJoin(profileFrames, eq(userProfile.activeFrameId, profileFrames.id))
+                .where(and(
+                    ne(users.id, viewerId),
+                    buildUserSafetyVisibilityCondition(viewerId, users.id),
+                    sql`NOT EXISTS (
+                        SELECT 1
+                        FROM ${userFollows}
+                        WHERE ${userFollows.followerId} = ${viewerId}
+                          AND ${userFollows.followingId} = ${users.id}
+                    )`
+                ))
+                .orderBy(sql`md5(${users.id}::text || ${seed})`)
+                .limit(limit);
+
+            return res.status(200).json({
+                success: true,
+                message: "Fetched follow suggestions",
+                users: rows.map((row) => ({
+                    userId: row.userId,
+                    username: row.username,
+                    role: row.role,
+                    avatarUrl: row.avatarUrl,
+                    activeFrame:
+                        row.frameId && row.frameName && row.frameImageUrl
+                            ? {
+                                id: row.frameId,
+                                name: row.frameName,
+                                imageUrl: row.frameImageUrl,
+                                priceCoins: row.framePriceCoins ?? 0,
+                            }
+                            : null,
+                })),
+            });
+        } catch (error) {
+            console.error("Failed to fetch follow suggestions:", error);
+            return res.status(500).json({
+                success: false,
+                message: "Failed to fetch follow suggestions",
+            });
+        }
+    }
+);
 
 FollowRouter.post("/:userId", async (req: Request<FollowParams>, res: Response) => {
     try {

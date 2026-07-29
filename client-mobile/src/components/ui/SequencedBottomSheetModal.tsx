@@ -139,7 +139,13 @@ export default function SequencedBottomSheetModal({
                     position === "center" && styles.centerRoot,
                     containerStyle,
                 ]}
-                behavior={avoidKeyboard && Platform.OS === "ios" ? "padding" : undefined}
+                behavior={
+                    avoidKeyboard
+                        ? Platform.OS === "ios"
+                            ? "padding"
+                            : "height"
+                        : undefined
+                }
             >
                 <Animated.View
                     pointerEvents="none"

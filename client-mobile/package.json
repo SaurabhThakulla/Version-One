@@ -11,7 +11,8 @@
     "build:prod:apk": "eas build --profile production-apk --platform android",
     "build:prod:android": "eas build --profile production --platform android",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:steps": "node --experimental-strip-types --test src/services/health/__tests__/stepTrackingState.test.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",

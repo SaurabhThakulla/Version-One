@@ -26,6 +26,14 @@ function invalidateTaskData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
 }
 
+
+function invalidateTaskStatusDependents(
+    queryClient: ReturnType<typeof useQueryClient>
+) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
+}
 export function useAddTaskMutation() {
     const token = useAuthStore(function (state) {
         return state.accessToken;
@@ -67,7 +75,7 @@ export function useUpdateTaskMutation() {
             );
         },
         onSuccess: function (_response, payload) {
-            invalidateTaskData(queryClient);
+            invalidateTaskStatusDependents(queryClient);
             void logAnalyticsEvent("task_status_changed", {
                 completed: payload.status,
                 source: "task_mutation",

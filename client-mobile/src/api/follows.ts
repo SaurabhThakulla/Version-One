@@ -29,6 +29,24 @@ export type FollowListResponse = {
     hasNextPage: boolean;
 };
 
+export type FollowSuggestionsResponse = {
+    success: boolean;
+    message: string;
+    users: FollowUser[];
+};
+
+export const getFollowSuggestions = async (
+    token: string,
+    seed: string,
+    limit = 5
+): Promise<FollowSuggestionsResponse> => {
+    const response = await api.get("/follows/suggestions", {
+        params: { seed, limit },
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data;
+};
+
 export const followUser = async (token: string, userId: string): Promise<FollowSummary> => {
     const response = await api.post(`/follows/${userId}`, undefined, {
         headers: { Authorization: `Bearer ${token}` },

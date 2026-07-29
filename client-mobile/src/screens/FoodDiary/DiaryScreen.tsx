@@ -37,6 +37,7 @@ import {
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
+import BannerAdCard from "../../components/ads/BannerAdCard";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { FoodDiaryMeal } from "../../api/foodDiary";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
@@ -54,6 +55,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
 import { useAuthStore } from "../../store/authStore";
+import { AD_UNIT_IDS } from "../../config/ads";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors, getStatusBarStyle } from "../../styling/theme";
@@ -882,6 +884,7 @@ const DiaryScreen: React.FC = () => {
                         })}
                     </View>
                 )}
+                            <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
             </SmoothScrollView>
 
             <Modal
@@ -1278,5 +1281,3 @@ const DiaryScreen: React.FC = () => {
 };
 
 export default DiaryScreen;
-
-
