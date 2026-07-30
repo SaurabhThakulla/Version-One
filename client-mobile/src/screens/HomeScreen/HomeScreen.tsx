@@ -250,7 +250,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const homeHasCachedData = Boolean(homeSummaryQuery.data);
     const showHomeError = homeSummaryQuery.isError;
     const fullName = user?.username || "User";
-    const isAdmin = user?.role === "admin";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const planActivityListCardWidth = Math.max(width - 32, 0);
@@ -384,9 +383,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     };
     const handleTaskChipPress = () => {
         onTabPress?.("Tasks");
-    };
-    const handleAdminOnboardingPress = () => {
-        navigation.navigate("PreSignup");
     };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
@@ -558,22 +554,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         Let's crush your goals today
                     </Text>
 
-                    {isAdmin ? (
-                        <TouchableOpacity
-                            activeOpacity={0.86}
-                            style={styles.adminOnboardingButton}
-                            onPress={handleAdminOnboardingPress}
-                        >
-                            <Ionicons
-                                name="albums-outline"
-                                size={16}
-                                color={colors.accent}
-                            />
-                            <Text style={styles.adminOnboardingButtonText}>
-                                View onboarding
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
                 </View>
 
                 <View style={styles.heroCard}>
