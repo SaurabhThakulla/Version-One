@@ -3,6 +3,7 @@ import { createNativeStackNavigator }
 import type { ComponentType } from "react";
 
 import MainShell from "./MainShell";
+import ResponsiveScreenLayout from "./ui/ResponsiveScreenLayout";
 import AuthLandingScreen from "../screens/PublicScreens/AuthLandingScreen";
 import PreSignupScreen from "../screens/PublicScreens/PreSignupScreen";
 import LoginScreen from "../screens/PublicScreens/LoginScreen";
@@ -89,6 +90,9 @@ export default function AppNavigator({ token, pendingSignupOnboarding }: AppNavi
             key={token ? "authenticated" : "guest"}
             initialRouteName={token ? pendingSignupOnboarding ? "PreSignup" : "Main" : "AuthLanding"}
             screenOptions={stackScreenOptions}
+            screenLayout={({ children }) => (
+                <ResponsiveScreenLayout>{children}</ResponsiveScreenLayout>
+            )}
         >
             {/* ── Shared overlay screens (accessible from both states) ── */}
             <Stack.Screen

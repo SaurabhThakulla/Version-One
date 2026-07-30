@@ -57,7 +57,7 @@ export default function AuthLandingScreen() {
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
-            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+            <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
                 <View style={styles.header}>

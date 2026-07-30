@@ -1544,7 +1544,7 @@ export default function PreSignupScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} />
             {currentStep !== "welcome" ? (
                 <View style={styles.topBar}>
                     <TouchableOpacity style={[styles.backButton, currentVisibleIndex === 0 && styles.hiddenButton]} disabled={currentVisibleIndex === 0} onPress={goBack}>

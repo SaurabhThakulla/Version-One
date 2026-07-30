@@ -337,6 +337,8 @@ export default function QuickActionModal({
             visible={visible}
             transparent
             animationType="none"
+            statusBarTranslucent
+            navigationBarTranslucent
             onRequestClose={() => closeSheet()}
         >
             <Animated.View
@@ -439,6 +441,8 @@ const styles = createThemedStyles((colors) => ({
     sheet: {
         width: "100%",
         padding: spacing.md,
+        maxWidth: 720,
+        alignSelf: "center",
         borderRadius: radii.large,
         borderWidth: 1,
         borderColor: colors.border,

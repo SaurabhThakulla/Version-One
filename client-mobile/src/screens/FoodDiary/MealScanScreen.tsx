@@ -506,7 +506,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
         return (
             <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
-                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
                     contentContainerStyle={styles.resultScrollContent}
@@ -680,7 +680,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
     if (!permission) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+                <StatusBar barStyle="light-content" />
                 {renderHeader("Scan meal")}
                 <View style={styles.centerContent}>
                     <ActivityIndicator color={colors.accent} />
@@ -693,7 +693,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
     if (!permission.granted) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+                <StatusBar barStyle="light-content" />
                 {renderHeader("Scan meal")}
                 <View style={styles.centerContent}>
                     <View style={styles.iconBadge}>
@@ -733,7 +733,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <StatusBar barStyle="light-content" backgroundColor="#000000" />
+            <StatusBar barStyle="light-content" />
             {renderHeader("Scan meal")}
 
             <View style={styles.cameraWrap}>

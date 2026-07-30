@@ -4,7 +4,10 @@ import {
 } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+} from "react-native-safe-area-context";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import {
   Sora_600SemiBold,
@@ -69,7 +72,7 @@ function OfflineSyncBridge({ onSyncComplete, onSyncStart }: OfflineSyncBridgePro
   return null;
 }
 
-function App() {
+function AppContent() {
   const [soraLoaded] = useSoraFonts({
     Sora_600SemiBold,
     Sora_700Bold,
@@ -437,7 +440,6 @@ function App() {
       client={queryClient}
       persistOptions={queryPersistOptions}
     >
-      <SafeAreaProvider>
         <OfflineSyncBridge
           onSyncComplete={handleOfflineSyncComplete}
           onSyncStart={handleOfflineSyncStart}
@@ -477,9 +479,14 @@ function App() {
             />
           </NavigationContainer>
         </View>
-      </SafeAreaProvider>
     </PersistQueryClientProvider>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}

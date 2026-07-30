@@ -538,7 +538,7 @@ const DiaryScreen: React.FC = () => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>

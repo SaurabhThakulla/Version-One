@@ -296,7 +296,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
 
         return (
             <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
-                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
                     contentContainerStyle={styles.resultScrollContent}
@@ -373,7 +373,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             </View>
                         )}
 
-                        {isFound && !mealType ? (
+                        {!mealType ? (
                             <>
                                 <Text style={styles.mealPrompt}>
                                     {isFound ? "Add to which meal?" : "Create for which meal?"}
@@ -458,7 +458,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     if (!permission) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+                <StatusBar barStyle={getStatusBarStyle()} />
                 {renderHeader("Scan barcode")}
                 <View style={styles.centerContent}>
                     <ActivityIndicator color={colors.accent} />
@@ -471,7 +471,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     if (!permission.granted) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+                <StatusBar barStyle={getStatusBarStyle()} />
                 {renderHeader("Scan barcode")}
                 <View style={styles.centerContent}>
                     <View style={styles.iconBadge}>
@@ -503,7 +503,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <StatusBar barStyle="light-content" backgroundColor="#000000" />
+            <StatusBar barStyle="light-content" />
             {renderHeader("Scan barcode")}
 
             <View style={styles.cameraWrap}>

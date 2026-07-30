@@ -797,6 +797,7 @@ export default function ShopScreen() {
                 transparent
                 animationType="none"
                 statusBarTranslucent
+                navigationBarTranslucent
                 onRequestClose={closePurchaseConfirmation}
             >
                 <View style={styles.confirmModalRoot}>

@@ -81,6 +81,8 @@ export default function AppCalendarModal({
             visible={visible}
             transparent
             animationType="fade"
+            statusBarTranslucent
+            navigationBarTranslucent
             onRequestClose={onClose}
         >
             <View style={styles.calendarBackdrop}>
@@ -198,6 +200,9 @@ const styles = createThemedStyles((themeColors) => ({
         backgroundColor: themeColors.overlay,
     },
     calendarCard: {
+        width: "100%",
+        maxWidth: 560,
+        alignSelf: "center",
         borderRadius: 20,
         padding: 16,
         backgroundColor: themeColors.card,

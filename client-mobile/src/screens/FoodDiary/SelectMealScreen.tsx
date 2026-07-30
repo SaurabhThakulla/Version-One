@@ -878,7 +878,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <ScrollView

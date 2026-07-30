@@ -310,6 +310,7 @@ export default function CreateActionCard({
                 animationType="none"
                 onRequestClose={closeModal}
                 statusBarTranslucent
+                navigationBarTranslucent
             >
                 <View style={modalStyles.modalRoot}>
                     <View style={modalStyles.backdrop}>
