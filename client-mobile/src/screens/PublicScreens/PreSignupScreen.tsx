@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, Linking, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Image, Linking, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import type { ImageSourcePropType } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as StoreReview from "expo-store-review";
+import { Camera } from "expo-camera";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,6 +15,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import { requestStepReadPermission } from "../../services/health/healthConnectSteps";
 import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../../styling/theme";
 import type { ColorScheme } from "../../styling/theme";
 
@@ -49,6 +51,7 @@ type StepKey =
     | "stepsShowcase"
     | "hydrationShowcase"
     | "habitsShowcase"
+    | "permissions"
     | "reviews"
     | "building"
     | "ready";
@@ -105,6 +108,7 @@ const steps: StepKey[] = [
     "stepsShowcase",
     "hydrationShowcase",
     "habitsShowcase",
+    "permissions",
     "reviews",
     "building",
     "ready",
@@ -627,6 +631,10 @@ export default function PreSignupScreen() {
     const [frustrations, setFrustrations] = useState<FrustrationKey[]>([]);
     const [reviewIndex, setReviewIndex] = useState(0);
     const [buildingTextIndex, setBuildingTextIndex] = useState(0);
+    const [cameraPermissionGranted, setCameraPermissionGranted] = useState<boolean | null>(null);
+    const [healthConnectPermissionGranted, setHealthConnectPermissionGranted] = useState<boolean | null>(null);
+    const [isRequestingCameraPermission, setIsRequestingCameraPermission] = useState(false);
+    const [isRequestingHealthConnectPermission, setIsRequestingHealthConnectPermission] = useState(false);
 
     const incomingOpacity = useRef(new Animated.Value(1)).current;
     const incomingTranslate = useRef(new Animated.Value(0)).current;
@@ -863,6 +871,31 @@ export default function PreSignupScreen() {
             duration: 220,
             useNativeDriver: true,
         }).start();
+    };
+
+    const requestCameraPermission = async () => {
+        setIsRequestingCameraPermission(true);
+        try {
+            const permission = await Camera.requestCameraPermissionsAsync();
+            setCameraPermissionGranted(permission.granted);
+        } finally {
+            setIsRequestingCameraPermission(false);
+        }
+    };
+
+    const requestHealthConnectPermission = async () => {
+        if (Platform.OS !== "android") {
+            return;
+        }
+
+        setIsRequestingHealthConnectPermission(true);
+        try {
+            setHealthConnectPermissionGranted(await requestStepReadPermission());
+        } catch {
+            setHealthConnectPermissionGranted(false);
+        } finally {
+            setIsRequestingHealthConnectPermission(false);
+        }
     };
 
     const finishOnboarding = async () => {
@@ -1371,6 +1404,59 @@ export default function PreSignupScreen() {
         );
     };
 
+    const renderPermissionsStep = (index: number) => (
+        <View style={styles.screenBlock}>
+            <StepHeader
+                index={index}
+                label="Optional access"
+                title="Set up meal and step tracking"
+                subtitle="Allow access now, or enable it later from the Meal Scan and Steps screens."
+            />
+            <View style={styles.permissionList}>
+                <View style={styles.permissionCard}>
+                    <View style={styles.permissionIcon}>
+                        <Ionicons name="camera-outline" size={24} color={colors.accent} />
+                    </View>
+                    <View style={styles.permissionCopy}>
+                        <Text style={styles.permissionTitle}>Meal Scan camera</Text>
+                        <Text style={styles.permissionText}>Photograph meals to estimate nutrition.</Text>
+                    </View>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={isRequestingCameraPermission || cameraPermissionGranted === true}
+                        onPress={() => void requestCameraPermission()}
+                        style={styles.permissionButton}
+                    >
+                        <Text style={styles.permissionButtonText}>
+                            {cameraPermissionGranted ? "Allowed" : isRequestingCameraPermission ? "Opening..." : "Allow"}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+                {Platform.OS === "android" ? (
+                    <View style={styles.permissionCard}>
+                        <View style={styles.permissionIcon}>
+                            <Ionicons name="footsteps-outline" size={24} color={colors.accent} />
+                        </View>
+                        <View style={styles.permissionCopy}>
+                            <Text style={styles.permissionTitle}>Health Connect steps</Text>
+                            <Text style={styles.permissionText}>Sync your step history from Health Connect.</Text>
+                        </View>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            disabled={isRequestingHealthConnectPermission || healthConnectPermissionGranted === true}
+                            onPress={() => void requestHealthConnectPermission()}
+                            style={styles.permissionButton}
+                        >
+                            <Text style={styles.permissionButtonText}>
+                                {healthConnectPermissionGranted ? "Allowed" : isRequestingHealthConnectPermission ? "Opening..." : "Allow"}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
+            </View>
+        </View>
+    );
+
     const renderReviewsStep = (index: number) => (
         <View style={styles.screenBlock}>
             <StepHeader
@@ -1529,6 +1615,7 @@ export default function PreSignupScreen() {
         if (step === "stepsShowcase") return renderProductShowcaseStep(displayIndex, "stepsShowcase");
         if (step === "hydrationShowcase") return renderProductShowcaseStep(displayIndex, "hydrationShowcase");
         if (step === "habitsShowcase") return renderProductShowcaseStep(displayIndex, "habitsShowcase");
+        if (step === "permissions") return renderPermissionsStep(displayIndex);
         if (step === "building") return renderBuildingStep(displayIndex);
         return renderReadyStep(displayIndex);
     };
@@ -1801,6 +1888,15 @@ const styles = createThemedStyles((colors) => ({
     habitChipSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
     habitText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 11 },
     habitTextSelected: { color: "#04111F" },
+
+    permissionList: { gap: 12 },
+    permissionCard: { minHeight: 106, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+    permissionIcon: { width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+    permissionCopy: { flex: 1, minWidth: 0 },
+    permissionTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14, lineHeight: 19 },
+    permissionText: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11, lineHeight: 15 },
+    permissionButton: { minWidth: 64, minHeight: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, backgroundColor: colors.accent },
+    permissionButtonText: { color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 11 },
 
     setupCard: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", padding: 16 },
     setupPercent: { color: colors.text, fontFamily: fonts.display, fontSize: 44, lineHeight: 50, textAlign: "center", marginBottom: 12 },

@@ -61,7 +61,7 @@ export const styles = createThemedStyles((colors) => ({
     ringSteps: {
         color: colors.text,
         fontFamily: fonts.display,
-        fontSize: 36,
+        fontSize: 30,
     },
     ringLabel: {
         ...type.label,

@@ -26,7 +26,6 @@ import {
 } from "../../services/health/healthConnectSteps";
 import { estimateStepCalories } from "../../services/health/stepHistory";
 import {
-    getStepSourceLabel,
     StepTrackingService,
     type StepTrackingSource,
 } from "../../services/health/StepTrackingService";
@@ -155,6 +154,56 @@ function formatDistance(value: number) {
     }
 
     return value.toFixed(1);
+}
+
+function getStartOfWeek(date: Date) {
+    const weekStart = startOfLocalDay(date);
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+    return weekStart;
+}
+
+function getChartRecordsForRange(records: StepRecord[], rangeKey: StepRangeKey): StepRecord[] {
+    if (rangeKey === "week" || rangeKey === "month") {
+        return records;
+    }
+
+    const groupedRecords = new Map<string, { date: Date; steps: number; includesToday: boolean }>();
+
+    records.forEach((record) => {
+        const recordDate = parseDateKey(record.dateKey);
+        const bucketDate = rangeKey === "threeMonths"
+            ? getStartOfWeek(recordDate)
+            : new Date(recordDate.getFullYear(), recordDate.getMonth(), 1);
+        const bucketKey = getDateKey(bucketDate);
+        const existing = groupedRecords.get(bucketKey);
+
+        groupedRecords.set(bucketKey, {
+            date: bucketDate,
+            steps: (existing?.steps ?? 0) + record.steps,
+            includesToday: (existing?.includesToday ?? false) || record.type === "today",
+        });
+    });
+
+    return Array.from(groupedRecords.values()).map(({ date, steps, includesToday }) => ({
+        day: rangeKey === "threeMonths"
+            ? `Week of ${getRangeDateLabel(getDateKey(date))}`
+            : date.toLocaleDateString(undefined, { month: "short" }),
+        dateKey: getDateKey(date),
+        steps,
+        type: includesToday ? "today" : "done",
+    }));
+}
+
+function getTrendTitle(range: StepRangeOption) {
+    if (range.key === "threeMonths") return "Weekly trend";
+    if (range.key === "year") return "Monthly trend";
+    return `${range.label} trend`;
+}
+
+function getChartGoal(range: StepRangeOption, stepGoal: number) {
+    if (range.key === "threeMonths") return stepGoal * 7;
+    if (range.key === "year") return stepGoal * 31;
+    return stepGoal;
 }
 
 function getRangeDateLabel(dateKey: string) {
@@ -350,14 +399,8 @@ export default function StepCounterScreen() {
 
             if (snapshot.source === "health_connect") {
                 setStatusMessage(null);
-            } else if (snapshot.source === "recording_api") {
-                setStatusMessage(
-                    "Battery-efficient phone step recording is active in the background."
-                );
-            } else if (snapshot.source === "phone_sensor_foreground") {
-                setStatusMessage(
-                    "Phone sensor fallback is foreground only. It does not track steps while Aurax.Fit is closed."
-                );
+            } else if (snapshot.source === "recording_api" || snapshot.source === "phone_sensor_foreground") {
+                setStatusMessage(null);
             } else if (!snapshot.activityPermissionGranted) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
             } else if (nextHealthConnectStatus === "denied") {
@@ -709,9 +752,6 @@ export default function StepCounterScreen() {
                                 {isSelectedDateToday ? "steps today" : "steps logged"}
                             </Text>
                             <Text style={styles.ringGoal}>Goal: {formatNumber(stepGoal)}</Text>
-                            <Text style={[styles.ringGoal, { marginTop: spacing.xs }]}>
-                                Source: {getStepSourceLabel(historySource)}
-                            </Text>
                         </View>
                     </View>
 
@@ -810,24 +850,6 @@ export default function StepCounterScreen() {
                     />
                 </View>
 
-                <View style={styles.motiveCard}>
-                    <View style={styles.motiveIcon}>
-                        <MaterialCommunityIcons name="format-quote-close" size={20} color={colors.accent} />
-                    </View>
-                    <Text style={styles.motiveText}>
-                        {historySource === "health_connect"
-                            ? "Aurax.Fit uses Health Connect's aggregated daily step total."
-                            : historySource === "recording_api"
-                                ? "Aurax.Fit uses Android's battery-efficient Recording API for phone steps, including while the app is closed."
-                                : historySource === "phone_sensor_foreground"
-                                    ? (Platform.OS === "ios"
-                                        ? "Aurax.Fit reads Core Motion while this screen is active."
-                                        : "Aurax.Fit is using the phone step sensor only while the app is in the foreground.")
-                                    : permissionGranted && isAvailable
-                                        ? "Pull down to try reading your steps again."
-                                        : "Allow motion or physical activity access to show phone steps."}
-                    </Text>
-                </View>
             </ScrollView>
             <AppCalendarModal
                 visible={isCalendarVisible}
@@ -857,23 +879,25 @@ function WalkingRecordGraph({
     stepGoal: number;
     isLoading: boolean;
 }) {
+    const chartRecords = getChartRecordsForRange(records, range.key);
     const totalSteps = records.reduce((sum, record) => sum + record.steps, 0);
     const totalCalories = records.reduce((sum, record) => sum + estimateCalories(record.steps), 0);
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
-    const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
+    const maxRecordSteps = Math.max(...chartRecords.map((record) => record.steps), 0);
     const chartMaxSteps = getChartMaxSteps(maxRecordSteps);
     const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
     const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
-    const chartPoints = records.map((record, index) => {
-        const x = records.length === 1
+    const chartPoints = chartRecords.map((record, index) => {
+        const x = chartRecords.length === 1
             ? CHART_LEFT_PADDING + usableWidth / 2
-            : CHART_LEFT_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
+            : CHART_LEFT_PADDING + (index / Math.max(chartRecords.length - 1, 1)) * usableWidth;
         const y = CHART_VERTICAL_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
         return { x, y };
     });
     const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
-    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
+    const chartGoal = getChartGoal(range, stepGoal);
+    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(chartGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
     const calorieTarget = estimateCalories(stepGoal * rangeDays);
     const distanceTarget = stepGoal * 0.0007 * rangeDays;
@@ -882,7 +906,7 @@ function WalkingRecordGraph({
         <View style={styles.recordGraphWrap}>
             <View style={styles.recordGraphHeader}>
                 <View style={styles.recordGraphCopy}>
-                    <Text style={styles.recordGraphTitle}>{range.label} trend</Text>
+                    <Text style={styles.recordGraphTitle}>{getTrendTitle(range)}</Text>
                     <Text style={styles.recordGraphMeta}>
                         {formatNumber(totalSteps)} steps · {formatNumber(averageSteps)} avg/day
                     </Text>
@@ -950,12 +974,12 @@ function WalkingRecordGraph({
                         ) : null}
                         {chartPoints.map((point, index) => (
                             <Circle
-                                key={`${records[index]?.dateKey ?? "point"}-${index}`}
+                                key={`${chartRecords[index]?.dateKey ?? "point"}-${index}`}
                                 cx={point.x}
                                 cy={point.y}
                                 r="4"
                                 fill={colors.card}
-                                stroke={records[index]?.type === "today" ? colors.warning : colors.accent}
+                                stroke={chartRecords[index]?.type === "today" ? colors.warning : colors.accent}
                                 strokeWidth="2.5"
                             />
                         ))}
