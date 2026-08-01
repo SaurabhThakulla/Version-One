@@ -6,8 +6,9 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as StoreReview from "expo-store-review";
 import { Camera } from "expo-camera";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { RootStackParamList } from "../../types/types";
@@ -28,8 +29,12 @@ const onboardingStepsImage = require("../../../assets/onboarding-steps.webp");
 const onboardingWorkoutImage = require("../../../assets/onboarding-workout.webp");
 const PICKER_ITEM_HEIGHT = 44;
 const PICKER_VISIBLE_ITEMS = 5;
+const INCHES_PER_CM = 1 / 2.54;
+const POUNDS_PER_KG = 2.2046226218;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+type PreSignupRouteProp = RouteProp<RootStackParamList, "PreSignup">;
+type MeasurementSystem = "metric" | "us";
 type StepKey =
     | "themePreference"
     | "welcome"
@@ -211,25 +216,31 @@ const auraFeatureCards: Array<{ title: string; subtitle: string; icon: IconName 
     { title: "Offline Support", subtitle: "Keep logging when signal drops", icon: "cloud-offline-outline" },
 ];
 
-const freeComparisonRows = [
-    { feature: "Workout tracking", other: "Locked", auraFix: "Included" },
-    { feature: "Exercise library", other: "Locked", auraFix: "Included" },
-    { feature: "Food diary", other: "Limited", auraFix: "Included" },
-    { feature: "Calorie & macro tracking", other: "Locked", auraFix: "Included" },
-    { feature: "Barcode scanner", other: "Locked", auraFix: "10 scans/day" },
-    { feature: "AI meal scan", other: "Locked", auraFix: "2 scans/day" },
-    { feature: "Water tracking", other: "Locked", auraFix: "Included" },
-    { feature: "Habit tracking", other: "Locked", auraFix: "Included" },
-    { feature: "Progress & streaks", other: "Locked", auraFix: "Included" },
-    { feature: "Community posts", other: "Limited", auraFix: "Included" },
-    { feature: "Profile customization", other: "Locked", auraFix: "Included" },
-    { feature: "Offline support", other: "Locked", auraFix: "Included" },
+const comparisonPlans = [
+    { name: "Fitness", detail: "app" },
+    { name: "Nutrition", detail: "app" },
+    { name: "Habits", detail: "app" },
+    { name: "Aurax", detail: "Starter", tier: "starter" as const },
+    { name: "Aurax", detail: "Premium", tier: "premium" as const },
 ];
 
-const freeValueCards = [
-    { title: "FREE", items: ["Workout tracking", "Food diary", "Habits", "Hydration"] },
-    { title: "AD-SUPPORTED", items: ["10 barcode scans/day", "2 AI meal scans/day", "Coins from ads"] },
-    { title: "AURAX.FIT", items: ["Built for students", "Beginners", "Real daily use"] },
+const planComparisonRows: Array<{
+    feature: string;
+    icon: IconName;
+    values: [string, string, string, string, string];
+}> = [
+    { feature: "AI meal scan", icon: "sparkles-outline", values: ["—", "Paid", "—", "2/day", "10/day"] },
+    { feature: "Workout tracking", icon: "barbell-outline", values: ["Yes", "Limited", "—", "Yes", "Yes"] },
+    { feature: "Food diary & macros", icon: "restaurant-outline", values: ["—", "Yes", "—", "Yes", "Yes"] },
+    { feature: "Barcode food scan", icon: "barcode-outline", values: ["—", "Premium", "—", "Yes", "Yes"] },
+    { feature: "Hydration tracking", icon: "water-outline", values: ["Limited", "Yes", "Limited", "Yes", "Yes"] },
+    { feature: "Habit & goal tracking", icon: "checkbox-outline", values: ["—", "—", "Yes", "Yes", "Yes"] },
+    { feature: "Step tracking", icon: "footsteps-outline", values: ["Yes", "Limited", "Limited", "Yes", "Yes"] },
+    { feature: "Progress insights", icon: "analytics-outline", values: ["Basic", "Basic", "Basic", "30 days", "Extended"] },
+    { feature: "Offline logging", icon: "cloud-offline-outline", values: ["Limited", "Premium", "Yes", "Online", "Yes"] },
+    { feature: "Ad experience", icon: "eye-off-outline", values: ["Varies", "Varies", "Varies", "Supported", "Ad-free"] },
+    { feature: "All-in-one dashboard", icon: "grid-outline", values: ["—", "—", "—", "Yes", "Yes"] },
+    { feature: "Community & rewards", icon: "people-outline", values: ["Limited", "Limited", "—", "Yes", "Yes"] },
 ];
 
 const reviewCards: Array<{ name: string; meta: string; quote: string; rating: string }> = [
@@ -504,6 +515,48 @@ function OptionRow({
     );
 }
 
+function MeasurementSystemToggle({
+    value,
+    onChange,
+}: {
+    value: MeasurementSystem;
+    onChange: (value: MeasurementSystem) => void;
+}) {
+    const options: Array<{ value: MeasurementSystem; label: string; detail: string }> = [
+        { value: "metric", label: "Metric", detail: "cm & kg" },
+        { value: "us", label: "US", detail: "ft/in & lb" },
+    ];
+
+    return (
+        <View style={styles.measurementToggle} accessibilityRole="radiogroup">
+            {options.map((option) => {
+                const selected = option.value === value;
+
+                return (
+                    <TouchableOpacity
+                        key={option.value}
+                        activeOpacity={0.84}
+                        style={[styles.measurementToggleOption, selected && styles.measurementToggleOptionSelected]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        onPress={() => onChange(option.value)}
+                    >
+                        <Text style={[styles.measurementToggleLabel, selected && styles.measurementToggleLabelSelected]}>
+                            {option.label}
+                        </Text>
+                        <Text style={[styles.measurementToggleDetail, selected && styles.measurementToggleDetailSelected]}>
+                            {option.detail}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
+        </View>
+    );
+}
+
+const formatHeightInches = (totalInches: number) =>
+    `${Math.floor(totalInches / 12)} ft ${totalInches % 12} in`;
+
 function MetricStepper({
     label,
     value,
@@ -511,6 +564,7 @@ function MetricStepper({
     min,
     max,
     onChange,
+    formatValue,
 }: {
     label: string;
     value: number;
@@ -518,6 +572,7 @@ function MetricStepper({
     min: number;
     max: number;
     onChange: (value: number) => void;
+    formatValue?: (value: number) => string;
 }) {
     const pickerRef = useRef<ScrollView>(null);
     const values = useMemo(() => {
@@ -550,8 +605,8 @@ function MetricStepper({
             <View style={styles.metricHeader}>
                 <Text style={styles.metricLabel}>{label}</Text>
                 <Text style={styles.metricSelectedValue}>
-                    {value}
-                    <Text style={styles.metricUnit}> {unit}</Text>
+                    {formatValue ? formatValue(value) : value}
+                    {unit ? <Text style={styles.metricUnit}> {unit}</Text> : null}
                 </Text>
             </View>
             <View style={styles.pickerFrame}>
@@ -577,7 +632,7 @@ function MetricStepper({
                                 onPress={() => onChange(item)}
                             >
                                 <Text style={[styles.pickerItemText, selected && styles.pickerItemTextSelected]}>
-                                    {item}
+                                    {formatValue ? formatValue(item) : item}
                                 </Text>
                             </TouchableOpacity>
                         );
@@ -610,6 +665,8 @@ function MacroTile({ icon, label, value }: { icon: IconName; label: string; valu
 
 export default function PreSignupScreen() {
     const navigation = useNavigation<NavigationProp>();
+    const route = useRoute<PreSignupRouteProp>();
+    const isAdminEntry = route.params?.adminEntry === true;
     const completeSignupOnboarding = useAuthStore((state) => state.completeSignupOnboarding);
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);
@@ -618,6 +675,7 @@ export default function PreSignupScreen() {
     const [stepIndex, setStepIndex] = useState(0);
     const [sex, setSex] = useState<SexKey | null>(null);
     const [age, setAge] = useState(24);
+    const [measurementSystem, setMeasurementSystem] = useState<MeasurementSystem>("metric");
     const [heightCm, setHeightCm] = useState(180);
     const [weightKg, setWeightKg] = useState(67);
     const [goalsSelected, setGoalsSelected] = useState<GoalKey[]>([]);
@@ -644,6 +702,8 @@ export default function PreSignupScreen() {
     const onboardingStartedRef = useRef(false);
 
     const currentStep = steps[stepIndex];
+    const heightInches = Math.round(heightCm * INCHES_PER_CM);
+    const weightPounds = Math.round(weightKg * POUNDS_PER_KG);
     const visibleSteps = useMemo(() => getVisibleSteps(), []);
     const currentVisibleIndex = Math.max(0, visibleSteps.indexOf(currentStep));
     const primaryGoal = goalsSelected[0] ?? null;
@@ -905,6 +965,7 @@ export default function PreSignupScreen() {
         });
         await saveLocalOnboardingPlan({
             ...planSummary,
+            measurementSystem,
             goal: primaryGoal ?? "healthy",
             activity: activity ?? "moderate",
             generatedAt: new Date().toISOString(),
@@ -945,6 +1006,15 @@ export default function PreSignupScreen() {
         if (previousStep) {
             animateTo(steps.indexOf(previousStep));
         }
+    };
+
+    const handleTopBack = () => {
+        if (isAdminEntry && currentVisibleIndex === 0) {
+            navigation.goBack();
+            return;
+        }
+
+        goBack();
     };
 
     const renderThemePreferenceStep = (index: number) => (
@@ -1068,18 +1138,26 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Height"
                 title="What's your height?"
-                subtitle="Scroll to select your height."
+                subtitle="Choose your measurement system, then scroll to select your height."
             />
             <View style={styles.metricStack}>
-                <MetricStepper
-                    label="Height"
-                    value={heightCm}
-                    unit="cm"
-                    min={120}
-                    max={230}
+                <MeasurementSystemToggle
+                    value={measurementSystem}
                     onChange={(value) => {
                         selectionHaptic();
-                        setHeightCm(value);
+                        setMeasurementSystem(value);
+                    }}
+                />
+                <MetricStepper
+                    label="Height"
+                    value={measurementSystem === "us" ? heightInches : Math.round(heightCm)}
+                    unit={measurementSystem === "us" ? "" : "cm"}
+                    min={measurementSystem === "us" ? 47 : 120}
+                    max={measurementSystem === "us" ? 91 : 230}
+                    formatValue={measurementSystem === "us" ? formatHeightInches : undefined}
+                    onChange={(value) => {
+                        selectionHaptic();
+                        setHeightCm(measurementSystem === "us" ? Number((value * 2.54).toFixed(1)) : value);
                     }}
                 />
             </View>
@@ -1092,18 +1170,25 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Weight"
                 title="What's your current weight?"
-                subtitle="Scroll to select your weight."
+                subtitle="Choose your measurement system, then scroll to select your weight."
             />
             <View style={styles.metricStack}>
-                <MetricStepper
-                    label="Weight"
-                    value={weightKg}
-                    unit="kg"
-                    min={35}
-                    max={180}
+                <MeasurementSystemToggle
+                    value={measurementSystem}
                     onChange={(value) => {
                         selectionHaptic();
-                        setWeightKg(value);
+                        setMeasurementSystem(value);
+                    }}
+                />
+                <MetricStepper
+                    label="Weight"
+                    value={measurementSystem === "us" ? weightPounds : Math.round(weightKg)}
+                    unit={measurementSystem === "us" ? "lb" : "kg"}
+                    min={measurementSystem === "us" ? 77 : 35}
+                    max={measurementSystem === "us" ? 397 : 180}
+                    onChange={(value) => {
+                        selectionHaptic();
+                        setWeightKg(measurementSystem === "us" ? Number((value / POUNDS_PER_KG).toFixed(1)) : value);
                     }}
                 />
             </View>
@@ -1325,54 +1410,133 @@ export default function PreSignupScreen() {
         <View style={styles.screenBlock}>
             <StepHeader
                 index={_index}
-                label="Why Aurax Fit"
-                title="Aurax Fit keeps daily fitness tools free"
-                subtitle="Track workouts, food, habits, water, progress, and more without Android in-app billing."
+                label="Compare plans"
+                title="One app. Every fitness benefit."
+                subtitle="See how Aurax Starter and Premium bring your daily tools together. Swipe the comparison to explore every plan."
             />
 
-            <View style={styles.freeHighlightBar}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-                <Text style={styles.freeHighlightText}>PREMIUM-LIKE FEATURES FOR FREE</Text>
-            </View>
-
-            <View style={styles.freeCompareCard}>
-                <View style={styles.freeCompareHeader}>
-                    <Text style={styles.freeCompareFeatureHeader}>FEATURE</Text>
-                    <Text style={styles.freeCompareColumnHeader}>OTHER APPS</Text>
-                    <Text style={[styles.freeCompareColumnHeader, styles.freeCompareAuraHeader]}>AURAX.FIT FREE</Text>
+            <View style={styles.aiMealHero}>
+                <View style={styles.aiMealHeroIcon}>
+                    <Ionicons name="sparkles" size={24} color={colors.onAccent} />
                 </View>
-                {freeComparisonRows.map((row) => {
-                    const isLimited = row.other === "Limited";
-                    return (
-                        <View key={row.feature} style={styles.freeCompareRow}>
-                            <Text style={styles.freeCompareFeature} numberOfLines={2}>{row.feature}</Text>
-                            <View style={[styles.freeComparePill, isLimited ? styles.freeCompareLimitedPill : styles.freeComparePaidPill]}>
-                                <Text style={[styles.freeComparePillText, isLimited ? styles.freeCompareLimitedText : styles.freeComparePaidText]}>
-                                    {row.other}
-                                </Text>
-                            </View>
-                            <View style={[styles.freeComparePill, styles.freeCompareIncludedPill]}>
-                                <Text style={[styles.freeComparePillText, styles.freeCompareIncludedText]}>
-                                    {row.auraFix}
-                                </Text>
-                            </View>
-                        </View>
-                    );
-                })}
+                <View style={styles.aiMealHeroCopy}>
+                    <Text style={styles.aiMealHeroEyebrow}>TOP FEATURE</Text>
+                    <Text style={styles.aiMealHeroTitle}>AI Meal Scan</Text>
+                    <Text style={styles.aiMealHeroSubtitle}>Snap your plate for instant calorie and macro estimates.</Text>
+                </View>
+                <View style={styles.aiMealTierStack}>
+                    <View style={styles.aiMealStarterPill}>
+                        <Text style={styles.aiMealStarterText}>Starter · 2/day</Text>
+                    </View>
+                    <View style={styles.aiMealPremiumPill}>
+                        <Ionicons name="diamond" size={10} color={colors.onAccent} />
+                        <Text style={styles.aiMealPremiumText}>Premium · 10/day</Text>
+                    </View>
+                </View>
             </View>
 
-            <View style={styles.freeValueGrid}>
-                {freeValueCards.map((card) => (
-                    <View key={card.title} style={styles.freeValueCard}>
-                        <Text style={styles.freeValueTitle}>{card.title}</Text>
-                        {card.items.map((item) => (
-                            <View key={item} style={styles.freeValueItem}>
-                                <Ionicons name="checkmark" size={13} color={colors.success} />
-                                <Text style={styles.freeValueText}>{item}</Text>
+            <View style={styles.planCompareSectionHeader}>
+                <View>
+                    <Text style={styles.planCompareSectionTitle}>All benefits</Text>
+                    <Text style={styles.planCompareSectionSubtitle}>Swipe left to compare all five options</Text>
+                </View>
+                <Ionicons name="swap-horizontal" size={20} color={colors.accent} />
+            </View>
+
+            <ScrollView
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                style={styles.planCompareScroll}
+                contentContainerStyle={styles.planCompareScrollContent}
+            >
+                <View style={styles.planCompareTable}>
+                    <View style={styles.planCompareHeaderRow}>
+                        <View style={styles.planCompareFeatureHeader}>
+                            <Text style={styles.planCompareFeatureHeaderText}>BENEFIT</Text>
+                        </View>
+                        {comparisonPlans.map((plan) => (
+                            <View
+                                key={`${plan.name}-${plan.detail}`}
+                                style={[
+                                    styles.planComparePlanHeader,
+                                    plan.tier === "starter" && styles.planCompareStarterHeader,
+                                    plan.tier === "premium" && styles.planComparePremiumHeader,
+                                ]}
+                            >
+                                {plan.tier === "premium" ? (
+                                    <Ionicons name="diamond" size={12} color={colors.onAccent} />
+                                ) : null}
+                                <Text style={[
+                                    styles.planComparePlanName,
+                                    plan.tier === "premium" && styles.planComparePremiumHeaderText,
+                                ]}>
+                                    {plan.name}
+                                </Text>
+                                <Text style={[
+                                    styles.planComparePlanDetail,
+                                    plan.tier === "premium" && styles.planComparePremiumHeaderText,
+                                ]}>
+                                    {plan.detail}
+                                </Text>
                             </View>
                         ))}
                     </View>
-                ))}
+
+                    {planComparisonRows.map((row, rowIndex) => (
+                        <View
+                            key={row.feature}
+                            style={[styles.planCompareRow, rowIndex % 2 === 1 && styles.planCompareRowAlternate]}
+                        >
+                            <View style={styles.planCompareFeatureCell}>
+                                <View style={styles.planCompareFeatureIcon}>
+                                    <Ionicons name={row.icon} size={15} color={rowIndex === 0 ? colors.accent : colors.textMuted} />
+                                </View>
+                                <Text style={styles.planCompareFeatureText}>{row.feature}</Text>
+                            </View>
+                            {row.values.map((value, planIndex) => {
+                                const unavailable = value === "—";
+                                const constrained = ["Paid", "Premium", "Limited", "Basic", "Online", "Supported", "Varies"].includes(value);
+                                const starter = planIndex === 3;
+                                const premium = planIndex === 4;
+
+                                return (
+                                    <View
+                                        key={`${row.feature}-${planIndex}`}
+                                        style={[
+                                            styles.planCompareValueCell,
+                                            starter && styles.planCompareStarterCell,
+                                            premium && styles.planComparePremiumCell,
+                                        ]}
+                                    >
+                                        {!unavailable && !constrained ? (
+                                            <Ionicons
+                                                name={premium ? "checkmark-circle" : "checkmark"}
+                                                size={13}
+                                                color={premium ? colors.accent : colors.success}
+                                            />
+                                        ) : null}
+                                        <Text style={[
+                                            styles.planCompareValueText,
+                                            unavailable && styles.planCompareUnavailableText,
+                                            constrained && styles.planCompareConstrainedText,
+                                            premium && styles.planComparePremiumValueText,
+                                        ]}>
+                                            {value}
+                                        </Text>
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    ))}
+                </View>
+            </ScrollView>
+
+            <View style={styles.planCompareNote}>
+                <Ionicons name="information-circle-outline" size={17} color={colors.accent} />
+                <Text style={styles.planCompareNoteText}>
+                    Starter includes the essentials. Premium adds more AI scans, offline logging, extended history, and an ad-free experience.
+                </Text>
             </View>
         </View>
     );
@@ -1632,10 +1796,16 @@ export default function PreSignupScreen() {
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle={getStatusBarStyle()} />
-            {currentStep !== "welcome" ? (
+            {currentStep !== "welcome" || isAdminEntry ? (
                 <View style={styles.topBar}>
-                    <TouchableOpacity style={[styles.backButton, currentVisibleIndex === 0 && styles.hiddenButton]} disabled={currentVisibleIndex === 0} onPress={goBack}>
-                        <Ionicons name="chevron-back" size={20} color={colors.text} />
+                    <TouchableOpacity
+                        style={[styles.backButton, currentVisibleIndex === 0 && !isAdminEntry && styles.hiddenButton]}
+                        disabled={currentVisibleIndex === 0 && !isAdminEntry}
+                        accessibilityRole="button"
+                        accessibilityLabel={isAdminEntry && currentVisibleIndex === 0 ? "Close onboarding" : "Previous onboarding step"}
+                        onPress={handleTopBack}
+                    >
+                        <Ionicons name={isAdminEntry && currentVisibleIndex === 0 ? "close" : "chevron-back"} size={20} color={colors.text} />
                     </TouchableOpacity>
                     <AuraxFitLogo />
                     <View style={styles.topSpacer} />
@@ -1757,7 +1927,14 @@ const styles = createThemedStyles((colors) => ({
     checkCircle: { width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
     checkCircleSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
 
-    metricStack: { gap: 14, paddingTop: 54 },
+    metricStack: { gap: 14, paddingTop: 24 },
+    measurementToggle: { flexDirection: "row", padding: 4, gap: 4, borderRadius: radii.button, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    measurementToggleOption: { flex: 1, minHeight: 44, borderRadius: radii.small, alignItems: "center", justifyContent: "center" },
+    measurementToggleOptionSelected: { backgroundColor: colors.accent },
+    measurementToggleLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 12 },
+    measurementToggleLabelSelected: { color: colors.onAccent },
+    measurementToggleDetail: { marginTop: 1, color: colors.textTertiary, fontFamily: fonts.body, fontSize: 9 },
+    measurementToggleDetailSelected: { color: colors.onAccent },
     metricCard: { minHeight: 272, borderRadius: 20, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 13 },
     metricHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
     metricLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 11, marginBottom: 8 },
@@ -1966,28 +2143,46 @@ const styles = createThemedStyles((colors) => ({
     freeHeroKicker: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 10 },
     freeHeroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 31, letterSpacing: 0, textAlign: "center" },
     freeHeroSubtitle: { marginTop: 10, color: colors.textMuted, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, textAlign: "center" },
-    freeHighlightBar: { minHeight: 44, borderRadius: 15, borderWidth: 1, borderColor: colors.successBorder, backgroundColor: colors.successSoft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 12, marginBottom: 12 },
-    freeHighlightText: { color: colors.success, fontFamily: fonts.display, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textAlign: "center" },
-    freeCompareCard: { borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" },
-    freeCompareHeader: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, backgroundColor: colors.elevated, borderBottomWidth: 1, borderBottomColor: colors.border },
-    freeCompareFeatureHeader: { flex: 1.24, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 9, lineHeight: 12, letterSpacing: 1, textTransform: "uppercase" },
-    freeCompareColumnHeader: { flex: 0.82, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, letterSpacing: 0.7, textAlign: "center", textTransform: "uppercase" },
-    freeCompareAuraHeader: { color: colors.success },
-    freeCompareRow: { minHeight: 43, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-    freeCompareFeature: { flex: 1.24, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 10.6, lineHeight: 14 },
-    freeComparePill: { flex: 0.82, minHeight: 27, borderRadius: radii.pill, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-    freeComparePaidPill: { borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft },
-    freeCompareLimitedPill: { borderColor: colors.warningBorder, backgroundColor: colors.warningSoft },
-    freeCompareIncludedPill: { borderColor: colors.successBorder, backgroundColor: colors.successSoft },
-    freeComparePillText: { fontFamily: fonts.display, fontSize: 8.2, lineHeight: 10.5, textAlign: "center" },
-    freeComparePaidText: { color: colors.danger },
-    freeCompareLimitedText: { color: colors.warning },
-    freeCompareIncludedText: { color: colors.success },
-    freeValueGrid: { gap: 9, marginTop: 12 },
-    freeValueCard: { borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 13 },
-    freeValueTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17, letterSpacing: 0.7, marginBottom: 8 },
-    freeValueItem: { minHeight: 22, flexDirection: "row", alignItems: "center", gap: 8 },
-    freeValueText: { flex: 1, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11.5, lineHeight: 16 },
+    aiMealHero: { borderRadius: 20, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft, flexDirection: "row", alignItems: "center", gap: 11, padding: 14 },
+    aiMealHeroIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", shadowColor: colors.accent, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    aiMealHeroCopy: { flex: 1, minWidth: 0 },
+    aiMealHeroEyebrow: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, letterSpacing: 1.2 },
+    aiMealHeroTitle: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 17, lineHeight: 21 },
+    aiMealHeroSubtitle: { marginTop: 3, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+    aiMealTierStack: { width: 104, gap: 6 },
+    aiMealStarterPill: { minHeight: 29, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", paddingHorizontal: 7 },
+    aiMealStarterText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, textAlign: "center" },
+    aiMealPremiumPill: { minHeight: 29, borderRadius: radii.pill, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 7 },
+    aiMealPremiumText: { color: colors.onAccent, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, textAlign: "center" },
+    planCompareSectionHeader: { marginTop: 18, marginBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    planCompareSectionTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 15, lineHeight: 19 },
+    planCompareSectionSubtitle: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+    planCompareScroll: { marginHorizontal: -18 },
+    planCompareScrollContent: { paddingHorizontal: 18, paddingBottom: 3 },
+    planCompareTable: { width: 616, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" },
+    planCompareHeaderRow: { minHeight: 70, flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.elevated },
+    planCompareFeatureHeader: { width: 146, justifyContent: "flex-end", paddingHorizontal: 11, paddingBottom: 11 },
+    planCompareFeatureHeaderText: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 9, lineHeight: 12, letterSpacing: 1.1 },
+    planComparePlanHeader: { width: 94, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: colors.borderSoft, paddingHorizontal: 5 },
+    planCompareStarterHeader: { backgroundColor: colors.accentSoft },
+    planComparePremiumHeader: { backgroundColor: colors.accent, gap: 2 },
+    planComparePlanName: { color: colors.text, fontFamily: fonts.display, fontSize: 10.5, lineHeight: 14, textAlign: "center" },
+    planComparePlanDetail: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, textAlign: "center" },
+    planComparePremiumHeaderText: { color: colors.onAccent },
+    planCompareRow: { minHeight: 54, flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+    planCompareRowAlternate: { backgroundColor: colors.surface },
+    planCompareFeatureCell: { width: 146, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 9, paddingVertical: 8 },
+    planCompareFeatureIcon: { width: 27, height: 27, borderRadius: 9, backgroundColor: colors.accentSoft, alignItems: "center", justifyContent: "center" },
+    planCompareFeatureText: { flex: 1, color: colors.text, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 13 },
+    planCompareValueCell: { width: 94, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, borderLeftWidth: 1, borderLeftColor: colors.borderSoft, paddingHorizontal: 4, paddingVertical: 7 },
+    planCompareStarterCell: { backgroundColor: colors.accentSoft },
+    planComparePremiumCell: { backgroundColor: colors.card },
+    planCompareValueText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 8.8, lineHeight: 12, textAlign: "center" },
+    planCompareUnavailableText: { color: colors.textTertiary, fontSize: 13 },
+    planCompareConstrainedText: { color: colors.warning },
+    planComparePremiumValueText: { color: colors.accent },
+    planCompareNote: { marginTop: 12, borderRadius: 15, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft, flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12 },
+    planCompareNoteText: { flex: 1, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10.5, lineHeight: 15 },
     freeBottomCopy: { paddingTop: 9, alignItems: "center", gap: 7 },
     freeCtaNote: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 10.5, lineHeight: 15, textAlign: "center" },
     freeTrustLine: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 10.5, lineHeight: 15, textAlign: "center" },
