@@ -701,7 +701,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
                     <Text style={styles.stateText}>
-                        Aurax.Fit needs your camera to photograph meals and estimate their nutrition.
+                        Aurax Fit needs your camera to photograph meals and estimate their nutrition.
                     </Text>
                     <TouchableOpacity
                         style={styles.primaryButton}

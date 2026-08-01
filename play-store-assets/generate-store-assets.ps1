@@ -75,7 +75,7 @@ function Save-FeatureGraphic {
     $g.DrawImage($icon, 92, 104, 86, 86)
     $icon.Dispose()
 
-    Draw-Text $g "Aurax.fit" 198 111 220 46 (New-Font 38 1) "#121417"
+    Draw-Text $g "Aurax Fit" 198 111 220 46 (New-Font 38 1) "#121417"
     Draw-Text $g "Track workouts, meals, hydration, and habits" 92 212 320 120 (New-Font 32 1) "#121417"
     Draw-Text $g "Fitness and wellness progress in one free Android app." 92 348 320 56 (New-Font 21 0) "#5F686F"
 

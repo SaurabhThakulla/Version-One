@@ -42,8 +42,8 @@ async function createAuraUpdatesChannel(): Promise<void> {
     }
 
     await setNotificationChannelAsync(AURA_UPDATES_CHANNEL_ID, {
-        name: "Aurax.Fit Updates",
-        description: "Updates and announcements from Aurax.Fit.",
+        name: "Aurax Fit Updates",
+        description: "Updates and announcements from Aurax Fit.",
         importance: AndroidImportance.HIGH,
         sound: "default",
         enableVibrate: true,

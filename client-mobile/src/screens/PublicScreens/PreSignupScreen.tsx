@@ -229,7 +229,7 @@ const freeValueCards = [
 ];
 
 const reviewCards: Array<{ name: string; meta: string; quote: string; rating: string }> = [
-    { name: "Saurabh Thakulla", meta: "Aurax.Fit user", quote: "Aurax.Fit keeps workouts, meals, water, and habits simple enough to use every day.", rating: "4.9" },
+    { name: "Saurabh Thakulla", meta: "Aurax Fit user", quote: "Aurax Fit keeps workouts, meals, water, and habits simple enough to use every day.", rating: "4.9" },
 ];
 
 const buildingProgressTexts = [
@@ -404,7 +404,7 @@ function ProductPhoneMockup({
                         <Ionicons name={showcase.icon} size={18} color={colors.accent} />
                     </View>
                     <View style={styles.productPhoneHeaderCopy}>
-                        <Text style={styles.productPhoneBrand}>Aurax.Fit</Text>
+                        <Text style={styles.productPhoneBrand}>Aurax Fit</Text>
                         <Text style={styles.productPhoneTitle} numberOfLines={1}>
                             {showcase.label}
                         </Text>
@@ -953,7 +953,7 @@ export default function PreSignupScreen() {
     const renderWelcomeStep = (_index: number) => (
         <View style={[styles.screenBlock, styles.welcomeScreenBlock]}>
             <Image source={appLogo} style={styles.welcomeLogoImage} resizeMode="contain" />
-            <Text style={styles.welcomeBrand}>Aurax.Fit</Text>
+            <Text style={styles.welcomeBrand}>Aurax Fit</Text>
         </View>
     );
 
@@ -989,7 +989,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Age"
                 title="How old are you?"
-                subtitle="This helps Aurax.Fit estimate your daily energy needs."
+                subtitle="This helps Aurax Fit estimate your daily energy needs."
             />
             <View style={styles.metricStack}>
                 <MetricStepper
@@ -1013,7 +1013,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Goal"
                 title="What is your main goal?"
-                subtitle="Choose the outcome Aurax.Fit should optimize around first."
+                subtitle="Choose the outcome Aurax Fit should optimize around first."
             />
             <View style={styles.optionList}>
                 {goals.map((option) => (
@@ -1161,7 +1161,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Diet preference"
                 title="How do you prefer to eat?"
-                subtitle="This helps Aurax.Fit suggest realistic food and protein targets."
+                subtitle="This helps Aurax Fit suggest realistic food and protein targets."
             />
             <View style={styles.optionList}>
                 {dietOptions.map((option) => (
@@ -1184,7 +1184,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Tracking"
                 title="What would you like to track?"
-                subtitle="Select the dashboard cards you want Aurax.Fit to prioritize."
+                subtitle="Select the dashboard cards you want Aurax Fit to prioritize."
             />
             <View style={styles.multiGrid}>
                 {trackingOptions.map((option) => {
@@ -1216,7 +1216,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="Biggest challenge"
                 title="What gets in the way most?"
-                subtitle="Aurax.Fit will make this part easier to act on."
+                subtitle="Aurax Fit will make this part easier to act on."
             />
             <View style={styles.optionList}>
                 {challengeOptions.map((option) => (
@@ -1238,7 +1238,7 @@ export default function PreSignupScreen() {
                 index={index}
                 label="App history"
                 title="Have you used another fitness app?"
-                subtitle="This helps Aurax.Fit stay focused on what should feel better."
+                subtitle="This helps Aurax Fit stay focused on what should feel better."
             />
             <View style={styles.optionList}>
                 <OptionRow
@@ -1254,7 +1254,7 @@ export default function PreSignupScreen() {
                 <OptionRow
                     icon="thumbs-down-outline"
                     title="No"
-                    subtitle="Aurax.Fit is my first proper fitness app"
+                    subtitle="Aurax Fit is my first proper fitness app"
                     selected={triedApps === false}
                     onPress={() => {
                         selectionHaptic();
@@ -1292,8 +1292,8 @@ export default function PreSignupScreen() {
         <View style={styles.screenBlock}>
             <StepHeader
                 index={_index}
-                label="Why Aurax.Fit"
-                title="Aurax.Fit keeps daily fitness tools free"
+                label="Why Aurax Fit"
+                title="Aurax Fit keeps daily fitness tools free"
                 subtitle="Track workouts, food, habits, water, progress, and more without Android in-app billing."
             />
 
@@ -1376,7 +1376,7 @@ export default function PreSignupScreen() {
             <StepHeader
                 index={index}
                 label="User reviews"
-                title="People use Aurax.Fit to stay consistent"
+                title="People use Aurax Fit to stay consistent"
                 subtitle="Realistic routines work best when tracking stays simple."
             />
             <Animated.View style={[styles.testimonialCard, { opacity: reviewFade }]}>
@@ -1470,7 +1470,7 @@ export default function PreSignupScreen() {
             <StepHeader
                 index={index}
                 label="Plans ready"
-                title="Your Aurax.Fit plan is ready"
+                title="Your Aurax Fit plan is ready"
                 subtitle="Here is the setup we will use for your first dashboard."
             />
             <View style={styles.reviewHeroCard}>
@@ -1597,7 +1597,7 @@ export default function PreSignupScreen() {
                     {currentStep === "whyAuraFix" ? (
                         <View style={styles.freeBottomCopy}>
                             <Text style={styles.freeCtaNote}>
-                                Aurax.Fit is free to use. Some smart tools may use rewarded ads to keep the app accessible.
+                                Aurax Fit is free to use. Some smart tools may use rewarded ads to keep the app accessible.
                             </Text>
                             <Text style={styles.freeTrustLine}>
                                 Free Android access, rewarded-ad coins, and no locked workout plans.

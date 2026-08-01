@@ -63,7 +63,7 @@ export default function AuthLandingScreen() {
                 <View style={styles.header}>
                     <Image source={logo} style={styles.logo} />
                     <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
-                        Aurax.Fit
+                        Aurax Fit
                     </Text>
                     <Text style={styles.tagline} numberOfLines={2} ellipsizeMode="tail">
                         Your fitness & wellness companion

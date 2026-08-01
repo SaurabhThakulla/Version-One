@@ -84,7 +84,7 @@ const getCategoryLabel = (value: string | null) =>
     value ? value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Food";
 
 const getSourceLabel = (source: BarcodeResultSource) =>
-    source === "open_food_facts" ? "Open Food Facts" : "Aurax.Fit food library";
+    source === "open_food_facts" ? "Open Food Facts" : "Aurax Fit food library";
 
 // The outcome of a lookup, held while the user reviews and confirms it.
 type PendingResult =
@@ -479,7 +479,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
                     <Text style={styles.stateText}>
-                        Aurax.Fit needs your camera to scan food barcodes and add products to your diary.
+                        Aurax Fit needs your camera to scan food barcodes and add products to your diary.
                     </Text>
                     <TouchableOpacity
                         style={styles.primaryButton}

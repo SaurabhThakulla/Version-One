@@ -328,14 +328,14 @@ export default function SettingsScreen() {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
+                    setToastMsg("Allow notifications to enable Aurax Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("Aurax.Fit reminders enabled.");
+                setToastMsg("Aurax Fit reminders enabled.");
                 void logAnalyticsEvent("notification_preference_changed", {
                     notification_type: "daily_coaching",
                     enabled: true,
@@ -345,7 +345,7 @@ export default function SettingsScreen() {
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("Aurax.Fit reminders disabled.");
+            setToastMsg("Aurax Fit reminders disabled.");
             void logAnalyticsEvent("notification_preference_changed", {
                 notification_type: "daily_coaching",
                 enabled: false,
@@ -353,7 +353,7 @@ export default function SettingsScreen() {
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
+            setToastMsg("Could not update Aurax Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -930,7 +930,7 @@ export default function SettingsScreen() {
                                             ) : null}
                                         </View>
                                         <Switch
-                                            accessibilityLabel="Aurax.Fit Reminder"
+                                            accessibilityLabel="Aurax Fit Reminder"
                                             disabled={
                                                 isAuraReminderLoading ||
                                                 isAuraReminderUpdating

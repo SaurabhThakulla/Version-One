@@ -115,7 +115,7 @@ export default function LoginScreen() {
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
                         <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
-                            Aurax.Fit
+                            Aurax Fit
                         </Text>
                     </View>
                 </View>
