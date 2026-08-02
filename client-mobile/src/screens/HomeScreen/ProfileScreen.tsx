@@ -48,6 +48,7 @@ import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useDeleteAccountMutation,
     useDeleteProfilePostMutation,
@@ -87,6 +88,7 @@ export type ProfileMetric = {
 
 type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
 type DetailVisualization = "nutrition-radar" | "workout-radar";
+type DetailAccessTier = "free" | "starter" | "premium";
 
 type DetailChartCardProps = {
     title: string;
@@ -99,7 +101,7 @@ type DetailChartCardProps = {
     visualization: DetailVisualization;
     isExpanded: boolean;
     onToggleExpanded: () => void;
-    isFreemium?: boolean;
+    accessTier?: DetailAccessTier;
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     hideDetailsButton?: boolean;
@@ -131,6 +133,24 @@ const DETAIL_TIMEFRAME_OPTIONS: Array<{
 
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
 const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
+
+const getDetailTimeframeRequiredTier = (
+    timeframe: DetailTimeframe
+): DetailAccessTier => {
+    if (timeframe === "Last week") return "free";
+    if (timeframe === "Last month") return "starter";
+    return "premium";
+};
+
+const canUseDetailTimeframe = (
+    accessTier: DetailAccessTier,
+    timeframe: DetailTimeframe
+) => {
+    const requiredTier = getDetailTimeframeRequiredTier(timeframe);
+    if (requiredTier === "free") return true;
+    if (requiredTier === "starter") return accessTier !== "free";
+    return accessTier === "premium";
+};
 
 const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
 const CHILD_MUSCLE_LABELS = [
@@ -801,23 +821,29 @@ export function DetailChartCard({
     visualization,
     isExpanded,
     onToggleExpanded,
-    isFreemium = false,
+    accessTier = "free",
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
     hideDetailsButton = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
-    const radius = isExpanded ? 82 : 92;
-    const labelRadius = isExpanded ? 104 : 112;
-    const labelFontSize = isExpanded ? 9 : 11;
+    const canExpandDetails = accessTier !== "free";
+    const effectiveIsExpanded = canExpandDetails && isExpanded;
+    const radius = effectiveIsExpanded ? 82 : 92;
+    const labelRadius = effectiveIsExpanded ? 104 : 112;
+    const labelFontSize = effectiveIsExpanded ? 9 : 11;
     const [selectedTimeframe, setSelectedTimeframe] =
-        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
+        useState<DetailTimeframe>(() =>
+            accessTier === "free"
+                ? FREE_DETAIL_TIMEFRAME
+                : PAID_DETAIL_TIMEFRAME
+        );
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
     const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
     const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
     const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
-    const visibleTileMetrics = isExpanded
+    const visibleTileMetrics = effectiveIsExpanded
         ? showOnlyExpandedMetricsWhenExpanded
             ? activeExpandedMetrics
             : getUniqueMetricsByLabel([...activeMetrics, ...activeExpandedMetrics])
@@ -890,10 +916,14 @@ export function DetailChartCard({
         .map((metric) => metric.label)
         .join(", ");
     useEffect(() => {
-        if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
-            setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
+        if (!canUseDetailTimeframe(accessTier, selectedTimeframe)) {
+            setSelectedTimeframe(
+                accessTier === "free"
+                    ? FREE_DETAIL_TIMEFRAME
+                    : PAID_DETAIL_TIMEFRAME
+            );
         }
-    }, [isFreemium, selectedTimeframe]);
+    }, [accessTier, selectedTimeframe]);
 
     return (
         <View style={styles.detailCard}>
@@ -1260,13 +1290,21 @@ export function DetailChartCard({
             {!hideDetailsButton ? (
                 <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                    accessibilityLabel={isFreemium ? "More details, coin pass only" : "More details"}
-                    accessibilityHint={isFreemium ? "Opens Rewards to view coin pass options." : undefined}
+                    accessibilityState={{ expanded: effectiveIsExpanded }}
+                    accessibilityLabel={
+                        canExpandDetails
+                            ? "More details"
+                            : "More details, Starter Pack required"
+                    }
+                    accessibilityHint={
+                        canExpandDetails
+                            ? undefined
+                            : "Opens paid access options."
+                    }
                     activeOpacity={0.82}
                     style={styles.moreDetailsButton}
                     onPress={() => {
-                        if (isFreemium) {
+                        if (!canExpandDetails) {
                             onUpgradePress?.();
                             return;
                         }
@@ -1275,9 +1313,9 @@ export function DetailChartCard({
                     }}
                 >
                     <Text style={styles.moreDetailsButtonText}>
-                        {!isFreemium && isExpanded ? "Show less" : "More details"}
+                        {effectiveIsExpanded ? "Show less" : "More details"}
                     </Text>
-                    {isFreemium ? (
+                    {!canExpandDetails ? (
                         <View style={styles.moreDetailsPremiumPill}>
                             <Ionicons
                                 name="lock-closed-outline"
@@ -1285,12 +1323,12 @@ export function DetailChartCard({
                                 color={colors.accent}
                             />
                             <Text style={styles.moreDetailsPremiumPillText}>
-                                Coin pass
+                                Starter
                             </Text>
                         </View>
                     ) : (
                         <Ionicons
-                            name={isExpanded ? "chevron-up" : "chevron-down"}
+                            name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
                             size={16}
                             color={tint}
                         />
@@ -1315,22 +1353,34 @@ export function DetailChartCard({
                         >
                         {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
                             const isSelected = timeframe === selectedTimeframe;
-                            const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
+                            const requiredTier = getDetailTimeframeRequiredTier(timeframe);
+                            const isLocked = !canUseDetailTimeframe(
+                                accessTier,
+                                timeframe
+                            );
 
                             return (
                                 <TouchableOpacity
                                     key={timeframe}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, coin pass only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view coin pass options." : undefined}
+                                    accessibilityLabel={
+                                        isLocked
+                                            ? `${timeframe}, ${requiredTier} plan required`
+                                            : timeframe
+                                    }
+                                    accessibilityHint={
+                                        isLocked
+                                            ? "Opens paid access options."
+                                            : undefined
+                                    }
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
                                         isSelected && styles.timeframeOptionSelected,
-                                        isPremiumOnly && styles.premiumTimeframeOptionLocked,
+                                        isLocked && styles.premiumTimeframeOptionLocked,
                                     ]}
                                     onPress={() => {
-                                        if (isPremiumOnly) {
+                                        if (isLocked) {
                                             setIsTimeframePickerOpen(false);
                                             onUpgradePress?.();
                                             return;
@@ -1349,7 +1399,7 @@ export function DetailChartCard({
                                         {timeframe}
                                     </Text>
                                     <View style={styles.premiumTimeframeOptionRight}>
-                                        {isPremiumOnly ? (
+                                        {isLocked ? (
                                             <View style={styles.premiumTimeframePill}>
                                                 <Ionicons
                                                     name="lock-closed-outline"
@@ -1357,7 +1407,9 @@ export function DetailChartCard({
                                                     color={colors.accent}
                                                 />
                                                 <Text style={styles.premiumTimeframePillText}>
-                                                    Coin pass
+                                                    {requiredTier === "starter"
+                                                        ? "Starter"
+                                                        : "Premium"}
                                                 </Text>
                                             </View>
                                         ) : null}
@@ -1390,6 +1442,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
+    const {
+        isFreeUser,
+        isPremiumUser,
+        hasRevenueCatStarterAccess,
+        isRoleLoading,
+    } = useAdEligibility();
     const leaderboardQuery = useLeaderboardQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
@@ -1444,10 +1502,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             (range) => range.key === auraActivityRange
         );
 
-        if (profile?.role === "freemium" && selectedRange?.premium) {
+        if (isFreeUser && selectedRange?.premium) {
             setAuraActivityRange("weekly");
         }
-    }, [auraActivityRange, profile?.role]);
+    }, [auraActivityRange, isFreeUser]);
 
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(leaderboardQuery.refetch, Boolean(isHydrated && token));
@@ -1931,7 +1989,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         nutritionSummaryQuery.data,
         foodDiaryQuery.data?.meals ?? []
     );
-    const isFreemiumUser = profile?.role === "freemium";
+    const isFreemiumUser = isRoleLoading || isFreeUser;
+    const detailAccessTier: DetailAccessTier = isRoleLoading
+        ? "free"
+        : isPremiumUser
+            ? "premium"
+            : hasRevenueCatStarterAccess
+                ? "starter"
+                : "free";
     const selectedAuraActivity = profile?.auraActivity?.[auraActivityRange] ?? null;
     const fallbackExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
@@ -1958,7 +2023,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             return;
         }
 
-        setToastMsg("Use a coin pass to unlock longer profile detail history.");
+        setToastMsg(
+            "Starter Pack unlocks 30-day insights; Premium unlocks extended history."
+        );
     };
 
     const handleAuraActivityRangePress = (
@@ -2180,7 +2247,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     visualization="workout-radar"
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                    isFreemium={isFreemiumUser}
+                    accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
                 />
@@ -2196,7 +2263,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     visualization="nutrition-radar"
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
-                    isFreemium={isFreemiumUser}
+                    accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                 />
 

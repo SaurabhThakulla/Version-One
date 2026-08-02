@@ -30,13 +30,19 @@ import {
     type StepTrackingSource,
 } from "../../services/health/StepTrackingService";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
 type StepRangeKey = "week" | "month" | "threeMonths" | "year";
-type StepRangeOption = { key: StepRangeKey; label: string; days: number; premium?: boolean };
+type StepRangeOption = {
+    key: StepRangeKey;
+    label: string;
+    days: number;
+    minimumTier?: "starter" | "premium";
+};
 type HealthConnectStatus = "unknown" | "unavailable" | "denied" | "granted";
 
 const DEFAULT_STEP_GOAL = 10000;
@@ -46,9 +52,9 @@ const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STEP_RANGE_OPTIONS: StepRangeOption[] = [
     { key: "week", label: "Week", days: 7 },
-    { key: "month", label: "Month", days: 30, premium: true },
-    { key: "threeMonths", label: "3 months", days: 90, premium: true },
-    { key: "year", label: "Year", days: 365, premium: true },
+    { key: "month", label: "Month", days: 30, minimumTier: "starter" },
+    { key: "threeMonths", label: "3 months", days: 90, minimumTier: "premium" },
+    { key: "year", label: "Year", days: 365, minimumTier: "premium" },
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
@@ -58,6 +64,16 @@ const CHART_VERTICAL_PADDING = 14;
 const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
 const circumference = 2 * Math.PI * radius;
+
+function canUseStepRange(
+    range: StepRangeOption,
+    canUseStarterRanges: boolean,
+    canUsePremiumRanges: boolean
+) {
+    if (range.minimumTier === "starter") return canUseStarterRanges;
+    if (range.minimumTier === "premium") return canUsePremiumRanges;
+    return true;
+}
 
 function startOfLocalDay(date: Date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -256,6 +272,7 @@ function getDeltaText(current: number, previous: number, suffix = "") {
 export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
+    const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const watcherSessionRef = useRef(0);
@@ -282,8 +299,16 @@ export default function StepCounterScreen() {
     const [isRangeLoading, setIsRangeLoading] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    const canUsePremiumRanges = profileQuery.data?.profile.role === "premium"
-        || profileQuery.data?.profile.role === "admin";
+    const canUsePremiumRanges = isPremiumUser;
+    const canUseStarterRanges = isPremiumUser || hasRevenueCatStarterAccess;
+    const rangeAccessRef = useRef({
+        starter: canUseStarterRanges,
+        premium: canUsePremiumRanges,
+    });
+    rangeAccessRef.current = {
+        starter: canUseStarterRanges,
+        premium: canUsePremiumRanges,
+    };
     const selectedDateKey = useMemo(() => getDateKey(selectedDate), [selectedDate]);
     const isSelectedDateToday = isSameLocalDay(selectedDate, new Date());
 
@@ -320,6 +345,10 @@ export default function StepCounterScreen() {
         }
 
         const range = getStepRangeOption(rangeKey);
+        const access = rangeAccessRef.current;
+        if (!canUseStepRange(range, access.starter, access.premium)) {
+            return;
+        }
         setIsRangeLoading(true);
 
         try {
@@ -329,6 +358,16 @@ export default function StepCounterScreen() {
                 source,
                 goal
             );
+            const latestAccess = rangeAccessRef.current;
+            if (
+                !canUseStepRange(
+                    range,
+                    latestAccess.starter,
+                    latestAccess.premium
+                )
+            ) {
+                return;
+            }
             setRangeData(records);
 
             if (rangeKey === "week") {
@@ -626,14 +665,45 @@ export default function StepCounterScreen() {
     }, [goalDraft, refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
-        if (range.premium && !canUsePremiumRanges) {
-            setStatusMessage("Use a coin pass to unlock month, 3-month, and year walking records.");
+        const isLocked = !canUseStepRange(
+            range,
+            canUseStarterRanges,
+            canUsePremiumRanges
+        );
+        if (isLocked) {
+            setStatusMessage(
+                range.minimumTier === "starter"
+                    ? "Starter Pack unlocks 30-day walking records."
+                    : "Premium unlocks 3-month and yearly walking records."
+            );
             return;
         }
 
         setSelectedRangeKey(range.key);
         void loadRangeData(range.key, historySource, stepGoalRef.current);
-    }, [canUsePremiumRanges, historySource, loadRangeData]);
+    }, [canUsePremiumRanges, canUseStarterRanges, historySource, loadRangeData]);
+
+    useEffect(() => {
+        const selectedRange = getStepRangeOption(selectedRangeKey);
+        if (
+            canUseStepRange(
+                selectedRange,
+                canUseStarterRanges,
+                canUsePremiumRanges
+            )
+        ) {
+            return;
+        }
+
+        setSelectedRangeKey("week");
+        setRangeData(weekData);
+        setStatusMessage("Your paid walking-history access has ended.");
+    }, [
+        canUsePremiumRanges,
+        canUseStarterRanges,
+        selectedRangeKey,
+        weekData,
+    ]);
 
     const displayedSteps = isSelectedDateToday ? todaySteps : selectedDateSteps;
     const previousDisplaySteps = isSelectedDateToday
@@ -808,13 +878,21 @@ export default function StepCounterScreen() {
                     >
                         {STEP_RANGE_OPTIONS.map((range) => {
                             const isActive = range.key === selectedRangeKey;
-                            const isLocked = Boolean(range.premium && !canUsePremiumRanges);
+                            const isLocked = !canUseStepRange(
+                                range,
+                                canUseStarterRanges,
+                                canUsePremiumRanges
+                            );
 
                             return (
                                 <TouchableOpacity
                                     key={range.key}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isLocked ? `${range.label}, coin pass only` : range.label}
+                                    accessibilityLabel={
+                                        isLocked
+                                            ? `${range.label}, ${range.minimumTier} plan required`
+                                            : range.label
+                                    }
                                     activeOpacity={0.78}
                                     style={[
                                         styles.rangeTab,
@@ -834,7 +912,11 @@ export default function StepCounterScreen() {
                                     {isLocked ? (
                                         <View style={styles.rangePremiumPill}>
                                             <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>Pass</Text>
+                                            <Text style={styles.rangePremiumText}>
+                                                {range.minimumTier === "starter"
+                                                    ? "Starter"
+                                                    : "Premium"}
+                                            </Text>
                                         </View>
                                     ) : null}
                                 </TouchableOpacity>

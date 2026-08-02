@@ -391,7 +391,9 @@ export default function UserProfileScreen() {
                                     visualization="workout-radar"
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                                    isFreemium={!profile.viewerIsPremium}
+                                    accessTier={
+                                        profile.viewerIsPremium ? "premium" : "free"
+                                    }
                                     onUpgradePress={() => setToastMsg("This user does not have an active coin pass.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                 />
@@ -407,7 +409,9 @@ export default function UserProfileScreen() {
                                     visualization="nutrition-radar"
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
-                                    isFreemium={!profile.viewerIsPremium}
+                                    accessTier={
+                                        profile.viewerIsPremium ? "premium" : "free"
+                                    }
                                     onUpgradePress={() => setToastMsg("Use a coin pass to view this detail.")}
                                 />
                             </>

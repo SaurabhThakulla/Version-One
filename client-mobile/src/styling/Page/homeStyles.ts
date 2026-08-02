@@ -164,6 +164,38 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accent,
     },
 
+    adminOnboardingButton: {
+        marginTop: spacing.lg,
+        minHeight: 64,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+
+    adminOnboardingCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+
+    adminOnboardingTitle: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 13,
+    },
+
+    adminOnboardingSubtitle: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
     quickActionRow: {
         marginTop: 14,
         flexDirection: "row",

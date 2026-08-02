@@ -249,6 +249,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const homeHasCachedData = Boolean(homeSummaryQuery.data);
     const showHomeError = homeSummaryQuery.isError;
+    const isAdmin = user?.role === 'admin';
     const fullName = user?.username || "User";
     const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
@@ -383,6 +384,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     };
     const handleTaskChipPress = () => {
         onTabPress?.("Tasks");
+    };
+    const handleOnboardingPress = () => {
+        navigation.navigate('PreSignup', { adminEntry: true });
     };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
@@ -610,6 +614,23 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={[styles.heroProgressFill, { width: `${taskPercent}%` }]} />
                     </View>
                 </View>
+
+                {isAdmin ? (
+                    <TouchableOpacity
+                        activeOpacity={0.84}
+                        style={styles.adminOnboardingButton}
+                        accessibilityRole={'button'}
+                        accessibilityLabel={'Open onboarding page'}
+                        onPress={handleOnboardingPress}
+                    >
+                        <Ionicons name={'sparkles-outline'} size={17} color={colors.accent} />
+                        <View style={styles.adminOnboardingCopy}>
+                            <Text style={styles.adminOnboardingTitle}>Onboarding page</Text>
+                            <Text style={styles.adminOnboardingSubtitle}>Preview the new-user experience</Text>
+                        </View>
+                        <Ionicons name={'chevron-forward'} size={17} color={colors.textMuted} />
+                    </TouchableOpacity>
+                ) : null}
 
                 <BannerAdCard enabled />
 
@@ -906,4 +927,3 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         </SafeAreaView>
     );
 }
-

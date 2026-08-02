@@ -252,6 +252,16 @@ export const adminRateLimiter = createRateLimiter({
     context: "admin requests",
 });
 
+// Authoritative RevenueCat refresh performs an external API call. Keep a
+// narrow per-user budget so purchase/restore can converge immediately without
+// allowing clients to turn the endpoint into an unbounded proxy.
+export const subscriptionRefreshRateLimiter = createRateLimiter({
+    identifier: "subscription-refresh",
+    windowMs: 1 * MINUTE_MS,
+    limit: 6,
+    context: "subscription refresh requests",
+});
+
 export const foodRateLimiter = createRateLimiter({
     identifier: "food",
     windowMs: 1 * MINUTE_MS,

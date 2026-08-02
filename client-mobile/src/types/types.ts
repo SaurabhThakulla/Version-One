@@ -13,7 +13,7 @@ export type RankingPeriod = "daily" | "weekly" | "monthly";
 
 export type RootStackParamList = {
     AuthLanding: undefined;
-    PreSignup: undefined;
+    PreSignup: { adminEntry?: boolean } | undefined;
     Login: undefined;
     Signup: undefined;
     SignupOtp: { email: string; username: string; password: string };
@@ -21,6 +21,8 @@ export type RootStackParamList = {
     ForgotPassword: undefined;
     ResetOtp: { email: string };
     NewPassword: { resetToken: string; email: string };
+    SubscriptionPaywall: undefined;
+    SubscriptionAccessLoading: undefined;
     WorkoutScreen: undefined;
     WorkoutBreakdownScreen: {
         completedSessionId?: string;

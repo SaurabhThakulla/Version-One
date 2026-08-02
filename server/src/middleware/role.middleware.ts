@@ -68,6 +68,25 @@ export const requirePremiumOrAdmin = async (
             });
         }
 
+        // When the hard-paywall guard ran first, use its server-resolved access
+        // context. This lets a Premium access-code grant unlock Premium routes,
+        // keeps Starter grants below Premium, and ignores stale users.role data.
+        if (req.subscriptionAccess) {
+            if (
+                req.subscriptionAccess.source === "admin" ||
+                (
+                    req.subscriptionAccess.authorized &&
+                    req.subscriptionAccess.tier === "premium"
+                )
+            ) {
+                return next();
+            }
+            return res.status(403).json({
+                success: false,
+                message: "This feature is available to premium members only",
+            });
+        }
+
         const [user] = await db
             .select({ role: users.role })
             .from(users)

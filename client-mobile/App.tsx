@@ -60,6 +60,10 @@ import {
 } from "./src/services/analytics";
 import { StepTrackingService } from "./src/services/health/StepTrackingService";
 import "./src/config/accessibilityText";
+import RevenueCatBridge from './src/components/RevenueCatBridge';
+import SubscriptionAccessBridge from './src/components/SubscriptionAccessBridge';
+import { useSubscriptionAccessStore } from './src/store/subscriptionAccessStore';
+
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -92,6 +96,10 @@ function AppContent() {
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
+  const accessPhase = useSubscriptionAccessStore((state) => state.phase);
+  const serverAuthorized = useSubscriptionAccessStore(
+    (state) => state.phase === "ready" && state.access?.authorized === true
+  );
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const activeWorkoutDraft = useActiveWorkoutDraftStore((state) => state.draft);
   const hydrateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.hydrateWorkoutDraft);
@@ -108,7 +116,7 @@ function AppContent() {
   const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
-    if (!token || !navigationRef.isReady()) {
+    if (!token || !serverAuthorized || !navigationRef.isReady()) {
       pendingReminderAction.current = action;
       return;
     }
@@ -145,7 +153,7 @@ function AppContent() {
     }
 
     navigationRef.navigate("StepCounterScreen");
-  }, [token, user?.id]);
+  }, [serverAuthorized, token, user?.id]);
 
   useEffect(() => {
     void setAnalyticsUserId(user?.id ?? null);
@@ -217,7 +225,7 @@ function AppContent() {
   // Re-register only after the user has explicitly opted in from Settings.
   // This sync path never displays the OS permission prompt.
   const ensurePushRegistration = useCallback(async () => {
-    if (!token || pushRegisteredRef.current) {
+    if (!token || !serverAuthorized || pushRegisteredRef.current) {
       return;
     }
 
@@ -225,7 +233,7 @@ function AppContent() {
     if (registeredToken) {
       pushRegisteredRef.current = true;
     }
-  }, [token]);
+  }, [serverAuthorized, token]);
 
   useEffect(() => {
     // A new auth session should re-register this device.
@@ -239,7 +247,7 @@ function AppContent() {
   // that was offline, denied, or only granted notification permission later in
   // OS settings still ends up registered without needing an app restart.
   useEffect(() => {
-    if (!isHydrated || !token) {
+    if (!isHydrated || !token || !serverAuthorized) {
       return;
     }
 
@@ -264,7 +272,7 @@ function AppContent() {
     });
 
     return () => subscription.remove();
-  }, [isHydrated, token, user?.id, ensurePushRegistration]);
+  }, [isHydrated, serverAuthorized, token, user?.id, ensurePushRegistration]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -283,7 +291,7 @@ function AppContent() {
   }, [handleAuraReminderAction]);
 
   const handleContinueWorkout = useCallback(() => {
-    if (!activeWorkoutDraft || !token || activeWorkoutDraft.userId !== user?.id || !navigationRef.isReady()) {
+    if (!activeWorkoutDraft || !token || !serverAuthorized || activeWorkoutDraft.userId !== user?.id || !navigationRef.isReady()) {
       return;
     }
 
@@ -295,9 +303,10 @@ function AppContent() {
     });
 
     navigationRef.navigate("WorkoutLogScreen", activeWorkoutDraft.routeParams);
-  }, [activeWorkoutDraft, setActiveWorkout, token, user?.id]);
+  }, [activeWorkoutDraft, serverAuthorized, setActiveWorkout, token, user?.id]);
 
   const shouldShowActiveWorkoutBubble = Boolean(
+    serverAuthorized &&
     token &&
     user?.id &&
     activeWorkoutDraft?.userId === user.id &&
@@ -306,17 +315,17 @@ function AppContent() {
   );
 
   useEffect(() => {
-    if (isReady && token && pendingReminderAction.current) {
+    if (isReady && token && serverAuthorized && pendingReminderAction.current) {
       void handleAuraReminderAction(pendingReminderAction.current);
     }
-  }, [handleAuraReminderAction, isReady, token]);
+  }, [handleAuraReminderAction, isReady, serverAuthorized, token]);
 
   useEffect(function initializeAdsEffect() {
     void initializeGoogleMobileAds();
   }, []);
 
   useEffect(() => {
-    if (!token || !user?.id) {
+    if (!token || !user?.id || !serverAuthorized) {
       startupSyncKeyRef.current = null;
       return;
     }
@@ -415,6 +424,7 @@ function AppContent() {
     isHydrated,
     isReady,
     isThemeHydrated,
+    serverAuthorized,
     soraLoaded,
     startupDateKey,
     token,
@@ -440,10 +450,14 @@ function AppContent() {
       client={queryClient}
       persistOptions={queryPersistOptions}
     >
-        <OfflineSyncBridge
-          onSyncComplete={handleOfflineSyncComplete}
-          onSyncStart={handleOfflineSyncStart}
-        />
+        <RevenueCatBridge />
+        <SubscriptionAccessBridge />
+        {serverAuthorized ? (
+          <OfflineSyncBridge
+            onSyncComplete={handleOfflineSyncComplete}
+            onSyncStart={handleOfflineSyncStart}
+          />
+        ) : null}
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}
@@ -462,11 +476,18 @@ function AppContent() {
               if (routeName) void logAnalyticsScreen(routeName);
             }}
           >
-            <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />
-            <ActiveWorkoutBubble
-              visible={shouldShowActiveWorkoutBubble}
-              onPress={handleContinueWorkout}
+            <AppNavigator
+              token={token}
+              pendingSignupOnboarding={pendingSignupOnboarding}
+              accessPhase={accessPhase}
+              serverAuthorized={serverAuthorized}
             />
+            {serverAuthorized ? (
+              <ActiveWorkoutBubble
+                visible={shouldShowActiveWorkoutBubble}
+                onPress={handleContinueWorkout}
+              />
+            ) : null}
             <TopToast
               message={statusMsg ?? globalToastMsg}
               onHide={() => {

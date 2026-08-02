@@ -3,6 +3,22 @@ import { sql } from "drizzle-orm";
 import { workoutSessions } from "./workout.schema.js";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
+export const membershipTier = pgEnum("membership_tier", [
+    "none",
+    "starter",
+    "premium",
+]);
+export type SubscriptionStatus =
+    | "none"
+    | "active"
+    | "cancelled"
+    | "grace_period"
+    | "billing_issue"
+    | "account_hold"
+    | "paused"
+    | "expired"
+    | "refunded"
+    | "revoked";
 export const postType = pgEnum("post_type", ["community", "workout"]);
 export const reportTargetType = pgEnum("report_target_type", ["post", "comment", "user"]);
 export const reportReason = pgEnum("report_reason", [
@@ -25,6 +41,21 @@ export const users = pgTable("users", {
         googleId: text("google_id").unique(),
         facebookId: text("facebook_id").unique(),
         role: userRole("role").notNull().default("freemium"),
+        membershipTier: membershipTier("membership_tier")
+            .notNull()
+            .default("none"),
+        // Denormalized, server-owned subscription projection. RevenueCat (or
+        // an explicit server-side override) remains authoritative; clients
+        // never write these columns.
+        subscriptionStatus: text("subscription_status")
+            .$type<SubscriptionStatus>()
+            .notNull()
+            .default("none"),
+        entitlementExpiresAt: timestamp("entitlement_expires_at"),
+        store: text("subscription_store"),
+        productId: text("subscription_product_id"),
+        originalAppUserId: text("revenuecat_original_app_user_id"),
+        lastRevenueCatEventAt: timestamp("last_revenuecat_event_at"),
         tokenVersion: integer("token_version").notNull().default(0),
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),
@@ -40,6 +71,11 @@ export const users = pgTable("users", {
         index("users_role_idx").on(table.role),
         index("users_last_login_at_idx").on(table.lastLoginAt),
         index("users_last_active_at_idx").on(table.lastActiveAt),
+        index("users_membership_tier_idx").on(table.membershipTier),
+        check(
+            "users_subscription_status_valid",
+            sql`${table.subscriptionStatus} in ('none', 'active', 'cancelled', 'grace_period', 'billing_issue', 'account_hold', 'paused', 'expired', 'refunded', 'revoked')`
+        ),
     ]
 );
 
@@ -405,3 +441,5 @@ export * from "./food.schema.js";
 export * from "./shop.schema.js";
 export * from "./mutations.schema.js";
 export * from "./xp.schema.js";
+export * from './revenuecat.schema.js';
+export * from "./free-access.schema.js";

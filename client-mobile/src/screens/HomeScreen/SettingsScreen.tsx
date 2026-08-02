@@ -68,6 +68,8 @@ import { logAnalyticsEvent } from "../../services/analytics";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
 
+import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
+
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsView = "settings" | "activity";
 type ActivityPanel = "menu" | "posts" | "votes" | "saved";
@@ -678,6 +680,17 @@ export default function SettingsScreen() {
         "edit profile",
         "personal details"
     );
+    const showSubscriptionSetting = matchesSettingsSearch(
+        'subscription',
+        'membership',
+        'starter pack',
+        'aurax fit starter',
+        'aurax fit pro',
+        'premium',
+        'upgrade',
+        'restore purchases',
+        'manage plan'
+    );
     const showDarkModeSetting = matchesSettingsSearch(
         "your app and media",
         "dark mode",
@@ -707,6 +720,7 @@ export default function SettingsScreen() {
     const hasSettingsSearchResults = [
         showMyActivitySetting,
         showEditProfileSetting,
+        showSubscriptionSetting,
         showDarkModeSetting,
         showAuraReminderSetting,
         showPrivateAccountSetting,
@@ -857,6 +871,10 @@ export default function SettingsScreen() {
                                         <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
                                     </TouchableOpacity>
                                 </>
+                            ) : null}
+
+                            {showSubscriptionSetting ? (
+                                <SubscriptionSettingsSection onMessage={setToastMsg} />
                             ) : null}
 
                             {showDarkModeSetting ? (

@@ -478,7 +478,8 @@ function SkeletonState() {
 
 export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
-    const { isPremiumUser } = useAdEligibility();
+    const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
+    const hasStarterAccess = isPremiumUser || hasRevenueCatStarterAccess;
     const route = useRoute<RouteProp<RootStackParamList, "WorkoutBreakdownScreen">>();
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
@@ -496,6 +497,17 @@ export default function WorkoutBreakdownScreen() {
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
     const loading = historyQuery.isLoading && sessions.length === 0;
     const refreshing = historyQuery.isRefetching;
+
+    useEffect(() => {
+        const lostStarterAccess = timeframe === "Monthly" && !hasStarterAccess;
+        const lostPremiumAccess = timeframe === "Yearly" && !isPremiumUser;
+        if (!lostStarterAccess && !lostPremiumAccess) {
+            return;
+        }
+
+        setTimeframe("Weekly");
+        setSavedMessage("Your paid workout-history access has ended.");
+    }, [hasStarterAccess, isPremiumUser, timeframe]);
 
     const refreshHistory = useCallback(async () => {
         const result = await historyQuery.refetch();
@@ -738,12 +750,27 @@ export default function WorkoutBreakdownScreen() {
             >
                 <View style={styles.timeframeTabs}>
                     {TIMEFRAMES.map((option) => {
-                        const isLocked = !isPremiumUser && (option === "Monthly" || option === "Yearly");
+                        const requiredTier = option === "Monthly"
+                            ? "starter"
+                            : option === "Yearly"
+                                ? "premium"
+                                : null;
+                        const isLocked =
+                            (requiredTier === "starter" && !hasStarterAccess) ||
+                            (requiredTier === "premium" && !isPremiumUser);
                         return (
                             <TouchableOpacity
                                 key={option}
-                                accessibilityLabel={isLocked ? `${option}, coin pass only` : option}
-                                accessibilityHint={isLocked ? "Opens Rewards to view coin pass options." : undefined}
+                                accessibilityLabel={
+                                    isLocked
+                                        ? `${option}, ${requiredTier} plan required`
+                                        : option
+                                }
+                                accessibilityHint={
+                                    isLocked
+                                        ? "Opens Rewards to view paid access options."
+                                        : undefined
+                                }
                                 style={[
                                     styles.timeframeTab,
                                     option === timeframe && styles.timeframeTabActive,
