@@ -484,6 +484,13 @@
       "when": 1785703580997,
       "tag": "0068_old_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1785741812587,
+      "tag": "0069_subscription_tables_rls",
+      "breakpoints": true
     }
   ]
 }
