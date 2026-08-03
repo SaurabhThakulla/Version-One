@@ -55,13 +55,26 @@ export const validateAccessOverrideConfigOnStartup = () => {
     return environment;
 };
 
+/**
+ * Admin-authored codes are meant to be short and shareable ("LAUNCH2026"), so
+ * the floor is 6 characters rather than the 20 a generated code carries.
+ * Anything below 6 is guessable enough that the redemption rate limiter would
+ * be the only thing standing between an attacker and a free tier.
+ */
+export const MIN_ACCESS_CODE_LENGTH = 6;
+export const MAX_ACCESS_CODE_LENGTH = 64;
+
+const accessCodePattern = new RegExp(
+    `^[A-Z0-9]{${MIN_ACCESS_CODE_LENGTH},${MAX_ACCESS_CODE_LENGTH}}$`
+);
+
 export const normalizeAccessCode = (input: string) => {
     const normalized = input
         .normalize("NFKC")
         .trim()
         .toUpperCase()
         .replace(/[\s-]+/g, "");
-    if (!/^[A-Z0-9]{20,64}$/.test(normalized)) {
+    if (!accessCodePattern.test(normalized)) {
         throw new Error("Invalid access code format");
     }
     return normalized;
@@ -69,8 +82,15 @@ export const normalizeAccessCode = (input: string) => {
 
 export const formatAccessCode = (normalized: string) =>
     normalized.match(/.{1,5}/g)?.join("-") ?? normalized;
+
+/**
+ * Cleartext hint stored alongside the HMAC so admins can identify a code in the
+ * dashboard. It must never reveal enough to reconstruct the code: a short
+ * custom code would otherwise be almost fully exposed by a fixed 9-character
+ * slice, so never expose more than half of it.
+ */
 export const getAccessCodePrefix = (normalized: string) =>
-    normalized.slice(0, 9);
+    normalized.slice(0, Math.min(9, Math.floor(normalized.length / 2)));
 
 const GENERATED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const generateAccessCode = () => {

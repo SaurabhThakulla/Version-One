@@ -35,7 +35,6 @@ import { StepTrackingService } from "../../services/health/StepTrackingService";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
-const hydrationCardImage = require("../../../assets/hydration-card-art.png");
 
 const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
@@ -221,7 +220,7 @@ function InfoChip({
 }
 
 type HomeScreenProps = {
-    onTabPress?: (tab: "Tasks") => void;
+    onTabPress?: (tab: "Meal") => void;
 };
 
 type PlanActivityLayout = "list" | "swipe";
@@ -239,22 +238,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
     const [showMoreDashboard, setShowMoreDashboard] = useState(false);
-    const taskSummary = homeSummaryQuery.data?.tasks;
-    const hydration = homeSummaryQuery.data?.hydration ?? null;
     const nutrition = homeSummaryQuery.data?.nutrition;
-    const taskTotal = taskSummary?.total ?? 0;
-    const taskCompleted = taskSummary?.completed ?? 0;
-    const taskLoading = homeSummaryQuery.isLoading && !taskSummary;
-    const hydrationLoading = homeSummaryQuery.isLoading && !hydration;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const homeHasCachedData = Boolean(homeSummaryQuery.data);
     const showHomeError = homeSummaryQuery.isError;
     const isAdmin = user?.role === 'admin';
     const fullName = user?.username || "User";
-    const taskPercent = taskTotal > 0 ? Math.round((taskCompleted / taskTotal) * 100) : 0;
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const planActivityListCardWidth = Math.max(width - 32, 0);
-    const tasksLeft = Math.max(taskTotal - taskCompleted, 0);
     const caloriesConsumed = nutrition?.caloriesConsumed ?? 0;
     const calorieGoal = nutrition?.calorieGoal ?? 0;
     const calorieBalance = calorieGoal - caloriesConsumed;
@@ -269,30 +260,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         ? "--"
         : formattedCaloriesRemaining;
     const nutritionCardRemainingLabel = calorieGoal > 0 ? "remaining calories" : "set calorie goal";
-    const planHydrationGoalMl = localPlan?.hydrationGoalMl ?? 0;
-    const hydrationGoalMl = hydration?.goalMl && hydration.goalMl > 0
-        ? hydration.goalMl
-        : planHydrationGoalMl;
-    const hydrationProgress = hydrationGoalMl > 0
-        ? Math.max(
-            0,
-            Math.min(
-                hydration?.progressPercent ?? Math.round(((hydration?.intakeMl ?? 0) / hydrationGoalMl) * 100),
-                100
-            )
-        )
+    // The hero previously tracked habit completion. The daily focus is now the
+    // calorie goal, which the Meal tab owns.
+    const nutritionPercent = calorieGoal > 0
+        ? Math.max(0, Math.min(Math.round((caloriesConsumed / calorieGoal) * 100), 100))
         : 0;
-    const hydrationIntakeText = hydrationLoading ? "--" : `${formatLiters(hydration?.intakeMl ?? 0)} L`;
-    const hydrationGoalText = hydrationLoading
-        ? "syncing"
-        : hydrationGoalMl > 0
-            ? `of ${formatLiters(hydrationGoalMl)} L`
-            : "set goal";
-   const hydrationMetaText = hydrationLoading
-       ? "Syncing water"
-       : hydrationGoalMl > 0
-           ? `${hydrationProgress}% hydrated`
-           : "Set your goal";
     const loadTodaySteps = useCallback(async () => {
         try {
             if (!user?.id) {
@@ -373,17 +345,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const handleStepsPress = () => {
         navigation.navigate("StepCounterScreen");
     };
-    const handleHydrationPress = () => {
-        navigation.navigate("HydrationScreen");
-    };
     const handleWorkoutPress = () => {
         navigation.navigate("WorkoutScreen");
     };
     const handleNutritionPress = () => {
-        navigation.navigate("DiaryScreen");
-    };
-    const handleTaskChipPress = () => {
-        onTabPress?.("Tasks");
+        onTabPress?.("Meal");
     };
     const handleOnboardingPress = () => {
         navigation.navigate('PreSignup', { adminEntry: true });
@@ -495,23 +461,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
             color: topMacroShortfall?.key === "protein" ? colors.danger : colors.success,
             onPress: handleNutritionPress,
         },
-        {
-            key: "hydration",
-            icon: "water-outline",
-            title: hydrationLoading
-                ? "Water syncing"
-                : hydration?.goalMl
-                    ? `${hydrationProgress}% hydration done`
-                    : "Set a water goal",
-            detail: hydrationLoading
-                ? "Checking today's water intake."
-                : hydration?.goalMl
-                    ? `${formatLiters(Math.max(hydration.goalMl - (hydration.intakeMl ?? 0), 0))} L left for today.`
-                    : "Add a hydration goal so this message can guide you.",
-            color: hydrationProgress >= 100 ? colors.success : colors.accent,
-            progress: hydrationLoading || !hydration?.goalMl ? undefined : hydrationProgress,
-            onPress: handleHydrationPress,
-        },
     ];
     const visibleOverviewMessages = showMoreDashboard ? overviewMessages : overviewMessages.slice(0, 3);
     return (
@@ -565,22 +514,26 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={styles.heroCopy}>
                             <Text style={styles.heroEyebrow}>Today's Focus</Text>
                             <Text style={styles.heroTitle}>
-                                {taskLoading ? "Syncing your day" : `${tasksLeft} Goals Left`}
+                                {nutritionLoading
+                                    ? "Syncing your day"
+                                    : calorieGoal > 0
+                                        ? `${formattedCaloriesRemaining} kcal Left`
+                                        : "Set your calorie goal"}
                             </Text>
                             <Text style={styles.heroSubtitle}>
-                                Blend training, meals, hydration, and habits into one clean streak.
+                                Blend training and meals into one clean streak.
                             </Text>
                         </View>
 
                         <CircularProgress
-                            progress={taskPercent}
+                            progress={nutritionPercent}
                             size={96}
                             strokeWidth={3}
                             progressColor={colors.accent}
                             trackColor={colors.border}
                         >
                             <Text style={styles.heroPercentText}>
-                                {taskLoading ? "--" : `${taskPercent}%`}
+                                {nutritionLoading ? "--" : `${nutritionPercent}%`}
                             </Text>
                             <Text style={styles.heroPercentLabel}>done</Text>
                         </CircularProgress>
@@ -588,11 +541,13 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                     <View style={styles.heroMetricRow}>
                         <InfoChip
-                            icon="checkmark-done-circle"
-                            label="tasks"
-                            value={taskLoading ? "-- / --" : `${taskCompleted} / ${taskTotal}`}
+                            icon="restaurant"
+                            label="eaten"
+                            value={nutritionLoading
+                                ? "--"
+                                : `${formatRoundedNumber(caloriesConsumed)} kcal`}
                             color={colors.accent}
-                            onPress={handleTaskChipPress}
+                            onPress={handleNutritionPress}
                         />
                         <InfoChip
                             icon="flame"
@@ -602,16 +557,16 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             onPress={handleNutritionPress}
                         />
                         <InfoChip
-                            icon="water"
-                            label="water"
-                            value={hydrationIntakeText}
+                            icon="footsteps"
+                            label="steps"
+                            value={stepValueText}
                             color={colors.accent}
-                            onPress={handleHydrationPress}
+                            onPress={handleStepsPress}
                         />
                     </View>
 
                     <View style={styles.heroProgressTrack}>
-                        <View style={[styles.heroProgressFill, { width: `${taskPercent}%` }]} />
+                        <View style={[styles.heroProgressFill, { width: `${nutritionPercent}%` }]} />
                     </View>
                 </View>
 
@@ -812,50 +767,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         </View>
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        onPress={handleHydrationPress}
-                        style={[
-                            styles.activityCard,
-                            styles.planActivitySurface,
-                            planActivityLayout === "swipe"
-                                ? styles.planActivityRailCard
-                                : styles.planActivityListCard,
-                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
-                        ]}
-                    >
-                        <View style={styles.activityArtworkGlow} />
-                        <Image
-                            source={hydrationCardImage}
-                            style={styles.hydrationCardImage}
-                            resizeMode="contain"
-                        />
-                        <View style={styles.activityHeader}>
-                            <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
-                                <Ionicons name="water-outline" size={20} color={colors.accent} />
-                            </View>
-                            <Text style={styles.activityTitle} numberOfLines={1}>Hydration</Text>
-                        </View>
-
-                        <View style={styles.nutritionDivider} />
-                        <View style={styles.nutritionRemainingCopy}>
-                            <Text style={styles.stepsCopyLabel}>Today</Text>
-                            <Text style={styles.nutritionRemainingValue}>{hydrationIntakeText}</Text>
-                            <Text style={styles.nutritionRemainingUnit}>{hydrationGoalText}</Text>
-                            <View style={styles.waterProgressTrack}>
-                                <View style={[styles.waterProgressFill, { width: `${hydrationProgress}%` }]} />
-                            </View>
-                        </View>
-
-                        <View style={styles.activityFooter}>
-                            <View style={styles.nutritionDiaryButton}>
-                                <View style={styles.nutritionDiaryButtonIcon}>
-                                    <Ionicons name="water-outline" size={14} color={colors.inverseText} />
-                                </View>
-                                <Text style={styles.nutritionDiaryButtonText}>Add water</Text>
-                            </View>
-                        </View>
-                    </TouchableOpacity>
                 </ScrollView>
 
                 <BannerAdCard enabled />

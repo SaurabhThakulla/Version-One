@@ -39,7 +39,7 @@ type NavItem = TabNavItem | CenterNavItem;
 export const BOTTOM_NAV_TAB_ORDER: MainTabKey[] = [
     "Home",
     "Posts",
-    "Tasks",
+    "Meal",
     "Profile",
 ];
 
@@ -81,11 +81,11 @@ const navItems: NavItem[] = [
     },
     {
         type: "tab",
-        key: "Tasks",
-        label: "Habits",
+        key: "Meal",
+        label: "Meal",
         renderIcon: (active) => (
             <Ionicons
-                name={active ? "checkbox" : "checkbox-outline"}
+                name={active ? "restaurant" : "restaurant-outline"}
                 size={22}
                 color={active ? colors.accent : colors.inactive}
             />

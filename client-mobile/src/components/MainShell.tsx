@@ -20,7 +20,7 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
 import PostsScreen from "../screens/HomeScreen/PostsScreen";
-import TaskScreen from "../screens/HomeScreen/TaskScreen";
+import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
@@ -102,7 +102,7 @@ type TabScreenConfig = {
 const REGULAR_SCREENS: TabScreenConfig[] = [
     { key: "Home", component: HomeScreen },
     { key: "Posts", component: PostsScreen },
-    { key: "Tasks", component: TaskScreen },
+    { key: "Meal", component: DiaryScreen },
     { key: "Profile", component: ProfileScreen },
     { key: "Shop", component: ShopScreen },
 ];
@@ -217,13 +217,9 @@ export default function MainShell() {
         }
     }, [handleTabPress, navigation, route.params?.initialTab]);
 
-    const handleOpenHabits = useCallback(() => {
-        handleTabPress("Tasks");
-    }, [handleTabPress]);
-
     const handleOpenDiary = useCallback(() => {
-        navigation.navigate("DiaryScreen");
-    }, [navigation]);
+        handleTabPress("Meal");
+    }, [handleTabPress]);
 
     const handleOpenWorkout = useCallback(() => {
         navigation.navigate("WorkoutScreen");
@@ -231,10 +227,6 @@ export default function MainShell() {
 
     const handleOpenSteps = useCallback(() => {
         navigation.navigate("StepCounterScreen");
-    }, [navigation]);
-
-    const handleOpenHydration = useCallback(() => {
-        navigation.navigate("HydrationScreen");
     }, [navigation]);
 
     const handleOpenBarcodeScan = useCallback(() => {
@@ -293,9 +285,7 @@ export default function MainShell() {
                 onClose={() => setQuickActionsVisible(false)}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenHabits={handleOpenHabits}
                 onOpenSteps={handleOpenSteps}
-                onOpenHydration={handleOpenHydration}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
             />

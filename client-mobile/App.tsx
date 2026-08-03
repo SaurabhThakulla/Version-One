@@ -43,7 +43,6 @@ import {
   refreshAuraEngagementNotifications,
   type AuraReminderAction,
 } from "./src/services/notifications/auraReminderNotification";
-import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
@@ -127,33 +126,8 @@ function AppContent() {
       action,
     });
 
-    if (action !== "view-steps") {
-      if (action === "add-water") {
-        try {
-          const response = await updateHydration(token, "increment", getLocalDateKey());
-          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), response);
-          syncLoggedDatesMonthCache(
-            queryClient,
-            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-            user?.id,
-            "hydration",
-            response.hydration.entryDate,
-            response.hydration.intakeMl > 0
-          );
-          void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
-          setStatusMsg("Added 200 ml to today's water.");
-        } catch (error) {
-          console.warn("Unable to add water from the AURA reminder:", error);
-          setStatusMsg("Water could not be added. Try again in Hydration.");
-        }
-      }
-
-      navigationRef.navigate("HydrationScreen");
-      return;
-    }
-
     navigationRef.navigate("StepCounterScreen");
-  }, [serverAuthorized, token, user?.id]);
+  }, [serverAuthorized, token]);
 
   useEffect(() => {
     void setAnalyticsUserId(user?.id ?? null);
@@ -366,22 +340,6 @@ function AppContent() {
 
         applyXpRewardToProfileCache(queryClient, response.xpReward);
 
-        if (response.hydration) {
-          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), {
-            success: true,
-            message: "Fetched hydration",
-            hydration: response.hydration,
-          });
-          syncLoggedDatesMonthCache(
-            queryClient,
-            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-            user?.id,
-            "hydration",
-            response.hydration.entryDate,
-            response.hydration.intakeMl > 0
-          );
-        }
-
         if (response.nutritionSummary) {
           queryClient.setQueryData(
             queryKeys.foodDiary.nutritionSummary(response.nutritionSummary.date),
@@ -393,16 +351,6 @@ function AppContent() {
           );
         }
 
-        if (response.taskSummary) {
-          queryClient.setQueryData(queryKeys.tasks.summary, response.taskSummary);
-        }
-
-        if (response.dailyTasksReset) {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-          if (!isCancelled) {
-            setStatusMsg(response.message || "Tasks reset for the day");
-          }
-        }
       } catch (error) {
         // The server reset + cache seed didn't happen — clear the guard so a
         // later token/user change (e.g. a token refresh) can retry this session.

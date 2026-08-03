@@ -28,13 +28,11 @@ import {
 } from "./controllers/notification.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
-import { TaskRouter } from "./controllers/task.controller.js";
 import { PostsRouter } from "./controllers/posts.controller.js";
 import { PostCommentsRouter } from "./controllers/post-comments.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
-import { hydrationRouter } from "./controllers/hydration/hydration.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
@@ -45,7 +43,7 @@ import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
@@ -154,9 +152,7 @@ app.use("/subscription", subscriptionAccessCodeRouter);
 // server-resolved entitlement (Starter or Premium; admins always pass). This
 // also populates req.subscriptionAccess, which requirePremiumOrAdmin reads so
 // premium-only routes stop trusting the stale users.role column.
-app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, TaskRouter);
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, workoutRouter);
-app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, hydrationRouter);
 app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
 app.put("/posts/vote/:id", voteRateLimiter);
 app.use("/posts", requirePaidAccess, readRateLimiter, writeRateLimiter, PostsRouter, PostCommentsRouter);

@@ -22,6 +22,9 @@ const createSchema = z
             .nullable()
             .optional()
             .default(null),
+        // Null means unlimited redemptions, which is the default: a code is a
+        // shared coupon any number of users can redeem, each getting their own
+        // grant at the code's tier. Pass an explicit number to cap it.
         maxUses: z
             .number()
             .int()
@@ -29,7 +32,7 @@ const createSchema = z
             .max(1_000_000)
             .nullable()
             .optional()
-            .default(1),
+            .default(null),
     })
     .strict();
 const listSchema = z.object({

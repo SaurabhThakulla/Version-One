@@ -8,7 +8,6 @@ import {
     addFoodDiaryMeal,
     FoodDiaryNutrients,
 } from "../api/foodDiary";
-import { setHydrationGoal, updateHydration } from "../api/hydration";
 import {
     finishWorkoutSession,
     startWorkoutSession,
@@ -20,9 +19,6 @@ import {
     markFoodLogSynced,
 } from "../db/offlineFood";
 import {
-    getUnsyncedHydrationLogs,
-    markHydrationLogSynced,
-    saveHydrationMirror,
 } from "../db/syncQueue";
 import { useAuthStore } from "../store/authStore";
 import { queryKeys } from "./queries/queryKeys";
@@ -85,10 +81,9 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
         setIsSyncing(true);
 
         try {
-            const hydrationLogs = isPremiumUser ? await getUnsyncedHydrationLogs(userId) : [];
             const foodLogs = isPremiumUser ? await getUnsyncedFoodLogs(userId) : [];
             const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
-            const pendingCount = hydrationLogs.length + foodLogs.length + workoutCompletions.length;
+            const pendingCount = foodLogs.length + workoutCompletions.length;
 
             if (pendingCount === 0) {
                 return;
@@ -96,70 +91,6 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
 
             onSyncStart?.(pendingCount);
             let hasSyncFailure = false;
-
-            for (const log of hydrationLogs) {
-                try {
-                    if (log.action === "goal") {
-                        if (log.goalMl === null) {
-                            throw new Error("Offline hydration goal log is missing goalMl");
-                        }
-
-                        const response = await setHydrationGoal(
-                            token,
-                            log.goalMl,
-                            log.entryDate,
-                            log.clientMutationId
-                        );
-                        await markHydrationLogSynced(
-                            log.clientMutationId,
-                            response.hydration.id
-                        );
-                        await saveHydrationMirror(userId, response.hydration);
-                        queryClient.setQueryData(
-                            queryKeys.hydration.byDate(response.hydration.entryDate),
-                            response
-                        );
-                        syncLoggedDatesMonthCache(
-                            queryClient,
-                            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-                            userId,
-                            "hydration",
-                            response.hydration.entryDate,
-                            response.hydration.intakeMl > 0
-                        );
-                        continue;
-                    }
-
-                    if (log.action !== "increment" && log.action !== "decrement") {
-                        continue;
-                    }
-
-                    const response = await updateHydration(
-                        token,
-                        log.action,
-                        log.entryDate,
-                        log.clientMutationId
-                    );
-                    await markHydrationLogSynced(log.clientMutationId, response.hydration.id);
-                    await saveHydrationMirror(userId, response.hydration);
-                    queryClient.setQueryData(
-                        queryKeys.hydration.byDate(response.hydration.entryDate),
-                        response
-                    );
-                    syncLoggedDatesMonthCache(
-                        queryClient,
-                        queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-                        userId,
-                        "hydration",
-                        response.hydration.entryDate,
-                        response.hydration.intakeMl > 0
-                    );
-                } catch (error) {
-                    console.warn("Hydration offline sync failed:", error);
-                    hasSyncFailure = true;
-                    break;
-                }
-            }
 
             for (const log of foodLogs) {
                 try {
@@ -224,7 +155,6 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
 
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });

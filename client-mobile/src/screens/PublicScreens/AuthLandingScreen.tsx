@@ -76,7 +76,7 @@ export default function AuthLandingScreen() {
                         Get Started
                     </Text>
                     <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
-                        Join thousands building better habits every day
+                        Join thousands training better every day
                     </Text>
 
                     {/* Social Buttons */}

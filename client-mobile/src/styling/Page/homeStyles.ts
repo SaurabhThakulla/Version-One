@@ -533,14 +533,6 @@ export const styles = createThemedStyles((colors) => ({
         maxWidth: 112,
     },
 
-    hydrationCardImage: {
-        position: "absolute",
-        right: -2,
-        top: 48,
-        width: 118,
-        height: 168,
-        opacity: 0.92,
-    },
 
     nutritionCardHeader: {
         flexDirection: "row",
@@ -695,21 +687,9 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accent,
     },
 
-    waterProgressTrack: {
-        width: "100%",
-        height: 7,
-        borderRadius: 999,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-        marginTop: 10,
-    },
 
-    waterProgressFill: {
-        width: "48%",
-        height: "100%",
-        borderRadius: 999,
-        backgroundColor: colors.accent,
-    },
+
+
 
     activityFooter: {
         minHeight: 24,

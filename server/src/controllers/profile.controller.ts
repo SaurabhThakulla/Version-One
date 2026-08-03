@@ -682,24 +682,6 @@ const handleProfileCustomizationError = (
     });
 };
 
-// Tasks completed today for a user
-async function getTasksDoneToday(userId: string) {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const result = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(tasks)
-        .where(
-            and(
-                eq(tasks.userId, userId),
-                eq(tasks.status, true),
-                gte(tasks.createdAt, todayStart)
-            )
-        );
-
-    return Number(result[0]?.count || 0);
-}
 
 // Tasks completed per day for the last 7 days
 async function getWeeklyActivity(userId: string) {
@@ -762,7 +744,6 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
     }
 
     const [
-        tasksDoneToday,
         weeklyActivity,
         streakResult,
         userPosts,
@@ -771,7 +752,6 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         followSummary,
         auraActivity,
     ] = await Promise.all([
-        getTasksDoneToday(user.id),
         getWeeklyActivity(user.id),
         getStreaks(user.id, dateKey),
         db
@@ -815,7 +795,6 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         level: user.level,
         isPrivate: user.isPrivate,
         xpForNextLevel,
-        tasksDoneToday,
         currentStreak: streakResult.currentStreak,
         longestStreak: streakResult.longestStreak,
         streakResetsRemaining: streakResult.resetsRemaining,
@@ -1209,8 +1188,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         const xpForNextLevel = user.level * 100;
         // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
         const dietDateKey = profileDateKey;
-        const [tasksDoneToday, auraActivity, userPosts, details] = await Promise.all([
-            getTasksDoneToday(user.id),
+        const [auraActivity, userPosts, details] = await Promise.all([
             // Other-user profiles expose the same rolling weekly Aura graph as
             // the owner profile, without querying longer premium history.
             getProfileAuraActivity(user.id, false),
@@ -1246,7 +1224,6 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 longestStreak,
                 streakResetsRemaining: resetsRemaining,
                 streakResetDate: resetDate,
-                tasksDoneToday,
                 auraActivity,
                 posts: userPosts,
                 detailsUnlocked: canViewDetails,

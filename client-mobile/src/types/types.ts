@@ -4,7 +4,7 @@ import { FoodDiaryMeal } from "../api/foodDiary";
 
 export type MainTabKey =
     | "Home"
-    | "Tasks"
+    | "Meal"
     | "Posts"
     | "Profile"
     | "Shop";
@@ -29,7 +29,6 @@ export type RootStackParamList = {
         promptShare?: boolean;
     } | undefined;
     StepCounterScreen: undefined;
-    HydrationScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
@@ -64,7 +63,6 @@ export type RootStackParamList = {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
     };
-    Tasks: undefined;
     SettingsScreen: undefined;
     UserProfile: {
         userId: string;

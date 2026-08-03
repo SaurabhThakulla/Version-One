@@ -19,7 +19,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
-import { useHydrationQuery } from "../hooks/queries/useHydrationQuery";
 import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
@@ -34,9 +33,7 @@ type QuickActionModalProps = {
     onClose: () => void;
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
-    onOpenHabits: () => void;
     onOpenSteps: () => void;
-    onOpenHydration: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
 };
@@ -80,9 +77,7 @@ export default function QuickActionModal({
     onClose,
     onOpenDiary,
     onOpenWorkout,
-    onOpenHabits,
     onOpenSteps,
-    onOpenHydration,
     onOpenBarcodeScan,
     onOpenMealScan,
 }: QuickActionModalProps) {
@@ -92,7 +87,6 @@ export default function QuickActionModal({
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
-    const hydrationQuery = useHydrationQuery();
     const mealScanUsageQuery = useQuery({
         queryKey: ["meal-scan", "usage", todayDate],
         enabled: Boolean(token),
@@ -106,7 +100,6 @@ export default function QuickActionModal({
     });
     const { refetch: refetchFoodDiary } = foodDiaryQuery;
     const { refetch: refetchNutritionSummary } = nutritionSummaryQuery;
-    const { refetch: refetchHydration } = hydrationQuery;
     const { refetch: refetchMealScanUsage } = mealScanUsageQuery;
     const [isClosing, setIsClosing] = useState(false);
     const [todaySteps, setTodaySteps] = useState(0);
@@ -175,13 +168,11 @@ export default function QuickActionModal({
     useEffect(() => {
         if (!visible) return;
 
-        void refetchHydration();
         void refetchFoodDiary();
         void refetchNutritionSummary();
         void refetchMealScanUsage();
 
         const interval = setInterval(() => {
-            void refetchHydration();
             void refetchFoodDiary();
             void refetchNutritionSummary();
             void refetchMealScanUsage();
@@ -190,7 +181,6 @@ export default function QuickActionModal({
         return () => clearInterval(interval);
     }, [
         refetchFoodDiary,
-        refetchHydration,
         refetchMealScanUsage,
         refetchNutritionSummary,
         visible,
@@ -236,7 +226,6 @@ export default function QuickActionModal({
 
     const mealsToday = foodDiaryQuery.data?.meals ?? [];
     const nutritionSummary = nutritionSummaryQuery.data;
-    const hydration = hydrationQuery.data?.hydration;
     const mealScanUsage = mealScanUsageQuery.data?.data;
     const consumedCalories = nutritionSummary?.caloriesConsumed ?? 0;
     const calorieGoal = nutritionSummary?.calorieGoal ?? 0;
@@ -247,16 +236,6 @@ export default function QuickActionModal({
     const mealScanLeftText = mealScanUsage
         ? formatScanCount(mealScanUsage.remaining)
         : "Scans left";
-    const hydrationGoal = hydration?.goalMl ?? localPlan?.hydrationGoalMl ?? 2500;
-    const hydrationIntake = hydration?.intakeMl ?? 0;
-    const hydrationDots = 8;
-    const hydrationActiveDots = Math.max(
-        0,
-        Math.min(
-            hydrationDots,
-            Math.round((hydrationIntake / Math.max(1, hydrationGoal)) * hydrationDots)
-        )
-    );
     const stepProgressPercent = Math.min(
         100,
         Math.round((todaySteps / Math.max(1, stepGoal)) * 100)
@@ -305,30 +284,12 @@ export default function QuickActionModal({
 
     const trackerActions: TrackerAction[] = [
         {
-            title: "Water",
-            subtitle: "Hydration",
-            value: `${formatLiters(hydrationIntake)} / ${formatLiters(hydrationGoal)}`,
-            icon: "water",
-            color: colors.accent,
-            dots: hydrationDots,
-            activeDots: hydrationActiveDots,
-            action: onOpenHydration,
-        },
-        {
             title: "Steps",
             subtitle: `${stepProgressPercent}% of goal`,
             value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
             icon: "footsteps",
             color: colors.accent,
             action: onOpenSteps,
-        },
-        {
-            title: "Your habits",
-            subtitle: "Daily habits and tasks",
-            value: "View habits",
-            icon: "checkbox-outline",
-            color: colors.accent,
-            action: onOpenHabits,
         },
     ];
 

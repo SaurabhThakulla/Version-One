@@ -6,7 +6,6 @@ export type LocalOnboardingPlan = {
     proteinGoal: number;
     carbsGoal: number;
     fatGoal: number;
-    hydrationGoalMl: number;
     stepGoal: number;
     goal: string;
     activity: string;

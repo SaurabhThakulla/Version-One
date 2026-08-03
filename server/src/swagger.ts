@@ -14,9 +14,7 @@
         { name: "Auth", description: "Sign up (with email-verification OTP), log in, social login (Google / Facebook), and password reset via OTP" },
         { name: "Profile", description: "User profile and stats" },
         { name: "Leaderboard", description: "Daily, weekly, and monthly Aura standings" },
-        { name: "Tasks", description: "Daily tasks and Aura" },
         { name: "Posts", description: "Community feed" },
-        { name: "Hydration", description: "Water intake tracking" },
         { name: "Workouts - Muscles", description: "Muscle group reference data" },
         { name: "Workouts - Catalog", description: "Exercise catalog (admin-managed)" },
         { name: "Workouts - Splits", description: "User workout splits, exercises and planned sets" },
@@ -98,7 +96,6 @@
                     level: { type: "integer" },
                     isPrivate: { type: "boolean" },
                     xpForNextLevel: { type: "integer" },
-                    tasksDoneToday: { type: "integer" },
                     currentStreak: { type: "integer" },
                     longestStreak: { type: "integer" },
                     streakResetsRemaining: { type: "integer", minimum: 0, maximum: 2 },
@@ -257,18 +254,6 @@
                         },
                     },
                 ],
-            },
-            Hydration: {
-                type: "object",
-                properties: {
-                    id: { type: "string", format: "uuid" },
-                    entryDate: { type: "string", format: "date" },
-                    intakeMl: { type: "integer" },
-                    goalMl: { type: "integer" },
-                    progressPercent: { type: "integer", minimum: 0, maximum: 100 },
-                    createdAt: { type: "string", format: "date-time" },
-                    updatedAt: { type: "string", format: "date-time" },
-                },
             },
             MuscleGroup: {
                 type: "object",
@@ -1041,113 +1026,6 @@
             },
         },
         // -- Tasks ----------
-        "/tasks/get-tasks": {
-            get: {
-                tags: ["Tasks"],
-                summary: "List tasks for the current user",
-                responses: {
-                    200: {
-                        description: "Task list",
-                        content: {
-                            "application/json": {
-                                schema: {
-                                    type: "object",
-                                    properties: {
-                                        success: { type: "boolean" },
-                                        tasks: { type: "array", items: { $ref: "#/components/schemas/Task" } },
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-        },
-        "/tasks/add-task": {
-            post: {
-                tags: ["Tasks"],
-                summary: "Create a task",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["title"],
-                                properties: {
-                                    title: { type: "string" },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: {
-                    201: { description: "Task created" },
-                },
-            },
-        },
-        "/tasks/edit-task/{id}": {
-            put: {
-                tags: ["Tasks"],
-                summary: "Edit task title",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["title"],
-                                properties: {
-                                    title: { type: "string" },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: { 200: { description: "Task updated" } },
-            },
-        },
-        "/tasks/update-task/{id}": {
-            put: {
-                tags: ["Tasks"],
-                summary: "Toggle task completion (awards / deducts 5 Aura)",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["status"],
-                                properties: { status: { type: "boolean" } },
-                            },
-                        },
-                    },
-                },
-                responses: {
-                    200: { description: "Task status updated and Aura adjusted" },
-                    404: { description: "Task not found" },
-                },
-            },
-        },
-        "/tasks/delete-task/{id}": {
-            delete: {
-                tags: ["Tasks"],
-                summary: "Delete a task",
-                parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: { 200: { description: "Task deleted" }, 404: { description: "Not found" } },
-            },
-        },
-        "/tasks/reset-daily": {
-            post: {
-                tags: ["Tasks"],
-                summary: "Reset all tasks to incomplete for a new day",
-                description: "Sets status = false on all user tasks. Does not affect Aura or streaks.",
-                responses: { 200: { description: "Tasks reset" } },
-            },
-        },
-
         // -- Posts ----------
         "/posts/get-posts": {
             get: {
@@ -1453,74 +1331,6 @@
                 summary: "Delete a post",
                 parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: { 200: { description: "Post deleted" }, 404: { description: "Not found" } },
-            },
-        },
-
-        // -- Hydration ----------
-        "/hydration": {
-            get: {
-                tags: ["Hydration"],
-                summary: "Get today's hydration entry (auto-created if missing)",
-                responses: {
-                    200: {
-                        description: "Today's hydration",
-                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } },
-                    },
-                },
-            },
-        },
-        "/hydration/add": {
-            put: {
-                tags: ["Hydration"],
-                summary: "Add 200 ml to today's intake",
-                responses: { 200: { description: "Intake updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } } } },
-            },
-        },
-        "/hydration/remove": {
-            put: {
-                tags: ["Hydration"],
-                summary: "Remove 200 ml from today's intake (floor 0)",
-                responses: { 200: { description: "Intake updated", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, hydration: { $ref: "#/components/schemas/Hydration" } } } } } } },
-            },
-        },
-        "/hydration/update": {
-            put: {
-                tags: ["Hydration"],
-                summary: "Increment or decrement intake by 200 ml",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["action"],
-                                properties: {
-                                    action: { type: "string", enum: ["increment", "increase", "add", "decrement", "decrease", "remove"] },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: { 200: { description: "Intake updated" } },
-            },
-        },
-        "/hydration/goal": {
-            put: {
-                tags: ["Hydration"],
-                summary: "Set today's water goal",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["goalMl"],
-                                properties: { goalMl: { type: "integer", minimum: 0 } },
-                            },
-                        },
-                    },
-                },
-                responses: { 200: { description: "Goal updated" } },
             },
         },
 

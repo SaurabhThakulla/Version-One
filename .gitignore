@@ -11,3 +11,6 @@ builds/
 
 # Firebase Admin SDK private keys
 *-firebase-adminsdk-*.json
+
+# Local database dumps
+/.backups/

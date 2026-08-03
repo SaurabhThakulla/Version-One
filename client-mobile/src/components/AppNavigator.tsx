@@ -25,8 +25,6 @@ import MealScanScreen from "../screens/FoodDiary/MealScanScreen";
 import CreateFoodScreen from "../screens/FoodDiary/CreateFoodScreen";
 import CreateRecipeScreen from "../screens/FoodDiary/CreateRecipeScreen";
 import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
-import HydrationScreen from "../screens/HomeScreen/HydrationScreen";
-import TaskScreen from "../screens/HomeScreen/TaskScreen";
 import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
 import RankingLeaderboardScreen from "../screens/HomeScreen/RankingLeaderboardScreen";
 import SettingsScreen from "../screens/HomeScreen/SettingsScreen";
@@ -73,8 +71,6 @@ const ThemeAwareMealScanScreen = withThemeRefresh(MealScanScreen);
 const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
 const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
 const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
-const ThemeAwareHydrationScreen = withThemeRefresh(HydrationScreen);
-const ThemeAwareTaskScreen = withThemeRefresh(TaskScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
 const ThemeAwareRankingLeaderboardScreen = withThemeRefresh(RankingLeaderboardScreen);
 const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
@@ -160,8 +156,6 @@ export default function AppNavigator({
                     <Stack.Screen name="CreateFoodScreen" component={ThemeAwareCreateFoodScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="CreateRecipeScreen" component={ThemeAwareCreateRecipeScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="StepCounterScreen" component={ThemeAwareStepCounterScreen} options={overlayStackScreenOptions} />
-                    <Stack.Screen name="HydrationScreen" component={ThemeAwareHydrationScreen} options={overlayStackScreenOptions} />
-                    <Stack.Screen name="Tasks" component={ThemeAwareTaskScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="UserProfile" component={ThemeAwareUserProfileScreen} />
                 </>
             ) : null}

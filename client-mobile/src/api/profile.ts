@@ -77,7 +77,6 @@ export type Profile = {
     level: number;
     isPrivate: boolean;
     xpForNextLevel: number;
-    tasksDoneToday: number;
     currentStreak: number;
     longestStreak: number;
     streakResetsRemaining?: number;
@@ -120,7 +119,6 @@ export type PublicProfile = {
     xp?: number;
     xpForNextLevel?: number;
     longestStreak?: number;
-    tasksDoneToday?: number;
     auraActivity?: ProfileAuraActivity;
     posts?: ProfilePost[];
     detailsUnlocked?: boolean;

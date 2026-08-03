@@ -442,7 +442,7 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             <View style={styles.auraNote}>
                                 <Ionicons name="information-circle" size={17} color={colors.accent} />
                                 <Text style={styles.auraNoteText}>
-                                    Hydration and steps are tracked, but do not award Aura yet. Rankings reset for each displayed period.
+                                    Steps are tracked, but do not award Aura yet. Rankings reset for each displayed period.
                                 </Text>
                             </View>
 

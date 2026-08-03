@@ -189,25 +189,11 @@ export const sendOtpRateLimiter = createRateLimiter({
     keyGenerator: (req) => `ip:${getIpKey(req)}`,
 });
 
-export const taskRateLimiter = createRateLimiter({
-    identifier: "tasks",
-    windowMs: 1 * MINUTE_MS,
-    limit: 90,
-    context: "task requests",
-});
-
 export const workoutRateLimiter = createRateLimiter({
     identifier: "workouts",
     windowMs: 1 * MINUTE_MS,
     limit: 120,
     context: "workout requests",
-});
-
-export const hydrationRateLimiter = createRateLimiter({
-    identifier: "hydration",
-    windowMs: 1 * MINUTE_MS,
-    limit: 80,
-    context: "hydration requests",
 });
 
 export const postRateLimiter = createRateLimiter({
@@ -336,9 +322,7 @@ export const rateLimiters = {
     login: loginRateLimiter,
     signup: signupRateLimiter,
     sendOtp: sendOtpRateLimiter,
-    tasks: taskRateLimiter,
     workouts: workoutRateLimiter,
-    hydration: hydrationRateLimiter,
     posts: postRateLimiter,
     comments: commentRateLimiter,
     votes: voteRateLimiter,

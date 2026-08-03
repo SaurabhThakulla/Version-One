@@ -5,15 +5,6 @@ export const queryKeys = {
             return ["home", "summary", date ?? "today"] as const;
         },
     },
-    hydration: {
-        all: ["hydration"] as const,
-        byDate: function (date?: string | null) {
-            return ["hydration", date ?? "today"] as const;
-        },
-        loggedDatesMonth: function (monthKey?: string | null) {
-            return ["hydration", "logged-dates", monthKey ?? "current"] as const;
-        },
-    },
     profile: ["profile", "detail-timeframes-v3"] as const,
     leaderboard: ["leaderboard", "v1"] as const,
     posts: ["posts"] as const,
@@ -25,16 +16,6 @@ export const queryKeys = {
     },
     shop: ["shop", "hardened-v4"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
-    tasks: {
-        all: ["tasks"] as const,
-        byDate: function (date?: string | null) {
-            return ["tasks", "date", date ?? "today"] as const;
-        },
-        loggedDatesMonth: function (monthKey?: string | null) {
-            return ["tasks", "logged-dates", monthKey ?? "current"] as const;
-        },
-        summary: ["tasks", "summary"] as const,
-    },
     steps: {
         all: ["steps"] as const,
         caloriesByDate: function (
