@@ -498,6 +498,13 @@
       "when": 1785763157166,
       "tag": "0070_sour_caretaker",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1785862167485,
+      "tag": "0071_simple_agent_zero",
+      "breakpoints": true
     }
   ]
 }

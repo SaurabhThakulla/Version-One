@@ -4,8 +4,10 @@ import { sql } from "drizzle-orm";
 import { users } from "./schema.js";
 
 /**
- * One row in daily_xp_rewards means the user has claimed that challenge for
- * that period. Aura is only granted on an explicit claim, never automatically.
+ * One row in daily_xp_rewards means that challenge is settled for that period,
+ * either because the user collected it or because the sweep settled it once the
+ * period closed. The unique index below is what keeps those two paths from
+ * awarding the same period twice.
  *
  * Weekly challenges reuse this table by storing the week's start date in
  * reward_date, so the existing (user, type, date) unique index enforces one

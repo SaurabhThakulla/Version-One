@@ -1,6 +1,8 @@
 /**
- * Challenge definitions and the pure rules around them. Aura is never awarded
- * automatically: activity fills a challenge's progress, and the user claims it.
+ * Challenge definitions and the pure rules around them. Activity fills a
+ * challenge's progress and the user collects it; anything left uncollected when
+ * the period ends is swept up automatically so Aura is never lost by ignoring
+ * the button.
  *
  * Kept free of database imports so the period maths and claim rules stay
  * directly testable.
@@ -14,6 +16,15 @@ export type ChallengeId =
 
 export type ChallengeCadence = "daily" | "weekly";
 
+/**
+ * Where a challenge's progress can be read back from once its period has
+ * closed. "stored_activity" challenges are recomputed from the rows the user
+ * left behind (diary entries, workout summaries), so any past period can be
+ * settled. Opening the app leaves no such trace, so "app_open" challenges can
+ * only be settled for a day we hold a watermark for.
+ */
+export type ChallengeSweepSource = "stored_activity" | "app_open";
+
 export type ChallengeDefinition = {
     id: ChallengeId;
     cadence: ChallengeCadence;
@@ -22,6 +33,7 @@ export type ChallengeDefinition = {
     /** Units of progress needed before the reward can be claimed. */
     target: number;
     auraReward: number;
+    sweepSource: ChallengeSweepSource;
 };
 
 // Daily rewards stay at 5 Aura, matching what the old automatic award granted,
@@ -38,6 +50,7 @@ export const CHALLENGE_DEFINITIONS: readonly ChallengeDefinition[] = [
         description: "Open Aurax Fit today",
         target: 1,
         auraReward: DAILY_AURA,
+        sweepSource: "app_open",
     },
     {
         id: "meal_log",
@@ -46,6 +59,7 @@ export const CHALLENGE_DEFINITIONS: readonly ChallengeDefinition[] = [
         description: "Add at least one meal to your diary",
         target: 1,
         auraReward: DAILY_AURA,
+        sweepSource: "stored_activity",
     },
     {
         id: "workout_session",
@@ -54,6 +68,7 @@ export const CHALLENGE_DEFINITIONS: readonly ChallengeDefinition[] = [
         description: "Finish at least one workout",
         target: 1,
         auraReward: DAILY_AURA,
+        sweepSource: "stored_activity",
     },
     {
         id: "weekly_meal_days",
@@ -62,6 +77,7 @@ export const CHALLENGE_DEFINITIONS: readonly ChallengeDefinition[] = [
         description: "Log meals on 5 days this week",
         target: 5,
         auraReward: WEEKLY_AURA,
+        sweepSource: "stored_activity",
     },
     {
         id: "weekly_workouts",
@@ -70,6 +86,7 @@ export const CHALLENGE_DEFINITIONS: readonly ChallengeDefinition[] = [
         description: "Complete 3 workouts this week",
         target: 3,
         auraReward: WEEKLY_AURA,
+        sweepSource: "stored_activity",
     },
 ];
 
@@ -78,6 +95,17 @@ export const getChallengeDefinition = (id: string) =>
 
 export const isChallengeId = (value: string): value is ChallengeId =>
     getChallengeDefinition(value) !== null;
+
+export const addDaysToDateKey = (dateKey: string, days: number) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    if (!year || !month || !day) {
+        throw new Error(`Invalid date key: ${dateKey}`);
+    }
+
+    const date = new Date(Date.UTC(year, month - 1, day));
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+};
 
 /**
  * Monday-start week, matching how the app presents "this week" elsewhere.
@@ -116,4 +144,78 @@ export const evaluateChallengeClaim = (input: {
 }): ChallengeClaimability => {
     if (input.claimed) return "already_claimed";
     return input.progress >= input.target ? "claimable" : "incomplete";
+};
+
+/**
+ * How far back a sweep reaches. Bounds the work one request can do when a user
+ * returns after a long absence; periods older than this stay uncollected.
+ */
+export const CHALLENGE_SWEEP_LOOKBACK_DAYS = 14;
+
+export type ChallengeSweepPlan = {
+    /** Closed days whose stored-activity challenges should be settled. */
+    dailyDateKeys: string[];
+    /** Closed weeks whose weekly challenges should be settled. */
+    weekStartKeys: string[];
+    /**
+     * The one closed day we can prove the app was opened on, so daily_login can
+     * be settled for it. Null when there is nothing provable to settle.
+     */
+    loginDateKey: string | null;
+};
+
+const emptySweepPlan = (): ChallengeSweepPlan => ({
+    dailyDateKeys: [],
+    weekStartKeys: [],
+    loginDateKey: null,
+});
+
+/**
+ * Works out which finished periods still owe the user Aura, given the last day
+ * they were served their challenge list.
+ *
+ * A missing watermark means we have never served this user before, so no day is
+ * provably theirs yet and nothing is swept: existing users pick a watermark up
+ * on their next request rather than being retro-awarded in bulk on deploy.
+ */
+export const planChallengeSweep = ({
+    lastSeenDateKey,
+    todayKey,
+    lookbackDays = CHALLENGE_SWEEP_LOOKBACK_DAYS,
+}: {
+    lastSeenDateKey: string | null;
+    todayKey: string;
+    lookbackDays?: number;
+}): ChallengeSweepPlan => {
+    // `>=` also covers a clock or timezone shift that moves a user backwards:
+    // the current period is still open, so there is nothing to settle.
+    if (!lastSeenDateKey || lastSeenDateKey >= todayKey) return emptySweepPlan();
+
+    const oldestSweepable = addDaysToDateKey(todayKey, -Math.max(0, lookbackDays));
+    const windowStart =
+        lastSeenDateKey > oldestSweepable ? lastSeenDateKey : oldestSweepable;
+    if (windowStart >= todayKey) return emptySweepPlan();
+
+    const dailyDateKeys: string[] = [];
+    for (
+        let dateKey = windowStart;
+        dateKey < todayKey;
+        dateKey = addDaysToDateKey(dateKey, 1)
+    ) {
+        dailyDateKeys.push(dateKey);
+    }
+
+    // A week is only settled once the user has moved past it, so the week in
+    // progress keeps its collect button.
+    const currentWeekStart = getWeekStartDateKey(todayKey);
+    const weekStartKeys = [
+        ...new Set(dailyDateKeys.map((dateKey) => getWeekStartDateKey(dateKey))),
+    ].filter((weekStart) => weekStart < currentWeekStart);
+
+    return {
+        dailyDateKeys,
+        weekStartKeys,
+        loginDateKey:
+            lastSeenDateKey >= oldestSweepable ? lastSeenDateKey : null,
+    };
 };

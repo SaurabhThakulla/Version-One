@@ -62,6 +62,11 @@ export const users = pgTable("users", {
         isPrivate: boolean("is_private").notNull().default(false),
         onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
         lastTaskResetDate: date("last_task_reset_date"),
+        // Last day this user was served their challenge list. Doubles as the
+        // watermark for the uncollected-Aura sweep and as the only proof that
+        // the app was actually opened on that day, which the daily_login
+        // challenge has no other record of.
+        lastChallengeSeenDate: date("last_challenge_seen_date"),
         lastLoginAt: timestamp("last_login_at"),
         lastActiveAt: timestamp("last_active_at"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
