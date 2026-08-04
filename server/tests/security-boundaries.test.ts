@@ -70,12 +70,31 @@ test("timezone headers are bounded and derive a local calendar day", () => {
     assert.equal(getRequestDateKey("-330", now), "2026-07-16");
 });
 
-test("ad reward verification fails closed in production", () => {
-    const original = {
-        nodeEnv: process.env.NODE_ENV,
-        ssv: process.env.ADMOB_SSV_ENABLED,
-        client: process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS,
+const AD_REWARD_ENV_KEYS = [
+    "NODE_ENV",
+    "ADMOB_SSV_ENABLED",
+    "ALLOW_CLIENT_AD_REWARD_CLAIMS",
+    "AD_REWARD_CLIENT_CLAIM_USER_IDS",
+] as const;
+
+const snapshotAdRewardEnv = () => {
+    const original = AD_REWARD_ENV_KEYS.map(
+        (key) => [key, process.env[key]] as const
+    );
+
+    return function restoreAdRewardEnv() {
+        for (const [key, value] of original) {
+            if (value === undefined) {
+                delete process.env[key];
+            } else {
+                process.env[key] = value;
+            }
+        }
     };
+};
+
+test("ad reward verification fails closed in production", () => {
+    const restore = snapshotAdRewardEnv();
 
     try {
         process.env.NODE_ENV = "production";
@@ -89,13 +108,52 @@ test("ad reward verification fails closed in production", () => {
         process.env.NODE_ENV = "development";
         process.env.ADMOB_SSV_ENABLED = "false";
         assert.equal(getAdRewardVerificationMode(), "client");
+
+        // Outside production the client fallback outranks SSV, so a dev server
+        // still credits rewards that AdMob could never call back to deliver.
+        process.env.ADMOB_SSV_ENABLED = "true";
+        assert.equal(getAdRewardVerificationMode(), "client");
+
+        process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS = "false";
+        assert.equal(getAdRewardVerificationMode(), "ssv");
     } finally {
-        if (original.nodeEnv === undefined) delete process.env.NODE_ENV;
-        else process.env.NODE_ENV = original.nodeEnv;
-        if (original.ssv === undefined) delete process.env.ADMOB_SSV_ENABLED;
-        else process.env.ADMOB_SSV_ENABLED = original.ssv;
-        if (original.client === undefined) delete process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS;
-        else process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS = original.client;
+        restore();
+    }
+});
+
+test("ad reward tester allowlist is scoped to the accounts it names", () => {
+    const restore = snapshotAdRewardEnv();
+    const tester = "3f8b1c22-5d4e-4a19-9b70-2c6de1f0a4b8";
+    const otherUser = "9a1d0e77-2b34-4c58-8f61-7e0ab3c9d512";
+
+    try {
+        process.env.NODE_ENV = "production";
+        process.env.ADMOB_SSV_ENABLED = "true";
+        process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS = "false";
+
+        // Internal test builds use Google's test ad units, which can never
+        // deliver an SSV callback, so named testers fall back to client claims.
+        process.env.AD_REWARD_CLIENT_CLAIM_USER_IDS = tester;
+        assert.equal(getAdRewardVerificationMode(tester), "client");
+        assert.equal(getAdRewardVerificationMode(tester.toUpperCase()), "client");
+
+        // Everyone else, and any request without a user, stays on SSV.
+        assert.equal(getAdRewardVerificationMode(otherUser), "ssv");
+        assert.equal(getAdRewardVerificationMode(), "ssv");
+
+        // An unset or malformed allowlist grants nothing.
+        process.env.AD_REWARD_CLIENT_CLAIM_USER_IDS = "";
+        assert.equal(getAdRewardVerificationMode(tester), "ssv");
+
+        process.env.AD_REWARD_CLIENT_CLAIM_USER_IDS = "not-a-uuid, *";
+        assert.equal(getAdRewardVerificationMode(tester), "ssv");
+
+        // The allowlist cannot resurrect rewards when SSV is off entirely.
+        process.env.AD_REWARD_CLIENT_CLAIM_USER_IDS = tester;
+        process.env.ADMOB_SSV_ENABLED = "false";
+        assert.equal(getAdRewardVerificationMode(otherUser), "disabled");
+    } finally {
+        restore();
     }
 });
 

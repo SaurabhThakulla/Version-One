@@ -9,6 +9,10 @@ export const AD_UNIT_IDS = {
 
 
 export const REWARDED_AD_COINS = 5;
+// A rewarded ad request carries a signed reward session that expires after an
+// hour, and AdMob itself expires a loaded rewarded ad on a similar schedule.
+// Rebuild both well before either lapses so a late tap still earns coins.
+export const REWARDED_AD_MAX_AGE_MS = 30 * 60 * 1000;
 // Show an interstitial at most once per N qualifying completions, and never
 // more often than the frequency caps below (per user).
 export const INTERSTITIAL_FREQUENCY = 2;

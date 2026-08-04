@@ -268,7 +268,7 @@ export const getShop = async (userId: string) => {
             watchedToday: claimsToday,
             remainingToday: Math.max(DAILY_AD_LIMIT - claimsToday, 0),
             resetAt: getNextResetAt(),
-            verificationMode: getAdRewardVerificationMode(),
+            verificationMode: getAdRewardVerificationMode(userId),
         },
         xpRewards: buildXpRewardState(currentLevel, xpRewardRows),
         membershipPlans: planRows
@@ -454,7 +454,7 @@ const creditAdReward = async (
 };
 
 export const claimAdReward = async (userId: string, idempotencyKey: string) => {
-    if (getAdRewardVerificationMode() !== "client") {
+    if (getAdRewardVerificationMode(userId) !== "client") {
         throw new ShopServiceError(
             "Ad rewards require server-side verification",
             403

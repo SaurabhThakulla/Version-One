@@ -55,21 +55,52 @@ const getSsvSecret = () => {
     return secret;
 };
 
-export const getAdRewardVerificationMode = (): AdRewardVerificationMode => {
-    if (process.env.ADMOB_SSV_ENABLED === "true") {
-        return "ssv";
+// Accounts named here may credit rewards over the unsigned client path even in
+// production. Internal test builds run Google's test ad units, which have no
+// AdMob console entry and therefore cannot be given an SSV callback URL, so a
+// signed reward can never arrive for them. The list is read from the server
+// environment only: a client cannot place itself on it.
+const getClientClaimTesterIds = () => {
+    const configured = process.env.AD_REWARD_CLIENT_CLAIM_USER_IDS?.trim();
+
+    if (!configured) {
+        return undefined;
     }
 
+    const testerIds = configured
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => /^[0-9a-f-]{36}$/.test(value));
+
+    return testerIds.length > 0 ? new Set(testerIds) : undefined;
+};
+
+export const getAdRewardVerificationMode = (
+    userId?: string
+): AdRewardVerificationMode => {
+    // Client claims are checked first so a development server can fall back to
+    // them while ADMOB_SSV_ENABLED stays true for the deployed configuration.
+    // AdMob cannot reach a dev machine to deliver the SSV callback, so without
+    // this the reward is never credited locally. The NODE_ENV guard keeps the
+    // unsigned path off by default in production no matter how the flag is set.
     const allowClientClaims = process.env.ALLOW_CLIENT_AD_REWARD_CLAIMS === "true";
     if (allowClientClaims && process.env.NODE_ENV !== "production") {
         return "client";
+    }
+
+    if (userId && getClientClaimTesterIds()?.has(userId.toLowerCase())) {
+        return "client";
+    }
+
+    if (process.env.ADMOB_SSV_ENABLED === "true") {
+        return "ssv";
     }
 
     return "disabled";
 };
 
 export const createAdRewardSession = (userId: string) => {
-    const verificationMode = getAdRewardVerificationMode();
+    const verificationMode = getAdRewardVerificationMode(userId);
 
     if (verificationMode === "client") {
         return { verificationMode };
