@@ -3,10 +3,20 @@ import { sql } from "drizzle-orm";
 
 import { users } from "./schema.js";
 
+/**
+ * One row in daily_xp_rewards means the user has claimed that challenge for
+ * that period. Aura is only granted on an explicit claim, never automatically.
+ *
+ * Weekly challenges reuse this table by storing the week's start date in
+ * reward_date, so the existing (user, type, date) unique index enforces one
+ * claim per week exactly as it does per day.
+ */
 export const dailyXpRewardType = pgEnum("daily_xp_reward_type", [
     "daily_login",
     "workout_session",
     "meal_log",
+    "weekly_meal_days",
+    "weekly_workouts",
 ]);
 
 export const dailyXpRewards = pgTable(

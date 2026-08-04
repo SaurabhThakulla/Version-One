@@ -10,6 +10,7 @@ export const HARD_PAYWALL_PROTECTED_PREFIXES = [
     "/app",
     "/home",
     "/leaderboard",
+    "/challenges",
     "/notifications",
     "/dashboard",
 ] as const;

@@ -5,6 +5,12 @@ export const queryKeys = {
             return ["home", "summary", date ?? "today"] as const;
         },
     },
+    challenges: {
+        all: ["challenges"] as const,
+        byDate: function (date?: string | null) {
+            return ["challenges", date ?? "today"] as const;
+        },
+    },
     profile: ["profile", "detail-timeframes-v3"] as const,
     leaderboard: ["leaderboard", "v1"] as const,
     posts: ["posts"] as const,

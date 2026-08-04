@@ -53,6 +53,7 @@ import {
 import { handleRevenueCatWebhook } from './controllers/revenuecat.controller.js';
 import { validateRevenueCatWebhookConfigOnStartup } from './services/revenuecat.service.js';
 import { subscriptionRouter } from "./controllers/subscription.controller.js";
+import { challengeRouter } from "./controllers/challenge.controller.js";
 import {
     adminAccessCodeRouter,
     subscriptionAccessCodeRouter,
@@ -180,6 +181,9 @@ app.use("/foods", foodRateLimiter, requirePaidAccess, readRateLimiter, writeRate
 app.get("/app/startup-sync", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getStartupSync);
 app.get("/home/summary", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getHomeSummary);
 app.get("/leaderboard", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getLeaderboard);
+// Daily and weekly challenges. The router applies its own auth, paid-access
+// and rate-limit chain.
+app.use("/challenges", challengeRouter);
 
 // Push notification devices
 app.post("/notifications/register", authmiddleware, apiRateLimiter, requirePaidAccess, writeRateLimiter, registerPushNotificationToken);
