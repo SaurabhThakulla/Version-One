@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -16,6 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+
+import PermissionAlert from "../../components/PermissionAlert";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import axios from "axios";
 import {
@@ -249,6 +251,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const isFocused = useIsFocused();
     const token = useAuthStore((state) => state.accessToken);
     const [permission, requestPermission] = useCameraPermissions();
+    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
+    const [isRequestingCamera, setRequestingCamera] = useState(false);
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
 
     const cameraRef = useRef<CameraView>(null);
@@ -676,6 +680,12 @@ export default function MealScanScreen({ navigation, route }: Props) {
         );
     }
 
+    useEffect(() => {
+        if (permission && !permission.granted) {
+            setPermissionAlertVisible(true);
+        }
+    }, [permission]);
+
     // Permission still resolving on first mount.
     if (!permission) {
         return (
@@ -700,24 +710,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <Camera color={colors.accent} size={30} />
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
-                    <Text style={styles.stateText}>
-                        Aurax Fit needs your camera to photograph meals and estimate their nutrition.
-                    </Text>
-                    <TouchableOpacity
-                        style={styles.primaryButton}
-                        activeOpacity={0.88}
-                        onPress={() => {
-                            if (permission.canAskAgain) {
-                                void requestPermission();
-                            } else {
-                                void Linking.openSettings();
-                            }
-                        }}
-                    >
-                        <Text style={styles.primaryButtonText}>
-                            {permission.canAskAgain ? "Allow camera" : "Open settings"}
-                        </Text>
-                    </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.secondaryButton}
                         activeOpacity={0.88}
@@ -727,6 +719,31 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <Text style={styles.secondaryButtonText}>Choose from library</Text>
                     </TouchableOpacity>
                 </View>
+
+                {/* Asked here rather than during onboarding, so the request has
+                    obvious context and declining never blocks getting into the app. */}
+                <PermissionAlert
+                    visible={isPermissionAlertVisible}
+                    icon="camera-outline"
+                    title="Camera access needed"
+                    message="Aurax Fit needs your camera to photograph meals and estimate their nutrition."
+                    featureName="camera access"
+                    confirmLabel={permission.canAskAgain ? "Allow camera" : "Open settings"}
+                    isRequesting={isRequestingCamera}
+                    onDismiss={() => setPermissionAlertVisible(false)}
+                    onConfirm={() => {
+                        if (!permission.canAskAgain) {
+                            setPermissionAlertVisible(false);
+                            void Linking.openSettings();
+                            return;
+                        }
+                        setRequestingCamera(true);
+                        void requestPermission().finally(() => {
+                            setRequestingCamera(false);
+                            setPermissionAlertVisible(false);
+                        });
+                    }}
+                />
             </SafeAreaView>
         );
     }

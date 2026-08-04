@@ -5,11 +5,6 @@ import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import {
-    awardDailyXpReward,
-    formatXpRewardMessage,
-    type DailyXpRewardResult,
-} from "../../services/daily-xp-reward.service.js";
-import {
     customMealItems,
     customMeals,
     FoodStorage,
@@ -214,13 +209,11 @@ const getDiaryPayload = async (
     userId: string,
     diaryDate: string,
     message: string,
-    xpReward?: DailyXpRewardResult
 ) => ({
     success: true,
-    message: formatXpRewardMessage(message, xpReward),
+    message,
     date: diaryDate,
     meals: await getDiaryMeals(userId, diaryDate),
-    ...(xpReward ? { xpReward } : {}),
 });
 
 const getLatestNutritionGoal = async (userId: string, date: string) => {
@@ -428,8 +421,6 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
-        let xpReward: DailyXpRewardResult | undefined;
-
         await db.transaction(async (tx) => {
             const executor = tx as unknown as typeof db;
             const isNew = await claimMutation(executor, userId, clientMutationId);
@@ -455,18 +446,12 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
                 nutrientsSnapshot: parsed.nutrientsSnapshot,
             });
 
-            xpReward = await awardDailyXpReward(
-                executor,
-                userId,
-                "meal_log",
-                getRequestDateKey(req.headers["x-timezone-offset"])
-            );
             await syncUserDailyStreakInTransaction(executor, userId, parsed.diaryDate);
         });
 
         return res
             .status(201)
-            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary", xpReward));
+            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary"));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
@@ -907,7 +892,7 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
             { calories: 0, protein: 0, carbs: 0, fat: 0 }
         );
 
-        const xpReward = await db.transaction(async (tx) => {
+        await db.transaction(async (tx) => {
             await tx.insert(foodDiary).values({
                 userId,
                 foodId: null,
@@ -931,22 +916,15 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
                 },
             });
 
-            const reward = await awardDailyXpReward(
-                tx as unknown as typeof db,
-                userId,
-                "meal_log",
-                getRequestDateKey(req.headers["x-timezone-offset"])
-            );
             await syncUserDailyStreakInTransaction(
                 tx as unknown as typeof db,
                 userId,
                 parsed.diaryDate
             );
-            return reward;
         });
 
         return res.status(201).json(
-            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`, xpReward)
+            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`)
         );
     } catch (error) {
         if (

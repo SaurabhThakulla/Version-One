@@ -212,7 +212,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         useState<ServingOptionPickerValue>("");
     const [quantityInput, setQuantityInput] = useState("");
     const [isAddingOffline, setIsAddingOffline] = useState(false);
-    const { isFreeUser, isPremiumUser } = useAdEligibility();
+    const { isFreeUser } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id);
 
     const diaryQuery = useFoodDiaryQuery(diaryDate);
@@ -233,7 +233,9 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const customMeals = customMealsQuery.data?.meals ?? [];
     const myFoods = myFoodsQuery.data?.foods ?? [];
     const isAdding = addFoodMutation.isPending || logMealMutation.isPending || isAddingOffline;
-    const canUseOffline = Boolean(isPremiumUser && userId);
+    // Offline food logging is available to every signed-in user; this only
+    // stays false during the brief window before the auth store hydrates.
+    const canUseOffline = Boolean(userId);
     const selectedQuantity = Number(quantityInput);
     const selectedCalories = selectedServingOption
         && Number.isFinite(selectedQuantity)
@@ -407,7 +409,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
         if (!foodSearch.isOnline) {
             if (!canUseOffline || !userId) {
-                setFeedback("Offline mode is available with a coin pass.");
+                setFeedback("Sign in to add food while offline.");
                 return;
             }
 
@@ -492,11 +494,9 @@ export default function SelectMealScreen({ navigation, route }: Props) {
         }
 
         if (!foodSearch.isOnline) {
-            setFeedback(
-                canUseOffline
-                    ? "Saved meals are not available offline yet."
-                    : "Offline mode is available with a coin pass."
-            );
+            // Unlike a fresh food entry, a saved meal is not queued locally by
+            // any tier yet — this is a feature gap, not an access restriction.
+            setFeedback("Saved meals are not available offline yet.");
             return;
         }
 

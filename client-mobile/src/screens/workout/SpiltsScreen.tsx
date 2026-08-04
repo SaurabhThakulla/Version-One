@@ -6,7 +6,6 @@ import { useNavigation } from "@react-navigation/native";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
-import BannerAdCard from "../../components/ads/BannerAdCard";
 import { useAuthStore } from "../../store/authStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
@@ -26,7 +25,6 @@ import {
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
-import { AD_UNIT_IDS } from "../../config/ads";
 
 const SPLIT_DESCRIPTION_OPTIONS = [
     "Chest",
@@ -835,7 +833,6 @@ export default function WorkoutScreen() {
                         </View>
                     </View>
                 </Modal>
-                <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
             </SmoothScrollView>
         </SafeAreaView>
     );

@@ -23,9 +23,15 @@ import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useHomeSummaryQuery } from "../../hooks/queries/useHomeSummaryQuery";
+import {
+    useChallengesQuery,
+    useClaimChallengeMutation,
+} from "../../hooks/queries/useChallengesQuery";
+import type { Challenge, ChallengeCadence } from "../../api/challenges";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
@@ -173,16 +179,6 @@ type InfoChipProps = {
 };
 
 
-type ActivityOverviewMessage = {
-    key: string;
-    icon: IoniconName;
-    title: string;
-    detail: string;
-    color: string;
-    progress?: number;
-    onPress?: () => void;
-};
-
 function InfoChip({
     icon,
     label,
@@ -230,14 +226,16 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.accessToken);
+    const { isPremiumUser } = useAdEligibility();
     const todayDate = getLocalDateKey();
     const homeSummaryQuery = useHomeSummaryQuery(todayDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
+    const challengesQuery = useChallengesQuery(todayDate);
+    const claimChallengeMutation = useClaimChallengeMutation(todayDate);
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
-    const [showMoreDashboard, setShowMoreDashboard] = useState(false);
     const nutrition = homeSummaryQuery.data?.nutrition;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const homeHasCachedData = Boolean(homeSummaryQuery.data);
@@ -400,69 +398,22 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         },
     ].filter((macro) => macro.goal > 0 && macro.value < macro.goal);
     const topMacroShortfall = macroShortfalls[0];
-    const overviewMessages: ActivityOverviewMessage[] = [
-        {
-            key: "calories",
-            icon: "restaurant-outline",
-            title: calorieGoal > 0
-                ? calorieBalance >= 0
-                    ? `${formatRoundedNumber(calorieBalance)} kcal left today`
-                    : `${formatRoundedNumber(Math.abs(calorieBalance))} kcal over target`
-                : `${formatRoundedNumber(caloriesConsumed)} kcal taken today`,
-            detail: calorieGoal > 0
-                ? calorieBalance >= 0
-                    ? "Use the remaining calories on meals that fix your macro gaps."
-                    : "Keep the next meal lighter or add movement to balance the day."
-                : "Set a calorie goal in the diary to get sharper guidance.",
-            color: calorieGoal > 0 && calorieBalance < -150 ? colors.danger : colors.warning,
-            progress: calorieGoal > 0
-                ? clampPercent((caloriesConsumed / calorieGoal) * 100)
-                : undefined,
-            onPress: handleNutritionPress,
-        },
-        {
-            key: "workout",
-            icon: "barbell-outline",
-            title: workoutDone
-                ? `${formatRoundedNumber(workoutCaloriesBurned)} kcal burned in workout`
-                : "No workout logged yet",
-            detail: workoutDone
-                ? `${workoutsToday.length} session${workoutsToday.length > 1 ? "s" : ""}, ${workoutMinutes} min completed today.`
-                : "Start a short workout so today's overview has training burn too.",
-            color: workoutDone ? colors.success : colors.danger,
-            onPress: handleWorkoutPress,
-        },
-        {
-            key: "steps",
-            icon: "footsteps-outline",
-            title: todaySteps == null
-                ? "Steps not synced yet"
-                : `${stepValueText} / ${stepGoalText} steps`,
-            detail: todaySteps == null
-                ? "Open the step counter once so Aurax Fit can read today's steps."
-                : stepPercent >= 100
-                    ? "Step goal completed for today."
-                    : `${formatRoundedNumber(Math.max(stepGoal - todaySteps, 0))} steps left to hit your goal.`,
-            color: stepPercent >= 100 ? colors.success : colors.accent,
-            progress: todaySteps == null ? undefined : stepPercent,
-            onPress: handleStepsPress,
-        },
-        {
-            key: "diet-focus",
-            icon: topMacroShortfall?.key === "protein" ? "fitness-outline" : "nutrition-outline",
-            title: topMacroShortfall
-                ? `${topMacroShortfall.label} short by ${formatRoundedNumber(topMacroShortfall.goal - topMacroShortfall.value)}g`
-                : "Macros look balanced",
-            detail: topMacroShortfall
-                ? topMacroShortfall.key === "protein"
-                    ? "Add a protein-heavy meal or snack before the day ends."
-                    : "Balance your next meal around this macro gap."
-                : "Protein, carbs and fats are on track against your goals.",
-            color: topMacroShortfall?.key === "protein" ? colors.danger : colors.success,
-            onPress: handleNutritionPress,
-        },
-    ];
-    const visibleOverviewMessages = showMoreDashboard ? overviewMessages : overviewMessages.slice(0, 3);
+
+    const challenges: Challenge[] = challengesQuery.data?.challenges ?? [];
+    const challengesLoading = challengesQuery.isLoading && challenges.length === 0;
+    const claimableCount = challenges.filter((challenge) => challenge.claimable).length;
+    const isClaiming = claimChallengeMutation.isPending;
+    const challengeGroups = (["daily", "weekly"] as ChallengeCadence[])
+        .map((cadence) => ({
+            cadence,
+            items: challenges.filter((challenge) => challenge.cadence === cadence),
+        }))
+        .filter((group) => group.items.length > 0);
+    const claimChallengeReward = (challengeId: string) => {
+        if (isClaiming) return;
+        claimChallengeMutation.mutate(challengeId);
+    };
+
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
             <SmoothScrollView
@@ -587,7 +538,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </TouchableOpacity>
                 ) : null}
 
-                <BannerAdCard enabled />
+                <BannerAdCard enabled={!isPremiumUser} />
 
                 <View style={styles.sectionHeaderRow}>
                     <Text style={styles.sectionHeading}>Plan & Activity</Text>
@@ -769,17 +720,15 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
                 </ScrollView>
 
-                <BannerAdCard enabled />
-
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
                         <Text style={styles.chartTitle} numberOfLines={1} ellipsizeMode="tail">
-                            Activity Overview
+                            Challenges
                         </Text>
 
                         <View style={styles.overviewBadge}>
                             <Text style={styles.overviewBadgeText} numberOfLines={1} ellipsizeMode="tail">
-                                Today
+                                {challengesLoading ? "Syncing" : `${claimableCount} to collect`}
                             </Text>
                         </View>
                     </View>
@@ -792,46 +741,83 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         bounces={false}
                         nestedScrollEnabled
                     >
-                        {visibleOverviewMessages.map((message) => (
-                            <TouchableOpacity
-                                key={message.key}
-                                activeOpacity={0.86}
-                                style={styles.overviewMessageRow}
-                                onPress={message.onPress}
-                                disabled={!message.onPress}
-                            >
-                                <View style={[styles.overviewMessageAccent, { backgroundColor: message.color }]} />
-                                <View style={styles.overviewMessageInner}>
-                                    <View style={[styles.overviewMessageIcon, { backgroundColor: `${message.color}1F` }]}>
-                                        <Ionicons name={message.icon} size={18} color={message.color} />
-                                    </View>
-                                    <View style={styles.overviewMessageCopy}>
-                                        <Text style={styles.overviewMessageTitle} numberOfLines={1} ellipsizeMode="tail">
-                                            {message.title}
-                                        </Text>
-                                        {message.progress != null ? (
-                                            <View style={styles.overviewMessageBarTrack}>
-                                                <View
-                                                    style={[
-                                                        styles.overviewMessageBarFill,
-                                                        {
-                                                            width: `${clampPercent(message.progress)}%`,
-                                                            backgroundColor: message.color,
-                                                        },
-                                                    ]}
-                                                />
+                        {challengeGroups.map((group) => (
+                            <View key={group.cadence} style={styles.challengeGroup}>
+                                <Text style={styles.challengeGroupLabel}>
+                                    {group.cadence === "daily" ? "Daily" : "Weekly"}
+                                </Text>
+
+                                {group.items.map((challenge) => {
+                                    const percent = clampPercent(
+                                        (challenge.progress / Math.max(1, challenge.target)) * 100
+                                    );
+                                    const accent = challenge.claimed
+                                        ? colors.success
+                                        : challenge.claimable
+                                            ? colors.accent
+                                            : colors.textMuted;
+
+                                    return (
+                                        <View key={challenge.id} style={styles.overviewMessageRow}>
+                                            <View style={[styles.overviewMessageAccent, { backgroundColor: accent }]} />
+                                            <View style={styles.overviewMessageInner}>
+                                                <View style={styles.overviewMessageCopy}>
+                                                    <Text style={styles.overviewMessageTitle} numberOfLines={1} ellipsizeMode="tail">
+                                                        {challenge.title}
+                                                    </Text>
+                                                    <View style={styles.overviewMessageBarTrack}>
+                                                        <View
+                                                            style={[
+                                                                styles.overviewMessageBarFill,
+                                                                { width: `${percent}%`, backgroundColor: accent },
+                                                            ]}
+                                                        />
+                                                    </View>
+                                                    <Text style={styles.overviewMessageDetail} numberOfLines={2} ellipsizeMode="tail">
+                                                        {challenge.description} · {challenge.progress}/{challenge.target}
+                                                    </Text>
+                                                </View>
+
+                                                {challenge.claimed ? (
+                                                    <View style={styles.challengeClaimed}>
+                                                        <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+                                                    </View>
+                                                ) : (
+                                                    <TouchableOpacity
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel={`Collect ${challenge.auraReward} Aura for ${challenge.title}`}
+                                                        activeOpacity={0.86}
+                                                        disabled={!challenge.claimable || isClaiming}
+                                                        onPress={() => claimChallengeReward(challenge.id)}
+                                                        style={[
+                                                            styles.challengeCollectButton,
+                                                            (!challenge.claimable || isClaiming) && styles.challengeCollectButtonDisabled,
+                                                        ]}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                styles.challengeCollectText,
+                                                                (!challenge.claimable || isClaiming) &&
+                                                                    styles.challengeCollectTextDisabled,
+                                                            ]}
+                                                            numberOfLines={1}
+                                                        >
+                                                            Collect +{challenge.auraReward}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                )}
                                             </View>
-                                        ) : null}
-                                        <Text style={styles.overviewMessageDetail} numberOfLines={2} ellipsizeMode="tail">
-                                            {message.detail}
-                                        </Text>
-                                    </View>
-                                    {message.onPress ? (
-                                        <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-                                    ) : null}
-                                </View>
-                            </TouchableOpacity>
+                                        </View>
+                                    );
+                                })}
+                            </View>
                         ))}
+
+                        {!challengesLoading && challengeGroups.length === 0 ? (
+                            <Text style={styles.overviewMessageDetail}>
+                                Challenges could not be loaded. Pull to refresh.
+                            </Text>
+                        ) : null}
                     </ScrollView>
                 </View>
             </SmoothScrollView>

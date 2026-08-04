@@ -17,6 +17,7 @@ import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/stepsStyles";
+import PermissionAlert from "../../components/PermissionAlert";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
@@ -294,6 +295,9 @@ export default function StepCounterScreen() {
     const [historySource, setHistorySource] = useState<StepTrackingSource>("unavailable");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
+    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
+    const [isRequestingStepAccess, setRequestingStepAccess] = useState(false);
+    const hasPromptedForStepAccess = useRef(false);
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRangeLoading, setIsRangeLoading] = useState(false);
@@ -603,6 +607,17 @@ export default function StepCounterScreen() {
             isMounted = false;
         };
     }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
+
+    useEffect(() => {
+        // Onboarding no longer asks for this, so prompt at the point of use.
+        // Once per visit: a decline must not re-open the alert on every render.
+        if (hasPromptedForStepAccess.current) return;
+        if (permissionGranted || healthConnectStatus === "unknown") return;
+        if (healthConnectStatus === "granted") return;
+
+        hasPromptedForStepAccess.current = true;
+        setPermissionAlertVisible(true);
+    }, [healthConnectStatus, permissionGranted]);
 
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
@@ -945,6 +960,23 @@ export default function StepCounterScreen() {
                 onToday={handleJumpToToday}
                 onSelectDate={handleSelectCalendarDate}
                 selectLabel="Open steps for"
+            />
+            <PermissionAlert
+                visible={isPermissionAlertVisible}
+                icon="footsteps-outline"
+                title="Step tracking access"
+                message="Aurax Fit reads your step history so daily totals and goals stay accurate."
+                featureName="step tracking access"
+                confirmLabel="Allow steps"
+                isRequesting={isRequestingStepAccess}
+                onDismiss={() => setPermissionAlertVisible(false)}
+                onConfirm={() => {
+                    setRequestingStepAccess(true);
+                    void handleHealthConnectPermissionRequest().finally(() => {
+                        setRequestingStepAccess(false);
+                        setPermissionAlertVisible(false);
+                    });
+                }}
             />
         </SafeAreaView>
     );

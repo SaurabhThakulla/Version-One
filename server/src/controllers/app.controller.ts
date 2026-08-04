@@ -4,7 +4,6 @@ import { db } from "../db/index.js";
 import { getNutritionSummaryPayload } from "./food/diary.controller.js";
 import { getOwnProfilePayload } from "./profile.controller.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
-import { awardDailyXpReward } from "../services/daily-xp-reward.service.js";
 import { getRequestDateKey } from "../utils/task-security.js";
 
 export const getStartupSync = async (req: Request, res: Response) => {
@@ -13,7 +12,6 @@ export const getStartupSync = async (req: Request, res: Response) => {
         const requestedDate = resolveDateKey(req.query.date);
         const today = getRequestDateKey(req.headers["x-timezone-offset"]);
 
-        const xpReward = await awardDailyXpReward(db, userId, "daily_login", today);
 
         const [profile, nutritionSummary] = await Promise.all([
             getOwnProfilePayload(userId, requestedDate),
@@ -27,7 +25,6 @@ export const getStartupSync = async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Startup sync complete",
-            xpReward,
             profile,
             nutritionSummary,
         });

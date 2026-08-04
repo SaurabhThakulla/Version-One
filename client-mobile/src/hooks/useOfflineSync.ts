@@ -22,7 +22,6 @@ import {
 } from "../db/syncQueue";
 import { useAuthStore } from "../store/authStore";
 import { queryKeys } from "./queries/queryKeys";
-import { useAdEligibility } from "./useAdEligibility";
 import { syncLoggedDatesMonthCache } from "../utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "../utils/xpReward";
 import {
@@ -67,7 +66,6 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
-    const { isPremiumUser } = useAdEligibility();
     const [isOnline, setIsOnline] = useState(true);
     const [isSyncing, setIsSyncing] = useState(false);
     const isSyncingRef = useRef(false);
@@ -81,7 +79,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
         setIsSyncing(true);
 
         try {
-            const foodLogs = isPremiumUser ? await getUnsyncedFoodLogs(userId) : [];
+            const foodLogs = await getUnsyncedFoodLogs(userId);
             const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
             const pendingCount = foodLogs.length + workoutCompletions.length;
 
@@ -166,7 +164,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             isSyncingRef.current = false;
             setIsSyncing(false);
         }
-    }, [isOnline, isPremiumUser, onSyncComplete, onSyncStart, queryClient, token, userId]);
+    }, [isOnline, onSyncComplete, onSyncStart, queryClient, token, userId]);
 
     useEffect(() => {
         let isMounted = true;

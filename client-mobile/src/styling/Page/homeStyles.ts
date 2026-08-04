@@ -1170,6 +1170,50 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 4,
     },
 
+    challengeGroup: {
+        gap: 8,
+    },
+
+    challengeGroupLabel: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+    },
+
+    challengeCollectButton: {
+        minWidth: 92,
+        minHeight: 34,
+        paddingHorizontal: 10,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    challengeCollectButtonDisabled: {
+        backgroundColor: colors.elevated,
+        opacity: 0.6,
+    },
+
+    challengeCollectText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12.5,
+    },
+
+    challengeCollectTextDisabled: {
+        color: colors.textMuted,
+    },
+
+    challengeClaimed: {
+        minWidth: 92,
+        minHeight: 34,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
     overviewMessageRow: {
         borderRadius: radii.input,
         backgroundColor: colors.elevated,
@@ -1290,8 +1334,6 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textAlign: "center",
     },
-    showMoreDashboardButton: { minHeight: 42, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
-    showMoreDashboardText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 },
 }));
 
 

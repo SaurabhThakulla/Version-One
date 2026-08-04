@@ -18,9 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import type { LeaderboardEntry } from "../../api/leaderboard";
 import { colors, createThemedStyles, fonts, radii } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
-import BannerAdCard from "../../components/ads/BannerAdCard";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
-import { AD_UNIT_IDS } from "../../config/ads";
 import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 
 type Props = NativeStackScreenProps<RootStackParamList, "RankingLeaderboard">;
@@ -324,9 +322,6 @@ export default function RankingLeaderboardScreen({ navigation, route }: Props) {
                             {podiumUsers[0] ? renderPodiumUser(podiumUsers[0], "center") : null}
                             {podiumUsers[2] ? renderPodiumUser(podiumUsers[2], "right") : null}
                         </View>
-                        <View style={styles.leaderboardAd}>
-                            <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
-                        </View>
                     </View>
                 )}
             />
@@ -575,7 +570,6 @@ const styles = createThemedStyles((colors) => ({
     },
     rewardBadgeText: { color: colors.success, fontFamily: fonts.labelStrong, fontSize: 8 },
     separator: { height: 10 },
-    leaderboardAd: { marginBottom: 12 },
     monthlyRewardCard: {
         marginBottom: 22,
         padding: 16,
