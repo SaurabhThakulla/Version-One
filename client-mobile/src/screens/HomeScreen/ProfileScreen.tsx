@@ -24,12 +24,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import type { ProfilePostListItem } from "../../components/profile/ProfilePostsList";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
-import TagSelector from "../../components/ui/TagSelector";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
@@ -40,7 +38,6 @@ import type {
     ProfileDetailTimeframe,
     ProfileImagePayload,
 } from "../../api/profile";
-import { getMyVotedPosts, POST_TAGS } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -51,9 +48,6 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useDeleteAccountMutation,
-    useDeleteProfilePostMutation,
-    useEditProfilePostMutation,
-    useEditWorkoutCaptionMutation,
     useEquipProfileFrameMutation,
     useUpdateProfileMutation,
     useUpdatePrivacyMutation,
@@ -113,7 +107,6 @@ type ProfileScreenProps = {
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-type ActivityPanel = "menu" | "posts" | "votes";
 
 type DetailChartMetrics = {
     metrics: ProfileMetric[];
@@ -413,15 +406,6 @@ function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
 
 function getMetricRenderKey(metric: ProfileMetric, index: number) {
     return `${metric.label || "metric"}-${index}`;
-}
-
-function getPostTimeLabel(createdAt: string) {
-    const hoursAgo = Math.floor((Date.now() - new Date(createdAt).getTime()) / 36e5);
-    return hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
-}
-
-function getPostEditedState(createdAt: string, updatedAt: string) {
-    return new Date(updatedAt).getTime() - new Date(createdAt).getTime() > 1000;
 }
 
 function addMetricValue(counts: Map<string, number>, label: string | null | undefined, value: number) {
@@ -1455,9 +1439,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
-    const editPostMutation = useEditProfilePostMutation();
-    const editWorkoutCaptionMutation = useEditWorkoutCaptionMutation();
-    const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
     const uploadBannerMutation = useUploadProfileBannerMutation();
@@ -1465,20 +1446,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
-    const savingPost = editPostMutation.isPending || editWorkoutCaptionMutation.isPending;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
-    const [editTitle, setEditTitle] = useState("");
-    const [editDescription, setEditDescription] = useState("");
-    const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-    const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
     const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
     const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
-    const [activityPanel, setActivityPanel] = useState<ActivityPanel>("menu");
-    const [votedPostItems, setVotedPostItems] = useState<ProfilePostListItem[]>([]);
-    const [isVotedPostsLoading, setIsVotedPostsLoading] = useState(false);
-    const [votedPostsError, setVotedPostsError] = useState<string | null>(null);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
@@ -1639,47 +1610,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const handleOpenMyActivity = () => {
-        setActivityPanel("menu");
-        setVotedPostsError(null);
         closeSettings(() => setIsMyActivityVisible(true));
-    };
-
-    const handleShowMyVotes = async () => {
-        setActivityPanel("votes");
-        setVotedPostsError(null);
-
-        if (!token) {
-            setVotedPostsError("You must be logged in to view votes.");
-            return;
-        }
-
-        try {
-            setIsVotedPostsLoading(true);
-            const response = await getMyVotedPosts(token);
-
-            if (!response.success) {
-                setVotedPostsError(response.message || "Could not load voted posts.");
-                return;
-            }
-
-            setVotedPostItems(
-                response.posts.map((post) => ({
-                    id: post.id,
-                    title: post.title,
-                    description: post.description,
-                    votes: post.votes,
-                    commentsCount: post.commentsCount,
-                    showMeta: true,
-                    isEdited: getPostEditedState(post.createdAt, post.updatedAt),
-                    timeLabel: getPostTimeLabel(post.createdAt),
-                    descriptionNumberOfLines: 3,
-                }))
-            );
-        } catch (error) {
-            setVotedPostsError(getMutationMessage(error, "Could not load voted posts."));
-        } finally {
-            setIsVotedPostsLoading(false);
-        }
     };
 
     const handleOpenDeleteAccount = () => {
@@ -1840,112 +1771,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         await clearToken();
     };
 
-    const openEditPost = (post: Profile["posts"][number]) => {
-        setIsMyActivityVisible(false);
-        setEditingPost(post);
-        setEditTitle(post.title);
-        setEditDescription(post.description);
-    };
-
-    const closeEditPost = () => {
-        if (savingPost) return;
-
-        setEditingPost(null);
-        setEditTitle("");
-        setEditDescription("");
-    };
-
-    const handleSavePost = async () => {
-        if (!token || !editingPost) return;
-
-        const nextTitle = editTitle.trim();
-        const nextDescription = editDescription.trim();
-
-        if (editingPost.postType === "workout") {
-            try {
-                const response = await editWorkoutCaptionMutation.mutateAsync({
-                    postId: editingPost.id,
-                    caption: editDescription,
-                });
-                if (!response.success) {
-                    setToastMsg(response.message || "Failed to edit workout caption");
-                    return;
-                }
-                setToastMsg("Workout caption updated");
-                setEditingPost(null);
-                setEditTitle("");
-                setEditDescription("");
-            } catch (error) {
-                setToastMsg(error instanceof Error ? error.message : "Failed to edit workout caption");
-            }
-            return;
-        }
-
-        if (!nextTitle || !nextDescription) {
-            setToastMsg("Post title and description are required");
-            return;
-        }
-
-        try {
-            const response = await editPostMutation.mutateAsync({
-                postId: editingPost.id,
-                data: {
-                    title: nextTitle,
-                    description: nextDescription,
-                },
-            });
-
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to edit post");
-                return;
-            }
-
-            setToastMsg("Post updated");
-            setEditingPost(null);
-            setEditTitle("");
-            setEditDescription("");
-        } catch (error) {
-            console.error("Failed to edit post:", error);
-            setToastMsg(error instanceof Error ? error.message : "Failed to edit post");
-        }
-    };
-
-    const openDeletePost = (post: Profile["posts"][number]) => {
-        setIsMyActivityVisible(false);
-        setPostPendingDelete(post);
-    };
-
-    const closeDeletePost = () => {
-        if (deletingPostId) return;
-
-        setPostPendingDelete(null);
-    };
-
-    const handleDeletePost = async () => {
-        if (!postPendingDelete) return;
-
-        const postId = postPendingDelete.id;
-        if (!token || deletingPostId) return;
-
-        try {
-            setDeletingPostId(postId);
-            const response = await deletePostMutation.mutateAsync(postId);
-
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to delete post");
-                return;
-            }
-
-            setPostPendingDelete(null);
-            setToastMsg("Post deleted");
-        } catch (error) {
-            console.error("Failed to delete post:", error);
-            setToastMsg(error instanceof Error ? error.message : "Failed to delete post");
-        } finally {
-            setDeletingPostId(null);
-        }
-    };
-
     if (loading) {
         return (
             <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -2047,38 +1872,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         ? Math.min(100, Math.max(0, rawXpPercent))
         : 0;
     const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
-
-    const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
-        return {
-            id: post.id,
-            title: post.title,
-            description: post.description,
-            votes: post.votes,
-            commentsCount: post.commentsCount,
-            showMeta: true,
-            isEdited: getPostEditedState(post.createdAt, post.updatedAt),
-            timeLabel: getPostTimeLabel(post.createdAt),
-            actions: (
-                <>
-                    <TouchableOpacity
-                        style={styles.postActionButton}
-                        onPress={() => openEditPost(post)}
-                    >
-                        <Text style={styles.postActionText}>Edit</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.postActionButton, styles.deletePostButton]}
-                        onPress={() => openDeletePost(post)}
-                        disabled={deletingPostId === post.id}
-                    >
-                        <Text style={[styles.postActionText, styles.deletePostText]}>
-                            {deletingPostId === post.id ? "Deleting" : "Delete"}
-                        </Text>
-                    </TouchableOpacity>
-                </>
-            ),
-        };
-    });
 
     const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
@@ -2325,61 +2118,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
-
-            <Modal
-                visible={Boolean(editingPost)}
-                transparent
-                animationType="fade"
-                onRequestClose={closeEditPost}
-            >
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
-                        <Text style={styles.editModalTitle}>
-                            {editingPost?.postType === "workout" ? "Edit Workout Caption" : "Edit Post"}
-                        </Text>
-                        <Text style={styles.editFieldLabel}>Tag</Text>
-                        {editingPost?.postType === "workout" ? (
-                            <View style={styles.editTagSelector}>
-                                <Text style={styles.editFieldLabel}>Workout (locked)</Text>
-                            </View>
-                        ) : (
-                            <View style={styles.editTagSelector}>
-                                <TagSelector
-                                    options={POST_TAGS}
-                                    value={editTitle || null}
-                                    onChange={setEditTitle}
-                                    disabled={savingPost}
-                                />
-                            </View>
-                        )}
-                        <TextInput
-                            value={editDescription}
-                            onChangeText={setEditDescription}
-                            placeholder={editingPost?.postType === "workout" ? "Workout caption" : "Post description"}
-                            placeholderTextColor={colors.textSecondary}
-                            style={[styles.editInput, { minHeight: 112, textAlignVertical: "top" }]}
-                            multiline
-                            maxLength={editingPost?.postType === "workout" ? 500 : undefined}
-                            editable={!savingPost}
-                        />
-                        {editingPost?.postType === "workout" ? (
-                            <Text style={styles.editFieldLabel}>{editDescription.length}/500</Text>
-                        ) : null}
-                        <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditPost} disabled={savingPost}>
-                                <Text style={styles.cancelEditText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.saveEditButton, savingPost && styles.saveEditButtonDisabled]}
-                                onPress={() => void handleSavePost()}
-                                disabled={savingPost}
-                            >
-                                <Text style={styles.saveEditText}>{savingPost ? "Saving..." : "Save"}</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
 
             {profile ? (
                 <FollowListModal

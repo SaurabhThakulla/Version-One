@@ -1055,7 +1055,6 @@ export default function WorkoutLogScreen() {
                     totalVolume,
                     totalDistanceKm,
                     totalCardioMinutes,
-                    sharedPostId: null,
                 };
                 const historyKey = `aura_completed_workouts_${userId}`;
                 const cached = await AsyncStorage.getItem(historyKey);
@@ -1075,7 +1074,6 @@ export default function WorkoutLogScreen() {
                 resetActiveWorkout();
                 navigation.replace("WorkoutBreakdownScreen", {
                     completedSessionId: localSession.id,
-                    promptShare: false,
                 });
                 setTimeout(requestOfflineWorkoutSync, 0);
             };
@@ -1134,7 +1132,7 @@ export default function WorkoutLogScreen() {
             if (navigation.canGoBack()) {
                 navigation.goBack();
             } else {
-                navigation.navigate("WorkoutScreen");
+                navigation.navigate("Main", { initialTab: "Workout" });
             }
         } finally {
             setSaving(false);

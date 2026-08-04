@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { clearLocalDatabaseForUser } from "../db/sessionCleanup";
 import { useActiveWorkoutDraftStore } from "../store/activeWorkoutDraftStore";
-import { useSavedPostsStore } from "../store/savedPostsStore";
 import { useWorkoutStore } from "../store/workoutStore";
 import { stopAuraReminderNotification } from "./notifications/auraReminderNotification";
 import { isSubscriptionAccessCacheKey } from "./subscriptionAccessCache";
@@ -20,6 +19,8 @@ const GLOBAL_ACCOUNT_KEYS = new Set([
 
 function isUserStorageKey(key: string, userId: string) {
     return (
+        // Left in place so a device that signed in before the community was
+        // removed still has its stale saved-posts blob cleared on sign-out.
         key === `@aura/saved-posts/v1:${userId}` ||
         key === `@aura/active-workout-draft/v1:${userId}` ||
         key === `@aura/workout-splits/v1:${userId}` ||
@@ -70,7 +71,6 @@ export async function cleanupLocalSession(input: {
     if (input.userId) {
         cleanupTasks.push(
             clearLocalDatabaseForUser(input.userId),
-            useSavedPostsStore.getState().clearSavedPosts(input.userId),
             useActiveWorkoutDraftStore.getState().clearWorkoutDraft(input.userId)
         );
     }

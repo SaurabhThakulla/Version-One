@@ -12,7 +12,6 @@ import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-res
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
 import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart, exchangeGoogleLoginCode } from "./controllers/auth-social.controller.js";
 import {
-    deletePost as deleteAdminPost,
     deleteUser,
     getAdminDashboard,
     updateUserRole,
@@ -28,8 +27,6 @@ import {
 } from "./controllers/notification.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
-import { PostsRouter } from "./controllers/posts.controller.js";
-import { PostCommentsRouter } from "./controllers/post-comments.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
@@ -43,7 +40,7 @@ import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
@@ -123,7 +120,6 @@ app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
 app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
 app.use("/admin/exercises", express.json({ limit: "25mb" }));
-app.use(["/posts/add-post", "/posts/share-workout"], express.json({ limit: "10mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
@@ -154,9 +150,6 @@ app.use("/subscription", subscriptionAccessCodeRouter);
 // also populates req.subscriptionAccess, which requirePremiumOrAdmin reads so
 // premium-only routes stop trusting the stale users.role column.
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, workoutRouter);
-app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
-app.put("/posts/vote/:id", voteRateLimiter);
-app.use("/posts", requirePaidAccess, readRateLimiter, writeRateLimiter, PostsRouter, PostCommentsRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, FollowRouter);
 app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, SafetyRouter);
@@ -195,7 +188,6 @@ app.get("/admin/dashboard", authmiddleware, requireAdmin, apiRateLimiter, adminR
 app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, broadcastPushNotification);
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
-app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
 app.get("/admin/safety/reports", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, listSafetyReports);
 app.patch("/admin/safety/reports/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateSafetyReportStatus);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);

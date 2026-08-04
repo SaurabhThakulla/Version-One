@@ -1,6 +1,5 @@
 export const HARD_PAYWALL_PROTECTED_PREFIXES = [
     "/workouts",
-    "/posts",
     "/profile",
     "/follows",
     "/safety",

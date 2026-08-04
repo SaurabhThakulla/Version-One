@@ -470,15 +470,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    const handleBackPress = () => {
-        if (navigation.canGoBack()) {
-            navigation.goBack();
-            return;
-        }
-
-        navigation.navigate("Main", { initialTab: "Home" });
-    };
-
     const openAddExerciseForSplit = (split: WorkoutSplit) => {
         setSplitMenuTarget(null);
         navigation.navigate("WorkoutExerciseSelectScreen", {
@@ -500,15 +491,15 @@ export default function WorkoutScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        // Rendered as the Workout tab inside MainShell, which already applies
+        // the top inset for TopNavbar and the bottom inset for the navbar.
+        // Claiming those edges here would pad the header a second time.
+        <SafeAreaView edges={["left", "right"]} style={styles.container}>
             <View style={styles.backgroundGlowTop} />
             <View style={styles.backgroundGlowLeft} />
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.sectionHeader}>
                     <View style={styles.headerTitleRow}>
-                        <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
-                            <Ionicons name="arrow-back-outline" size={21} color={colors.text} />
-                        </TouchableOpacity>
                         <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.sectionTitle}>Workouts</Text>
                     </View>
                     <View style={styles.headerActions}>

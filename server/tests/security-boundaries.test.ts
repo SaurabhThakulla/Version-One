@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { getAdRewardVerificationMode } from "../src/services/admob-ssv.service.js";
-import { canViewPostFromFacts } from "../src/services/post-visibility.service.js";
 import {
     appendOAuthReturnParams,
     isAllowedOAuthReturnUrl,
@@ -25,24 +24,6 @@ test("OAuth return URLs require an exact configured target and render without sc
     assert.doesNotMatch(page, /<script/i);
     assert.match(page, /Content-Security-Policy/);
     assert.match(page, /code=safe_code/);
-});
-
-test("private posts are visible only to the owner, admins, or users followed by the author", () => {
-    const base = {
-        authorId: "author",
-        viewerId: "viewer",
-        authorIsPrivate: true,
-        authorFollowsViewer: false,
-        viewerIsAdmin: false,
-    };
-
-    assert.equal(canViewPostFromFacts(base), false);
-    assert.equal(canViewPostFromFacts({ ...base, authorFollowsViewer: true }), true);
-    assert.equal(canViewPostFromFacts({ ...base, viewerId: "author" }), true);
-    assert.equal(canViewPostFromFacts({ ...base, viewerIsAdmin: true }), true);
-    assert.equal(canViewPostFromFacts({ ...base, authorIsPrivate: false }), true);
-    assert.equal(canViewPostFromFacts({ ...base, authorIsPrivate: false, usersBlocked: true }), false);
-    assert.equal(canViewPostFromFacts({ ...base, viewerIsAdmin: true, usersBlocked: true }), true);
 });
 
 test("task mutations reject client-selected historical and future dates", () => {

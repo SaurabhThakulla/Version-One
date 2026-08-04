@@ -178,7 +178,12 @@ const parseOptionalMacroGoal = (value: string) => {
     return Number.isInteger(numberValue) && numberValue >= 0 ? numberValue : null;
 };
 
-const DiaryScreen: React.FC = () => {
+type DiaryScreenProps = {
+    /** True when rendered as the Meal tab inside MainShell. */
+    embedded?: boolean;
+};
+
+const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const navigation = useNavigation<DiaryNavigation>();
     const token = useAuthStore((state) => state.accessToken);
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
@@ -364,12 +369,16 @@ const DiaryScreen: React.FC = () => {
         void nutritionQuery.refetch();
     };
 
+    // As the Meal tab there is nothing to return to, so the arrow only shows on
+    // the pushed instance. `navigation.canGoBack()` cannot tell these apart: the
+    // tab reports true whenever Main itself was pushed, e.g. after login.
     const handleGoBack = () => {
         if (navigation.canGoBack()) {
             navigation.goBack();
             return;
         }
 
+        // Reached via a reset (barcode scanner), so there is no history to pop.
         navigation.replace("Main", { initialTab: "Home" });
     };
 
@@ -543,15 +552,17 @@ const DiaryScreen: React.FC = () => {
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    hitSlop={8}
-                    style={styles.headerIconButton}
-                    onPress={handleGoBack}
-                >
-                    <ArrowLeft color={colors.text} size={19} />
-                </TouchableOpacity>
+                {embedded ? null : (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Go back"
+                        hitSlop={8}
+                        style={styles.headerIconButton}
+                        onPress={handleGoBack}
+                    >
+                        <ArrowLeft color={colors.text} size={19} />
+                    </TouchableOpacity>
+                )}
 
                 <View style={styles.headerCopy}>
                     <Text style={styles.headerEyebrow}>Nutrition log</Text>

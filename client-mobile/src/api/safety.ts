@@ -2,7 +2,7 @@ import api from "./axios";
 import type { ProfileCatalogItem } from "./profile";
 import type { UserRole } from "../types/user";
 
-export type SafetyReportTarget = "post" | "comment" | "user";
+export type SafetyReportTarget = "user";
 export type SafetyReportReason =
     | "spam"
     | "harassment"

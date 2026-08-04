@@ -29,17 +29,12 @@ export async function getAdminDashboard(req: Request, res: Response) {
 
         const [
             userCountRows,
-            postCountRows,
             streakCountRows,
-            voteCountRows,
             userRows,
-            postRows,
             streakRows,
         ] = await Promise.all([
             db.select({ count: sql<number>`count(*)::int` }).from(users),
-            db.select({ count: sql<number>`count(*)::int` }).from(posts),
             db.select({ count: sql<number>`count(*)::int` }).from(streaks),
-            db.select({ count: sql<number>`COALESCE(SUM(${posts.votes}), 0)::int` }).from(posts),
 
             db.select({
                 id: users.id,
@@ -52,16 +47,6 @@ export async function getAdminDashboard(req: Request, res: Response) {
             }).from(users).orderBy(desc(users.createdAt)).limit(limit).offset(offset),
 
             db.select({
-                id: posts.id,
-                userId: posts.userId,
-                title: posts.title,
-                description: posts.description,
-                votes: posts.votes,
-                createdAt: posts.createdAt,
-                updatedAt: posts.updatedAt,
-            }).from(posts).orderBy(desc(posts.createdAt)).limit(limit).offset(offset),
-
-            db.select({
                 id: streaks.id,
                 userId: streaks.userId,
                 taskId: streaks.taskId,
@@ -72,8 +57,6 @@ export async function getAdminDashboard(req: Request, res: Response) {
 
         const summary = {
             users: toCount(userCountRows[0]?.count),
-            posts: toCount(postCountRows[0]?.count),
-            votes: toCount(voteCountRows[0]?.count),
             streaks: toCount(streakCountRows[0]?.count),
         };
 
@@ -85,12 +68,10 @@ export async function getAdminDashboard(req: Request, res: Response) {
                     page,
                     limit,
                     usersTotal: summary.users,
-                    postsTotal: summary.posts,
                     streaksTotal: summary.streaks,
                 },
                 data: {
                     users: userRows,
-                    posts: postRows,
                     streaks: streakRows,
                 },
             },
@@ -221,52 +202,3 @@ export async function deleteUser(req: Request<ResourceParams>, res: Response) {
     }
 }
 
-async function deleteResource(req: Request<ResourceParams>, res: Response) {
-    try {
-        const id = parseUuidParam(req.params.id);
-        if (!id) {
-            return res.status(400).json({ success: false, message: "Invalid id" });
-        }
-
-        const [existingPost] = await db
-            .select({ imagePublicId: posts.imagePublicId })
-            .from(posts)
-            .where(eq(posts.id, id))
-            .limit(1);
-        if (!existingPost) {
-            return res.status(404).json({
-                success: false,
-                message: "Post not found",
-            });
-        }
-        if (existingPost.imagePublicId) {
-            await destroyCloudinaryImage(existingPost.imagePublicId);
-        }
-
-        const deleted = await db
-            .delete(posts)
-            .where(eq(posts.id, id))
-            .returning({ id: posts.id });
-
-        if (deleted.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "Post not found",
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Post deleted",
-        });
-    } catch (error) {
-        console.error("Failed to delete post:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to delete post",
-        });
-    }
-}
-
-export const deletePost = (req: Request<ResourceParams>, res: Response) =>
-    deleteResource(req, res);

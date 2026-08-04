@@ -2,17 +2,13 @@ import type { Request, Response } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
-import { posts, postVotes, tasks, users } from "../db/schema.js";
+import { tasks, users } from "../db/schema.js";
 import { workoutSessions } from "../db/workout.schema.js";
 
 type DashboardRole = "admin" | "premium" | "freemium";
 
 type CountRow = {
     count: number | string | null;
-};
-
-type TotalRow = {
-    total: number | string | null;
 };
 
 type WorkoutSessionDateRow = {
@@ -26,10 +22,6 @@ const DAYS_PER_WEEK = 7;
 
 function readCount(rows: CountRow[]) {
     return Number(rows[0]?.count ?? 0);
-}
-
-function readTotal(rows: TotalRow[]) {
-    return Number(rows[0]?.total ?? 0);
 }
 
 function toUtcDayNumber(date: Date) {
@@ -91,9 +83,8 @@ async function getAdminStats() {
     const thirtyDaysAgo = new Date(Date.now() - 30 * MS_PER_DAY);
     const userActivityAt = sql<Date>`coalesce(${users.lastActiveAt}, ${users.lastLoginAt})`;
 
-    const [userRows, postRows, dailyActiveRows, monthlyActiveRows] = await Promise.all([
+    const [userRows, dailyActiveRows, monthlyActiveRows] = await Promise.all([
         db.select({ count: sql<number>`count(*)::int` }).from(users),
-        db.select({ count: sql<number>`count(*)::int` }).from(posts),
         db
             .select({ count: sql<number>`count(*)::int` })
             .from(users)
@@ -106,21 +97,14 @@ async function getAdminStats() {
 
     return {
         totalUsers: readCount(userRows),
-        totalPosts: readCount(postRows),
         dailyActiveUsers: readCount(dailyActiveRows),
         monthlyActiveUsers: readCount(monthlyActiveRows),
     };
 }
 
 async function getUserStats(userId: string) {
-    const [postRows, taskRows, votesReceivedRows, votesSubmittedRows, sessionRows] = await Promise.all([
-        db.select({ count: sql<number>`count(*)::int` }).from(posts).where(eq(posts.userId, userId)),
+    const [taskRows, sessionRows] = await Promise.all([
         db.select({ count: sql<number>`count(*)::int` }).from(tasks).where(eq(tasks.userId, userId)),
-        db
-            .select({ total: sql<number>`coalesce(sum(${posts.votes}), 0)::int` })
-            .from(posts)
-            .where(eq(posts.userId, userId)),
-        db.select({ count: sql<number>`count(*)::int` }).from(postVotes).where(eq(postVotes.userId, userId)),
         db
             .select({
                 startedAt: workoutSessions.startedAt,
@@ -132,9 +116,7 @@ async function getUserStats(userId: string) {
     ]);
 
     return {
-        totalPosts: readCount(postRows),
         totalTasks: readCount(taskRows),
-        totalVotes: readTotal(votesReceivedRows) + readCount(votesSubmittedRows),
         workoutStreak: computeWorkoutStreak(sessionRows),
     };
 }

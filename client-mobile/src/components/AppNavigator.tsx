@@ -14,7 +14,6 @@ import ResetOtpScreen from "../screens/PublicScreens/ResetOtpScreen";
 import NewPasswordScreen from "../screens/PublicScreens/NewPasswordScreen";
 import SubscriptionPaywallScreen from "../screens/PublicScreens/SubscriptionPaywallScreen";
 import SubscriptionAccessLoadingScreen from "../screens/PublicScreens/SubscriptionAccessLoadingScreen";
-import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
@@ -60,7 +59,6 @@ const ThemeAwareResetOtpScreen = withThemeRefresh(ResetOtpScreen);
 const ThemeAwareNewPasswordScreen = withThemeRefresh(NewPasswordScreen);
 const ThemeAwareSubscriptionPaywallScreen = withThemeRefresh(SubscriptionPaywallScreen);
 const ThemeAwareSubscriptionAccessLoadingScreen = withThemeRefresh(SubscriptionAccessLoadingScreen);
-const ThemeAwareWorkoutScreen = withThemeRefresh(WorkoutScreen);
 const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
 const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
@@ -145,7 +143,6 @@ export default function AppNavigator({
                     <Stack.Screen name="PreSignup" component={ThemeAwarePreSignupScreen} options={{ sheetResizeAnimationEnabled: false }} />
                     <Stack.Screen name="SettingsScreen" component={ThemeAwareSettingsScreen} options={{ ...stackScreenOptions, animation: "slide_from_bottom" }} />
                     <Stack.Screen name="RankingLeaderboard" component={ThemeAwareRankingLeaderboardScreen} />
-                    <Stack.Screen name="WorkoutScreen" component={ThemeAwareWorkoutScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutBreakdownScreen" component={ThemeAwareWorkoutBreakdownScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutLogScreen" component={ThemeAwareWorkoutLogScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutExerciseSelectScreen" component={ThemeAwareAddExerciseScreen} options={overlayStackScreenOptions} />

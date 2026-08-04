@@ -35,7 +35,7 @@ import type { Challenge, ChallengeCadence } from "../../api/challenges";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
-import type { RootStackParamList } from "../../types/types";
+import type { MainTabKey, RootStackParamList } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { StepTrackingService } from "../../services/health/StepTrackingService";
 
@@ -216,7 +216,7 @@ function InfoChip({
 }
 
 type HomeScreenProps = {
-    onTabPress?: (tab: "Meal") => void;
+    onTabPress?: (tab: MainTabKey) => void;
 };
 
 type PlanActivityLayout = "list" | "swipe";
@@ -321,6 +321,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
 
     useRefreshOnFocus(homeSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
+    // A workout or scan finished on another screen can complete a challenge, so
+    // the collect buttons (and the Home tab's dot) need the fresh state.
+    useRefreshOnFocus(challengesQuery.refetch, Boolean(token));
     useRefreshOnFocus(loadTodaySteps, true);
 
     useEffect(() => {
@@ -344,7 +347,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         navigation.navigate("StepCounterScreen");
     };
     const handleWorkoutPress = () => {
-        navigation.navigate("WorkoutScreen");
+        onTabPress?.("Workout");
     };
     const handleNutritionPress = () => {
         onTabPress?.("Meal");

@@ -6,10 +6,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-    Ionicons,
-    MaterialCommunityIcons,
-} from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 
 import { styles } from "../styling/Page/BottomNavbarStyles";
 import { MainTabKey } from "../types/types";
@@ -19,6 +16,12 @@ type BottomNavbarProps = {
     activeTab: MainTabKey;
     onTabPress: (tab: MainTabKey) => void;
     onCenterPress: () => void;
+    /**
+     * Tabs showing an unread dot, mapped to what a screen reader should
+     * announce for it. The caller owns the meaning, e.g. Aura waiting to be
+     * collected on Home.
+     */
+    badges?: Partial<Record<MainTabKey, string>>;
 };
 
 type TabNavItem = {
@@ -38,7 +41,7 @@ type NavItem = TabNavItem | CenterNavItem;
 
 export const BOTTOM_NAV_TAB_ORDER: MainTabKey[] = [
     "Home",
-    "Posts",
+    "Workout",
     "Meal",
     "Profile",
 ];
@@ -58,12 +61,12 @@ const navItems: NavItem[] = [
     },
     {
         type: "tab",
-        key: "Posts",
-        label: "Community",
+        key: "Workout",
+        label: "Workout",
         renderIcon: (active) => (
-            <MaterialCommunityIcons
-                name={active ? "chart-box" : "chart-box-outline"}
-                size={23}
+            <Ionicons
+                name={active ? "barbell" : "barbell-outline"}
+                size={22}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -109,6 +112,7 @@ export default function BottomNavbar({
     activeTab,
     onTabPress,
     onCenterPress,
+    badges = {},
 }: BottomNavbarProps) {
     const insets = useSafeAreaInsets();
 
@@ -144,11 +148,14 @@ export default function BottomNavbar({
                     }
 
                     const isActive = activeTab === item.key;
+                    const badge = badges[item.key];
 
                     return (
                         <Pressable
                             key={item.key}
-                            accessibilityLabel={item.label}
+                            accessibilityLabel={
+                                badge ? `${item.label}, ${badge}` : item.label
+                            }
                             accessibilityRole="tab"
                             accessibilityState={{ selected: isActive }}
                             hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
@@ -161,6 +168,7 @@ export default function BottomNavbar({
                         >
                             <View style={isActive ? styles.activeIconWrap : styles.iconWrap}>
                                 {item.renderIcon(isActive)}
+                                {badge ? <View style={styles.badgeDot} /> : null}
                             </View>
 
                             <Text

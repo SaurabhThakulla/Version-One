@@ -196,27 +196,6 @@ export const workoutRateLimiter = createRateLimiter({
     context: "workout requests",
 });
 
-export const postRateLimiter = createRateLimiter({
-    identifier: "posts",
-    windowMs: 1 * MINUTE_MS,
-    limit: 70,
-    context: "post requests",
-});
-
-export const commentRateLimiter = createRateLimiter({
-    identifier: "comments",
-    windowMs: 1 * MINUTE_MS,
-    limit: 20,
-    context: "comment requests",
-});
-
-export const voteRateLimiter = createRateLimiter({
-    identifier: "votes",
-    windowMs: 1 * MINUTE_MS,
-    limit: 15,
-    context: "vote requests",
-});
-
 export const profileRateLimiter = createRateLimiter({
     identifier: "profile",
     windowMs: 1 * MINUTE_MS,
@@ -323,9 +302,6 @@ export const rateLimiters = {
     signup: signupRateLimiter,
     sendOtp: sendOtpRateLimiter,
     workouts: workoutRateLimiter,
-    posts: postRateLimiter,
-    comments: commentRateLimiter,
-    votes: voteRateLimiter,
     profile: profileRateLimiter,
     dashboard: dashboardRateLimiter,
     admin: adminRateLimiter,

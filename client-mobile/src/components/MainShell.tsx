@@ -4,6 +4,7 @@ import React, {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
 } from "react";
 import { View, StyleSheet, useWindowDimensions } from "react-native";
@@ -17,9 +18,10 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
-import PostsScreen from "../screens/HomeScreen/PostsScreen";
+import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
@@ -27,6 +29,10 @@ import QuickActionModal from "./QuickActionModal";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
+import { useChallengesQuery } from "../hooks/queries/useChallengesQuery";
+import { queryKeys } from "../hooks/queries/queryKeys";
+import { useAuthStore } from "../store/authStore";
+import { getLocalDateKey } from "../utils/date";
 import { colors, spacing } from "../styling/theme";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
@@ -101,7 +107,7 @@ type TabScreenConfig = {
 
 const REGULAR_SCREENS: TabScreenConfig[] = [
     { key: "Home", component: HomeScreen },
-    { key: "Posts", component: PostsScreen },
+    { key: "Workout", component: WorkoutScreen },
     { key: "Meal", component: DiaryScreen },
     { key: "Profile", component: ProfileScreen },
     { key: "Shop", component: ShopScreen },
@@ -155,6 +161,32 @@ export default function MainShell() {
     const transitionId = useRef(0);
     const transitionInProgress = useRef(false);
     const activeTabRef = useRef(activeTab);
+    const queryClient = useQueryClient();
+    const token = useAuthStore((state) => state.accessToken);
+
+    // Shares HomeScreen's query key, so this reads the cache rather than
+    // costing a second request.
+    const challengesQuery = useChallengesQuery(getLocalDateKey());
+    const hasUncollectedAura = (challengesQuery.data?.challenges ?? []).some(
+        (challenge) => challenge.claimable
+    );
+    const navBadges = useMemo(
+        () => (hasUncollectedAura ? { Home: "Aura ready to collect" } : {}),
+        [hasUncollectedAura]
+    );
+
+    // Logging a meal in the Meal tab can complete a challenge without ever
+    // leaving the shell, so re-check as Home comes forward. `stale` leaves the
+    // query's own 30s window in charge, so flicking between tabs costs nothing.
+    useEffect(() => {
+        if (activeTab !== "Home" || !token) return;
+
+        void queryClient.refetchQueries({
+            queryKey: queryKeys.challenges.all,
+            type: "active",
+            stale: true,
+        });
+    }, [activeTab, queryClient, token]);
 
     const finishTransition = useCallback((completedTransitionId: number) => {
         if (transitionId.current === completedTransitionId) {
@@ -222,8 +254,8 @@ export default function MainShell() {
     }, [handleTabPress]);
 
     const handleOpenWorkout = useCallback(() => {
-        navigation.navigate("WorkoutScreen");
-    }, [navigation]);
+        handleTabPress("Workout");
+    }, [handleTabPress]);
 
     const handleOpenSteps = useCallback(() => {
         navigation.navigate("StepCounterScreen");
@@ -268,7 +300,11 @@ export default function MainShell() {
                             screenWidth={screenWidth}
                             transitionProgress={transitionProgress}
                         >
-                            <ScreenComponent onTabPress={handleTabPress} />
+                            {/* `embedded` tells a screen it is running as a tab
+                                inside this shell rather than pushed onto the
+                                stack, so it can drop chrome like a back arrow
+                                that has nothing to return to. */}
+                            <ScreenComponent onTabPress={handleTabPress} embedded />
                         </ScreenContainer>
                     );
                 })}
@@ -278,6 +314,7 @@ export default function MainShell() {
                 activeTab={activeTab}
                 onTabPress={handleTabPress}
                 onCenterPress={() => setQuickActionsVisible(true)}
+                badges={navBadges}
             />
 
             <QuickActionModal

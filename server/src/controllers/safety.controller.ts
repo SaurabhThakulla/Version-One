@@ -6,8 +6,6 @@ import { z } from "zod";
 import { db } from "../db/index.js";
 import {
     contentReports,
-    postComments,
-    posts,
     profileFrames,
     userBlocks,
     userFollows,
@@ -19,7 +17,7 @@ import { parseUuidParam } from "../utils/params.zod.js";
 export const SafetyRouter = express.Router();
 
 const reportSchema = z.object({
-    targetType: z.enum(["post", "comment", "user"]),
+    targetType: z.enum(["user"]),
     targetId: z.string().uuid(),
     reason: z.enum([
         "spam",
@@ -43,28 +41,7 @@ const adminReportQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-const resolveTargetAuthorId = async (
-    targetType: "post" | "comment" | "user",
-    targetId: string
-) => {
-    if (targetType === "post") {
-        const [target] = await db
-            .select({ authorId: posts.userId })
-            .from(posts)
-            .where(eq(posts.id, targetId))
-            .limit(1);
-        return target?.authorId ?? null;
-    }
-
-    if (targetType === "comment") {
-        const [target] = await db
-            .select({ authorId: postComments.userId })
-            .from(postComments)
-            .where(eq(postComments.id, targetId))
-            .limit(1);
-        return target?.authorId ?? null;
-    }
-
+const resolveTargetAuthorId = async (targetId: string) => {
     const [target] = await db
         .select({ authorId: users.id })
         .from(users)
@@ -85,7 +62,6 @@ SafetyRouter.post("/reports", async (req: Request, res: Response) => {
 
         const reporterId = req.userId!.id;
         const targetAuthorId = await resolveTargetAuthorId(
-            parsed.data.targetType,
             parsed.data.targetId
         );
         if (!targetAuthorId) {

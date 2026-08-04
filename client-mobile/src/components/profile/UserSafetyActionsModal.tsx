@@ -5,30 +5,23 @@ import { createThemedStyles, fonts, radii } from "../../styling/theme";
 import type { SafetyReportReason } from "../../api/safety";
 
 type Step = "actions" | "report" | "block";
-type SafetyTarget = "post" | "comment" | "user";
 type Props = {
     visible: boolean;
     username: string;
-    target?: SafetyTarget;
     onClose: () => void;
-    onEdit?: () => void;
-    onDelete?: () => void;
     onReport?: (reason: SafetyReportReason) => void;
     onBlock?: () => void;
 };
 
-export default function PostSafetyActionsModal({ visible, username, target = "post", onClose, onEdit, onDelete, onReport, onBlock }: Props) {
+export default function UserSafetyActionsModal({ visible, username, onClose, onReport, onBlock }: Props) {
     const [step, setStep] = useState<Step>("actions");
     const close = () => { setStep("actions"); onClose(); };
-    const targetLabel = target === "user" ? "user" : target;
-    const title = step === "actions" ? `${targetLabel.charAt(0).toUpperCase()}${targetLabel.slice(1)} options` : step === "report" ? `Report ${targetLabel}` : `Block ${username}?`;
+    const title = step === "actions" ? "User options" : step === "report" ? "Report user" : `Block ${username}?`;
     const description = step === "actions"
-        ? target === "user"
-            ? `Choose an action for ${username}.`
-            : `Choose an action for ${username}'s ${targetLabel}.`
+        ? `Choose an action for ${username}.`
         : step === "report"
             ? "Your report is private and will be reviewed by the moderation team."
-            : "You will no longer see each other's posts, comments, profiles, or follows.";
+            : "You will no longer see each other's profiles or follows.";
     const finishReport = (reason: SafetyReportReason) => {
         if (!onReport) return;
         close();
@@ -43,9 +36,7 @@ export default function PostSafetyActionsModal({ visible, username, target = "po
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" style={styles.closeButton} onPress={close}><Ionicons name="close" size={21} color={styles.mutedIcon.color} /></TouchableOpacity>
                 </View>
                 {step === "actions" ? <View style={styles.actions}>
-                    {onEdit ? <Action icon="create-outline" label={`Edit ${targetLabel}`} onPress={() => { close(); onEdit(); }} /> : null}
-                    {onDelete ? <Action icon="trash-outline" label={`Delete ${targetLabel}`} destructive onPress={() => { close(); onDelete(); }} /> : null}
-                    {onReport ? <Action icon="flag-outline" label={`Report ${targetLabel}`} onPress={() => setStep("report")} /> : null}
+                    {onReport ? <Action icon="flag-outline" label="Report user" onPress={() => setStep("report")} /> : null}
                     {onBlock ? <Action icon="ban-outline" label="Block user" destructive onPress={() => setStep("block")} /> : null}
                 </View> : null}
                 {step === "report" ? <View style={styles.actions}>

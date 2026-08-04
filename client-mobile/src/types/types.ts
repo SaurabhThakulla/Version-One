@@ -4,8 +4,8 @@ import { FoodDiaryMeal } from "../api/foodDiary";
 
 export type MainTabKey =
     | "Home"
+    | "Workout"
     | "Meal"
-    | "Posts"
     | "Profile"
     | "Shop";
 
@@ -23,10 +23,8 @@ export type RootStackParamList = {
     NewPassword: { resetToken: string; email: string };
     SubscriptionPaywall: undefined;
     SubscriptionAccessLoading: undefined;
-    WorkoutScreen: undefined;
     WorkoutBreakdownScreen: {
         completedSessionId?: string;
-        promptShare?: boolean;
     } | undefined;
     StepCounterScreen: undefined;
     DiaryScreen: undefined;
