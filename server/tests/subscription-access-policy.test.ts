@@ -6,6 +6,8 @@ import {
     isHardPaywallProtectedPath,
     paidAccessSatisfiesRoute,
 } from "../src/middleware/subscription-access-policy.js";
+import { isPaywallEnabled } from "../src/services/membership.service.js";
+import { createFreeModeAccess } from "../src/services/membership-tier.utils.js";
 
 test("hard paywall protects every main application route family", () => {
     for (const prefix of HARD_PAYWALL_PROTECTED_PREFIXES) {
@@ -57,4 +59,45 @@ test("hard paywall leaves login, onboarding, subscription, admin, and health rou
 
     assert.equal(isHardPaywallProtectedPath("/apple"), false);
     assert.equal(isHardPaywallProtectedPath("/foodie"), false);
+});
+
+test("paywall stays on unless PAYWALL_ENABLED is exactly false", () => {
+    const original = process.env.PAYWALL_ENABLED;
+
+    try {
+        for (const value of ["true", "TRUE", "False", "0", "no", ""]) {
+            process.env.PAYWALL_ENABLED = value;
+            assert.equal(
+                isPaywallEnabled(),
+                true,
+                `expected the paywall to stay on for PAYWALL_ENABLED=${JSON.stringify(value)}`
+            );
+        }
+
+        delete process.env.PAYWALL_ENABLED;
+        assert.equal(isPaywallEnabled(), true);
+
+        process.env.PAYWALL_ENABLED = "false";
+        assert.equal(isPaywallEnabled(), false);
+    } finally {
+        if (original === undefined) delete process.env.PAYWALL_ENABLED;
+        else process.env.PAYWALL_ENABLED = original;
+    }
+});
+
+test("free mode grants Starter and satisfies the hard paywall", () => {
+    const access = createFreeModeAccess();
+
+    assert.equal(access.authorized, true);
+    assert.equal(access.tier, "starter");
+    assert.equal(access.source, "free_mode");
+    // Never expires on its own; the flag is the only thing that ends it.
+    assert.equal(access.expiresAt, null);
+
+    // Opens every Starter route without unlocking Premium-only ones.
+    assert.equal(paidAccessSatisfiesRoute(access), true);
+    assert.equal(paidAccessSatisfiesRoute(access, "premium"), false);
+
+    // Fresh object per call, so a request cannot mutate the next one's access.
+    assert.notEqual(createFreeModeAccess(), access);
 });

@@ -4,6 +4,8 @@ export type SubscriptionAccessSource =
     | "admin"
     | "access_code"
     | "revenuecat"
+    // Granted to everyone while the paywall is switched off (PAYWALL_ENABLED).
+    | "free_mode"
     | "legacy"
     | "none";
 
@@ -32,6 +34,25 @@ export const membershipTierSatisfies = (
     actual: MembershipTier,
     required: Exclude<MembershipTier, "none">
 ) => tierRank[actual] >= tierRank[required];
+
+/**
+ * Access handed to anyone who would otherwise be turned away while the paywall
+ * is switched off. Starter is the deliberate ceiling: premium-only features
+ * stay gated, so switching the paywall back on cannot take away something a
+ * user had been using. A real entitlement always wins over this, so a paying
+ * premium member is never downgraded by free mode.
+ *
+ * Returned fresh each call because callers hang it off the request.
+ */
+export const createFreeModeAccess = (): SubscriptionAccess => ({
+    authorized: true,
+    tier: "starter",
+    source: "free_mode",
+    status: "free_mode",
+    expiresAt: null,
+    store: null,
+    productId: null,
+});
 
 /**
  * Resolves server access without trusting a client claim or the compatibility

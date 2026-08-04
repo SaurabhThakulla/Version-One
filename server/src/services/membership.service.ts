@@ -7,6 +7,7 @@ import {
     userSubscriptions,
 } from "../db/schema.js";
 import {
+    createFreeModeAccess,
     resolveSubscriptionAccessProjection,
     type MembershipTier,
     type SubscriptionAccess,
@@ -19,6 +20,13 @@ import {
 } from "./revenuecat-webhook.utils.js";
 
 export type MembershipDatabase = Pick<typeof db, "select" | "update">;
+
+/**
+ * The hard paywall is on unless PAYWALL_ENABLED is the exact string "false", so
+ * a missing, empty or misspelt value keeps it on rather than silently opening
+ * every gated route.
+ */
+export const isPaywallEnabled = () => process.env.PAYWALL_ENABLED !== "false";
 
 export type ActiveAccessOverride = {
     tier: Exclude<MembershipTier, "none">;
@@ -452,7 +460,7 @@ export const resolveSubscriptionAccessWithDatabase = async (
               }
             : null;
 
-    return resolveSubscriptionAccessProjection({
+    const access = resolveSubscriptionAccessProjection({
         isAdmin: false,
         activeGrant,
         activeGrantSource:
@@ -463,6 +471,13 @@ export const resolveSubscriptionAccessWithDatabase = async (
         activeLegacy,
         inactiveRevenueCat,
     });
+
+    // Free mode is applied last, to the unauthorized result only, so a real
+    // entitlement keeps its own tier and expiry rather than being flattened to
+    // Starter. Turning the paywall back on simply stops backfilling here.
+    return access.authorized || isPaywallEnabled()
+        ? access
+        : createFreeModeAccess();
 };
 
 export const resolveSubscriptionAccess = (

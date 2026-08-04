@@ -9,8 +9,10 @@ import {
     hasActiveRevenueCatPaidEntitlement,
     normalizeRevenueCatError,
 } from "../services/revenueCat";
+import { isFreeModeAccess } from "../api/subscriptionAccess";
 import { styles } from "../styling/Page/profileStyles";
 import { colors } from "../styling/theme";
+import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
 import { useSubscriptionStore } from "../store/subscriptionStore";
 
 type SubscriptionSettingsSectionProps = {
@@ -53,6 +55,7 @@ export default function SubscriptionSettingsSection({
     onMessage,
 }: SubscriptionSettingsSectionProps) {
     const { hasServerPremium } = useAdEligibility();
+    const serverAccess = useSubscriptionAccessStore((state) => state.access);
     const {
         isConfigured,
         isInitializing,
@@ -77,6 +80,12 @@ export default function SubscriptionSettingsSection({
         presentPaywallIfNeeded,
         presentCustomerCenter,
     } = useRevenueCat();
+
+    // Nothing here applies while the paywall is switched off: access is not
+    // being sold, so purchase, upgrade and restore surfaces stay out of sight.
+    if (isFreeModeAccess(serverAccess)) {
+        return null;
+    }
 
     // Server-owned Premium (Paddle, coin access, or admin) outranks a
     // RevenueCat Starter entitlement. Only an active RC Premium entitlement

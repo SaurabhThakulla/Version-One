@@ -5,6 +5,8 @@ export type SubscriptionAccessSource =
     | "admin"
     | "access_code"
     | "revenuecat"
+    // Granted to everyone by the server while the paywall is switched off.
+    | "free_mode"
     // A pre-RevenueCat Paddle or coin membership, honoured until it expires.
     | "legacy"
     | "none";
@@ -29,9 +31,19 @@ const accessSources = new Set([
     "admin",
     "access_code",
     "revenuecat",
+    "free_mode",
     "legacy",
     "none",
 ]);
+
+/**
+ * True while the server is handing out access for free. Purchase and upgrade
+ * surfaces hide themselves on this, so the switch lives in one place on the
+ * server and the app follows without a second flag to keep in sync.
+ */
+export const isFreeModeAccess = (
+    access: Pick<SubscriptionAccess, "source"> | null | undefined
+) => access?.source === "free_mode";
 
 const nullableString = (value: unknown) =>
     typeof value === "string" && value.trim() ? value : null;
