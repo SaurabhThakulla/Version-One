@@ -62,6 +62,7 @@ import "./src/config/accessibilityText";
 import RevenueCatBridge from './src/components/RevenueCatBridge';
 import SubscriptionAccessBridge from './src/components/SubscriptionAccessBridge';
 import { useSubscriptionAccessStore } from './src/store/subscriptionAccessStore';
+import { getLocalOnboardingPlan } from './src/store/onboardingPlanStore';
 
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -94,7 +95,23 @@ function AppContent() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
-  const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
+  // Guests who already answered the onboarding questions skip straight to the
+  // landing screen instead of repeating them before signing up.
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
+  const [isOnboardingChecked, setOnboardingChecked] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getLocalOnboardingPlan().then((plan) => {
+      if (cancelled) return;
+      setHasCompletedOnboarding(Boolean(plan));
+      setOnboardingChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
   const accessPhase = useSubscriptionAccessStore((state) => state.phase);
   const serverAuthorized = useSubscriptionAccessStore(
     (state) => state.phase === "ready" && state.access?.authorized === true
@@ -134,10 +151,10 @@ function AppContent() {
     if (user?.id) {
       void setAnalyticsUserProperties({
         membership_role: user.role ?? "freemium",
-        onboarding_pending: pendingSignupOnboarding ? "true" : "false",
+        onboarding_pending: hasCompletedOnboarding ? "false" : "true",
       });
     }
-  }, [pendingSignupOnboarding, user?.id, user?.role]);
+  }, [hasCompletedOnboarding, user?.id, user?.role]);
 
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
@@ -426,7 +443,7 @@ function AppContent() {
           >
             <AppNavigator
               token={token}
-              pendingSignupOnboarding={pendingSignupOnboarding}
+              hasCompletedOnboarding={hasCompletedOnboarding}
               accessPhase={accessPhase}
               serverAuthorized={serverAuthorized}
             />

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -12,24 +12,28 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getUserFriendlyApiErrorMessage } from "../../api/axios";
-import { PAYWALL_RESULT, useRevenueCat } from "../../hooks/useRevenueCat";
+import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { queryClient } from "../../lib/queryClient";
+import {
+    REVENUECAT_PACKAGE_IDENTIFIERS,
+    type RevenueCatPeriod,
+    type RevenueCatTier,
+} from "../../config/revenueCat";
 import {
     redeemAccessCodeForCurrentUser,
     refreshSubscriptionAccess,
 } from "../../services/subscriptionAccess";
 import { useAuthStore } from "../../store/authStore";
 import { useSubscriptionAccessStore } from "../../store/subscriptionAccessStore";
-import {
-    colors,
-    createThemedStyles,
-    fonts,
-    radii,
-    spacing,
-    type,
-} from "../../styling/theme";
+import { colors } from "../../styling/theme";
+import { styles } from "../../styling/Page/paywallStyles";
 
 const logo = require("../../../assets/logo.png");
+
+// Product-owned copy. No trial is configured on the store products yet, so this
+// wording is ahead of the store: change it here (or configure a real
+// introductory offer) rather than editing the button in place.
+const TRIAL_CTA_LABEL = "Start my 3-day free trial";
 
 const statusCopy: Record<string, string> = {
     billing_issue:
@@ -38,13 +42,33 @@ const statusCopy: Record<string, string> = {
         "Your payment needs attention, but access remains available through the grace period.",
     account_hold:
         "Your subscription is on hold until the store resolves the payment issue.",
-    expired:
-        "Your previous access has expired. Choose a plan to continue.",
+    expired: "Your previous access has expired. Choose a plan to continue.",
     refunded: "This purchase was refunded, so access has ended.",
     revoked:
         "The store revoked this purchase. Choose a plan or contact support.",
     cancelled:
         "Your previous subscription reached its expiry date. Choose a plan to continue.",
+};
+
+// Every line here is a real, enforced difference (meal-scan.service.ts's daily
+// limit, ProfileScreen's premium-only extended history range, and the Home
+// banner ad gating) so the paywall never promises something the app does not
+// actually do. Offline logging is universal for both tiers (useOfflineSync has
+// no tier gate), so it appears under Starter, not as a Premium differentiator.
+// Swaps with the tier toggle rather than listing both tiers at once.
+const TIER_HIGHLIGHTS: Record<RevenueCatTier, string[]> = {
+    starter: [
+        "Full app access, no locked screens",
+        "Track workouts, meals & steps",
+        "Offline logging, online or off",
+        "2 AI meal scans a day",
+    ],
+    premium: [
+        "Everything in Starter",
+        "10 AI meal scans a day",
+        "Extended progress history",
+        "Ad-free experience",
+    ],
 };
 
 export default function SubscriptionPaywallScreen() {
@@ -54,27 +78,46 @@ export default function SubscriptionPaywallScreen() {
     const accessPhase = useSubscriptionAccessStore((state) => state.phase);
     const accessError = useSubscriptionAccessStore((state) => state.error);
     const {
-        presentPaywall,
+        currentOffering,
+        purchasePlan,
         restorePurchases,
         presentCustomerCenter,
         isCustomerCenterSupported,
         hasPurchaseHistory,
         isInitializing,
-        isPresentingPaywall,
+        isPurchasing,
         isRestoring,
         isPresentingCustomerCenter,
         error: revenueCatError,
     } = useRevenueCat();
+
+    const [tier, setTier] = useState<RevenueCatTier>("premium");
+    const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
+    const [isCodeVisible, setCodeVisible] = useState(false);
     const [code, setCode] = useState("");
     const [isRedeeming, setRedeeming] = useState(false);
     const [isChecking, setChecking] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
+
     const isBusy =
-        isPresentingPaywall ||
+        isPurchasing ||
         isRestoring ||
         isPresentingCustomerCenter ||
         isRedeeming ||
         isChecking;
+
+    // Prices come from the store via RevenueCat, never hardcoded, so they stay
+    // correct per currency and region.
+    const priceFor = useMemo(() => {
+        const packages = currentOffering?.availablePackages ?? [];
+        return (forTier: RevenueCatTier, forPeriod: RevenueCatPeriod) => {
+            const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
+            const match = packages.find((item) => item.identifier === identifier);
+            return match?.product.priceString ?? null;
+        };
+    }, [currentOffering]);
+
+    const selectedPrice = priceFor(tier, period);
 
     const refresh = async (attempts = 1, authoritative = false) => {
         if (!userId) return null;
@@ -89,22 +132,14 @@ export default function SubscriptionPaywallScreen() {
         }
     };
 
-    const openPlans = async () => {
+    const startPurchase = async () => {
         if (!userId || isBusy) return;
         setMessage(null);
         try {
-            const result = await presentPaywall();
-            const transactionCompleted =
-                result === PAYWALL_RESULT.PURCHASED ||
-                result === PAYWALL_RESULT.RESTORED;
-            const nextAccess = await refresh(
-                transactionCompleted ? 5 : 1,
-                transactionCompleted
-            );
-            if (
-                !nextAccess?.authorized &&
-                result === PAYWALL_RESULT.PURCHASED
-            ) {
+            const result = await purchasePlan(tier, period);
+            if (!result) return; // Cancelled by the user.
+            const nextAccess = await refresh(5, true);
+            if (!nextAccess?.authorized) {
                 setMessage(
                     "The store confirmed your purchase. Access is still syncing; tap Check access in a moment."
                 );
@@ -113,7 +148,7 @@ export default function SubscriptionPaywallScreen() {
             setMessage(
                 error instanceof Error
                     ? error.message
-                    : "The subscription screen could not be opened."
+                    : "The purchase could not be completed."
             );
         }
     };
@@ -149,18 +184,11 @@ export default function SubscriptionPaywallScreen() {
         setRedeeming(true);
         setMessage(null);
         try {
-            const nextAccess = await redeemAccessCodeForCurrentUser(
-                userId,
-                value
-            );
+            const nextAccess = await redeemAccessCodeForCurrentUser(userId, value);
             if (nextAccess?.authorized) {
                 setCode("");
                 setMessage(
-                    `${
-                        nextAccess.tier === "premium"
-                            ? "Premium"
-                            : "Starter Pack"
-                    } access granted.`
+                    `${nextAccess.tier === "premium" ? "Premium" : "Starter Pack"} access granted.`
                 );
             } else {
                 setMessage("The code did not grant active access.");
@@ -201,83 +229,119 @@ export default function SubscriptionPaywallScreen() {
         ? statusCopy[access.status.toLowerCase()]
         : null;
 
+    const renderPlanCard = (cardPeriod: RevenueCatPeriod) => {
+        const isSelected = period === cardPeriod;
+        const price = priceFor(tier, cardPeriod);
+        const isYearly = cardPeriod === "yearly";
+
+        return (
+            <TouchableOpacity
+                key={cardPeriod}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
+                activeOpacity={0.88}
+                style={[styles.planCard, isSelected && styles.planCardSelected]}
+                onPress={() => setPeriod(cardPeriod)}
+            >
+                {isYearly ? (
+                    <View style={styles.planBadge}>
+                        <Text style={styles.planBadgeText}>Best value</Text>
+                    </View>
+                ) : null}
+                <Text style={[styles.planName, isSelected && styles.planNameSelected]}>
+                    {isYearly ? "Yearly" : "Monthly"}
+                </Text>
+                <Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>
+                    {price ?? "--"}
+                </Text>
+                <Text style={[styles.planNote, isSelected && styles.planNoteSelected]}>
+                    {isYearly ? "billed annually" : "billed every month"}
+                </Text>
+            </TouchableOpacity>
+        );
+    };
+
     return (
         <SafeAreaView style={styles.safe}>
             <ScrollView
                 contentContainerStyle={styles.content}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
                 <Image source={logo} style={styles.logo} />
-                <Text style={styles.eyebrow}>AURAX FIT MEMBERSHIP</Text>
-                <Text style={styles.title}>Choose how you want to train</Text>
+                <Text style={styles.title}>Train for real this time.</Text>
                 <Text style={styles.subtitle}>
-                    {lifecycleMessage ??
-                        "Starter Pack unlocks the complete app. Premium adds extended insights, offline tools, and an ad-free experience."}
+                    {lifecycleMessage ?? "Unlock the full Aurax Fit experience."}
                 </Text>
 
-                <View style={styles.tierRow}>
-                    <View style={styles.tierCard}>
-                        <Ionicons
-                            name="sparkles"
-                            size={22}
-                            color={colors.accent}
-                        />
-                        <Text style={styles.tierTitle}>Starter Pack</Text>
-                        <Text style={styles.tierCopy}>
-                            Full app access and 30-day insights
-                        </Text>
-                    </View>
-                    <View style={styles.tierCard}>
-                        <Ionicons
-                            name="diamond"
-                            size={22}
-                            color={colors.accent}
-                        />
-                        <Text style={styles.tierTitle}>Premium</Text>
-                        <Text style={styles.tierCopy}>
-                            Extended insights, offline tools, no ads
-                        </Text>
-                    </View>
+                <View style={styles.tierToggle} accessibilityRole="tablist">
+                    {(["starter", "premium"] as RevenueCatTier[]).map((option) => (
+                        <TouchableOpacity
+                            key={option}
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: tier === option }}
+                            activeOpacity={0.88}
+                            style={[
+                                styles.tierOption,
+                                tier === option && styles.tierOptionSelected,
+                            ]}
+                            onPress={() => setTier(option)}
+                        >
+                            <Text
+                                style={[
+                                    styles.tierOptionText,
+                                    tier === option && styles.tierOptionTextSelected,
+                                ]}
+                            >
+                                {option === "starter" ? "Starter" : "Premium"}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+
+                <View style={styles.highlightList}>
+                    {TIER_HIGHLIGHTS[tier].map((item) => (
+                        <View key={item} style={styles.highlightRow}>
+                            <Ionicons
+                                name="checkmark-circle"
+                                size={16}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.highlightText}>{item}</Text>
+                        </View>
+                    ))}
+                </View>
+
+                <View style={styles.planRow}>
+                    {(["monthly", "yearly"] as RevenueCatPeriod[]).map(renderPlanCard)}
                 </View>
 
                 <TouchableOpacity
                     accessibilityRole="button"
-                    disabled={isBusy || isInitializing}
+                    disabled={isBusy || isInitializing || !selectedPrice}
                     style={[
                         styles.primary,
-                        (isBusy || isInitializing) && styles.disabled,
+                        (isBusy || isInitializing || !selectedPrice) && styles.disabled,
                     ]}
-                    onPress={() => void openPlans()}
+                    onPress={() => void startPurchase()}
                 >
-                    {isPresentingPaywall ? (
+                    {isPurchasing ? (
                         <ActivityIndicator color={colors.onAccent} />
                     ) : (
-                        <Text style={styles.primaryText}>
-                            View monthly and yearly plans
-                        </Text>
-                    )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={isBusy}
-                    style={[styles.secondary, isBusy && styles.disabled]}
-                    onPress={() => void restore()}
-                >
-                    {isRestoring ? (
-                        <ActivityIndicator color={colors.text} />
-                    ) : (
-                        <Text style={styles.secondaryText}>
-                            Restore purchases
-                        </Text>
+                        <Text style={styles.primaryText}>{TRIAL_CTA_LABEL}</Text>
                     )}
                 </TouchableOpacity>
 
-                <View style={styles.codeCard}>
-                    <Text style={styles.codeTitle}>Have an access code?</Text>
-                    <Text style={styles.codeCopy}>
-                        Codes grant access directly to your account and do not
-                        create a store purchase.
-                    </Text>
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    style={styles.linkButton}
+                    onPress={() => void restore()}
+                >
+                    <Text style={styles.footerLink}>Restore Purchase</Text>
+                </TouchableOpacity>
+
+                {isCodeVisible ? (
                     <View style={styles.codeRow}>
                         <TextInput
                             accessibilityLabel="Access code"
@@ -288,6 +352,7 @@ export default function SubscriptionPaywallScreen() {
                             autoCapitalize="characters"
                             autoCorrect={false}
                             maxLength={128}
+                            autoFocus
                             style={styles.input}
                         />
                         <TouchableOpacity
@@ -306,21 +371,23 @@ export default function SubscriptionPaywallScreen() {
                             )}
                         </TouchableOpacity>
                     </View>
-                </View>
+                ) : (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => setCodeVisible(true)}
+                    >
+                        <Text style={styles.footerLink}>Have an access code?</Text>
+                    </TouchableOpacity>
+                )}
 
                 {message || accessError || revenueCatError?.message ? (
                     <Text accessibilityRole="alert" style={styles.message}>
                         {message ?? accessError ?? revenueCatError?.message}
                     </Text>
                 ) : null}
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={isBusy}
-                    style={styles.linkButton}
-                    onPress={() => void refresh(3, true)}
-                >
-                    <Text style={styles.link}>Check access again</Text>
-                </TouchableOpacity>
+
                 {isCustomerCenterSupported && hasPurchaseHistory ? (
                     <TouchableOpacity
                         accessibilityRole="button"
@@ -328,11 +395,12 @@ export default function SubscriptionPaywallScreen() {
                         style={styles.linkButton}
                         onPress={() => void manage()}
                     >
-                        <Text style={styles.link}>
+                        <Text style={styles.footerLink}>
                             Manage subscription or get help
                         </Text>
                     </TouchableOpacity>
                 ) : null}
+
                 <TouchableOpacity
                     accessibilityRole="button"
                     disabled={isBusy}
@@ -341,164 +409,14 @@ export default function SubscriptionPaywallScreen() {
                 >
                     <Text style={styles.logout}>Sign out</Text>
                 </TouchableOpacity>
+
                 {accessPhase === "error" ? (
                     <Text style={styles.footnote}>
-                        Aurax Fit stays locked whenever the server cannot verify
-                        access. Your account data remains safe.
+                        Aurax Fit stays locked whenever the server cannot verify access.
+                        Your account data remains safe.
                     </Text>
                 ) : null}
             </ScrollView>
         </SafeAreaView>
     );
 }
-
-const styles = createThemedStyles((colors) => ({
-    safe: { flex: 1, backgroundColor: colors.background },
-    content: {
-        flexGrow: 1,
-        padding: spacing.xl,
-        paddingBottom: spacing.xxxl,
-        alignItems: "stretch",
-    },
-    logo: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        alignSelf: "center",
-        marginTop: spacing.lg,
-        marginBottom: spacing.lg,
-    },
-    eyebrow: { ...type.label, color: colors.accent, textAlign: "center" },
-    title: {
-        ...type.display,
-        color: colors.text,
-        textAlign: "center",
-        marginTop: spacing.sm,
-    },
-    subtitle: {
-        ...type.body,
-        color: colors.textSecondary,
-        textAlign: "center",
-        marginTop: spacing.md,
-    },
-    tierRow: { flexDirection: "row", gap: spacing.md, marginTop: spacing.xxl },
-    tierCard: {
-        flex: 1,
-        minWidth: 0,
-        padding: spacing.lg,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-    },
-    tierTitle: {
-        fontFamily: fonts.heading,
-        fontSize: 16,
-        color: colors.text,
-        marginTop: spacing.sm,
-    },
-    tierCopy: {
-        fontFamily: fonts.body,
-        fontSize: 12,
-        lineHeight: 18,
-        color: colors.textSecondary,
-        marginTop: spacing.xs,
-    },
-    primary: {
-        minHeight: 54,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: radii.button,
-        backgroundColor: colors.accent,
-        marginTop: spacing.xl,
-        paddingHorizontal: spacing.lg,
-    },
-    primaryText: {
-        fontFamily: fonts.button,
-        fontSize: 15,
-        color: colors.onAccent,
-    },
-    secondary: {
-        minHeight: 50,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: radii.button,
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
-        backgroundColor: colors.card,
-        marginTop: spacing.md,
-    },
-    secondaryText: {
-        fontFamily: fonts.button,
-        fontSize: 14,
-        color: colors.text,
-    },
-    disabled: { opacity: 0.5 },
-    codeCard: {
-        marginTop: spacing.xl,
-        padding: spacing.lg,
-        borderRadius: radii.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-    },
-    codeTitle: {
-        fontFamily: fonts.heading,
-        fontSize: 16,
-        color: colors.text,
-    },
-    codeCopy: {
-        fontFamily: fonts.body,
-        fontSize: 12,
-        lineHeight: 18,
-        color: colors.textSecondary,
-        marginTop: spacing.xs,
-    },
-    codeRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
-    input: {
-        flex: 1,
-        minHeight: 48,
-        borderRadius: radii.input,
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
-        backgroundColor: colors.surface,
-        color: colors.text,
-        paddingHorizontal: spacing.md,
-        fontFamily: fonts.labelStrong,
-        letterSpacing: 1,
-    },
-    redeem: {
-        minWidth: 76,
-        minHeight: 48,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: radii.button,
-        backgroundColor: colors.accent,
-        paddingHorizontal: spacing.md,
-    },
-    redeemText: { fontFamily: fonts.button, color: colors.onAccent },
-    message: {
-        ...type.caption,
-        color: colors.warning,
-        textAlign: "center",
-        marginTop: spacing.lg,
-    },
-    linkButton: {
-        minHeight: 44,
-        alignItems: "center",
-        justifyContent: "center",
-        marginTop: spacing.xs,
-    },
-    link: { fontFamily: fonts.labelStrong, fontSize: 13, color: colors.accent },
-    logout: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 13,
-        color: colors.textSecondary,
-    },
-    footnote: {
-        ...type.caption,
-        color: colors.textMuted,
-        textAlign: "center",
-        marginTop: spacing.sm,
-    },
-}));

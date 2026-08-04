@@ -12,9 +12,6 @@ export default function SubscriptionAccessBridge() {
     const isAuthHydrated = useAuthStore((state) => state.isHydrated);
     const accessToken = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id ?? null);
-    const pendingOnboarding = useAuthStore(
-        (state) => state.pendingSignupOnboarding
-    );
     const syncedAppUserID = useSubscriptionStore(
         (state) => state.syncedAppUserID
     );
@@ -32,10 +29,8 @@ export default function SubscriptionAccessBridge() {
         }
 
         useSubscriptionAccessStore.getState().beginSession(userId);
-        if (!pendingOnboarding) {
-            void refreshSubscriptionAccess(userId);
-        }
-    }, [accessToken, isAuthHydrated, pendingOnboarding, userId]);
+        void refreshSubscriptionAccess(userId);
+    }, [accessToken, isAuthHydrated, userId]);
 
     // RevenueCatBridge logs an anonymous SDK customer into the authenticated
     // UUID. The backend performs an authoritative refresh; CustomerInfo itself
@@ -44,7 +39,6 @@ export default function SubscriptionAccessBridge() {
         if (
             !accessToken ||
             !userId ||
-            pendingOnboarding ||
             syncedAppUserID !== userId
         ) {
             return;
@@ -57,13 +51,12 @@ export default function SubscriptionAccessBridge() {
     }, [
         accessToken,
         customerInfoUpdatedAt,
-        pendingOnboarding,
         syncedAppUserID,
         userId,
     ]);
 
     useEffect(() => {
-        if (!accessToken || !userId || pendingOnboarding) {
+        if (!accessToken || !userId) {
             return;
         }
 
@@ -79,7 +72,7 @@ export default function SubscriptionAccessBridge() {
             clearInterval(interval);
             appState.remove();
         };
-    }, [accessToken, pendingOnboarding, userId]);
+    }, [accessToken, userId]);
 
     useEffect(() => {
         if (!accessToken || !userId || !accessExpiresAt) {

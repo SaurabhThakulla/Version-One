@@ -7,6 +7,10 @@ import {
 import { getUserFriendlyApiErrorMessage } from "../api/axios";
 import { useAuthStore } from "../store/authStore";
 import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
+import {
+    readSubscriptionAccessFromCache,
+    saveSubscriptionAccessToCache,
+} from "./subscriptionAccessCache";
 
 const retryDelaysMs = [0, 750, 1_500, 3_000, 5_000];
 const wait = (milliseconds: number) =>
@@ -52,6 +56,9 @@ export async function refreshSubscriptionAccess(
             if (!operationIsCurrent(userId)) {
                 return null;
             }
+            // The server answered, so it is the authority: record it, including
+            // a revocation, which clears any cached grant.
+            await saveSubscriptionAccessToCache(userId, access);
             useSubscriptionAccessStore
                 .getState()
                 .completeRequest(userId, revision, access);
@@ -60,6 +67,18 @@ export async function refreshSubscriptionAccess(
             }
         } catch (error) {
             if (attempt === attempts - 1) {
+                // Unreachable server only. Replay the last verified grant if it
+                // is still inside both its own expiry and the offline grace
+                // window, so a paying member is not stranded behind the paywall
+                // by a cold start with no connectivity.
+                const cached = await readSubscriptionAccessFromCache(userId);
+                if (cached && operationIsCurrent(userId)) {
+                    useSubscriptionAccessStore
+                        .getState()
+                        .completeRequest(userId, revision, cached.access);
+                    return cached.access;
+                }
+
                 useSubscriptionAccessStore.getState().failRequest(
                     userId,
                     revision,
@@ -91,6 +110,7 @@ export async function redeemAccessCodeForCurrentUser(
         if (!operationIsCurrent(userId)) {
             return null;
         }
+        await saveSubscriptionAccessToCache(userId, access);
         useSubscriptionAccessStore
             .getState()
             .completeRequest(userId, revision, access);

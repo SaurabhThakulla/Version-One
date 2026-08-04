@@ -3,34 +3,33 @@ import assert from "node:assert/strict";
 
 import { resolveAppNavigationGate } from "../subscriptionGate.ts";
 
-test("guests only see authentication", () =>
+test("guests only see authentication and onboarding", () =>
     assert.equal(
         resolveAppNavigationGate({
             authenticated: false,
-            pendingOnboarding: false,
             accessPhase: "ready",
             serverAuthorized: true,
         }),
         "guest"
     ));
 
-test("onboarding precedes subscription access", () =>
+test("a new account goes straight to the access check, not onboarding", () =>
+    // Onboarding now happens before signup, so nothing sits between
+    // authenticating and verifying access.
     assert.equal(
         resolveAppNavigationGate({
             authenticated: true,
-            pendingOnboarding: true,
-            accessPhase: "ready",
+            accessPhase: "idle",
             serverAuthorized: false,
         }),
-        "onboarding"
+        "checking-access"
     ));
 
 test("unknown access fails closed while checking", () =>
     assert.equal(
         resolveAppNavigationGate({
             authenticated: true,
-            pendingOnboarding: false,
-            accessPhase: "idle",
+            accessPhase: "checking",
             serverAuthorized: false,
         }),
         "checking-access"
@@ -40,7 +39,6 @@ test("only a ready server authorization unlocks main routes", () => {
     assert.equal(
         resolveAppNavigationGate({
             authenticated: true,
-            pendingOnboarding: false,
             accessPhase: "ready",
             serverAuthorized: true,
         }),
@@ -49,7 +47,6 @@ test("only a ready server authorization unlocks main routes", () => {
     assert.equal(
         resolveAppNavigationGate({
             authenticated: true,
-            pendingOnboarding: false,
             accessPhase: "ready",
             serverAuthorized: false,
         }),
@@ -58,7 +55,6 @@ test("only a ready server authorization unlocks main routes", () => {
     assert.equal(
         resolveAppNavigationGate({
             authenticated: true,
-            pendingOnboarding: false,
             accessPhase: "error",
             serverAuthorized: true,
         }),

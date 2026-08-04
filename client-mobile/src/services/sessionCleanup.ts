@@ -5,6 +5,7 @@ import { useActiveWorkoutDraftStore } from "../store/activeWorkoutDraftStore";
 import { useSavedPostsStore } from "../store/savedPostsStore";
 import { useWorkoutStore } from "../store/workoutStore";
 import { stopAuraReminderNotification } from "./notifications/auraReminderNotification";
+import { isSubscriptionAccessCacheKey } from "./subscriptionAccessCache";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "https://api.aurax.fit";
 const PUSH_TOKEN_KEY = "aura_expo_push_token";
@@ -81,6 +82,9 @@ export async function cleanupLocalSession(input: {
         GLOBAL_ACCOUNT_KEYS.has(key) ||
         key === PUSH_TOKEN_KEY ||
         key.startsWith("aura_steps_") ||
+        // Signing out must not leave a cached grant behind for the next account
+        // on this device, so drop every user's entry, not just this one's.
+        isSubscriptionAccessCacheKey(key) ||
         Boolean(input.userId && isUserStorageKey(key, input.userId))
     );
     if (keysToRemove.length > 0) {

@@ -12,7 +12,7 @@
     "build:prod:android": "eas build --profile production --platform android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test:steps": "node --experimental-strip-types --test src/services/health/__tests__/stepTrackingState.test.mjs src/navigation/__tests__/subscriptionGate.test.mjs"
+    "test:steps": "node --experimental-strip-types --test src/services/health/__tests__/stepTrackingState.test.mjs src/navigation/__tests__/subscriptionGate.test.mjs src/services/__tests__/subscriptionAccessCachePolicy.test.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",

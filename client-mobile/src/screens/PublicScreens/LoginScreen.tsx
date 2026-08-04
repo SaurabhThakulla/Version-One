@@ -36,19 +36,13 @@ export default function LoginScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     const accessToken = useAuthStore((state) => state.accessToken);
-    const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();
 
-    useEffect(() => {
-        if (accessToken) {
-            navigation.reset({
-                index: 0,
-                routes: [{ name: pendingSignupOnboarding ? "PreSignup" : "Main" }],
-            });
-        }
-    }, [accessToken, navigation, pendingSignupOnboarding]);
+    // Navigation after sign-in is driven by the gate in AppNavigator, which
+    // swaps the whole stack once a token exists. Resetting here would race it
+    // and could target a route the new stack does not register.
 
     useEffect(() => {
         if (googleError) setToastMsg(googleError);

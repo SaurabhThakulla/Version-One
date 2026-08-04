@@ -13,6 +13,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getAuthAccessToken, signup, sendSignupOtp } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
+import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import TopToast from "../../components/TopToast";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
@@ -39,6 +40,7 @@ export default function OtpScreen() {
     const inputRef = useRef<TextInput>(null);
 
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
+    const completeSignupOnboarding = useAuthStore((state) => state.completeSignupOnboarding);
 
     useEffect(() => {
         const id = setInterval(() => {
@@ -70,6 +72,18 @@ export default function OtpScreen() {
                 user: response.user ?? null,
                 onboardingCompleted: response.onboardingCompleted ?? false,
             });
+
+            // Onboarding ran before this account existed, so its completion
+            // could not be recorded server side at the time. Now that a token
+            // exists, sync it. Failing here must not block the signup: the
+            // plan is already stored on the device.
+            if (await getLocalOnboardingPlan()) {
+                try {
+                    await completeSignupOnboarding();
+                } catch {
+                    // Retried the next time onboarding completion is needed.
+                }
+            }
         } catch (error) {
             const message = axios.isAxiosError<{ message?: string }>(error)
                 ? error.response?.data?.message ?? "Signup failed. Please try again."

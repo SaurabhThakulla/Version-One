@@ -77,14 +77,14 @@ const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
 
 type AppNavigatorProps = {
     token: string | null;
-    pendingSignupOnboarding: boolean;
+    hasCompletedOnboarding: boolean;
     accessPhase: SubscriptionAccessPhase;
     serverAuthorized: boolean;
 };
 
 export default function AppNavigator({
     token,
-    pendingSignupOnboarding,
+    hasCompletedOnboarding,
     accessPhase,
     serverAuthorized,
 }: AppNavigatorProps) {
@@ -94,20 +94,22 @@ export default function AppNavigator({
     const overlayStackScreenOptions = getOverlayStackScreenOptions();
     const gate = resolveAppNavigationGate({
         authenticated: Boolean(token),
-        pendingOnboarding: pendingSignupOnboarding,
         accessPhase,
         serverAuthorized,
     });
+    // A first-time guest starts in onboarding, which ends at signup. Someone who
+    // already went through it lands on the landing screen so they can sign in
+    // or finish creating their account without repeating the questions.
     const initialRouteName: keyof RootStackParamList =
         gate === "guest"
-            ? "AuthLanding"
-            : gate === "onboarding"
-              ? "PreSignup"
-              : gate === "checking-access"
-                ? "SubscriptionAccessLoading"
-                : gate === "paywall"
-                  ? "SubscriptionPaywall"
-                  : "Main";
+            ? hasCompletedOnboarding
+                ? "AuthLanding"
+                : "PreSignup"
+            : gate === "checking-access"
+              ? "SubscriptionAccessLoading"
+              : gate === "paywall"
+                ? "SubscriptionPaywall"
+                : "Main";
 
     return (
         <Stack.Navigator
@@ -120,6 +122,7 @@ export default function AppNavigator({
         >
             {gate === "guest" ? (
                 <>
+                    <Stack.Screen name="PreSignup" component={ThemeAwarePreSignupScreen} options={{ sheetResizeAnimationEnabled: false }} />
                     <Stack.Screen name="AuthLanding" component={ThemeAwareAuthLandingScreen} options={{ sheetResizeAnimationEnabled: false }} />
                     <Stack.Screen name="Login" component={ThemeAwareLoginScreen} />
                     <Stack.Screen name="Signup" component={ThemeAwareSignupScreen} />
@@ -129,9 +132,6 @@ export default function AppNavigator({
                     <Stack.Screen name="ResetOtp" component={ThemeAwareResetOtpScreen} />
                     <Stack.Screen name="NewPassword" component={ThemeAwareNewPasswordScreen} />
                 </>
-            ) : null}
-            {gate === "onboarding" ? (
-                <Stack.Screen name="PreSignup" component={ThemeAwarePreSignupScreen} options={{ sheetResizeAnimationEnabled: false }} />
             ) : null}
             {gate === "checking-access" ? (
                 <Stack.Screen name="SubscriptionAccessLoading" component={ThemeAwareSubscriptionAccessLoadingScreen} options={{ headerShown: false }} />
