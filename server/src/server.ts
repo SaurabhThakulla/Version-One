@@ -119,7 +119,10 @@ app.use(globalRateLimiter);
 app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
 app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
-app.use("/admin/exercises", express.json({ limit: "25mb" }));
+// An 18mb GIF is ~25mb once base64-encoded, so the cap needs headroom above
+// that or the parser aborts mid-upload and the browser reports it as a
+// network failure rather than a 413.
+app.use("/admin/exercises", express.json({ limit: "32mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
@@ -225,6 +228,40 @@ app.get("/", (req, res) => {
 // Sentry Express error handler Ã¢â‚¬â€ must be registered AFTER all routes.
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
+
+// Body-parser failures reach here. Express' default handler answers with an
+// HTML error page, which clients surface as an unhelpful generic failure;
+// answer in the JSON shape every endpoint already uses.
+app.use((
+    error: (Error & { type?: string; status?: number; statusCode?: number }) | undefined,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+) => {
+    if (!error || res.headersSent) {
+        return next(error);
+    }
+
+    if (error.type === "entity.too.large") {
+        return res.status(413).json({
+            success: false,
+            message: "File is too large for this endpoint.",
+        });
+    }
+
+    if (error.type === "entity.parse.failed") {
+        return res.status(400).json({
+            success: false,
+            message: "Malformed request body.",
+        });
+    }
+
+    const status = error.status ?? error.statusCode ?? 500;
+    return res.status(status).json({
+        success: false,
+        message: status >= 500 ? "Something went wrong" : error.message,
+    });
+});
 
 const startServer = async () => {
     await runDatabaseMigrations();
