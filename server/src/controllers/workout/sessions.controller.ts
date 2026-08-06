@@ -5,7 +5,6 @@ import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import { processedMutations } from "../../db/mutations.schema.js";
-import { awardDailyXpReward } from "../../services/daily-xp-reward.service.js";
 import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
     exerciseMuscleTargets,
@@ -279,12 +278,6 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                         message: "Workout session was already finished",
                         session: sessionDetail ?? serializeSession(existingSession),
                         replayed: true,
-                        xpReward: {
-                            awarded: false,
-                            rewardType: "workout_session",
-                            localDate: getRequestDateKey(req.headers["x-timezone-offset"]),
-                            xpAwarded: 0,
-                        },
                     });
                 }
             }
@@ -335,12 +328,6 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 return {
                     session: lockedSession,
                     replayed: true,
-                    xpReward: {
-                        awarded: false,
-                        rewardType: "workout_session" as const,
-                        localDate: getRequestDateKey(req.headers["x-timezone-offset"]),
-                        xpAwarded: 0,
-                    },
                 };
             }
             if (!isNewMutation) {
@@ -533,13 +520,6 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                 throw new Error("Workout session is not active");
             }
 
-            const xpReward = await awardDailyXpReward(
-                tx as unknown as typeof db,
-                userId,
-                "workout_session",
-                rewardDate
-            );
-
             await syncUserDailyStreakInTransaction(
                 tx as unknown as typeof db,
                 userId,
@@ -555,18 +535,15 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
                     .where(and(eq(workoutSplits.id, split.id), eq(workoutSplits.userId, userId)));
             }
 
-            return { session, xpReward, replayed: false };
+            return { session, replayed: false };
         });
 
         const [sessionDetail] = await getSessionDetails(userId, [finishResult.session]);
 
         return res.status(200).json({
             success: true,
-            message: finishResult.xpReward.awarded
-                ? `Workout session finished. +${finishResult.xpReward.xpAwarded} Aura`
-                : "Workout session finished",
+            message: "Workout session finished",
             session: sessionDetail ?? serializeSession(finishResult.session),
-            xpReward: finishResult.xpReward,
             replayed: finishResult.replayed,
         });
     } catch (error) {

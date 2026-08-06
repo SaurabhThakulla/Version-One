@@ -1,0 +1,49 @@
+# EAS archives this repository from the workspace root. Keep generated native
+# projects and local build state out so Expo prebuild can recreate them with
+# paths that are valid inside the Linux build worker.
+
+# Version control and local agent/tooling state
+.git/
+.agents/
+.claude/
+.codex/
+artifacts/
+
+# Dependencies and package-manager caches
+node_modules/
+**/node_modules/
+.npm/
+**/.npm/
+
+# Local environment files (EAS injects the selected environment)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Expo and JavaScript build output
+client-mobile/.expo/
+client-mobile/dist/
+client-mobile/web-build/
+client-mobile/*.tsbuildinfo
+
+# Generated native projects. Custom native modules under
+# client-mobile/modules remain included.
+client-mobile/android/
+client-mobile/ios/
+
+# Server output is not needed by the mobile build.
+server/dist/
+server/coverage/
+
+# Local deployment bundles, logs, and transient files
+builds/
+aurax-server-*.tar
+aurax-server-*.tar.gz
+*.log
+*.err.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.orig.*

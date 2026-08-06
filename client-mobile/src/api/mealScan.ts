@@ -46,6 +46,8 @@ export type MealScanUsage = {
     limit: number;
     remaining: number;
     resetAt?: string;
+    // Freemium under its daily cap: watching a rewarded ad unlocks another scan.
+    canEarnWithAd?: boolean;
 };
 
 export type MealScanResponse = {

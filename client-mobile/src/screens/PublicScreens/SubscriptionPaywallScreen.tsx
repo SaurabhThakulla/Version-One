@@ -1,0 +1,422 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useMemo, useState } from "react";
+import {
+    ActivityIndicator,
+    Image,
+    ScrollView,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { getUserFriendlyApiErrorMessage } from "../../api/axios";
+import { useRevenueCat } from "../../hooks/useRevenueCat";
+import { queryClient } from "../../lib/queryClient";
+import {
+    REVENUECAT_PACKAGE_IDENTIFIERS,
+    type RevenueCatPeriod,
+    type RevenueCatTier,
+} from "../../config/revenueCat";
+import {
+    redeemAccessCodeForCurrentUser,
+    refreshSubscriptionAccess,
+} from "../../services/subscriptionAccess";
+import { useAuthStore } from "../../store/authStore";
+import { useSubscriptionAccessStore } from "../../store/subscriptionAccessStore";
+import { colors } from "../../styling/theme";
+import { styles } from "../../styling/Page/paywallStyles";
+
+const logo = require("../../../assets/logo.png");
+
+// Product-owned copy. No trial is configured on the store products yet, so this
+// wording is ahead of the store: change it here (or configure a real
+// introductory offer) rather than editing the button in place.
+const TRIAL_CTA_LABEL = "Start my 3-day free trial";
+
+const statusCopy: Record<string, string> = {
+    billing_issue:
+        "Your store could not renew the subscription. Update the payment method, then retry.",
+    grace_period:
+        "Your payment needs attention, but access remains available through the grace period.",
+    account_hold:
+        "Your subscription is on hold until the store resolves the payment issue.",
+    expired: "Your previous access has expired. Choose a plan to continue.",
+    refunded: "This purchase was refunded, so access has ended.",
+    revoked:
+        "The store revoked this purchase. Choose a plan or contact support.",
+    cancelled:
+        "Your previous subscription reached its expiry date. Choose a plan to continue.",
+};
+
+// Every line here is a real, enforced difference (meal-scan.service.ts's daily
+// limit, ProfileScreen's premium-only extended history range, and the Home
+// banner ad gating) so the paywall never promises something the app does not
+// actually do. Offline logging is universal for both tiers (useOfflineSync has
+// no tier gate), so it appears under Starter, not as a Premium differentiator.
+// Swaps with the tier toggle rather than listing both tiers at once.
+const TIER_HIGHLIGHTS: Record<RevenueCatTier, string[]> = {
+    starter: [
+        "Full app access, no locked screens",
+        "Track workouts, meals & steps",
+        "Offline logging, online or off",
+        "2 AI meal scans a day",
+    ],
+    premium: [
+        "Everything in Starter",
+        "10 AI meal scans a day",
+        "Extended progress history",
+        "Ad-free experience",
+    ],
+};
+
+export default function SubscriptionPaywallScreen() {
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    const clearAuth = useAuthStore((state) => state.clearAuth);
+    const access = useSubscriptionAccessStore((state) => state.access);
+    const accessPhase = useSubscriptionAccessStore((state) => state.phase);
+    const accessError = useSubscriptionAccessStore((state) => state.error);
+    const {
+        currentOffering,
+        purchasePlan,
+        restorePurchases,
+        presentCustomerCenter,
+        isCustomerCenterSupported,
+        hasPurchaseHistory,
+        isInitializing,
+        isPurchasing,
+        isRestoring,
+        isPresentingCustomerCenter,
+        error: revenueCatError,
+    } = useRevenueCat();
+
+    const [tier, setTier] = useState<RevenueCatTier>("premium");
+    const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
+    const [isCodeVisible, setCodeVisible] = useState(false);
+    const [code, setCode] = useState("");
+    const [isRedeeming, setRedeeming] = useState(false);
+    const [isChecking, setChecking] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+
+    const isBusy =
+        isPurchasing ||
+        isRestoring ||
+        isPresentingCustomerCenter ||
+        isRedeeming ||
+        isChecking;
+
+    // Prices come from the store via RevenueCat, never hardcoded, so they stay
+    // correct per currency and region.
+    const priceFor = useMemo(() => {
+        const packages = currentOffering?.availablePackages ?? [];
+        return (forTier: RevenueCatTier, forPeriod: RevenueCatPeriod) => {
+            const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
+            const match = packages.find((item) => item.identifier === identifier);
+            return match?.product.priceString ?? null;
+        };
+    }, [currentOffering]);
+
+    const selectedPrice = priceFor(tier, period);
+
+    const refresh = async (attempts = 1, authoritative = false) => {
+        if (!userId) return null;
+        setChecking(true);
+        try {
+            return await refreshSubscriptionAccess(userId, {
+                attempts,
+                authoritative,
+            });
+        } finally {
+            setChecking(false);
+        }
+    };
+
+    const startPurchase = async () => {
+        if (!userId || isBusy) return;
+        setMessage(null);
+        try {
+            const result = await purchasePlan(tier, period);
+            if (!result) return; // Cancelled by the user.
+            const nextAccess = await refresh(5, true);
+            if (!nextAccess?.authorized) {
+                setMessage(
+                    "The store confirmed your purchase. Access is still syncing; tap Check access in a moment."
+                );
+            }
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "The purchase could not be completed."
+            );
+        }
+    };
+
+    const restore = async () => {
+        if (!userId || isBusy) return;
+        setMessage(null);
+        try {
+            await restorePurchases();
+            const nextAccess = await refresh(5, true);
+            setMessage(
+                nextAccess?.authorized
+                    ? "Purchase restored. Opening Aurax Fit..."
+                    : "No active purchase was confirmed for this account yet."
+            );
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Purchases could not be restored."
+            );
+        }
+    };
+
+    const redeem = async () => {
+        if (!userId || isBusy) return;
+        const value = code.trim();
+        if (!value) {
+            setMessage("Enter an access code.");
+            return;
+        }
+
+        setRedeeming(true);
+        setMessage(null);
+        try {
+            const nextAccess = await redeemAccessCodeForCurrentUser(userId, value);
+            if (nextAccess?.authorized) {
+                setCode("");
+                setMessage(
+                    `${nextAccess.tier === "premium" ? "Premium" : "Starter Pack"} access granted.`
+                );
+            } else {
+                setMessage("The code did not grant active access.");
+            }
+        } catch (error) {
+            setMessage(
+                getUserFriendlyApiErrorMessage(
+                    error,
+                    "The code is invalid, expired, or unavailable."
+                )
+            );
+        } finally {
+            setRedeeming(false);
+        }
+    };
+
+    const manage = async () => {
+        if (!userId || isBusy) return;
+        setMessage(null);
+        try {
+            await presentCustomerCenter();
+            await refresh(5, true);
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Subscription management could not be opened."
+            );
+        }
+    };
+
+    const logout = async () => {
+        queryClient.clear();
+        await clearAuth();
+    };
+
+    const lifecycleMessage = access?.status
+        ? statusCopy[access.status.toLowerCase()]
+        : null;
+
+    const renderPlanCard = (cardPeriod: RevenueCatPeriod) => {
+        const isSelected = period === cardPeriod;
+        const price = priceFor(tier, cardPeriod);
+        const isYearly = cardPeriod === "yearly";
+
+        return (
+            <TouchableOpacity
+                key={cardPeriod}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
+                activeOpacity={0.88}
+                style={[styles.planCard, isSelected && styles.planCardSelected]}
+                onPress={() => setPeriod(cardPeriod)}
+            >
+                {isYearly ? (
+                    <View style={styles.planBadge}>
+                        <Text style={styles.planBadgeText}>Best value</Text>
+                    </View>
+                ) : null}
+                <Text style={[styles.planName, isSelected && styles.planNameSelected]}>
+                    {isYearly ? "Yearly" : "Monthly"}
+                </Text>
+                <Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>
+                    {price ?? "--"}
+                </Text>
+                <Text style={[styles.planNote, isSelected && styles.planNoteSelected]}>
+                    {isYearly ? "billed annually" : "billed every month"}
+                </Text>
+            </TouchableOpacity>
+        );
+    };
+
+    return (
+        <SafeAreaView style={styles.safe}>
+            <ScrollView
+                contentContainerStyle={styles.content}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+            >
+                <Image source={logo} style={styles.logo} />
+                <Text style={styles.title}>Train for real this time.</Text>
+                <Text style={styles.subtitle}>
+                    {lifecycleMessage ?? "Unlock the full Aurax Fit experience."}
+                </Text>
+
+                <View style={styles.tierToggle} accessibilityRole="tablist">
+                    {(["starter", "premium"] as RevenueCatTier[]).map((option) => (
+                        <TouchableOpacity
+                            key={option}
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: tier === option }}
+                            activeOpacity={0.88}
+                            style={[
+                                styles.tierOption,
+                                tier === option && styles.tierOptionSelected,
+                            ]}
+                            onPress={() => setTier(option)}
+                        >
+                            <Text
+                                style={[
+                                    styles.tierOptionText,
+                                    tier === option && styles.tierOptionTextSelected,
+                                ]}
+                            >
+                                {option === "starter" ? "Starter" : "Premium"}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+
+                <View style={styles.highlightList}>
+                    {TIER_HIGHLIGHTS[tier].map((item) => (
+                        <View key={item} style={styles.highlightRow}>
+                            <Ionicons
+                                name="checkmark-circle"
+                                size={16}
+                                color={colors.accent}
+                            />
+                            <Text style={styles.highlightText}>{item}</Text>
+                        </View>
+                    ))}
+                </View>
+
+                <View style={styles.planRow}>
+                    {(["monthly", "yearly"] as RevenueCatPeriod[]).map(renderPlanCard)}
+                </View>
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isBusy || isInitializing || !selectedPrice}
+                    style={[
+                        styles.primary,
+                        (isBusy || isInitializing || !selectedPrice) && styles.disabled,
+                    ]}
+                    onPress={() => void startPurchase()}
+                >
+                    {isPurchasing ? (
+                        <ActivityIndicator color={colors.onAccent} />
+                    ) : (
+                        <Text style={styles.primaryText}>{TRIAL_CTA_LABEL}</Text>
+                    )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    style={styles.linkButton}
+                    onPress={() => void restore()}
+                >
+                    <Text style={styles.footerLink}>Restore Purchase</Text>
+                </TouchableOpacity>
+
+                {isCodeVisible ? (
+                    <View style={styles.codeRow}>
+                        <TextInput
+                            accessibilityLabel="Access code"
+                            value={code}
+                            onChangeText={setCode}
+                            placeholder="ENTER CODE"
+                            placeholderTextColor={colors.textMuted}
+                            autoCapitalize="characters"
+                            autoCorrect={false}
+                            maxLength={128}
+                            autoFocus
+                            style={styles.input}
+                        />
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            disabled={isBusy || !code.trim()}
+                            style={[
+                                styles.redeem,
+                                (isBusy || !code.trim()) && styles.disabled,
+                            ]}
+                            onPress={() => void redeem()}
+                        >
+                            {isRedeeming ? (
+                                <ActivityIndicator color={colors.onAccent} />
+                            ) : (
+                                <Text style={styles.redeemText}>Apply</Text>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                ) : (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => setCodeVisible(true)}
+                    >
+                        <Text style={styles.footerLink}>Have an access code?</Text>
+                    </TouchableOpacity>
+                )}
+
+                {message || accessError || revenueCatError?.message ? (
+                    <Text accessibilityRole="alert" style={styles.message}>
+                        {message ?? accessError ?? revenueCatError?.message}
+                    </Text>
+                ) : null}
+
+                {isCustomerCenterSupported && hasPurchaseHistory ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => void manage()}
+                    >
+                        <Text style={styles.footerLink}>
+                            Manage subscription or get help
+                        </Text>
+                    </TouchableOpacity>
+                ) : null}
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isBusy}
+                    style={styles.linkButton}
+                    onPress={() => void logout()}
+                >
+                    <Text style={styles.logout}>Sign out</Text>
+                </TouchableOpacity>
+
+                {accessPhase === "error" ? (
+                    <Text style={styles.footnote}>
+                        Aurax Fit stays locked whenever the server cannot verify access.
+                        Your account data remains safe.
+                    </Text>
+                ) : null}
+            </ScrollView>
+        </SafeAreaView>
+    );
+}

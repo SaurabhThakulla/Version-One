@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "Aurax.Fit",
+    "name": "Aurax Fit",
     "slug": "aura-tracker",
-    "description": "Aurax.Fit is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
+    "description": "Aurax Fit is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.2",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "backgroundColor": "#050B17",
     "userInterfaceStyle": "dark",
@@ -20,7 +20,7 @@
       "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "Aurax.Fit uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress."
       }
     },
     "android": {
@@ -62,20 +62,20 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Aurax.Fit to access your photos."
+          "photosPermission": "Allow Aurax Fit to access your photos."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Aurax.Fit uses the camera to scan food barcodes and take photos you choose to share with workouts or add to your nutrition diary.",
+          "cameraPermission": "Aurax Fit uses the camera to scan food barcodes and take photos you choose to share with workouts or add to your nutrition diary.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "Aurax.Fit uses motion data to count your steps and show daily activity progress."
+          "motionPermission": "Aurax Fit uses motion data to count your steps and show daily activity progress."
         }
       ],
       "react-native-health-connect",
@@ -85,7 +85,9 @@
           "android": {
             "compileSdkVersion": 36,
             "targetSdkVersion": 36,
-            "minSdkVersion": 26
+            "minSdkVersion": 26,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
           }
         }
       ]

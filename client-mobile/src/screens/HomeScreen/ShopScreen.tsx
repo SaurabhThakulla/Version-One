@@ -550,7 +550,7 @@ export default function ShopScreen() {
                         <Text style={styles.title}>Rewards</Text>
                         <Text style={styles.subtitle}>
                             Earn coins from rewarded ads and redeem them inside
-                            Aurax.Fit.
+                            Aurax Fit.
                         </Text>
                     </View>
 
@@ -797,6 +797,7 @@ export default function ShopScreen() {
                 transparent
                 animationType="none"
                 statusBarTranslucent
+                navigationBarTranslucent
                 onRequestClose={closePurchaseConfirmation}
             >
                 <View style={styles.confirmModalRoot}>

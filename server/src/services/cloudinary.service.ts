@@ -5,7 +5,14 @@ type CloudinaryUploadInput = {
     mimeType?: string | undefined;
     folder: string;
     allowedMimeTypes?: string[] | undefined;
+    // Animated GIFs are an order of magnitude larger than avatars and need a
+    // longer window than the default before the upload is considered stalled.
+    timeoutMs?: number | undefined;
+    maxBytes?: number | undefined;
 };
+
+// Avatars, frames and banners are small; a stalled upload should fail fast.
+const DEFAULT_UPLOAD_TIMEOUT_MS = 15000;
 
 export class CloudinaryUploadError extends Error {
     constructor(message: string, readonly statusCode = 500) {
@@ -35,8 +42,11 @@ const normalizeImageInput = (
             throw new CloudinaryUploadError("Unsupported image type", 400);
         }
 
+        const base64 = dataUrlMatch[2] ?? "";
+
         return {
-            file: `data:${mimeType};base64,${dataUrlMatch[2]}`,
+            file: `data:${mimeType};base64,${base64}`,
+            base64,
             mimeType,
         };
     }
@@ -48,9 +58,19 @@ const normalizeImageInput = (
 
     return {
         file: `data:${mimeType};base64,${trimmed}`,
+        base64: trimmed,
         mimeType,
     };
 };
+
+// Size of the decoded binary behind a base64 payload, without allocating it.
+const decodedByteLength = (base64: string) => {
+    const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+    return Math.floor((base64.length * 3) / 4) - padding;
+};
+
+const formatMegabytes = (bytes: number) =>
+    (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "");
 
 const signParams = (params: Record<string, string>, apiSecret: string) => {
     const payload = Object.keys(params)
@@ -69,6 +89,8 @@ export const uploadImageToCloudinary = async ({
     mimeType,
     folder,
     allowedMimeTypes,
+    timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS,
+    maxBytes,
 }: CloudinaryUploadInput) => {
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
     const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
@@ -79,6 +101,17 @@ export const uploadImageToCloudinary = async ({
     }
 
     const normalized = normalizeImageInput(image, mimeType, allowedMimeTypes);
+
+    if (maxBytes) {
+        const uploadBytes = decodedByteLength(normalized.base64);
+        if (uploadBytes > maxBytes) {
+            throw new CloudinaryUploadError(
+                `File is too large (${formatMegabytes(uploadBytes)} MB). Maximum is ${formatMegabytes(maxBytes)} MB.`,
+                413
+            );
+        }
+    }
+
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const params = {
         folder,
@@ -93,14 +126,32 @@ export const uploadImageToCloudinary = async ({
     form.append("folder", folder);
     form.append("signature", signature);
 
-    const response = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        {
-            method: "POST",
-            body: form,
-            signal: AbortSignal.timeout(15000),
-        }
-    );
+    // A transport failure here (abort, reset socket, DNS) would otherwise
+    // bubble up as an opaque 500, which reads as "network failure" on the
+    // client even though the request reached us fine.
+    let response: Response;
+    try {
+        response = await fetch(
+            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+            {
+                method: "POST",
+                body: form,
+                signal: AbortSignal.timeout(timeoutMs),
+            }
+        );
+    } catch (error) {
+        const timedOut =
+            error instanceof Error &&
+            (error.name === "TimeoutError" || error.name === "AbortError");
+
+        throw new CloudinaryUploadError(
+            timedOut
+                ? "Upload to the image host timed out. Please retry, or use a smaller file."
+                : "Could not reach the image host. Please retry.",
+            504
+        );
+    }
+
     const data = (await response.json().catch(() => null)) as {
         secure_url?: string;
         public_id?: string;

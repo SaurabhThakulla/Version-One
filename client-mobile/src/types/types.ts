@@ -4,8 +4,8 @@ import { FoodDiaryMeal } from "../api/foodDiary";
 
 export type MainTabKey =
     | "Home"
-    | "Tasks"
-    | "Posts"
+    | "Workout"
+    | "Meal"
     | "Profile"
     | "Shop";
 
@@ -13,7 +13,7 @@ export type RankingPeriod = "daily" | "weekly" | "monthly";
 
 export type RootStackParamList = {
     AuthLanding: undefined;
-    PreSignup: undefined;
+    PreSignup: { adminEntry?: boolean } | undefined;
     Login: undefined;
     Signup: undefined;
     SignupOtp: { email: string; username: string; password: string };
@@ -21,13 +21,12 @@ export type RootStackParamList = {
     ForgotPassword: undefined;
     ResetOtp: { email: string };
     NewPassword: { resetToken: string; email: string };
-    WorkoutScreen: undefined;
+    SubscriptionPaywall: undefined;
+    SubscriptionAccessLoading: undefined;
     WorkoutBreakdownScreen: {
         completedSessionId?: string;
-        promptShare?: boolean;
     } | undefined;
     StepCounterScreen: undefined;
-    HydrationScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
@@ -62,7 +61,6 @@ export type RootStackParamList = {
         mealType: FoodDiaryMeal["mealType"];
         diaryDate: string;
     };
-    Tasks: undefined;
     SettingsScreen: undefined;
     UserProfile: {
         userId: string;

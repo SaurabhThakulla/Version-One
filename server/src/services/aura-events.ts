@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-import { POST_VOTE_AURA_AMOUNT, TASK_AURA_AMOUNT } from "../constants/aura.js";
+import { TASK_AURA_AMOUNT } from "../constants/aura.js";
 
 /**
  * The shared source of truth for Aura earned during a time window.
@@ -25,17 +25,6 @@ export const buildAuraEventsSql = (start: Date, end: Date) => sql`
     FROM daily_xp_rewards
     WHERE daily_xp_rewards.created_at >= ${start}
       AND daily_xp_rewards.created_at < ${end}
-
-    UNION ALL
-
-    SELECT
-        posts.user_id,
-        ${POST_VOTE_AURA_AMOUNT}::int AS amount,
-        post_votes.created_at AS occurred_at
-    FROM post_votes
-    INNER JOIN posts ON posts.id = post_votes.post_id
-    WHERE post_votes.created_at >= ${start}
-      AND post_votes.created_at < ${end}
 
     UNION ALL
 

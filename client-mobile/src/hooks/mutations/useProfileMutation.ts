@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { deletePost, editPost, PostPayload, updateWorkoutPostCaption } from "../../api/posts";
 import {
     deleteAccount,
     equipProfileBanner,
@@ -24,63 +23,14 @@ function requireToken(token: string | null) {
     return token;
 }
 
-function invalidateProfilePostData(queryClient: ReturnType<typeof useQueryClient>) {
+function invalidateProfileData(queryClient: ReturnType<typeof useQueryClient>) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.leaderboard });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
 }
 
 function invalidateProfileCustomization(queryClient: ReturnType<typeof useQueryClient>) {
-    invalidateProfilePostData(queryClient);
+    invalidateProfileData(queryClient);
     void queryClient.invalidateQueries({ queryKey: queryKeys.profileFrames });
-}
-
-export function useEditProfilePostMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: { postId: string; data: PostPayload }) {
-            return editPost(requireToken(token), payload.postId, payload.data);
-        },
-        onSuccess: function () {
-            invalidateProfilePostData(queryClient);
-        },
-    });
-}
-
-export function useEditWorkoutCaptionMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: { postId: string; caption: string }) {
-            return updateWorkoutPostCaption(requireToken(token), payload.postId, payload.caption);
-        },
-        onSuccess: function () {
-            invalidateProfilePostData(queryClient);
-        },
-    });
-}
-
-export function useDeleteProfilePostMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (postId: string) {
-            return deletePost(requireToken(token), postId);
-        },
-        onSuccess: function () {
-            invalidateProfilePostData(queryClient);
-        },
-    });
 }
 
 export function useDeleteAccountMutation() {
@@ -218,7 +168,7 @@ export function useEquipProfileBannerMutation() {
             return equipProfileBanner(requireToken(token), bannerId);
         },
         onSuccess: function () {
-            invalidateProfilePostData(queryClient);
+            invalidateProfileData(queryClient);
         },
     });
 }

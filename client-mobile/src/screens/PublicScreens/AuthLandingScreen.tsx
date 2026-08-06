@@ -57,13 +57,13 @@ export default function AuthLandingScreen() {
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
-            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+            <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
                 <View style={styles.header}>
                     <Image source={logo} style={styles.logo} />
                     <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
-                        Aurax.Fit
+                        Aurax Fit
                     </Text>
                     <Text style={styles.tagline} numberOfLines={2} ellipsizeMode="tail">
                         Your fitness & wellness companion
@@ -76,7 +76,7 @@ export default function AuthLandingScreen() {
                         Get Started
                     </Text>
                     <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
-                        Join thousands building better habits every day
+                        Join thousands training better every day
                     </Text>
 
                     {/* Social Buttons */}

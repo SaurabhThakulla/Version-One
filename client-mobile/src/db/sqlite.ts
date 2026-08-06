@@ -4,7 +4,7 @@ const DATABASE_NAME = "aurax-offline.db";
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-export type SyncQueueType = "hydration" | "food_log" | "workout_completion";
+export type SyncQueueType = "food_log" | "workout_completion";
 
 export const nowIso = () => new Date().toISOString();
 
@@ -24,20 +24,6 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             payloadJson TEXT NOT NULL,
             clientMutationId TEXT NOT NULL UNIQUE,
             synced INTEGER NOT NULL DEFAULT 0,
-            createdAt TEXT NOT NULL,
-            updatedAt TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS hydration_logs_local (
-            localLogId TEXT PRIMARY KEY NOT NULL,
-            serverLogId TEXT,
-            userId TEXT NOT NULL,
-            entryDate TEXT NOT NULL,
-            action TEXT NOT NULL,
-            intakeMl INTEGER,
-            goalMl INTEGER,
-            synced INTEGER NOT NULL DEFAULT 0,
-            clientMutationId TEXT NOT NULL UNIQUE,
             createdAt TEXT NOT NULL,
             updatedAt TEXT NOT NULL
         );
@@ -113,8 +99,6 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
 
         CREATE INDEX IF NOT EXISTS sync_queue_synced_created_idx
             ON sync_queue (synced, createdAt);
-        CREATE INDEX IF NOT EXISTS hydration_logs_user_date_synced_idx
-            ON hydration_logs_local (userId, entryDate, synced, createdAt);
         CREATE INDEX IF NOT EXISTS local_food_cache_user_name_idx
             ON local_food_cache (userId, name);
         CREATE UNIQUE INDEX IF NOT EXISTS local_food_cache_user_server_idx

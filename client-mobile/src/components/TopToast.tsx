@@ -89,7 +89,7 @@ export default function TopToast({ message, title, duration = 3000, onHide, acti
   // ── Confirmation dialog — centered card with a dimmed backdrop ──
   if (hasActions) {
     return (
-      <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => dismiss()}>
+      <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => dismiss()}>
         <Animated.View style={[styles.dialogBackdrop, { opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
           <Animated.View

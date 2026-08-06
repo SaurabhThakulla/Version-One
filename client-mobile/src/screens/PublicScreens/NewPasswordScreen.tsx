@@ -64,7 +64,7 @@ export default function NewPasswordScreen() {
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
-            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+            <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 <View style={styles.header}>
                     <TouchableOpacity

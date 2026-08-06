@@ -13,9 +13,7 @@ import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
 import { getFollowSummary } from "../services/follow.service.js";
-import { getWorkoutPostSummary } from "../services/workout-post.service.js";
 import { getProfileAuraActivity } from "../services/aura-activity.service.js";
-import { getPostCommentCountSql } from "../services/post-comments.service.js";
 import { areUsersBlocked } from "../services/user-safety.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
@@ -682,24 +680,6 @@ const handleProfileCustomizationError = (
     });
 };
 
-// Tasks completed today for a user
-async function getTasksDoneToday(userId: string) {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const result = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(tasks)
-        .where(
-            and(
-                eq(tasks.userId, userId),
-                eq(tasks.status, true),
-                gte(tasks.createdAt, todayStart)
-            )
-        );
-
-    return Number(result[0]?.count || 0);
-}
 
 // Tasks completed per day for the last 7 days
 async function getWeeklyActivity(userId: string) {
@@ -728,18 +708,6 @@ async function getWeeklyActivity(userId: string) {
 const getStreaks = (userId: string, currentDate?: string) =>
     getUserStreak(userId, currentDate);
 
-const mapProfilePost = <T extends { postType: "community" | "workout"; workoutSnapshot: unknown }>(
-    post: T
-) => {
-    const { workoutSnapshot, ...postFields } = post;
-    return {
-        ...postFields,
-        workoutSummary: post.postType === "workout"
-            ? getWorkoutPostSummary(workoutSnapshot)
-            : null,
-    };
-};
-
 export const getOwnProfilePayload = async (userId: string, dateKey: string = getTodayKey()) => {
     await syncUserMembershipRole(userId);
 
@@ -762,36 +730,15 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
     }
 
     const [
-        tasksDoneToday,
         weeklyActivity,
         streakResult,
-        userPosts,
         customization,
         details,
         followSummary,
         auraActivity,
     ] = await Promise.all([
-        getTasksDoneToday(user.id),
         getWeeklyActivity(user.id),
         getStreaks(user.id, dateKey),
-        db
-            .select({
-                id: posts.id,
-                title: posts.title,
-                description: posts.description,
-                imageUrl: posts.imageUrl,
-                postType: posts.postType,
-                workoutSnapshot: posts.workoutSnapshot,
-                votes: posts.votes,
-                commentsCount: getPostCommentCountSql(),
-                createdAt: posts.createdAt,
-                updatedAt: posts.updatedAt,
-            })
-            .from(posts)
-            .where(eq(posts.userId, user.id))
-            .orderBy(desc(posts.createdAt))
-            .limit(10)
-            .then((rows) => rows.map(mapProfilePost)),
         getProfileCustomization(user.id),
         getPublicProfileDetails(user.id, dateKey),
         getFollowSummary(user.id, user.id),
@@ -815,14 +762,12 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         level: user.level,
         isPrivate: user.isPrivate,
         xpForNextLevel,
-        tasksDoneToday,
         currentStreak: streakResult.currentStreak,
         longestStreak: streakResult.longestStreak,
         streakResetsRemaining: streakResult.resetsRemaining,
         streakResetDate: streakResult.resetDate,
         weeklyActivity,
         auraActivity,
-        posts: userPosts,
         ...followSummary,
         ...details,
     };
@@ -997,8 +942,7 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
     }
 });
 
-// Toggle account privacy. Detailed stats stay private; posts are additionally
-// visible to users whom the private account follows.
+// Toggle account privacy. A private account keeps its detailed stats hidden.
 ProfileRouter.patch("/me/privacy", async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
@@ -1166,41 +1110,11 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
 
         // Private and not the owner → return the limited view only
         if (user.isPrivate && !isOwnProfile && viewerRole !== "admin") {
-            const [authorFollowsViewer] = await db
-                .select({ followerId: userFollows.followerId })
-                .from(userFollows)
-                .where(and(
-                    eq(userFollows.followerId, user.id),
-                    eq(userFollows.followingId, viewerId)
-                ))
-                .limit(1);
-            const visiblePosts = authorFollowsViewer
-                ? await db
-                    .select({
-                        id: posts.id,
-                        title: posts.title,
-                        description: posts.description,
-                        imageUrl: posts.imageUrl,
-                        postType: posts.postType,
-                        workoutSnapshot: posts.workoutSnapshot,
-                        votes: posts.votes,
-                        commentsCount: getPostCommentCountSql(),
-                        createdAt: posts.createdAt,
-                        updatedAt: posts.updatedAt,
-                    })
-                    .from(posts)
-                    .where(eq(posts.userId, user.id))
-                    .orderBy(desc(posts.createdAt))
-                    .limit(10)
-                    .then((rows) => rows.map(mapProfilePost))
-                : [];
             return res.status(200).json({
                 success: true,
                 profile: {
                     ...baseProfile,
                     isAccessible: false,
-                    postsAccessible: Boolean(authorFollowsViewer),
-                    posts: visiblePosts,
                 },
             });
         }
@@ -1209,29 +1123,10 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         const xpForNextLevel = user.level * 100;
         // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
         const dietDateKey = profileDateKey;
-        const [tasksDoneToday, auraActivity, userPosts, details] = await Promise.all([
-            getTasksDoneToday(user.id),
+        const [auraActivity, details] = await Promise.all([
             // Other-user profiles expose the same rolling weekly Aura graph as
             // the owner profile, without querying longer premium history.
             getProfileAuraActivity(user.id, false),
-            db
-                .select({
-                    id: posts.id,
-                    title: posts.title,
-                    description: posts.description,
-                    imageUrl: posts.imageUrl,
-                    postType: posts.postType,
-                    workoutSnapshot: posts.workoutSnapshot,
-                    votes: posts.votes,
-                    commentsCount: getPostCommentCountSql(),
-                    createdAt: posts.createdAt,
-                    updatedAt: posts.updatedAt,
-                })
-                .from(posts)
-                .where(eq(posts.userId, user.id))
-                .orderBy(desc(posts.createdAt))
-                .limit(10)
-                .then((rows) => rows.map(mapProfilePost)),
             canViewDetails ? getPublicProfileDetails(user.id, dietDateKey) : Promise.resolve(null),
         ]);
 
@@ -1240,15 +1135,12 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
             profile: {
                 ...baseProfile,
                 isAccessible: true,
-                postsAccessible: true,
                 xp: user.xp,
                 xpForNextLevel,
                 longestStreak,
                 streakResetsRemaining: resetsRemaining,
                 streakResetDate: resetDate,
-                tasksDoneToday,
                 auraActivity,
-                posts: userPosts,
                 detailsUnlocked: canViewDetails,
                 detailsLockReason,
                 viewerIsPremium,

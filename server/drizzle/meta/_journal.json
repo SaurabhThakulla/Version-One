@@ -456,6 +456,55 @@
       "when": 1784657828666,
       "tag": "0064_enable_new_community_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1785600258520,
+      "tag": "0065_bitter_shinobi_shaw",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1785605448806,
+      "tag": "0066_luxuriant_bushwacker",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1785693354157,
+      "tag": "0067_revenuecat_launch_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1785703580997,
+      "tag": "0068_old_wiccan",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1785741812587,
+      "tag": "0069_subscription_tables_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1785763157166,
+      "tag": "0070_sour_caretaker",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1785862167485,
+      "tag": "0071_simple_agent_zero",
+      "breakpoints": true
     }
   ]
 }

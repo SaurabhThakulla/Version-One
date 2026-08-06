@@ -1,32 +1,54 @@
-# Dependencies and local tooling
-node_modules/
-.expo/
-dist/
-web-build/
+# EAS commands run from this app directory, but monorepo archives start at the
+# Git root. Keep both anchors so this remains correct across EAS CLI versions.
 
-# Local environment files
-.env
-.env.*
-.env*.local
-!.env.example
+# Version control and local tooling
+/.git/
+/.agents/
+/.claude/
+/.codex/
+/artifacts/
 
-# Android local build/cache output
-android/.gradle/
-android/.kotlin/
-android/build/
-android/app/build/
-android/local.properties
-android/*.hprof
-android/hs_err_pid*.log
-android/replay_pid*.log
+# Dependencies and package-manager caches
+/node_modules/
+/client-mobile/node_modules/
+**/node_modules/
+/.npm/
+**/.npm/
 
-# iOS local build/cache output
-ios/Pods/
-ios/build/
+# Local environment files (the selected EAS environment is injected remotely)
+/.env
+/.env.*
+/**/.env
+/**/.env.*
+!/**/.env.example
+
+# Expo and JavaScript output
+/.expo/
+/dist/
+/web-build/
+/client-mobile/.expo/
+/client-mobile/dist/
+/client-mobile/web-build/
+*.tsbuildinfo
+
+# Generated native projects. EAS prebuild recreates these on Linux. These
+# anchored rules do not exclude client-mobile/modules/step-tracking/android.
+/android/
+/ios/
+/client-mobile/android/
+/client-mobile/ios/
+
+# Other generated output and local deployment bundles
+/builds/
+/server/dist/
+/server/coverage/
+aurax-server-*.tar
+aurax-server-*.tar.gz
 
 # Logs and transient files
 npm-debug.*
 yarn-debug.*
 yarn-error.*
-*.tsbuildinfo
+*.log
+*.err.log
 *.orig.*

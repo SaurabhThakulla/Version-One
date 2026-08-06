@@ -38,14 +38,12 @@ const importantReadDefaults = {
     gcTime: IMPORTANT_READ_GC_TIME,
 };
 
-// setQueryDefaults matches partially, so a root key (e.g. ["tasks"], ["workouts"],
+// setQueryDefaults matches partially, so a root key (e.g. ["workouts"],
 // ["food-diary"]) already covers its nested keys. Only list roots plus the
 // separately-prefixed food-diary keys that aren't nested under ["food-diary"].
 [
     queryKeys.home.all,
-    queryKeys.hydration.all,
     queryKeys.profile,
-    queryKeys.tasks.all,
     queryKeys.foodDiary.all,
     queryKeys.foodDiary.customMeals,
     queryKeys.foodDiary.myFoods,

@@ -1,16 +1,5 @@
 import api from "./axios";
 
-export type HomeTaskSummary = {
-    total: number;
-    completed: number;
-};
-
-export type HomeHydrationSummary = {
-    intakeMl: number;
-    goalMl: number;
-    progressPercent: number;
-};
-
 export type HomeNutritionSummary = {
     caloriesConsumed: number;
     calorieGoal: number;
@@ -26,8 +15,6 @@ export type HomeSummaryResponse = {
     success: boolean;
     message: string;
     date: string;
-    tasks?: HomeTaskSummary;
-    hydration?: HomeHydrationSummary;
     nutrition?: HomeNutritionSummary;
 };
 

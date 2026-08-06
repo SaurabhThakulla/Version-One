@@ -78,7 +78,7 @@ export default function SignupDetailsScreen() {
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
-            <StatusBar barStyle="light-content" backgroundColor={BRAND_TEAL} />
+            <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
                 <View style={styles.header}>
@@ -92,7 +92,7 @@ export default function SignupDetailsScreen() {
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
                         <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
-                            Aurax.Fit
+                            Aurax Fit
                         </Text>
                     </View>
                 </View>

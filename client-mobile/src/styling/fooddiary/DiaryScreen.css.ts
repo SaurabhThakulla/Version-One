@@ -32,8 +32,9 @@ export default createThemedStyles((colors) => {
         paddingHorizontal: 8,
     },
 
+    // Clears the bottom navbar, which floats over the tab screens.
     scrollContent: {
-        paddingBottom: 28,
+        paddingBottom: 140,
     },
 
     header: {
@@ -465,6 +466,10 @@ export default createThemedStyles((colors) => {
         borderColor: diaryColors.actionBorder,
     },
 
+    mealNavigateButtonOpen: {
+        transform: [{ rotate: "45deg" }],
+    },
+
     foodList: {
         marginTop: 8,
     },
@@ -559,6 +564,113 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.labelStrong,
         fontSize: 11,
         lineHeight: 14,
+    },
+
+    // Sits in the meal card in place of the "Add food" box, so logging reads as
+    // a chat line inside the card rather than a sheet over the screen.
+    composerBlock: {
+        marginTop: 7,
+        gap: 7,
+    },
+
+    // The empty meal card has no padding of its own, so the composer carries it.
+    composerBlockStandalone: {
+        marginTop: 0,
+        marginHorizontal: 11,
+        marginBottom: 11,
+    },
+
+    composerHintRow: {
+        minHeight: 22,
+        paddingLeft: 3,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+
+    composerHint: {
+        flex: 1,
+        minWidth: 0,
+        color: diaryColors.muted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 13,
+    },
+
+    // Daily AI text-scan quota, shown under the input once known.
+    composerUsageHint: {
+        marginTop: 6,
+        paddingLeft: 3,
+        color: diaryColors.faint,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 13,
+    },
+
+    // A recessed well rather than a raised chip, so it reads as somewhere to
+    // type inside the card.
+    foodComposer: {
+        borderRadius: 13,
+        paddingLeft: 12,
+        paddingRight: 5,
+        paddingVertical: 5,
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: 8,
+        backgroundColor: diaryColors.background,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
+    foodComposerInput: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 32,
+        maxHeight: 88,
+        paddingTop: 7,
+        paddingBottom: 7,
+        color: diaryColors.text,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 17,
+        textAlignVertical: "top",
+    },
+
+    composerManualBtn: {
+        height: 22,
+        paddingHorizontal: 8,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: diaryColors.mutedBg,
+    },
+
+    composerManualText: {
+        color: diaryColors.muted,
+        fontFamily: fonts.label,
+        fontSize: 10,
+        lineHeight: 13,
+    },
+
+    composerSendBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+        shadowColor: colors.accent,
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.28,
+        shadowRadius: 6,
+        elevation: 3,
+    },
+
+    // Dropping the accent entirely reads better than a washed-out fill.
+    composerSendBtnDisabled: {
+        backgroundColor: diaryColors.mutedBg,
+        shadowOpacity: 0,
+        elevation: 0,
     },
 
     loadingCard: {

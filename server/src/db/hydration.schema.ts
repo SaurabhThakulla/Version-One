@@ -1,3 +1,6 @@
+// The hydration feature was removed from the app. This table definition is
+// retained so drizzle-kit does not generate a DROP for it and existing
+// water_hydration rows survive. Nothing reads or writes it at runtime.
 import { integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { users } from "./schema.js";

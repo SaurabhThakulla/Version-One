@@ -1,5 +1,4 @@
 import api from "./axios";
-import type { Hydration } from "./hydration";
 import type { NutritionSummaryResponse } from "./foodDiary";
 import type { Profile } from "./profile";
 import type { DailyXpReward } from "./xp";
@@ -16,7 +15,6 @@ export type StartupSyncResponse = {
     dailyTasksReset: boolean;
     xpReward?: DailyXpReward;
     profile?: Profile;
-    hydration?: Hydration;
     nutritionSummary?: NutritionSummaryResponse;
     taskSummary?: StartupTaskSummary;
 };

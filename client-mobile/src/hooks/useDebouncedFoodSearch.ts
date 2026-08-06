@@ -8,7 +8,6 @@ import {
     searchLocalFoodCache,
 } from "../db/offlineFood";
 import { useAuthStore } from "../store/authStore";
-import { useAdEligibility } from "./useAdEligibility";
 
 type UseDebouncedFoodSearchOptions = {
     enabled?: boolean;
@@ -27,7 +26,6 @@ export function useDebouncedFoodSearch(
     } = options;
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
-    const { isFreeUser, isPremiumUser, isRoleLoading } = useAdEligibility();
     const isFocused = useIsFocused();
     const normalizedQuery = query.trim();
     const queryRef = useRef(normalizedQuery);
@@ -37,7 +35,9 @@ export function useDebouncedFoodSearch(
     const [isDebouncing, setIsDebouncing] = useState(false);
     const [isBackendFetching, setIsBackendFetching] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const canUseOffline = Boolean(isPremiumUser && userId);
+    // Searching the local food cache while offline is available to every
+    // signed-in user; this only stays false before the auth store hydrates.
+    const canUseOffline = Boolean(userId);
 
     useEffect(() => {
         queryRef.current = normalizedQuery;
@@ -162,8 +162,8 @@ export function useDebouncedFoodSearch(
         () => mergeFoodSearchResults(cachedFoods, backendFoods),
         [backendFoods, cachedFoods]
     );
-    const offlineMessage = !isOnline && isFreeUser && !isRoleLoading
-        ? "Offline mode is available with a coin pass"
+    const offlineMessage = !isOnline && !canUseOffline
+        ? "Sign in to search offline"
         : null;
 
     return {

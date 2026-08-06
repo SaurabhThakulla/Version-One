@@ -4,10 +4,6 @@ import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import {
-    awardDailyXpReward,
-    formatXpRewardMessage,
-} from "../../services/daily-xp-reward.service.js";
-import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
     lookupFoodByBarcode,
@@ -145,18 +141,11 @@ searchAddFoodRouter.post("/diary/add-selected", async (req: Request, res: Respon
 
         const parsed = addSelectedSchema.parse(req.body);
         const result = await addSelectedFoodToDiary(userId, parsed);
-        const xpReward = await awardDailyXpReward(
-            db,
-            userId,
-            "meal_log",
-            getRequestDateKey(req.headers["x-timezone-offset"])
-        );
 
         return res.status(201).json({
             success: true,
-            message: formatXpRewardMessage("Selected food added to diary", xpReward),
+            message: "Selected food added to diary",
             data: result,
-            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {
@@ -191,21 +180,14 @@ searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response
             ...parsed,
             diaryDate,
         });
-        const xpReward = await awardDailyXpReward(
-            db,
-            userId,
-            "meal_log",
-            getRequestDateKey(req.headers["x-timezone-offset"])
-        );
         const message = result.source === "open_food_facts"
             ? "Open Food Facts product saved and added to diary"
             : "Stored food added to diary";
 
         return res.status(201).json({
             success: true,
-            message: formatXpRewardMessage(message, xpReward),
+            message,
             data: result,
-            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {

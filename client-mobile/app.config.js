@@ -92,6 +92,11 @@ const ensureHealthConnectRationaleActivity = (manifest) => {
         return;
     }
 
+    // Google Play may temporarily background the app while the customer
+    // verifies a payment. RevenueCat requires standard or singleTop here so
+    // Android can resume the same purchase flow instead of cancelling it.
+    mainActivity.$['android:launchMode'] = 'singleTop';
+
     mainActivity["intent-filter"] = (
         mainActivity["intent-filter"] ?? []
     ).filter((intentFilter) => !isHealthConnectRationaleFilter(intentFilter));
@@ -163,6 +168,7 @@ const withHealthConnectManifest = (config) =>
     withAndroidManifest(config, (config) => {
         const manifest = config.modResults.manifest;
 
+        ensureUsesPermission(manifest, 'com.android.vending.BILLING');
         ensureUsesPermission(manifest, "android.permission.ACTIVITY_RECOGNITION");
         ensureUsesPermission(manifest, "com.google.android.gms.permission.AD_ID");
         ensureUsesPermission(manifest, "android.permission.health.READ_STEPS");
@@ -255,6 +261,43 @@ const iosAppId = resolveAdMobAppId(
     isProductionBuild && (!buildPlatform || buildPlatform === "ios")
 );
 
+const validateRevenueCatProductionKey = (name, expectedPrefix, required) => {
+    if (!required) {
+        return;
+    }
+
+    const value = process.env[name]?.trim() ?? '';
+
+    if (!value || value.includes('REPLACE_ME')) {
+        throw new Error(
+            name + ' must be set to a real RevenueCat public SDK key for production builds.'
+        );
+    }
+
+    if (value.startsWith('test_')) {
+        throw new Error(
+            name + ' cannot use a RevenueCat Test Store key in production.'
+        );
+    }
+
+    if (!value.startsWith(expectedPrefix)) {
+        throw new Error(
+            name + ' must start with ' + expectedPrefix + ' for this platform.'
+        );
+    }
+};
+
+validateRevenueCatProductionKey(
+    'EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY',
+    'goog_',
+    isProductionBuild && (!buildPlatform || buildPlatform === 'android')
+);
+validateRevenueCatProductionKey(
+    'EXPO_PUBLIC_REVENUECAT_IOS_API_KEY',
+    'appl_',
+    isProductionBuild && (!buildPlatform || buildPlatform === 'ios')
+);
+
 const googleIosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
 const googleSignInPlugin = googleIosUrlScheme
     ? [
@@ -264,6 +307,15 @@ const googleSignInPlugin = googleIosUrlScheme
     : "@react-native-google-signin/google-signin";
 
 if (isProductionBuild) {
+    const appEnvironment =
+        process.env.EXPO_PUBLIC_APP_ENV?.trim().toLowerCase() ?? '';
+
+    if (appEnvironment !== 'production') {
+        throw new Error(
+            'EXPO_PUBLIC_APP_ENV must be production for production EAS profiles.'
+        );
+    }
+
     const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? "";
 
     if (!googleWebClientId.endsWith(".apps.googleusercontent.com")) {
@@ -292,7 +344,31 @@ module.exports = ({ config }) => {
         return name !== "react-native-google-mobile-ads" && name !== "react-native-health-connect";
     });
 
-    const resolvedPlugins = [...plugins];
+    const resolvedPlugins = plugins.map((plugin) => {
+        const name = Array.isArray(plugin) ? plugin[0] : plugin;
+
+        if (name !== 'expo-build-properties') {
+            return plugin;
+        }
+
+        const options =
+            Array.isArray(plugin) &&
+            plugin[1] &&
+            typeof plugin[1] === 'object'
+                ? plugin[1]
+                : {};
+
+        return [
+            'expo-build-properties',
+            {
+                ...options,
+                ios: {
+                    ...(options.ios ?? {}),
+                    deploymentTarget: '15.1',
+                },
+            },
+        ];
+    });
 
     if (androidAppId || iosAppId) {
         resolvedPlugins.push([
