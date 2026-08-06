@@ -1,5 +1,6 @@
+import React from "react";
 import { Text, View } from "react-native";
-import Svg, { Circle, Line, Polyline } from "react-native-svg";
+import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 
 import type { AuraActivityPoint } from "../../api/profile";
 import { createThemedStyles, getColors, fonts } from "../../styling/theme";
@@ -11,41 +12,95 @@ type Props = {
 
 const VIEWBOX_WIDTH = 320;
 const VIEWBOX_HEIGHT = 142;
-const HORIZONTAL_PADDING = 12;
-const VERTICAL_PADDING = 12;
+// Room on the left for the Y-axis value labels, matching the step chart.
+const LEFT_PADDING = 28;
+const RIGHT_PADDING = 12;
+const VERTICAL_PADDING = 14;
+const TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
+
+// The x-labels sit in a plain RN row under the SVG; inset it to the same
+// proportions as the graph area so the labels line up with the points.
+const LEFT_INSET_PERCENT = `${(LEFT_PADDING / VIEWBOX_WIDTH) * 100}%`;
+const RIGHT_INSET_PERCENT = `${(RIGHT_PADDING / VIEWBOX_WIDTH) * 100}%`;
+
+// Compact so the axis and up to 12 points (yearly) read cleanly: 1200 -> "1.2k".
+const formatAxisValue = (value: number) => {
+    const rounded = Math.max(0, Math.round(value));
+    if (rounded < 1000) {
+        return String(rounded);
+    }
+    const thousands = rounded / 1000;
+    const label = thousands >= 10 || Number.isInteger(thousands)
+        ? Math.round(thousands).toString()
+        : thousands.toFixed(1);
+    return `${label}k`;
+};
+
+// Rounds the axis maximum up to a clean value (1, 2, 2.5, 5, 10 x a power of
+// ten) so the gridline labels are tidy - same approach as the step chart.
+const niceCeiling = (value: number) => {
+    const safe = Math.max(1, Math.ceil(value));
+    const magnitude = 10 ** Math.floor(Math.log10(safe));
+    const normalized = safe / magnitude;
+    const niceNormalized =
+        normalized <= 1 ? 1
+            : normalized <= 2 ? 2
+                : normalized <= 2.5 ? 2.5
+                    : normalized <= 5 ? 5
+                        : 10;
+    return niceNormalized * magnitude;
+};
 
 export default function AuraEarnedLineChart({ points }: Props) {
     const colorScheme = useThemeStore((state) => state.scheme);
     const palette = getColors(colorScheme);
-    const highestAura = Math.max(...points.map((point) => point.aura), 1);
-    const graphWidth = VIEWBOX_WIDTH - HORIZONTAL_PADDING * 2;
+    const highestAura = Math.max(...points.map((point) => point.aura), 0);
+    // Pad the peak a little so the top point sits under the max gridline.
+    const chartMax = niceCeiling(highestAura * 1.15);
+    const graphWidth = VIEWBOX_WIDTH - LEFT_PADDING - RIGHT_PADDING;
     const graphHeight = VIEWBOX_HEIGHT - VERTICAL_PADDING * 2;
     const xStep = points.length > 1 ? graphWidth / (points.length - 1) : 0;
     const coordinates = points.map((point, index) => ({
-        x: HORIZONTAL_PADDING + xStep * index,
-        y: VERTICAL_PADDING + graphHeight - (point.aura / highestAura) * graphHeight,
+        x: points.length === 1
+            ? LEFT_PADDING + graphWidth / 2
+            : LEFT_PADDING + xStep * index,
+        y: VERTICAL_PADDING + (1 - point.aura / chartMax) * graphHeight,
     }));
     const polylinePoints = coordinates.map(({ x, y }) => `${x},${y}`).join(" ");
 
     return (
-        <View accessibilityRole="image" accessibilityLabel="Aura earned line graph">
+        <View accessibilityRole="image" accessibilityLabel="Aura earned per day">
             <Svg
                 width="100%"
                 height={VIEWBOX_HEIGHT}
                 viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
             >
-                {[0, 0.5, 1].map((position) => {
-                    const y = VERTICAL_PADDING + graphHeight * position;
+                {TICK_RATIOS.map((ratio) => {
+                    const y = VERTICAL_PADDING + ratio * graphHeight;
+                    const tickValue = chartMax * (1 - ratio);
+
                     return (
-                        <Line
-                            key={position}
-                            x1={HORIZONTAL_PADDING}
-                            x2={VIEWBOX_WIDTH - HORIZONTAL_PADDING}
-                            y1={y}
-                            y2={y}
-                            stroke={palette.borderSoft}
-                            strokeWidth={1}
-                        />
+                        <React.Fragment key={ratio}>
+                            <SvgText
+                                x={LEFT_PADDING - 8}
+                                y={y + 4}
+                                fill={palette.textTertiary}
+                                fontFamily={fonts.labelStrong}
+                                fontSize={9}
+                                textAnchor="end"
+                            >
+                                {formatAxisValue(tickValue)}
+                            </SvgText>
+                            <Line
+                                x1={LEFT_PADDING}
+                                x2={VIEWBOX_WIDTH - RIGHT_PADDING}
+                                y1={y}
+                                y2={y}
+                                stroke={palette.borderSoft}
+                                strokeWidth={1}
+                                strokeDasharray={ratio === 1 ? undefined : "4 6"}
+                            />
+                        </React.Fragment>
                     );
                 })}
                 <Polyline
@@ -88,6 +143,8 @@ const styles = createThemedStyles((colors) => ({
     labelsRow: {
         flexDirection: "row",
         alignItems: "center",
+        paddingLeft: LEFT_INSET_PERCENT,
+        paddingRight: RIGHT_INSET_PERCENT,
     },
     label: {
         flex: 1,

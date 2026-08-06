@@ -10,7 +10,7 @@ export const servingUnit = pgEnum("serving_unit", ["g", "kg", "oz", "lb", "ml", 
 export const foodCategory = pgEnum("food_category", ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]);
 export const mealType = pgEnum("meal_type", ["breakfast","lunch","dinner","snack",]);
 export const mealScanStatus = pgEnum("meal_scan_status", ["pending", "success", "failed"]);
-export const mealScanProvider = pgEnum("meal_scan_provider", ["gemini", "groq"]);
+export const mealScanProvider = pgEnum("meal_scan_provider", ["gemini", "groq", "openrouter"]);
 type Nutrients = {
     macro: {
         calories: number;
@@ -201,4 +201,19 @@ export const mealScans = pgTable("meal_scans", {
 }, (t) => [
     index("mealscans_userid_idx").on(t.userId),
     index("mealscans_userid_createdat_idx").on(t.userId, t.createdAt),
+]);
+
+// One row per successful text food scan ("1 roti wheat" -> nutrition). Its only
+// job is to enforce a per-user daily cap separate from photo meal scans, so it
+// stays deliberately minimal. Applied via a manual migration (see
+// migrations-manual), not the auto-migrator, to match the deployment workflow.
+export const aiTextScans = pgTable("ai_text_scans", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    // timestamptz so the per-UTC-day count is correct no matter the database
+    // session timezone (a plain `timestamp` stores local wall-clock, which
+    // silently breaks the daily window when the DB runs in a non-UTC zone).
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+    index("ai_text_scans_userid_createdat_idx").on(t.userId, t.createdAt),
 ]);

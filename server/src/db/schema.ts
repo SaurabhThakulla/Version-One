@@ -32,6 +32,7 @@ export const reportReason = pgEnum("report_reason", [
     "other",
 ]);
 export const reportStatus = pgEnum("report_status", ["pending", "reviewing", "resolved", "dismissed"]);
+export const appPlatform = pgEnum("app_platform", ["ios", "android"]);
 
 export const users = pgTable("users", {
         id: uuid("id").primaryKey().defaultRandom(),
@@ -439,6 +440,19 @@ export const contentReports = pgTable(
         ),
     ]
 );
+
+// Force-update gate: one row per platform. The mobile app is blocked from
+// launching whenever its bundled version is below minimumVersion. Deliberately
+// minimal - just what the block screen needs - so it can be edited via the
+// admin API without a server redeploy, which is the entire point of the
+// feature (ship a hard-blocking version bump without waiting on a new build).
+export const appVersionRequirements = pgTable("app_version_requirements", {
+    platform: appPlatform("platform").primaryKey(),
+    minimumVersion: text("minimum_version").notNull(),
+    updateUrl: text("update_url"),
+    message: text("message"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export * from "./workout.schema.js";
 export * from "./hydration.schema.js";

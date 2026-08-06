@@ -44,6 +44,7 @@ import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryM
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
+import { getUsageResetLabel } from "../../utils/usageReset";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     colors,
@@ -147,56 +148,8 @@ const TAG_POSITIONS = [
     { bottom: 48, left: -10 },
 ] as const;
 
-const getNextLocalMidnight = () => {
-    const resetDate = new Date();
-    resetDate.setHours(24, 0, 0, 0);
-    return resetDate;
-};
-
-const getResetDate = (resetAt?: string) => {
-    if (resetAt) {
-        const resetDate = new Date(resetAt);
-        if (Number.isFinite(resetDate.getTime()) && resetDate.getTime() > Date.now()) {
-            return resetDate;
-        }
-    }
-
-    return getNextLocalMidnight();
-};
-
-const formatResetCountdown = (resetDate: Date) => {
-    const diffMs = Math.max(0, resetDate.getTime() - Date.now());
-    const totalMinutes = Math.max(1, Math.ceil(diffMs / 60000));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-
-    if (hours >= 24) {
-        const days = Math.floor(hours / 24);
-        const remainingHours = hours % 24;
-        return remainingHours > 0 ? `${days}d ${remainingHours}h left` : `${days}d left`;
-    }
-
-    if (hours > 0) {
-        return minutes > 0 ? `${hours}h ${minutes}m left` : `${hours}h left`;
-    }
-
-    return `${totalMinutes}m left`;
-};
-
-const formatResetTime = (resetDate: Date) =>
-    resetDate.toLocaleTimeString(undefined, {
-        hour: "numeric",
-        minute: "2-digit",
-    });
-
-const getUsageLabel = (usage: MealScanUsage | null) => {
-    if (!usage) return "";
-
-    const resetDate = getResetDate(usage.resetAt);
-    const resetLabel = `Resets at ${formatResetTime(resetDate)} - ${formatResetCountdown(resetDate)}`;
-
-    return ` - ${usage.remaining} scans left today - ${resetLabel}`;
-};
+const getUsageLabel = (usage: MealScanUsage | null) =>
+    usage ? ` - ${getUsageResetLabel(usage, "scan")}` : "";
 
 // A scan only counts as usable food when at least one item carries macros; the
 // backend returns a single zeroed "unknown" item when no food is recognised.

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Modal, TextInput } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
@@ -207,26 +207,14 @@ export default function WorkoutScreen() {
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
-    const [search, setSearch] = useState("");
-    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("plans");
+    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("templates");
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
-    const visibleSplits = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        const savedSplits = splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION);
-        return query
-            ? savedSplits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
-            : savedSplits;
-    }, [search, splits]);
-    const visibleTemplates = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        return query
-            ? WORKOUT_PLAN_TEMPLATES.filter((template) =>
-                `${template.title} ${template.description} ${template.level}`.toLowerCase().includes(query)
-            )
-            : WORKOUT_PLAN_TEMPLATES;
-    }, [search]);
+    const savedSplits = useMemo(
+        () => splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION),
+        [splits]
+    );
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
     useRefreshOnFocus(historyQuery.refetch, Boolean(token));
@@ -517,18 +505,6 @@ export default function WorkoutScreen() {
                     </View>
                 </View>
 
-                <View style={styles.searchBar}>
-                    <Ionicons name="search-outline" size={24} color={colors.textTertiary} />
-                    <TextInput
-                        value={search}
-                        onChangeText={setSearch}
-                        placeholder="Search workouts..."
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.searchInput}
-                        maxFontSizeMultiplier={1.2}
-                        numberOfLines={1}
-                    />
-                </View>
                 <View style={styles.tabBar}>
                     {(["plans", "templates", "breakdown"] as const).map((tab) => (
                         <TouchableOpacity
@@ -575,7 +551,7 @@ export default function WorkoutScreen() {
                 </View>}
                 {activeTab === "templates" ? (
                     <View style={styles.templateList}>
-                        {visibleTemplates.map((template) => {
+                        {WORKOUT_PLAN_TEMPLATES.map((template) => {
                             const isInstalling = installingTemplateId === template.id;
                             const totalSets = template.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 
@@ -619,9 +595,6 @@ export default function WorkoutScreen() {
                                 </View>
                             );
                         })}
-                        {visibleTemplates.length === 0 && (
-                            <Text style={styles.errorText}>No workout templates match your search.</Text>
-                        )}
                     </View>
                 ) : loading ? (
                     <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
@@ -659,7 +632,7 @@ export default function WorkoutScreen() {
                     </View>
                 ) : (
                     <View style={styles.routineList}>
-                        {visibleSplits.map((split) => {
+                        {savedSplits.map((split) => {
                             const exerciseCount = split.exercises.length;
                             const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
                             const exerciseLabel = exerciseCount === 1 ? "exercise" : "exercises";

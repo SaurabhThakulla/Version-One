@@ -24,6 +24,8 @@ import {
 import TopToast from "./src/components/TopToast";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
+import ForceUpdateScreen from "./src/screens/PublicScreens/ForceUpdateScreen";
+import { useAppVersionGate } from "./src/hooks/useAppVersionGate";
 import ActiveWorkoutBubble from "./src/components/ActiveWorkoutBubble";
 import { useAuthStore } from "./src/store/authStore";
 import { useActiveWorkoutDraftStore } from "./src/store/activeWorkoutDraftStore";
@@ -87,6 +89,7 @@ function AppContent() {
     DMSans_600SemiBold,
     DMSans_700Bold,
   });
+  const appVersionGate = useAppVersionGate();
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [startupDateKey, setStartupDateKey] = useState(getLocalDateKey);
@@ -397,6 +400,7 @@ function AppContent() {
   ]);
 
   if (
+    appVersionGate.status === "checking" ||
     !isReady ||
     !isHydrated ||
     !isThemeHydrated ||
@@ -406,6 +410,17 @@ function AppContent() {
     return (
       <View style={{ flex: 1 }}>
         <SplashScreen />
+      </View>
+    );
+  }
+
+  // Rendered instead of the entire app tree - not a Stack.Screen inside
+  // AppNavigator - so a blocked launch can never reach auth, the paywall, or
+  // any real screen underneath it.
+  if (appVersionGate.status === "blocked") {
+    return (
+      <View style={{ flex: 1 }}>
+        <ForceUpdateScreen result={appVersionGate.result} />
       </View>
     );
   }

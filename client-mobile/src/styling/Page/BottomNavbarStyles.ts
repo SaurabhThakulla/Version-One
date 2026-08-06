@@ -67,7 +67,7 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
+        backgroundColor: "transparent",
     },
 
     // Unread dot over a tab icon. The card-coloured ring keeps it readable

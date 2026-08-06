@@ -31,6 +31,7 @@ import {
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
+import { convertMassToGrams } from "./serving-options.js";
 import { getRequestDateKey } from "../../utils/task-security.js";
 import { GLOBAL_DAILY_NUTRIENT_TARGETS } from "../../constants/nutrition-targets.js";
 
@@ -113,9 +114,19 @@ const legacyDiarySchema = z.object({
     proteinGrams: z.number().min(0).default(0),
     carbsGrams: z.number().min(0).default(0),
     fatGrams: z.number().min(0).default(0),
+    // Extra nutrients an AI estimate (photo or text scan) provides; kept so the
+    // logged food carries its full profile instead of only calories + P/C/F.
+    fiberGrams: z.number().min(0).optional(),
+    sugarGrams: z.number().min(0).optional(),
+    sodiumMg: z.number().min(0).optional(),
     saturatedFatGrams: z.number().min(0).optional(),
     transFatGrams: z.number().min(0).optional(),
     cholesterolMg: z.number().min(0).optional(),
+    // The actual serving this entry represents. When omitted, the entry falls
+    // back to the historical "100 g" default. The calories/macros above are
+    // taken as the totals for this serving and are not rescaled.
+    quantity: z.number().positive().optional(),
+    unit: z.enum(servingUnits).optional(),
     date: z.string().date().optional(),
     mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]).default("snack"),
 });
@@ -260,14 +271,19 @@ const parseDiaryPayload = (body: unknown) => {
     }
 
     const legacy = legacyDiarySchema.parse(body);
+    // Use the real serving when provided; otherwise keep the legacy 100 g
+    // default. Calories/macros are the totals for this serving as given.
+    const quantity = legacy.quantity ?? 100;
+    const unit = legacy.unit ?? ("g" as const);
+    const calculatedGrams = convertMassToGrams(quantity, unit) ?? (legacy.unit ? null : 100);
     return {
         foodId: undefined,
         mealType: legacy.mealType,
         diaryDate: getDiaryDate(legacy.date),
-        quantity: 100,
-        unit: "g" as const,
+        quantity,
+        unit,
         servingOptionId: undefined,
-        calculatedGrams: 100,
+        calculatedGrams,
         calories: legacy.calories,
         protein: legacy.proteinGrams,
         carbs: legacy.carbsGrams,
@@ -279,10 +295,13 @@ const parseDiaryPayload = (body: unknown) => {
                 protein: legacy.proteinGrams,
                 carbs: legacy.carbsGrams,
                 fat: legacy.fatGrams,
+                ...(legacy.fiberGrams === undefined ? {} : { fiber: legacy.fiberGrams }),
+                ...(legacy.sugarGrams === undefined ? {} : { sugar: legacy.sugarGrams }),
                 ...(legacy.saturatedFatGrams === undefined ? {} : { saturatedFat: legacy.saturatedFatGrams }),
                 ...(legacy.transFatGrams === undefined ? {} : { transFat: legacy.transFatGrams }),
             },
             micro: {
+                ...(legacy.sodiumMg === undefined ? {} : { sodium: legacy.sodiumMg }),
                 ...(legacy.cholesterolMg === undefined ? {} : { cholesterol: legacy.cholesterolMg }),
             },
         },

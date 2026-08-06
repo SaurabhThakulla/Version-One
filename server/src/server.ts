@@ -35,6 +35,7 @@ import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
+import { textFoodScanRouter } from "./controllers/food/text-food-scan.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
@@ -55,6 +56,10 @@ import {
     adminAccessCodeRouter,
     subscriptionAccessCodeRouter,
 } from "./controllers/access-code.routes.js";
+import {
+    adminAppVersionRouter,
+    appVersionCheckRouter,
+} from "./controllers/app-version.routes.js";
 import { requirePaidAccess } from "./middleware/subscription-access.middleware.js";
 import { validateAccessOverrideConfigOnStartup } from "./services/free-access.utils.js";
 
@@ -143,6 +148,10 @@ app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
 app.post("/auth/google/exchange", authRateLimiter, exchangeGoogleLoginCode);
 app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
+// Force-update check. Runs on every cold launch, before login exists, so it
+// must stay reachable without auth or a paid entitlement.
+app.use(appVersionCheckRouter);
+
 // Subscription access must stay reachable without a paid entitlement: it is the
 // endpoint the client uses to discover whether it has one, and to redeem a code.
 app.use("/subscription", subscriptionRouter);
@@ -167,6 +176,10 @@ app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
 // Shared read/write limiters already ran via the "/food" mount above.
 app.use("/food/meal-scan", mealScanRateLimiter);
 app.use("/food", mealScanRouter);
+// Text-based nutrition lookup ("1 roti wheat" -> estimated nutrition). Shares
+// the read/write limiters already applied to "/food" above; the model call is
+// cheap enough not to need its own daily quota like photo scanning does.
+app.use("/food", textFoodScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, requireAdmin, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
@@ -198,6 +211,9 @@ app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminExerciseGifRouter);
 // Access-code administration applies its own authmiddleware + requireAdmin chain.
 app.use("/admin", adminAccessCodeRouter);
+// Force-update config administration applies its own authmiddleware +
+// requireAdmin chain.
+app.use("/admin", adminAppVersionRouter);
 
 app.get("/health", async (_req, res) => {
     try {

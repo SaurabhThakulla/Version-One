@@ -7,7 +7,7 @@ import React, {
     useMemo,
     useRef,
 } from "react";
-import { View, StyleSheet, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, View, StyleSheet, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, {
     cancelAnimation,
@@ -157,6 +157,7 @@ export default function MainShell() {
     const [outgoingTab, setOutgoingTab] = useState<MainTabKey | null>(null);
     const [direction, setDirection] = useState(1);
     const [quickActionsVisible, setQuickActionsVisible] = useState(false);
+    const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
     const transitionProgress = useSharedValue(1);
     const transitionId = useRef(0);
     const transitionInProgress = useRef(false);
@@ -187,6 +188,25 @@ export default function MainShell() {
             stale: true,
         });
     }, [activeTab, queryClient, token]);
+
+    // The navbar floats over the screens, and Android's `adjustResize` lifts it
+    // onto whatever the keyboard is pushing up. Standing it down while typing
+    // hands that space back to the focused input.
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener(
+            Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+            () => setIsKeyboardVisible(true)
+        );
+        const hideSubscription = Keyboard.addListener(
+            Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+            () => setIsKeyboardVisible(false)
+        );
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
 
     const finishTransition = useCallback((completedTransitionId: number) => {
         if (transitionId.current === completedTransitionId) {
@@ -310,12 +330,14 @@ export default function MainShell() {
                 })}
             </View>
 
-            <BottomNavbar
-                activeTab={activeTab}
-                onTabPress={handleTabPress}
-                onCenterPress={() => setQuickActionsVisible(true)}
-                badges={navBadges}
-            />
+            {isKeyboardVisible ? null : (
+                <BottomNavbar
+                    activeTab={activeTab}
+                    onTabPress={handleTabPress}
+                    onCenterPress={() => setQuickActionsVisible(true)}
+                    badges={navBadges}
+                />
+            )}
 
             <QuickActionModal
                 visible={quickActionsVisible}

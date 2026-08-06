@@ -6,6 +6,7 @@ import {
     ViewStyle,
 } from "react-native";
 import Animated, {
+    type AnimatedScrollViewProps,
     useAnimatedStyle,
     useSharedValue,
     withSpring,
@@ -15,6 +16,11 @@ type SmoothScrollViewProps = ScrollViewProps & {
     children: ReactNode;
     style?: StyleProp<ViewStyle>;
     withEntranceAnimation?: boolean;
+    /**
+     * Handle on the underlying ScrollView, for callers that need to drive it -
+     * e.g. scrolling an input clear of the keyboard.
+     */
+    scrollRef?: AnimatedScrollViewProps["ref"];
 };
 
 const DEFAULT_DECELERATION_RATE =
@@ -25,6 +31,7 @@ const DEFAULT_DECELERATION_RATE =
 export default function SmoothScrollView({
     children,
     style,
+    scrollRef,
     withEntranceAnimation = true,
     showsVerticalScrollIndicator = false,
     scrollEventThrottle = 16,
@@ -62,6 +69,7 @@ export default function SmoothScrollView({
     return (
         <Animated.ScrollView
             {...props}
+            ref={scrollRef}
             style={[animatedStyle, style]}
             showsVerticalScrollIndicator={showsVerticalScrollIndicator}
             scrollEventThrottle={scrollEventThrottle}
