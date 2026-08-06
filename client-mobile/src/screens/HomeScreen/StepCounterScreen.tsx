@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
+import { Svg, Circle, Defs, Line, LinearGradient, Path, Polyline, Stop, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/stepsStyles";
@@ -1010,6 +1010,17 @@ function WalkingRecordGraph({
         return { x, y };
     });
     const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+    // Closes the step line down to the baseline (0 steps) and back, so the
+    // completed area under it can be filled rather than just the stroke.
+    const baselineY = CHART_VERTICAL_PADDING + usableHeight;
+    const areaPath = chartPoints.length > 0
+        ? [
+            `M ${chartPoints[0]!.x},${baselineY}`,
+            ...chartPoints.map(({ x, y }) => `L ${x},${y}`),
+            `L ${chartPoints[chartPoints.length - 1]!.x},${baselineY}`,
+            "Z",
+        ].join(" ")
+        : "";
     const chartGoal = getChartGoal(range, stepGoal);
     const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(chartGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
@@ -1039,6 +1050,13 @@ function WalkingRecordGraph({
                     <Text style={styles.recordGraphEmptyText}>No walking data yet</Text>
                 ) : (
                     <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
+                        <Defs>
+                            <LinearGradient id="stepsAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.32} />
+                                <Stop offset="1" stopColor={colors.accent} stopOpacity={0.02} />
+                            </LinearGradient>
+                        </Defs>
+
                         {CHART_TICK_RATIOS.map((line) => {
                             const y = CHART_VERTICAL_PADDING + line * usableHeight;
                             const tickValue = chartMaxSteps * (1 - line);
@@ -1067,6 +1085,9 @@ function WalkingRecordGraph({
                                 </React.Fragment>
                             );
                         })}
+                        {areaPath ? (
+                            <Path d={areaPath} fill="url(#stepsAreaGradient)" stroke="none" />
+                        ) : null}
                         <Line
                             x1={CHART_LEFT_PADDING}
                             x2={CHART_WIDTH - CHART_RIGHT_PADDING}

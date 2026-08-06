@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
@@ -36,7 +35,6 @@ import type {
     Profile,
     ProfileDetailMetricsByTimeframe,
     ProfileDetailTimeframe,
-    ProfileImagePayload,
 } from "../../api/profile";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
@@ -48,13 +46,8 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useDeleteAccountMutation,
-    useEquipProfileFrameMutation,
-    useUpdateProfileMutation,
     useUpdatePrivacyMutation,
-    useUploadProfileAvatarMutation,
-    useUploadProfileBannerMutation,
 } from "../../hooks/mutations/useProfileMutation";
-import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import {
@@ -64,14 +57,6 @@ import {
 } from "../../constants/nutritionTargets";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
 import type { FollowKind } from "../../api/follows";
-import {
-    createNotificationChannel,
-    getAuraReminderStatus,
-    requestNotificationPermission,
-    sendAuraReminderTestNotification,
-    startAuraReminderNotification,
-    stopAuraReminderNotification,
-} from "../../services/notifications/auraReminderNotification";
 
 export type ProfileMetric = {
     label: string;
@@ -1439,25 +1424,15 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
-    const updateProfileMutation = useUpdateProfileMutation();
-    const uploadAvatarMutation = useUploadProfileAvatarMutation();
-    const uploadBannerMutation = useUploadProfileBannerMutation();
-    const equipFrameMutation = useEquipProfileFrameMutation();
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-    const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
     const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
-    const [profileNameDraft, setProfileNameDraft] = useState("");
-    const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [isSettingsClosing, setIsSettingsClosing] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
-    const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
-    const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
-    const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
@@ -1466,7 +1441,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
-    const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
 
     useEffect(() => {
         const selectedRange = AURA_ACTIVITY_RANGES.find(
@@ -1523,30 +1497,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     useEffect(() => {
         if (!isSettingsVisible) {
-            return;
-        }
-
-        let isMounted = true;
-
-        const loadAuraReminderStatus = async () => {
-            setIsAuraReminderLoading(true);
-            const isEnabled = await getAuraReminderStatus();
-
-            if (isMounted) {
-                setIsAuraReminderEnabled(isEnabled);
-                setIsAuraReminderLoading(false);
-            }
-        };
-
-        void loadAuraReminderStatus();
-
-        return () => {
-            isMounted = false;
-        };
-    }, [isSettingsVisible]);
-
-    useEffect(() => {
-        if (!isSettingsVisible) {
             setIsSettingsClosing(false);
             return;
         }
@@ -1596,9 +1546,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const handleEditProfile = () => {
-        setProfileNameDraft(profile?.username ?? "");
-        setProfileEmailDraft(profile?.email ?? "");
-        closeSettings(() => setIsEditProfileVisible(true));
+        closeSettings(() => navigation.navigate("EditProfileScreen"));
     };
 
     const handleThemeToggle = (useDarkTheme: boolean) => {
@@ -1631,55 +1579,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         }
     };
 
-    const handleAuraReminderToggle = async (shouldEnable: boolean) => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            if (shouldEnable) {
-                const hasPermission = await requestNotificationPermission();
-
-                if (!hasPermission) {
-                    setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable Aurax Fit reminders.");
-                    return;
-                }
-
-                await createNotificationChannel();
-                await startAuraReminderNotification();
-                setIsAuraReminderEnabled(true);
-                setToastMsg("Aurax Fit reminders enabled.");
-                return;
-            }
-
-            await stopAuraReminderNotification();
-            setIsAuraReminderEnabled(false);
-            setToastMsg("Aurax Fit reminders disabled.");
-        } catch {
-            const currentStatus = await getAuraReminderStatus();
-            setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update Aurax Fit reminders. Please try again.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
-    const handleAuraReminderTest = async () => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            await sendAuraReminderTestNotification();
-            setToastMsg("Test notification sent. Check your notification tray.");
-        } catch {
-            setToastMsg("Test failed. Check notification permission in settings.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
     const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
         if (updatePrivacyMutation.isPending) return;
 
@@ -1701,69 +1600,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         }
 
         return error instanceof Error ? error.message : fallback;
-    };
-
-    const closeEditProfile = () => {
-        if (
-            updateProfileMutation.isPending ||
-            uploadAvatarMutation.isPending ||
-            uploadBannerMutation.isPending ||
-            equipFrameMutation.isPending
-        ) {
-            return;
-        }
-
-        setIsEditProfileVisible(false);
-    };
-
-    const handleSaveProfile = async () => {
-        if (!profile) return;
-
-        const username = profileNameDraft.trim();
-        const email = profileEmailDraft.trim();
-
-        if (username.length < 3 || !email.includes("@")) {
-            setToastMsg("Enter a valid name and email.");
-            return;
-        }
-
-        try {
-            const response = await updateProfileMutation.mutateAsync({
-                username,
-                email,
-            });
-            setToastMsg(response.message || "Profile updated");
-            setIsEditProfileVisible(false);
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not update profile."));
-        }
-    };
-
-    const handleAvatarPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadAvatarMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile avatar updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload avatar."));
-        }
-    };
-
-    const handleBannerPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadBannerMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile banner updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload banner."));
-        }
-    };
-
-    const handleEquipFrame = async (frameId: string | null) => {
-        try {
-            const response = await equipFrameMutation.mutateAsync(frameId);
-            setToastMsg(response.message || "Profile frame updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not equip frame."));
-        }
     };
 
     const handleConfirmLogout = async () => {
@@ -1872,8 +1708,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         ? Math.min(100, Math.max(0, rawXpPercent))
         : 0;
     const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
-
-    const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>

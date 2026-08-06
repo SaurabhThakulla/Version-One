@@ -39,19 +39,12 @@ import { styles } from "../../styling/Page/profileStyles";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
+import { sendAuraReminderTestNotification } from "../../services/notifications/auraReminderNotification";
 import {
-    createNotificationChannel,
-    getAuraReminderStatus,
-    requestNotificationPermission,
-    sendAuraReminderTestNotification,
-    startAuraReminderNotification,
-    stopAuraReminderNotification,
-} from "../../services/notifications/auraReminderNotification";
-import {
-    disableAuraPushNotifications,
-    enableAuraPushNotifications,
-    getAuraPushOptIn,
-} from "../../services/notifications/auraPushNotifications";
+    disableAllNotifications,
+    enableAllNotifications,
+    getNotificationsEnabled,
+} from "../../services/notifications/notificationPreferences";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
@@ -92,11 +85,10 @@ export default function SettingsScreen() {
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [profileBannerDraftId, setProfileBannerDraftId] = useState<string | null | undefined>(undefined);
     const [profileFrameDraftId, setProfileFrameDraftId] = useState<string | null | undefined>(undefined);
-    const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
+    // Covers the daily reminder and product updates together.
+    const [isNotificationsEnabled, setIsNotificationsEnabled] = useState(false);
     const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
     const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
-    const [isPushUpdatesEnabled, setIsPushUpdatesEnabled] = useState(false);
-    const [isPushUpdatesUpdating, setIsPushUpdatesUpdating] = useState(false);
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
     const shopQuery = useShopQuery(isEditProfileVisible);
@@ -118,14 +110,10 @@ export default function SettingsScreen() {
 
         const loadAuraReminderStatus = async () => {
             setIsAuraReminderLoading(true);
-            const [isEnabled, pushOptIn] = await Promise.all([
-                getAuraReminderStatus(),
-                getAuraPushOptIn(),
-            ]);
+            const isEnabled = await getNotificationsEnabled();
 
             if (isMounted) {
-                setIsAuraReminderEnabled(isEnabled);
-                setIsPushUpdatesEnabled(pushOptIn);
+                setIsNotificationsEnabled(isEnabled);
                 setIsAuraReminderLoading(false);
             }
         };
@@ -260,77 +248,39 @@ export default function SettingsScreen() {
         void setColorScheme(useDarkTheme ? "dark" : "light");
     };
 
-    const handleAuraReminderToggle = async (shouldEnable: boolean) => {
+    // One switch for both the daily reminder and product updates.
+    const handleNotificationsToggle = async (shouldEnable: boolean) => {
         if (isAuraReminderUpdating) return;
 
         setIsAuraReminderUpdating(true);
 
         try {
             if (shouldEnable) {
-                const hasPermission = await requestNotificationPermission();
+                const result = await enableAllNotifications();
 
-                if (!hasPermission) {
-                    setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable Aurax Fit reminders.");
+                if (result === "permission-denied") {
+                    setIsNotificationsEnabled(false);
+                    setToastMsg("Allow notifications in device settings to turn these on.");
                     return;
                 }
 
-                await createNotificationChannel();
-                await startAuraReminderNotification();
-                setIsAuraReminderEnabled(true);
-                setToastMsg("Aurax Fit reminders enabled.");
-                void logAnalyticsEvent("notification_preference_changed", {
-                    notification_type: "daily_coaching",
-                    enabled: true,
-                });
-                return;
-            }
-
-            await stopAuraReminderNotification();
-            setIsAuraReminderEnabled(false);
-            setToastMsg("Aurax Fit reminders disabled.");
-            void logAnalyticsEvent("notification_preference_changed", {
-                notification_type: "daily_coaching",
-                enabled: false,
-            });
-        } catch {
-            const currentStatus = await getAuraReminderStatus();
-            setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update Aurax Fit reminders. Please try again.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
-    const handlePushUpdatesToggle = async (shouldEnable: boolean) => {
-        if (isPushUpdatesUpdating) return;
-        setIsPushUpdatesUpdating(true);
-
-        try {
-            if (shouldEnable) {
-                const enabled = await enableAuraPushNotifications();
-                setIsPushUpdatesEnabled(enabled);
-                setToastMsg(
-                    enabled
-                        ? "Product updates enabled."
-                        : "Allow notifications in device settings to enable updates."
-                );
-                if (!enabled) return;
+                setIsNotificationsEnabled(true);
+                setToastMsg("Notifications enabled.");
             } else {
-                await disableAuraPushNotifications();
-                setIsPushUpdatesEnabled(false);
-                setToastMsg("Product updates disabled.");
+                await disableAllNotifications();
+                setIsNotificationsEnabled(false);
+                setToastMsg("Notifications disabled.");
             }
 
             void logAnalyticsEvent("notification_preference_changed", {
-                notification_type: "community_updates",
+                notification_type: "all",
                 enabled: shouldEnable,
             });
         } catch {
-            setIsPushUpdatesEnabled(await getAuraPushOptIn());
-            setToastMsg("Could not update notification preference. Please try again.");
+            setIsNotificationsEnabled(await getNotificationsEnabled());
+            setToastMsg("Could not update notifications. Please try again.");
         } finally {
-            setIsPushUpdatesUpdating(false);
+            setIsAuraReminderUpdating(false);
         }
     };
 
@@ -648,12 +598,12 @@ export default function SettingsScreen() {
                                 </View>
                                 <View style={styles.settingsActionCopy}>
                                     <Text style={styles.settingsActionTitle}>
-                                        Daily progress reminder
+                                        Notifications
                                     </Text>
                                     <Text style={styles.settingsActionSubtitle}>
-                                        One evening check-in, plus a comeback reminder after a week away.
+                                        Daily progress reminders and occasional app updates.
                                     </Text>
-                                    {isAuraReminderEnabled ? (
+                                    {isNotificationsEnabled ? (
                                         <TouchableOpacity
                                             accessibilityRole="button"
                                             disabled={isAuraReminderUpdating}
@@ -668,56 +618,21 @@ export default function SettingsScreen() {
                                     ) : null}
                                 </View>
                                 <Switch
-                                    accessibilityLabel="Aurax Fit Reminder"
+                                    accessibilityLabel="Notifications"
                                     disabled={
                                         isAuraReminderLoading ||
                                         isAuraReminderUpdating
                                     }
-                                    value={isAuraReminderEnabled}
+                                    value={isNotificationsEnabled}
                                     onValueChange={(value) => {
-                                        void handleAuraReminderToggle(value);
+                                        void handleNotificationsToggle(value);
                                     }}
                                     trackColor={{
                                         false: colors.inactive,
                                         true: colors.accentBorder,
                                     }}
                                     thumbColor={
-                                        isAuraReminderEnabled
-                                            ? colors.accent
-                                            : colors.textMuted
-                                    }
-                                    ios_backgroundColor={colors.inactive}
-                                />
-                            </View>
-                            <View style={styles.settingsAction}>
-                                <View style={styles.settingsActionIcon}>
-                                    <Ionicons
-                                        name="megaphone-outline"
-                                        size={22}
-                                        color={colors.text}
-                                    />
-                                </View>
-                                <View style={styles.settingsActionCopy}>
-                                    <Text style={styles.settingsActionTitle}>
-                                        Product updates
-                                    </Text>
-                                    <Text style={styles.settingsActionSubtitle}>
-                                        Optional announcements about the app. You can turn these off anytime.
-                                    </Text>
-                                </View>
-                                <Switch
-                                    accessibilityLabel="Product updates"
-                                    disabled={isAuraReminderLoading || isPushUpdatesUpdating}
-                                    value={isPushUpdatesEnabled}
-                                    onValueChange={(value) => {
-                                        void handlePushUpdatesToggle(value);
-                                    }}
-                                    trackColor={{
-                                        false: colors.inactive,
-                                        true: colors.accentBorder,
-                                    }}
-                                    thumbColor={
-                                        isPushUpdatesEnabled
+                                        isNotificationsEnabled
                                             ? colors.accent
                                             : colors.textMuted
                                     }

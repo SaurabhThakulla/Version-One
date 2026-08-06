@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, Linking, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Image, Linking, Platform, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import type { ImageSourcePropType } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +16,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import { enableAllNotifications } from "../../services/notifications/notificationPreferences";
 import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../../styling/theme";
 import type { ColorScheme } from "../../styling/theme";
 
@@ -53,6 +54,7 @@ type StepKey =
     | "workoutShowcase"
     | "stepsShowcase"
     | "reviews"
+    | "notifications"
     | "building"
     | "ready";
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
@@ -107,6 +109,9 @@ const steps: StepKey[] = [
     "workoutShowcase",
     "stepsShowcase",
     "reviews",
+    // Asked after the showcases, so the permission prompt lands once the user
+    // has seen what the reminders are actually for.
+    "notifications",
     "building",
     "ready",
 ];
@@ -620,6 +625,11 @@ export default function PreSignupScreen() {
     const scrollRef = useRef<ScrollView>(null);
 
     const [stepIndex, setStepIndex] = useState(0);
+    // Notifications are opted in by default; the switch lets the user decline
+    // before the OS prompt is ever shown.
+    const [notificationsOptIn, setNotificationsOptIn] = useState(true);
+    const [isRequestingNotifications, setIsRequestingNotifications] = useState(false);
+    const hasRequestedNotificationsRef = useRef(false);
     const [sex, setSex] = useState<SexKey | null>(null);
     const [age, setAge] = useState(24);
     const [measurementSystem, setMeasurementSystem] = useState<MeasurementSystem>("metric");
@@ -909,11 +919,7 @@ export default function PreSignupScreen() {
         return true;
     }, [activity, currentStep, goalsSelected.length, sex]);
 
-    const goNext = () => {
-        if (!canContinue || isAnimatingRef.current) return;
-
-        lightImpact();
-
+    const advanceToNextStep = () => {
         if (currentVisibleIndex === visibleSteps.length - 1) {
             void finishOnboarding();
             return;
@@ -923,6 +929,33 @@ export default function PreSignupScreen() {
         if (nextStep) {
             animateTo(steps.indexOf(nextStep));
         }
+    };
+
+    const goNext = () => {
+        if (!canContinue || isAnimatingRef.current || isRequestingNotifications) return;
+
+        lightImpact();
+
+        // Show the OS permission prompt while this step is still on screen, so
+        // it reads as a response to what was just explained. Only once, and a
+        // failure never blocks onboarding.
+        if (
+            currentStep === "notifications" &&
+            notificationsOptIn &&
+            !hasRequestedNotificationsRef.current
+        ) {
+            hasRequestedNotificationsRef.current = true;
+            setIsRequestingNotifications(true);
+            void enableAllNotifications()
+                .catch(() => undefined)
+                .finally(() => {
+                    setIsRequestingNotifications(false);
+                    advanceToNextStep();
+                });
+            return;
+        }
+
+        advanceToNextStep();
     };
 
     const goBack = () => {
@@ -1491,9 +1524,71 @@ export default function PreSignupScreen() {
         </View>
     );
 
+    const renderNotificationsStep = (index: number) => (
+        <View style={styles.screenBlock}>
+            <StepHeader
+                index={index}
+                label="Stay on track"
+                title="Turn on reminders"
+                subtitle="A gentle nudge is the difference between a streak and a forgotten app."
+            />
+            <View style={styles.reviewHeroCard}>
+                <View style={styles.reviewHeroTop}>
+                    <View style={styles.reviewHeroIcon}>
+                        <Ionicons name="notifications-outline" size={24} color={colors.accent} />
+                    </View>
+                    <View style={styles.reviewHeroCopy}>
+                        <Text style={styles.reviewHeroLabel}>Recommended</Text>
+                        <Text style={styles.reviewHeroTitle}>Notifications</Text>
+                    </View>
+                    <Switch
+                        accessibilityLabel="Enable notifications"
+                        value={notificationsOptIn}
+                        onValueChange={setNotificationsOptIn}
+                        disabled={isRequestingNotifications}
+                        trackColor={{ false: colors.inactive, true: colors.accentBorder }}
+                        thumbColor={notificationsOptIn ? colors.accent : colors.textMuted}
+                        ios_backgroundColor={colors.inactive}
+                    />
+                </View>
+                <View style={styles.reviewList}>
+                    <ReviewRow
+                        icon="flame-outline"
+                        label="Daily progress"
+                        value="An evening check-in on your goals"
+                    />
+                    <ReviewRow
+                        icon="alarm-outline"
+                        label="Comeback nudge"
+                        value="A reminder if you have been away"
+                    />
+                    <ReviewRow
+                        icon="megaphone-outline"
+                        label="App updates"
+                        value="Occasional news about new features"
+                    />
+                </View>
+            </View>
+            <View style={styles.reviewNote}>
+                <Ionicons
+                    name={notificationsOptIn ? "checkmark-circle" : "information-circle-outline"}
+                    size={18}
+                    color={colors.accent}
+                />
+                <Text style={styles.reviewNoteText}>
+                    {notificationsOptIn
+                        ? "You can turn these off anytime in Settings."
+                        : "You can turn these on later in Settings."}
+                </Text>
+            </View>
+        </View>
+    );
+
     const renderStep = (index: number) => {
         const step = steps[index];
         const displayIndex = getDisplayIndex(index);
+
+        if (step === "notifications") return renderNotificationsStep(displayIndex);
 
         if (step === "themePreference") return renderThemePreferenceStep(displayIndex);
         if (step === "welcome") return renderWelcomeStep(displayIndex);
@@ -1522,7 +1617,9 @@ export default function PreSignupScreen() {
         ? "Get Started"
         : currentStep === "ready"
             ? "Start Your Journey"
-            : "Continue";
+            : currentStep === "notifications"
+                ? (notificationsOptIn ? "Enable notifications" : "Not now")
+                : "Continue";
     const showBottomBar = currentStep !== "building";
 
     return (

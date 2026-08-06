@@ -62,6 +62,7 @@ export type RootStackParamList = {
         diaryDate: string;
     };
     SettingsScreen: undefined;
+    EditProfileScreen: undefined;
     UserProfile: {
         userId: string;
         username?: string;
