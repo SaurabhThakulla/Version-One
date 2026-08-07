@@ -12,7 +12,6 @@ import { forgotPassword, verifyOtp, resetPassword } from "./controllers/auth-res
 import { sendSignupOtp } from "./controllers/auth-signup-otp.controller.js";
 import { googleLogin, facebookLogin, googleAuthStart, googleAuthCallback, googleWebAuthStart, exchangeGoogleLoginCode } from "./controllers/auth-social.controller.js";
 import {
-    deletePost as deleteAdminPost,
     deleteUser,
     getAdminDashboard,
     updateUserRole,
@@ -28,29 +27,41 @@ import {
 } from "./controllers/notification.controller.js";
 import { authmiddleware } from "./middleware/auth.middleware.js";
 import { requireAdmin } from "./middleware/role.middleware.js";
-import { TaskRouter } from "./controllers/task.controller.js";
-import { PostsRouter } from "./controllers/posts.controller.js";
-import { PostCommentsRouter } from "./controllers/post-comments.controller.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
-import { hydrationRouter } from "./controllers/hydration/hydration.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
+import { textFoodScanRouter } from "./controllers/food/text-food-scan.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, hydrationRateLimiter, loginRateLimiter, mealScanRateLimiter, postRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, taskRateLimiter, voteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
     updateSafetyReportStatus,
 } from "./controllers/safety.controller.js";
+
+import { handleRevenueCatWebhook } from './controllers/revenuecat.controller.js';
+import { validateRevenueCatWebhookConfigOnStartup } from './services/revenuecat.service.js';
+import { subscriptionRouter } from "./controllers/subscription.controller.js";
+import { challengeRouter } from "./controllers/challenge.controller.js";
+import {
+    adminAccessCodeRouter,
+    subscriptionAccessCodeRouter,
+} from "./controllers/access-code.routes.js";
+import {
+    adminAppVersionRouter,
+    appVersionCheckRouter,
+} from "./controllers/app-version.routes.js";
+import { requirePaidAccess } from "./middleware/subscription-access.middleware.js";
+import { validateAccessOverrideConfigOnStartup } from "./services/free-access.utils.js";
 
 const app = express();
 
@@ -102,14 +113,21 @@ app.get("/payments/paddle/webhook", (_req, res) => {
     });
 });
 app.post("/payments/paddle/webhook", express.raw({ type: "application/json" }), handlePaddleWebhook);
+app.post(
+    '/payments/revenuecat/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    handleRevenueCatWebhook
+);
 app.use(globalRateLimiter);
 // Meal scan accepts a base64-encoded meal photo, which exceeds the default 100kb
 // JSON limit; parse its body with a larger cap before the global parser runs.
 app.use("/food/meal-scan", express.json({ limit: "10mb" }));
 app.use(["/profile/avatar", "/profile/banner"], express.json({ limit: "10mb" }));
 app.use(["/admin/profile-frames", "/admin/shop-banners"], express.json({ limit: "10mb" }));
-app.use("/admin/exercises", express.json({ limit: "25mb" }));
-app.use(["/posts/add-post", "/posts/share-workout"], express.json({ limit: "10mb" }));
+// An 18mb GIF is ~25mb once base64-encoded, so the cap needs headroom above
+// that or the parser aborts mid-upload and the browser reports it as a
+// network failure rather than a 413.
+app.use("/admin/exercises", express.json({ limit: "32mb" }));
 app.use(express.json());
 
 // Authentication endpoints use both a shared auth budget and endpoint-specific limits.
@@ -130,51 +148,72 @@ app.get("/auth/google/callback", authRateLimiter, googleAuthCallback);
 app.post("/auth/google/exchange", authRateLimiter, exchangeGoogleLoginCode);
 app.post("/auth/facebook", authRateLimiter, facebookLogin);
 
-app.use("/tasks", authmiddleware, apiRateLimiter, taskRateLimiter, readRateLimiter, writeRateLimiter, TaskRouter);
-app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, readRateLimiter, writeRateLimiter, workoutRouter);
-app.use("/hydration", authmiddleware, apiRateLimiter, hydrationRateLimiter, readRateLimiter, writeRateLimiter, hydrationRouter);
-app.use("/posts", authmiddleware, apiRateLimiter, postRateLimiter);
-app.put("/posts/vote/:id", voteRateLimiter);
-app.use("/posts", readRateLimiter, writeRateLimiter, PostsRouter, PostCommentsRouter);
-app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, ProfileRouter);
-app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, FollowRouter);
-app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, readRateLimiter, writeRateLimiter, SafetyRouter);
-app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, readRateLimiter, writeRateLimiter, shopRouter);
+// Force-update check. Runs on every cold launch, before login exists, so it
+// must stay reachable without auth or a paid entitlement.
+app.use(appVersionCheckRouter);
+
+// Subscription access must stay reachable without a paid entitlement: it is the
+// endpoint the client uses to discover whether it has one, and to redeem a code.
+app.use("/subscription", subscriptionRouter);
+app.use("/subscription", subscriptionAccessCodeRouter);
+
+// Hard paywall. Every prefix in HARD_PAYWALL_PROTECTED_PREFIXES is gated on the
+// server-resolved entitlement (Starter or Premium; admins always pass). This
+// also populates req.subscriptionAccess, which requirePremiumOrAdmin reads so
+// premium-only routes stop trusting the stale users.role column.
+app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, workoutRouter);
+app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, ProfileRouter);
+app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, FollowRouter);
+app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, SafetyRouter);
+app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, shopRouter);
 app.use("/food", authmiddleware, apiRateLimiter, foodRateLimiter);
 app.get("/food/diary/search", foodSearchRateLimiter);
 app.post("/food/diary/add-selected", foodDiaryRateLimiter);
 app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
+app.use("/food", requirePaidAccess);
 app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
 // AI meal scan: all authenticated users are capped per day by role (see meal-scan.service).
 // Shared read/write limiters already ran via the "/food" mount above.
 app.use("/food/meal-scan", mealScanRateLimiter);
 app.use("/food", mealScanRouter);
+// Text-based nutrition lookup ("1 roti wheat" -> estimated nutrition). Shares
+// the read/write limiters already applied to "/food" above; the model call is
+// cheap enough not to need its own daily quota like photo scanning does.
+app.use("/food", textFoodScanRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, requireAdmin, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
 app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
-app.use("/foods", foodRateLimiter, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
+// Gated after /foods/admin so admin catalog tooling keeps its own requireAdmin gate.
+app.use("/foods", foodRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
 
-app.get("/app/startup-sync", authmiddleware, apiRateLimiter, readRateLimiter, getStartupSync);
-app.get("/home/summary", authmiddleware, apiRateLimiter, readRateLimiter, getHomeSummary);
-app.get("/leaderboard", authmiddleware, apiRateLimiter, readRateLimiter, getLeaderboard);
+app.get("/app/startup-sync", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getStartupSync);
+app.get("/home/summary", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getHomeSummary);
+app.get("/leaderboard", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getLeaderboard);
+// Daily and weekly challenges. The router applies its own auth, paid-access
+// and rate-limit chain.
+app.use("/challenges", challengeRouter);
 
 // Push notification devices
-app.post("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, registerPushNotificationToken);
-app.delete("/notifications/register", authmiddleware, apiRateLimiter, writeRateLimiter, unregisterPushNotificationToken);
+app.post("/notifications/register", authmiddleware, apiRateLimiter, requirePaidAccess, writeRateLimiter, registerPushNotificationToken);
+app.delete("/notifications/register", authmiddleware, apiRateLimiter, requirePaidAccess, writeRateLimiter, unregisterPushNotificationToken);
 
 // Web
-app.get("/dashboard/stats", authmiddleware, apiRateLimiter, dashboardRateLimiter, readRateLimiter, getDashboardStats);
+app.get("/dashboard/stats", authmiddleware, apiRateLimiter, dashboardRateLimiter, requirePaidAccess, readRateLimiter, getDashboardStats);
 app.get("/admin/dashboard", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, getAdminDashboard);
 app.post("/admin/notifications/broadcast", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, broadcastPushNotification);
 app.patch("/admin/users/:id/role", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateUserRole);
 app.delete("/admin/users/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteUser);
-app.delete("/admin/posts/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, deleteAdminPost);
 app.get("/admin/safety/reports", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, readRateLimiter, listSafetyReports);
 app.patch("/admin/safety/reports/:id", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, updateSafetyReportStatus);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminProfileCustomizationRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminShopBannerRouter);
 app.use("/admin", authmiddleware, requireAdmin, apiRateLimiter, adminRateLimiter, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminExerciseGifRouter);
+// Access-code administration applies its own authmiddleware + requireAdmin chain.
+app.use("/admin", adminAccessCodeRouter);
+// Force-update config administration applies its own authmiddleware +
+// requireAdmin chain.
+app.use("/admin", adminAppVersionRouter);
 
 app.get("/health", async (_req, res) => {
     try {
@@ -206,8 +245,46 @@ app.get("/", (req, res) => {
 // Captures unhandled errors thrown in route handlers (5xx by default).
 Sentry.setupExpressErrorHandler(app);
 
+// Body-parser failures reach here. Express' default handler answers with an
+// HTML error page, which clients surface as an unhelpful generic failure;
+// answer in the JSON shape every endpoint already uses.
+app.use((
+    error: (Error & { type?: string; status?: number; statusCode?: number }) | undefined,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+) => {
+    if (!error || res.headersSent) {
+        return next(error);
+    }
+
+    if (error.type === "entity.too.large") {
+        return res.status(413).json({
+            success: false,
+            message: "File is too large for this endpoint.",
+        });
+    }
+
+    if (error.type === "entity.parse.failed") {
+        return res.status(400).json({
+            success: false,
+            message: "Malformed request body.",
+        });
+    }
+
+    const status = error.status ?? error.statusCode ?? 500;
+    return res.status(status).json({
+        success: false,
+        message: status >= 500 ? "Something went wrong" : error.message,
+    });
+});
+
 const startServer = async () => {
     await runDatabaseMigrations();
+    validateRevenueCatWebhookConfigOnStartup();
+    // Access-override config is read on every access resolution. Fail fast at
+    // boot instead of turning every paywalled request into a 503.
+    validateAccessOverrideConfigOnStartup();
     await validatePaddlePriceIdsOnStartup();
     app.listen(process.env.PORT || 5000, () => {});
 };

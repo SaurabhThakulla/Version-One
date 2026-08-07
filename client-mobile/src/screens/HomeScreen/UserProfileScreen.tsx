@@ -11,11 +11,10 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import ProfilePostsList from "../../components/profile/ProfilePostsList";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
-import PostSafetyActionsModal from "../../components/profile/PostSafetyActionsModal";
+import UserSafetyActionsModal from "../../components/profile/UserSafetyActionsModal";
 import TopToast from "../../components/TopToast";
 import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
@@ -159,7 +158,6 @@ export default function UserProfileScreen() {
                 followingCount: response.followingCount,
             } : current);
             setToastMsg(response.isFollowing ? `Following ${displayName}` : `Unfollowed ${displayName}`);
-            void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
         } catch {
             setToastMsg("Could not update follow status.");
         } finally {
@@ -191,7 +189,6 @@ export default function UserProfileScreen() {
             if (!token) return;
             try {
                 await blockUser(token, profile.id);
-                queryClient.removeQueries({ queryKey: queryKeys.posts });
                 void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
                 void logAnalyticsEvent("user_blocked", { source: "profile" });
                 navigation.goBack();
@@ -288,10 +285,9 @@ export default function UserProfileScreen() {
         <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
             {renderHeader()}
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
-            <PostSafetyActionsModal
+            <UserSafetyActionsModal
                 visible={isSafetyModalVisible}
                 username={displayName}
-                target="user"
                 onClose={() => setSafetyModalVisible(false)}
                 onReport={(reason) => void submitUserReport(reason)}
                 onBlock={blockProfileUser}
@@ -391,7 +387,9 @@ export default function UserProfileScreen() {
                                     visualization="workout-radar"
                                     isExpanded={isExerciseDetailsExpanded}
                                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                                    isFreemium={!profile.viewerIsPremium}
+                                    accessTier={
+                                        profile.viewerIsPremium ? "premium" : "free"
+                                    }
                                     onUpgradePress={() => setToastMsg("This user does not have an active coin pass.")}
                                     showOnlyExpandedMetricsWhenExpanded
                                 />
@@ -407,7 +405,9 @@ export default function UserProfileScreen() {
                                     visualization="nutrition-radar"
                                     isExpanded={isDietDetailsExpanded}
                                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
-                                    isFreemium={!profile.viewerIsPremium}
+                                    accessTier={
+                                        profile.viewerIsPremium ? "premium" : "free"
+                                    }
                                     onUpgradePress={() => setToastMsg("Use a coin pass to view this detail.")}
                                 />
                             </>
@@ -453,20 +453,6 @@ export default function UserProfileScreen() {
                                 </View>
                             )}
                         </View>
-
-                        {/* Posts */}
-                        <ProfilePostsList
-                            title="Posts"
-                            countLabel={`${profile.posts?.length ?? 0}`}
-                            emptyText="No posts yet"
-                            posts={(profile.posts ?? []).map((post) => ({
-                                id: post.id,
-                                title: post.title,
-                                description: post.description,
-                                votes: post.votes,
-                                descriptionNumberOfLines: 3,
-                            }))}
-                        />
                     </>
                 ) : (
                     <>
@@ -476,25 +462,9 @@ export default function UserProfileScreen() {
                             </View>
                             <Text style={styles.privateTitle}>This Account is Private</Text>
                             <Text style={styles.privateSubtitle}>
-                                {profile.postsAccessible
-                                    ? "Detailed stats are hidden. You can see posts because this account follows you."
-                                    : "Detailed stats and posts are hidden."}
+                                Detailed stats are hidden.
                             </Text>
                         </View>
-                        {profile.postsAccessible ? (
-                            <ProfilePostsList
-                                title="Posts"
-                                countLabel={`${profile.posts?.length ?? 0}`}
-                                emptyText="No posts yet"
-                                posts={(profile.posts ?? []).map((post) => ({
-                                    id: post.id,
-                                    title: post.title,
-                                    description: post.description,
-                                    votes: post.votes,
-                                    descriptionNumberOfLines: 3,
-                                }))}
-                            />
-                        ) : null}
                     </>
                 )}
             </SmoothScrollView>
@@ -860,16 +830,6 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accent,
     },
 
-    postsHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-    postsCount: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 13,
-        color: colors.textMuted,
-    },
     emptyText: {
         fontFamily: fonts.body,
         fontSize: 13,
@@ -877,29 +837,6 @@ const styles = createThemedStyles((colors) => ({
         textAlign: "center",
         paddingVertical: 12,
     },
-    postItem: {
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        paddingTop: 14,
-        gap: 6,
-    },
-    postTitle: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 15,
-        color: colors.text,
-    },
-    postDescription: {
-        fontFamily: fonts.body,
-        fontSize: 13,
-        color: colors.textSecondary,
-        lineHeight: 19,
-    },
-    postVotes: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        color: colors.accent,
-    },
-
     privateCard: {
         backgroundColor: colors.homeCardSurface,
         borderRadius: 0,

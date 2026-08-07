@@ -3,6 +3,22 @@ import { sql } from "drizzle-orm";
 import { workoutSessions } from "./workout.schema.js";
 
 export const userRole = pgEnum("user_role", ["freemium", "premium", "admin"]);
+export const membershipTier = pgEnum("membership_tier", [
+    "none",
+    "starter",
+    "premium",
+]);
+export type SubscriptionStatus =
+    | "none"
+    | "active"
+    | "cancelled"
+    | "grace_period"
+    | "billing_issue"
+    | "account_hold"
+    | "paused"
+    | "expired"
+    | "refunded"
+    | "revoked";
 export const postType = pgEnum("post_type", ["community", "workout"]);
 export const reportTargetType = pgEnum("report_target_type", ["post", "comment", "user"]);
 export const reportReason = pgEnum("report_reason", [
@@ -16,6 +32,7 @@ export const reportReason = pgEnum("report_reason", [
     "other",
 ]);
 export const reportStatus = pgEnum("report_status", ["pending", "reviewing", "resolved", "dismissed"]);
+export const appPlatform = pgEnum("app_platform", ["ios", "android"]);
 
 export const users = pgTable("users", {
         id: uuid("id").primaryKey().defaultRandom(),
@@ -25,12 +42,32 @@ export const users = pgTable("users", {
         googleId: text("google_id").unique(),
         facebookId: text("facebook_id").unique(),
         role: userRole("role").notNull().default("freemium"),
+        membershipTier: membershipTier("membership_tier")
+            .notNull()
+            .default("none"),
+        // Denormalized, server-owned subscription projection. RevenueCat (or
+        // an explicit server-side override) remains authoritative; clients
+        // never write these columns.
+        subscriptionStatus: text("subscription_status")
+            .$type<SubscriptionStatus>()
+            .notNull()
+            .default("none"),
+        entitlementExpiresAt: timestamp("entitlement_expires_at"),
+        store: text("subscription_store"),
+        productId: text("subscription_product_id"),
+        originalAppUserId: text("revenuecat_original_app_user_id"),
+        lastRevenueCatEventAt: timestamp("last_revenuecat_event_at"),
         tokenVersion: integer("token_version").notNull().default(0),
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),
         isPrivate: boolean("is_private").notNull().default(false),
         onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
         lastTaskResetDate: date("last_task_reset_date"),
+        // Last day this user was served their challenge list. Doubles as the
+        // watermark for the uncollected-Aura sweep and as the only proof that
+        // the app was actually opened on that day, which the daily_login
+        // challenge has no other record of.
+        lastChallengeSeenDate: date("last_challenge_seen_date"),
         lastLoginAt: timestamp("last_login_at"),
         lastActiveAt: timestamp("last_active_at"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -40,6 +77,11 @@ export const users = pgTable("users", {
         index("users_role_idx").on(table.role),
         index("users_last_login_at_idx").on(table.lastLoginAt),
         index("users_last_active_at_idx").on(table.lastActiveAt),
+        index("users_membership_tier_idx").on(table.membershipTier),
+        check(
+            "users_subscription_status_valid",
+            sql`${table.subscriptionStatus} in ('none', 'active', 'cancelled', 'grace_period', 'billing_issue', 'account_hold', 'paused', 'expired', 'refunded', 'revoked')`
+        ),
     ]
 );
 
@@ -399,9 +441,24 @@ export const contentReports = pgTable(
     ]
 );
 
+// Force-update gate: one row per platform. The mobile app is blocked from
+// launching whenever its bundled version is below minimumVersion. Deliberately
+// minimal - just what the block screen needs - so it can be edited via the
+// admin API without a server redeploy, which is the entire point of the
+// feature (ship a hard-blocking version bump without waiting on a new build).
+export const appVersionRequirements = pgTable("app_version_requirements", {
+    platform: appPlatform("platform").primaryKey(),
+    minimumVersion: text("minimum_version").notNull(),
+    updateUrl: text("update_url"),
+    message: text("message"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export * from "./workout.schema.js";
 export * from "./hydration.schema.js";
 export * from "./food.schema.js";
 export * from "./shop.schema.js";
 export * from "./mutations.schema.js";
 export * from "./xp.schema.js";
+export * from './revenuecat.schema.js';
+export * from "./free-access.schema.js";

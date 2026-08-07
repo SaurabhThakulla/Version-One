@@ -84,7 +84,7 @@ const getCategoryLabel = (value: string | null) =>
     value ? value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Food";
 
 const getSourceLabel = (source: BarcodeResultSource) =>
-    source === "open_food_facts" ? "Open Food Facts" : "Aurax.Fit food library";
+    source === "open_food_facts" ? "Open Food Facts" : "Aurax Fit food library";
 
 // The outcome of a lookup, held while the user reviews and confirms it.
 type PendingResult =
@@ -296,7 +296,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
 
         return (
             <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
-                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
                     contentContainerStyle={styles.resultScrollContent}
@@ -373,7 +373,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             </View>
                         )}
 
-                        {isFound && !mealType ? (
+                        {!mealType ? (
                             <>
                                 <Text style={styles.mealPrompt}>
                                     {isFound ? "Add to which meal?" : "Create for which meal?"}
@@ -458,7 +458,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     if (!permission) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+                <StatusBar barStyle={getStatusBarStyle()} />
                 {renderHeader("Scan barcode")}
                 <View style={styles.centerContent}>
                     <ActivityIndicator color={colors.accent} />
@@ -471,7 +471,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     if (!permission.granted) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+                <StatusBar barStyle={getStatusBarStyle()} />
                 {renderHeader("Scan barcode")}
                 <View style={styles.centerContent}>
                     <View style={styles.iconBadge}>
@@ -479,7 +479,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
                     <Text style={styles.stateText}>
-                        Aurax.Fit needs your camera to scan food barcodes and add products to your diary.
+                        Aurax Fit needs your camera to scan food barcodes and add products to your diary.
                     </Text>
                     <TouchableOpacity
                         style={styles.primaryButton}
@@ -503,7 +503,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <StatusBar barStyle="light-content" backgroundColor="#000000" />
+            <StatusBar barStyle="light-content" />
             {renderHeader("Scan barcode")}
 
             <View style={styles.cameraWrap}>

@@ -22,8 +22,6 @@ import { colors, fonts, inputStyle, radii, spacing, type } from "../../styling/t
 
 const EMOJI_OPTIONS = ["😀", "🔥", "🎉", "👍", "❤️", "💡", "✅", "⭐"];
 
-type ActionCardVariant = "standard" | "post";
-
 export type CreateActionImage = {
     /** Local URI for instant preview. */
     uri: string;
@@ -39,7 +37,6 @@ type Props = {
     helperText?: string;
     image?: ImageSourcePropType;
     iconName?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
-    variant?: ActionCardVariant;
     avatarLabel?: string;
     composerPlaceholder?: string;
 
@@ -80,7 +77,6 @@ export default function CreateActionCard({
     helperText = "Reusable shortcut",
     image,
     iconName = "shape-plus-outline",
-    variant,
     avatarLabel,
     composerPlaceholder,
 
@@ -111,7 +107,6 @@ export default function CreateActionCard({
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [attachedImage, setAttachedImage] = useState<CreateActionImage | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-    const isPostCard = variant === "post" || (!variant && title.trim().toLowerCase() === "add post");
     const isTagMode = !!titleOptions && titleOptions.length > 0;
     const isDescriptionOptionMode = !!descriptionOptions && descriptionOptions.length > 0;
 
@@ -213,38 +208,6 @@ export default function CreateActionCard({
         )
     );
 
-    const renderPostComposerCard = () => (
-        <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Create a community post"
-            style={[styles.card, style]}
-            onPress={openModal}
-            activeOpacity={0.86}
-        >
-            <View style={styles.composerMain}>
-                <View style={styles.avatar}>
-                    {avatarLabel ? (
-                        <Text style={styles.avatarText} numberOfLines={1}>
-                            {avatarLabel}
-                        </Text>
-                    ) : (
-                        renderActionIcon(22, colors.accent, styles.avatarImage)
-                    )}
-                </View>
-
-                <View style={styles.composerInput}>
-                    <Text style={styles.composerPlaceholder} numberOfLines={2}>
-                        {composerPlaceholder ?? description}
-                    </Text>
-                </View>
-            </View>
-
-            <View style={styles.imageAction}>
-                <Ionicons name="image-outline" size={18} color={colors.accent} />
-            </View>
-        </TouchableOpacity>
-    );
-
     const renderStandardActionCard = () => (
         <TouchableOpacity
             style={[standardStyles.card, style]}
@@ -295,9 +258,7 @@ export default function CreateActionCard({
 
             {renderTrigger
                 ? renderTrigger(openModal)
-                : isPostCard
-                    ? renderPostComposerCard()
-                    : renderStandardActionCard()}
+                : renderStandardActionCard()}
 
             {/* ── Composer modal (FB "Create post" style) ── */}
             {/* Mounted only while open so the heavy composer subtree isn't built
@@ -310,6 +271,7 @@ export default function CreateActionCard({
                 animationType="none"
                 onRequestClose={closeModal}
                 statusBarTranslucent
+                navigationBarTranslucent
             >
                 <View style={modalStyles.modalRoot}>
                     <View style={modalStyles.backdrop}>

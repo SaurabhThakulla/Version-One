@@ -27,8 +27,6 @@ export const getStackScreenOptions = (): NativeStackNavigationOptions => ({
         backgroundColor: colors.background,
     },
     headerShown: false,
-    navigationBarColor: colors.background,
-    statusBarBackgroundColor: colors.background,
     statusBarStyle: getActiveColorScheme() === "dark" ? "light" : "dark",
 });
 

@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Modal, TextInput } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import CreateActionCard from "../../components/ui/CreateActionCard";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
-import BannerAdCard from "../../components/ads/BannerAdCard";
 import { useAuthStore } from "../../store/authStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
@@ -26,7 +25,6 @@ import {
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors } from "../../styling/theme";
-import { AD_UNIT_IDS } from "../../config/ads";
 
 const SPLIT_DESCRIPTION_OPTIONS = [
     "Chest",
@@ -209,26 +207,14 @@ export default function WorkoutScreen() {
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
-    const [search, setSearch] = useState("");
-    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("plans");
+    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("templates");
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
-    const visibleSplits = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        const savedSplits = splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION);
-        return query
-            ? savedSplits.filter((split) => `${split.title} ${split.description}`.toLowerCase().includes(query))
-            : savedSplits;
-    }, [search, splits]);
-    const visibleTemplates = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        return query
-            ? WORKOUT_PLAN_TEMPLATES.filter((template) =>
-                `${template.title} ${template.description} ${template.level}`.toLowerCase().includes(query)
-            )
-            : WORKOUT_PLAN_TEMPLATES;
-    }, [search]);
+    const savedSplits = useMemo(
+        () => splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION),
+        [splits]
+    );
 
     useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
     useRefreshOnFocus(historyQuery.refetch, Boolean(token));
@@ -472,15 +458,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    const handleBackPress = () => {
-        if (navigation.canGoBack()) {
-            navigation.goBack();
-            return;
-        }
-
-        navigation.navigate("Main", { initialTab: "Home" });
-    };
-
     const openAddExerciseForSplit = (split: WorkoutSplit) => {
         setSplitMenuTarget(null);
         navigation.navigate("WorkoutExerciseSelectScreen", {
@@ -502,15 +479,15 @@ export default function WorkoutScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        // Rendered as the Workout tab inside MainShell, which already applies
+        // the top inset for TopNavbar and the bottom inset for the navbar.
+        // Claiming those edges here would pad the header a second time.
+        <SafeAreaView edges={["left", "right"]} style={styles.container}>
             <View style={styles.backgroundGlowTop} />
             <View style={styles.backgroundGlowLeft} />
             <SmoothScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.sectionHeader}>
                     <View style={styles.headerTitleRow}>
-                        <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
-                            <Ionicons name="arrow-back-outline" size={21} color={colors.text} />
-                        </TouchableOpacity>
                         <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.sectionTitle}>Workouts</Text>
                     </View>
                     <View style={styles.headerActions}>
@@ -528,18 +505,6 @@ export default function WorkoutScreen() {
                     </View>
                 </View>
 
-                <View style={styles.searchBar}>
-                    <Ionicons name="search-outline" size={24} color={colors.textTertiary} />
-                    <TextInput
-                        value={search}
-                        onChangeText={setSearch}
-                        placeholder="Search workouts..."
-                        placeholderTextColor={colors.textMuted}
-                        style={styles.searchInput}
-                        maxFontSizeMultiplier={1.2}
-                        numberOfLines={1}
-                    />
-                </View>
                 <View style={styles.tabBar}>
                     {(["plans", "templates", "breakdown"] as const).map((tab) => (
                         <TouchableOpacity
@@ -586,7 +551,7 @@ export default function WorkoutScreen() {
                 </View>}
                 {activeTab === "templates" ? (
                     <View style={styles.templateList}>
-                        {visibleTemplates.map((template) => {
+                        {WORKOUT_PLAN_TEMPLATES.map((template) => {
                             const isInstalling = installingTemplateId === template.id;
                             const totalSets = template.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 
@@ -630,9 +595,6 @@ export default function WorkoutScreen() {
                                 </View>
                             );
                         })}
-                        {visibleTemplates.length === 0 && (
-                            <Text style={styles.errorText}>No workout templates match your search.</Text>
-                        )}
                     </View>
                 ) : loading ? (
                     <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
@@ -670,7 +632,7 @@ export default function WorkoutScreen() {
                     </View>
                 ) : (
                     <View style={styles.routineList}>
-                        {visibleSplits.map((split) => {
+                        {savedSplits.map((split) => {
                             const exerciseCount = split.exercises.length;
                             const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
                             const exerciseLabel = exerciseCount === 1 ? "exercise" : "exercises";
@@ -835,7 +797,6 @@ export default function WorkoutScreen() {
                         </View>
                     </View>
                 </Modal>
-                <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
             </SmoothScrollView>
         </SafeAreaView>
     );

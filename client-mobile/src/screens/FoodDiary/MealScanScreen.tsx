@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -16,6 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+
+import PermissionAlert from "../../components/PermissionAlert";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import axios from "axios";
 import {
@@ -42,6 +44,7 @@ import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryM
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
+import { getUsageResetLabel } from "../../utils/usageReset";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     colors,
@@ -145,56 +148,8 @@ const TAG_POSITIONS = [
     { bottom: 48, left: -10 },
 ] as const;
 
-const getNextLocalMidnight = () => {
-    const resetDate = new Date();
-    resetDate.setHours(24, 0, 0, 0);
-    return resetDate;
-};
-
-const getResetDate = (resetAt?: string) => {
-    if (resetAt) {
-        const resetDate = new Date(resetAt);
-        if (Number.isFinite(resetDate.getTime()) && resetDate.getTime() > Date.now()) {
-            return resetDate;
-        }
-    }
-
-    return getNextLocalMidnight();
-};
-
-const formatResetCountdown = (resetDate: Date) => {
-    const diffMs = Math.max(0, resetDate.getTime() - Date.now());
-    const totalMinutes = Math.max(1, Math.ceil(diffMs / 60000));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-
-    if (hours >= 24) {
-        const days = Math.floor(hours / 24);
-        const remainingHours = hours % 24;
-        return remainingHours > 0 ? `${days}d ${remainingHours}h left` : `${days}d left`;
-    }
-
-    if (hours > 0) {
-        return minutes > 0 ? `${hours}h ${minutes}m left` : `${hours}h left`;
-    }
-
-    return `${totalMinutes}m left`;
-};
-
-const formatResetTime = (resetDate: Date) =>
-    resetDate.toLocaleTimeString(undefined, {
-        hour: "numeric",
-        minute: "2-digit",
-    });
-
-const getUsageLabel = (usage: MealScanUsage | null) => {
-    if (!usage) return "";
-
-    const resetDate = getResetDate(usage.resetAt);
-    const resetLabel = `Resets at ${formatResetTime(resetDate)} - ${formatResetCountdown(resetDate)}`;
-
-    return ` - ${usage.remaining} scans left today - ${resetLabel}`;
-};
+const getUsageLabel = (usage: MealScanUsage | null) =>
+    usage ? ` - ${getUsageResetLabel(usage, "scan")}` : "";
 
 // A scan only counts as usable food when at least one item carries macros; the
 // backend returns a single zeroed "unknown" item when no food is recognised.
@@ -249,6 +204,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const isFocused = useIsFocused();
     const token = useAuthStore((state) => state.accessToken);
     const [permission, requestPermission] = useCameraPermissions();
+    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
+    const [isRequestingCamera, setRequestingCamera] = useState(false);
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
 
     const cameraRef = useRef<CameraView>(null);
@@ -506,7 +463,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
         return (
             <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
-                <StatusBar barStyle="light-content" backgroundColor="#000000" />
+                <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
                     contentContainerStyle={styles.resultScrollContent}
@@ -676,11 +633,17 @@ export default function MealScanScreen({ navigation, route }: Props) {
         );
     }
 
+    useEffect(() => {
+        if (permission && !permission.granted) {
+            setPermissionAlertVisible(true);
+        }
+    }, [permission]);
+
     // Permission still resolving on first mount.
     if (!permission) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+                <StatusBar barStyle="light-content" />
                 {renderHeader("Scan meal")}
                 <View style={styles.centerContent}>
                     <ActivityIndicator color={colors.accent} />
@@ -693,31 +656,13 @@ export default function MealScanScreen({ navigation, route }: Props) {
     if (!permission.granted) {
         return (
             <SafeAreaView style={styles.container}>
-                <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+                <StatusBar barStyle="light-content" />
                 {renderHeader("Scan meal")}
                 <View style={styles.centerContent}>
                     <View style={styles.iconBadge}>
                         <Camera color={colors.accent} size={30} />
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
-                    <Text style={styles.stateText}>
-                        Aurax.Fit needs your camera to photograph meals and estimate their nutrition.
-                    </Text>
-                    <TouchableOpacity
-                        style={styles.primaryButton}
-                        activeOpacity={0.88}
-                        onPress={() => {
-                            if (permission.canAskAgain) {
-                                void requestPermission();
-                            } else {
-                                void Linking.openSettings();
-                            }
-                        }}
-                    >
-                        <Text style={styles.primaryButtonText}>
-                            {permission.canAskAgain ? "Allow camera" : "Open settings"}
-                        </Text>
-                    </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.secondaryButton}
                         activeOpacity={0.88}
@@ -727,13 +672,38 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <Text style={styles.secondaryButtonText}>Choose from library</Text>
                     </TouchableOpacity>
                 </View>
+
+                {/* Asked here rather than during onboarding, so the request has
+                    obvious context and declining never blocks getting into the app. */}
+                <PermissionAlert
+                    visible={isPermissionAlertVisible}
+                    icon="camera-outline"
+                    title="Camera access needed"
+                    message="Aurax Fit needs your camera to photograph meals and estimate their nutrition."
+                    featureName="camera access"
+                    confirmLabel={permission.canAskAgain ? "Allow camera" : "Open settings"}
+                    isRequesting={isRequestingCamera}
+                    onDismiss={() => setPermissionAlertVisible(false)}
+                    onConfirm={() => {
+                        if (!permission.canAskAgain) {
+                            setPermissionAlertVisible(false);
+                            void Linking.openSettings();
+                            return;
+                        }
+                        setRequestingCamera(true);
+                        void requestPermission().finally(() => {
+                            setRequestingCamera(false);
+                            setPermissionAlertVisible(false);
+                        });
+                    }}
+                />
             </SafeAreaView>
         );
     }
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <StatusBar barStyle="light-content" backgroundColor="#000000" />
+            <StatusBar barStyle="light-content" />
             {renderHeader("Scan meal")}
 
             <View style={styles.cameraWrap}>

@@ -3,22 +3,42 @@ import { z } from "zod";
 
 import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
+import { adRewardClaims } from "../db/shop.schema.js";
 import { users } from "../db/schema.js";
 import { logWarning } from "../utils/logger.js";
 
-// Meal scanning is capped per user-local calendar day.
-const DEFAULT_DAILY_SCAN_LIMIT = 10;
-const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 2;
+// Meal scanning is capped per UTC calendar day.
+//   premium / admin: a flat daily allowance.
+//   freemium: starts at zero and earns one scan per rewarded ad watched today,
+//             up to a daily cap - so they must watch an ad before each scan.
+const DEFAULT_DAILY_SCAN_LIMIT = 5;
+const DEFAULT_FREEMIUM_DAILY_SCAN_CAP = 2;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+// Verified against OpenRouter's own model list: accepts image input, cheap
+// ($0.15 / $0.60 per 1M prompt/completion tokens), and backed by OpenAI's
+// uptime rather than a single smaller host - a reasonable choice for a
+// fallback that only has to run when Gemini itself is down.
+const DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini";
 const DEFAULT_AI_TIMEOUT_MS = 20000;
 const HISTORY_LIMIT = 20;
 
-type MealScanProvider = "gemini" | "groq";
+// Groq is intentionally not a provider here: none of the models on this
+// account's Groq key accept image input (confirmed against Groq's /models
+// list), so it can never succeed in this photo-scanning path. It remains
+// available separately for the text-based food lookup in
+// text-food-scan.service.ts, where it works well.
+type MealScanProvider = "gemini" | "openrouter";
 type UserRole = typeof users.$inferSelect["role"];
 
 export class DailyScanLimitError extends Error {
-    constructor(public readonly limit: number, public readonly resetAt: string) {
+    constructor(
+        public readonly limit: number,
+        public readonly resetAt: string,
+        // True when a freemium user could unlock another scan by watching a
+        // rewarded ad (i.e. they are under the daily cap). Lets the client
+        // prompt "watch an ad to scan" instead of a dead "limit reached".
+        public readonly canEarnWithAd = false
+    ) {
         super(`Daily meal scan limit of ${limit} reached`);
     }
 }
@@ -61,7 +81,7 @@ const mealTotalsSchema = macroSchema.extend({
     isFried: z.boolean().optional(),
 });
 
-const parsedResultSchema = z.object({
+export const parsedResultSchema = z.object({
     items: z.array(mealItemSchema).min(1),
     totals: mealTotalsSchema,
     notes: z.string().trim().optional(),
@@ -105,18 +125,59 @@ const getConfiguredPositiveInt = (value: string | undefined, fallback: number) =
         : fallback;
 };
 
-const getDailyScanLimit = (role: UserRole) => {
-    if (role === "freemium") {
-        return getConfiguredPositiveInt(
-            process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
-            DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT
-        );
+// Rewarded ads watched today, read from the shop's ad-reward ledger so the
+// scan quota stays in step with it. dayKey is the UTC date the ad ledger and
+// the scan window both key on. Accepts a tx (cast to db) for use inside the
+// scan transaction.
+const countRewardedAdsToday = async (
+    executor: typeof db,
+    userId: string,
+    dayKey: string
+) => {
+    const [row] = await executor
+        .select({ value: count() })
+        .from(adRewardClaims)
+        .where(and(
+            eq(adRewardClaims.userId, userId),
+            eq(adRewardClaims.claimDate, dayKey)
+        ));
+
+    return Number(row?.value ?? 0);
+};
+
+type ScanAllowance = {
+    limit: number;
+    // Whether watching a rewarded ad would raise the limit (freemium, under cap).
+    canEarnWithAd: boolean;
+};
+
+const resolveScanAllowance = async (
+    executor: typeof db,
+    userId: string,
+    role: UserRole,
+    dayKey: string
+): Promise<ScanAllowance> => {
+    if (role !== "freemium") {
+        return {
+            limit: getConfiguredPositiveInt(
+                process.env.MEAL_SCAN_DAILY_LIMIT,
+                DEFAULT_DAILY_SCAN_LIMIT
+            ),
+            canEarnWithAd: false,
+        };
     }
 
-    return getConfiguredPositiveInt(
-        process.env.MEAL_SCAN_DAILY_LIMIT,
-        DEFAULT_DAILY_SCAN_LIMIT
+    const cap = getConfiguredPositiveInt(
+        process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
+        DEFAULT_FREEMIUM_DAILY_SCAN_CAP
     );
+    const rewardedAdsToday = await countRewardedAdsToday(executor, userId, dayKey);
+
+    // Base zero, plus one scan per ad watched, capped.
+    return {
+        limit: Math.min(cap, rewardedAdsToday),
+        canEarnWithAd: rewardedAdsToday < cap,
+    };
 };
 
 const getAiTimeout = () => {
@@ -155,7 +216,7 @@ const parseImageInput = (image: string, fallbackMimeType?: string) => {
     };
 };
 
-const extractJson = (text: string): unknown => {
+export const extractJson = (text: string): unknown => {
     const trimmed = text.trim();
     try {
         return JSON.parse(trimmed);
@@ -234,18 +295,18 @@ const callGemini = async (
     return { text, raw };
 };
 
-const callGroq = async (
+const callOpenRouter = async (
     mimeType: string,
     base64: string,
     prompt: string
 ): Promise<ProviderResponse> => {
-    const apiKey = process.env.GROQ_API_KEY?.trim();
+    const apiKey = process.env.OPENROUTER_API_KEY?.trim();
     if (!apiKey) {
-        throw new MealScanProviderError("Groq is not configured");
+        throw new MealScanProviderError("OpenRouter is not configured");
     }
 
-    const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
-    const response = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+    const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+    const response = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -273,12 +334,12 @@ const callGroq = async (
     const raw = await response.json().catch(() => null);
     if (!response.ok) {
         const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new MealScanProviderError(`Groq request failed (${response.status}): ${detail}`);
+        throw new MealScanProviderError(`OpenRouter request failed (${response.status}): ${detail}`);
     }
 
     const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
     if (!text) {
-        throw new MealScanProviderError("Groq returned an empty response");
+        throw new MealScanProviderError("OpenRouter returned an empty response");
     }
 
     return { text, raw };
@@ -289,7 +350,7 @@ const PROVIDER_CALLERS: Record<
     (mimeType: string, base64: string, prompt: string) => Promise<ProviderResponse>
 > = {
     gemini: callGemini,
-    groq: callGroq,
+    openrouter: callOpenRouter,
 };
 
 // Providers are tried in order; the first to return a valid response wins, the
@@ -299,8 +360,8 @@ const getProviderOrder = (): MealScanProvider[] => {
     if (process.env.GEMINI_API_KEY?.trim()) {
         order.push("gemini");
     }
-    if (process.env.GROQ_API_KEY?.trim()) {
-        order.push("groq");
+    if (process.env.OPENROUTER_API_KEY?.trim()) {
+        order.push("openrouter");
     }
     return order;
 };
@@ -315,8 +376,14 @@ export const getDailyScanUsage = async (
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-    const limit = getDailyScanLimit(user?.role ?? "freemium");
     const usageWindow = getScanUsageWindow();
+    const dayKey = usageWindow.start.toISOString().slice(0, 10);
+    const { limit, canEarnWithAd } = await resolveScanAllowance(
+        db,
+        userId,
+        user?.role ?? "freemium",
+        dayKey
+    );
     const [row] = await db
         .select({ value: count() })
         .from(mealScans)
@@ -333,6 +400,8 @@ export const getDailyScanUsage = async (
         limit,
         remaining: Math.max(0, limit - used),
         resetAt: usageWindow.end.toISOString(),
+        // Freemium under its cap can watch a rewarded ad to unlock another scan.
+        canEarnWithAd,
     };
 };
 
@@ -359,7 +428,12 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
             .from(users)
             .where(eq(users.id, userId))
             .limit(1);
-        const limit = getDailyScanLimit(user?.role ?? "freemium");
+        const { limit, canEarnWithAd } = await resolveScanAllowance(
+            tx as unknown as typeof db,
+            userId,
+            user?.role ?? "freemium",
+            dayKey
+        );
         const [row] = await tx
             .select({ value: count() })
             .from(mealScans)
@@ -371,7 +445,11 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
             ));
         const used = Number(row?.value ?? 0);
         if (used >= limit) {
-            throw new DailyScanLimitError(limit, usageWindow.end.toISOString());
+            throw new DailyScanLimitError(
+                limit,
+                usageWindow.end.toISOString(),
+                canEarnWithAd
+            );
         }
 
         const [created] = await tx

@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
+    LayoutChangeEvent,
     Modal,
+    Platform,
     StatusBar,
     Text,
     TextInput,
@@ -12,8 +15,14 @@ import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, {
+    FadeInUp,
+    FadeOutUp,
+    LinearTransition,
+} from "react-native-reanimated";
 import {
     ArrowLeft,
+    ArrowUp,
     CalendarDays,
     CheckCircle,
     ChevronDown,
@@ -37,15 +46,17 @@ import {
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import TopToast from "../../components/TopToast";
-import BannerAdCard from "../../components/ads/BannerAdCard";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { FoodDiaryMeal } from "../../api/foodDiary";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import {
+    useAddFoodDiaryMealMutation,
     useDeleteFoodDiaryMealMutation,
     useSetCalorieGoalMutation,
     useUpdateFoodDiaryMealMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
+import { parseAiServing, scanFoodText, getTextFoodScanUsage, type TextFoodScanUsage } from "../../api/textFoodScan";
+import { getResetLabel, getUsageResetLabel } from "../../utils/usageReset";
 import {
     useFoodDiaryQuery,
     useFoodDiaryLoggedDatesMonthQuery,
@@ -55,7 +66,6 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
 import { useAuthStore } from "../../store/authStore";
-import { AD_UNIT_IDS } from "../../config/ads";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
 import { colors, getStatusBarStyle } from "../../styling/theme";
@@ -69,6 +79,27 @@ type MealSection = {
     recommendedCalories: number;
     icon: React.ComponentType<{ color?: string; size?: number }>;
 };
+
+// Cycled through the describe-food composer so the expected shape of an entry
+// is obvious without a separate help line.
+const FOOD_DESCRIPTION_PLACEHOLDERS = [
+    "Eggs 3 piece boiled",
+    "2 chapati with dal",
+    "Grilled chicken breast 200g",
+    "1 bowl curd rice",
+    "Banana shake 1 glass",
+    "Paneer tikka 6 pieces",
+    "Oats with milk 1 cup",
+    "2 slices brown bread toast",
+    "Rajma chawal 1 plate",
+    "Black coffee 1 cup",
+];
+const FOOD_PLACEHOLDER_INTERVAL_MS = 2500;
+// Breathing room left between the open composer and the top of the keyboard.
+const COMPOSER_KEYBOARD_GAP = 16;
+// Long enough for the card to finish growing around the composer before its
+// measured height is used to scroll.
+const COMPOSER_SCROLL_DELAY_MS = 120;
 
 const CALORIE_RING_SIZE = 86;
 const CALORIE_RING_STROKE = 8;
@@ -169,6 +200,17 @@ const getCalorieGoalErrorMessage = (error: unknown) => {
     return "Could not save your nutrition goal.";
 };
 
+// Surfaces the server's own message for the AI text-scan composer - the daily
+// limit response ("Daily limit reached. You can analyse up to 2 descriptions
+// per day.") is more useful than a generic fallback.
+const getDescriptionScanErrorMessage = (error: unknown) => {
+    if (axios.isAxiosError<{ message?: string }>(error)) {
+        return error.response?.data?.message ?? "Couldn't add that. Please try again.";
+    }
+
+    return "Couldn't add that. Please try again.";
+};
+
 const parseOptionalMacroGoal = (value: string) => {
     const trimmedValue = value.trim();
 
@@ -180,11 +222,35 @@ const parseOptionalMacroGoal = (value: string) => {
     return Number.isInteger(numberValue) && numberValue >= 0 ? numberValue : null;
 };
 
-const DiaryScreen: React.FC = () => {
+type DiaryScreenProps = {
+    /** True when rendered as the Meal tab inside MainShell. */
+    embedded?: boolean;
+};
+
+/** The slice of the ScrollView this screen drives. */
+type ScrollToHandle = {
+    scrollTo: (options: { y: number; animated: boolean }) => void;
+};
+
+const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const navigation = useNavigation<DiaryNavigation>();
     const token = useAuthStore((state) => state.accessToken);
     const [selectedDate, setSelectedDate] = useState(getLocalDateKey);
     const [isCalendarVisible, setIsCalendarVisible] = useState(false);
+    // The composer collects a free-text description ("banana shake 1 glass"),
+    // sends it to the AI text-scan endpoint, and logs the estimated items.
+    const [describeMealType, setDescribeMealType] = useState<MealType | null>(null);
+    const [foodDescription, setFoodDescription] = useState("");
+    const [isSubmittingDescription, setIsSubmittingDescription] = useState(false);
+    const [descriptionScanUsage, setDescriptionScanUsage] = useState<TextFoodScanUsage | null>(null);
+    const [placeholderIndex, setPlaceholderIndex] = useState(0);
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
+    const [scrollViewHeight, setScrollViewHeight] = useState(0);
+    const scrollViewRef = useRef<ScrollToHandle | null>(null);
+    const mealsListTopRef = useRef(0);
+    const mealCardLayoutsRef = useRef<
+        Partial<Record<MealType, { y: number; height: number }>>
+    >({});
     const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(() =>
         parseDateKey(getLocalDateKey())
     );
@@ -213,6 +279,7 @@ const DiaryScreen: React.FC = () => {
         isCalendarVisible
     );
     const setCalorieGoalMutation = useSetCalorieGoalMutation();
+    const addFoodMutation = useAddFoodDiaryMealMutation(selectedDate);
     const updateFoodMutation = useUpdateFoodDiaryMealMutation(selectedDate);
     const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
@@ -366,24 +433,175 @@ const DiaryScreen: React.FC = () => {
         void nutritionQuery.refetch();
     };
 
+    // As the Meal tab there is nothing to return to, so the arrow only shows on
+    // the pushed instance. `navigation.canGoBack()` cannot tell these apart: the
+    // tab reports true whenever Main itself was pushed, e.g. after login.
     const handleGoBack = () => {
         if (navigation.canGoBack()) {
             navigation.goBack();
             return;
         }
 
+        // Reached via a reset (barcode scanner), so there is no history to pop.
         navigation.replace("Main", { initialTab: "Home" });
     };
 
-    const handleOpenAddFood = (
-        mealType: MealType,
-        initialTab: "all" | "recipes" | "foods" = "all"
-    ) => {
-        navigation.navigate("SelectMealScreen", {
-            mealType,
-            diaryDate: selectedDate,
-            initialTab,
-        });
+    // Only runs while the composer is open and the field is untouched, so a
+    // user mid-sentence never has the example shift under them.
+    useEffect(() => {
+        if (!describeMealType || foodDescription.length > 0) return;
+
+        const timer = setInterval(() => {
+            setPlaceholderIndex((current) =>
+                (current + 1) % FOOD_DESCRIPTION_PLACEHOLDERS.length
+            );
+        }, FOOD_PLACEHOLDER_INTERVAL_MS);
+
+        return () => clearInterval(timer);
+    }, [describeMealType, foodDescription.length]);
+
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener(
+            Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+            (event) => setKeyboardHeight(event.endCoordinates.height)
+        );
+        const hideSubscription = Keyboard.addListener(
+            Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+            () => setKeyboardHeight(0)
+        );
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
+
+    // The composer is part of the list rather than a sheet above it, so once the
+    // keyboard is up the card it belongs to has to be pulled clear of whatever
+    // covers the bottom of the screen.
+    useEffect(() => {
+        if (!describeMealType || keyboardHeight === 0 || scrollViewHeight === 0) {
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            const cardLayout = mealCardLayoutsRef.current[describeMealType];
+
+            if (!cardLayout) {
+                return;
+            }
+
+            // Android resizes the window, so the measured height already leaves
+            // the keyboard out; iOS keeps its height and overlays instead. The
+            // navbar stands itself down while the keyboard is up, so nothing
+            // else is covering the list at this point.
+            const visibleHeight = Platform.OS === "ios"
+                ? scrollViewHeight - keyboardHeight
+                : scrollViewHeight;
+            const cardBottom = mealsListTopRef.current + cardLayout.y + cardLayout.height;
+            const targetY = cardBottom + COMPOSER_KEYBOARD_GAP - visibleHeight;
+
+            scrollViewRef.current?.scrollTo({
+                y: Math.max(targetY, 0),
+                animated: true,
+            });
+        }, COMPOSER_SCROLL_DELAY_MS);
+
+        return () => clearTimeout(timer);
+    }, [describeMealType, keyboardHeight, scrollViewHeight]);
+
+    const handleMealCardLayout = (mealType: MealType, event: LayoutChangeEvent) => {
+        const { y, height } = event.nativeEvent.layout;
+        mealCardLayoutsRef.current[mealType] = { y, height };
+    };
+
+    const closeDescribeFood = () => {
+        setDescribeMealType(null);
+        setFoodDescription("");
+    };
+
+    // Sends the typed description to the AI text-scan endpoint, then logs each
+    // estimated item into the composing meal. AI estimates are logged as manual
+    // entries (no food_id) - the same path the "add food manually" flow uses.
+    const handleSubmitDescription = async (mealType: MealType) => {
+        const description = foodDescription.trim();
+        if (!description || !token || isSubmittingDescription) {
+            return;
+        }
+        if (descriptionScanUsage && descriptionScanUsage.remaining <= 0) {
+            setToastMsg(`No scans left today - ${getResetLabel(descriptionScanUsage.resetAt)}`);
+            return;
+        }
+
+        setIsSubmittingDescription(true);
+        try {
+            const response = await scanFoodText(token, description);
+            // Reflects the scan that was just spent, without waiting on a
+            // separate usage fetch.
+            setDescriptionScanUsage(response.data.usage);
+            const items = response.data.result.items.filter(
+                (item) => item.name.trim().toLowerCase() !== "unknown" && item.calories > 0
+            );
+
+            if (items.length === 0) {
+                setToastMsg("Couldn't recognise any food in that. Try rephrasing.");
+                return;
+            }
+
+            // Log sequentially so a mid-list failure still leaves the earlier
+            // items saved, and the last success refreshes the diary.
+            for (const item of items) {
+                // Real serving from the AI's quantity string ("400 g", "1 slice")
+                // so the entry shows the actual amount, not a flat "100 g".
+                const serving = parseAiServing(item.quantity);
+                await addFoodMutation.mutateAsync({
+                    name: item.name.trim().slice(0, 100),
+                    calories: Math.round(item.calories),
+                    proteinGrams: item.protein,
+                    carbsGrams: item.carbs,
+                    fatGrams: item.fat,
+                    quantity: serving.quantity,
+                    unit: serving.unit,
+                    // Keep the full profile the AI returned, not just P/C/F.
+                    ...(item.fiber !== undefined ? { fiberGrams: item.fiber } : {}),
+                    ...(item.addedSugar !== undefined ? { sugarGrams: item.addedSugar } : {}),
+                    ...(item.sodium !== undefined ? { sodiumMg: item.sodium } : {}),
+                    ...(item.saturatedFat !== undefined ? { saturatedFatGrams: item.saturatedFat } : {}),
+                    ...(item.transFat !== undefined ? { transFatGrams: item.transFat } : {}),
+                    ...(item.cholesterol !== undefined ? { cholesterolMg: item.cholesterol } : {}),
+                    mealType,
+                    date: selectedDate,
+                });
+            }
+
+            setToastMsg(items.length === 1 ? "Added 1 item." : `Added ${items.length} items.`);
+            closeDescribeFood();
+        } catch (error) {
+            setToastMsg(getDescriptionScanErrorMessage(error));
+        } finally {
+            setIsSubmittingDescription(false);
+        }
+    };
+
+    // The composer lives inside the meal card, so the same control that opens
+    // it also closes it. Only one meal composes at a time.
+    const handleToggleAddFood = (mealType: MealType) => {
+        if (describeMealType === mealType) {
+            closeDescribeFood();
+            return;
+        }
+
+        setFoodDescription("");
+        setPlaceholderIndex(0);
+        setDescribeMealType(mealType);
+
+        // Shown before the user even types, so the daily limit is visible
+        // up front rather than only after they hit it.
+        if (token) {
+            void getTextFoodScanUsage(token)
+                .then((response) => setDescriptionScanUsage(response.data))
+                .catch(() => undefined);
+        }
     };
 
     const handleOpenCalendar = () => {
@@ -537,20 +755,25 @@ const DiaryScreen: React.FC = () => {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+        // Rendered as the Meal tab inside MainShell, which already applies the
+        // top inset for TopNavbar and the bottom inset for the navbar. Claiming
+        // those edges here would pad the header a second time.
+        <SafeAreaView edges={["left", "right"]} style={styles.container}>
+            <StatusBar barStyle={getStatusBarStyle()} />
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
 
             <View style={styles.header}>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    hitSlop={8}
-                    style={styles.headerIconButton}
-                    onPress={handleGoBack}
-                >
-                    <ArrowLeft color={colors.text} size={19} />
-                </TouchableOpacity>
+                {embedded ? null : (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Go back"
+                        hitSlop={8}
+                        style={styles.headerIconButton}
+                        onPress={handleGoBack}
+                    >
+                        <ArrowLeft color={colors.text} size={19} />
+                    </TouchableOpacity>
+                )}
 
                 <View style={styles.headerCopy}>
                     <Text style={styles.headerEyebrow}>Nutrition log</Text>
@@ -572,7 +795,17 @@ const DiaryScreen: React.FC = () => {
                 </TouchableOpacity>
             </View>
 
-            <SmoothScrollView contentContainerStyle={styles.scrollContent}>
+            <SmoothScrollView
+                contentContainerStyle={styles.scrollContent}
+                scrollRef={(node) => {
+                    scrollViewRef.current = node;
+                }}
+                onLayout={(event) => setScrollViewHeight(event.nativeEvent.layout.height)}
+                // The composer is part of the list, so a tap on its send button
+                // has to land instead of only dismissing the keyboard.
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
+            >
                 <View style={styles.calorieCard}>
                     <View style={styles.calorieHeaderRow}>
                         <View>
@@ -704,7 +937,12 @@ const DiaryScreen: React.FC = () => {
                         </TouchableOpacity>
                     </View>
                 ) : (
-                    <View style={styles.mealsList}>
+                    <View
+                        style={styles.mealsList}
+                        onLayout={(event) => {
+                            mealsListTopRef.current = event.nativeEvent.layout.y;
+                        }}
+                    >
                         <View style={styles.sectionHeader}>
                             <View>
                                 <Text style={styles.sectionEyebrow}>Food intake</Text>
@@ -723,10 +961,112 @@ const DiaryScreen: React.FC = () => {
                                 ? clampPercent((sectionCalories / section.recommendedCalories) * 100)
                                 : 0;
                             const hasLoggedFood = sectionMeals.length > 0;
+                            const isComposing = describeMealType === section.type;
+                            // Drops out from under the row it was opened from and
+                            // retracts the same way, so it reads as the card
+                            // expanding rather than a panel appearing.
+                            const composer = !isComposing ? null : (
+                                <Animated.View
+                                    entering={FadeInUp.duration(160)}
+                                    exiting={FadeOutUp.duration(120)}
+                                    style={[
+                                        styles.composerBlock,
+                                        !hasLoggedFood && styles.composerBlockStandalone,
+                                    ]}
+                                >
+                                    {/* The meal row's own plus rotates into a
+                                        cross while this is open, so it already
+                                        closes the composer - a second cross
+                                        here would just duplicate it. */}
+                                    <View style={styles.composerHintRow}>
+                                        <Pencil color={colors.accent} size={11} strokeWidth={2.2} />
+                                        <Text style={styles.composerHint} numberOfLines={2}>
+                                            Describe what you ate, including how much.
+                                        </Text>
+
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Add food to ${section.title} manually`}
+                                            activeOpacity={0.8}
+                                            hitSlop={8}
+                                            style={styles.composerManualBtn}
+                                            onPress={() => {
+                                                closeDescribeFood();
+                                                navigation.navigate("SelectMealScreen", {
+                                                    mealType: section.type,
+                                                    diaryDate: selectedDate,
+                                                });
+                                            }}
+                                        >
+                                            <Text style={styles.composerManualText}>Add manually</Text>
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    <View style={styles.foodComposer}>
+                                        <TextInput
+                                            autoFocus
+                                            value={foodDescription}
+                                            onChangeText={setFoodDescription}
+                                            placeholder={FOOD_DESCRIPTION_PLACEHOLDERS[placeholderIndex]}
+                                            placeholderTextColor={colors.textMuted}
+                                            selectionColor={colors.accent}
+                                            style={styles.foodComposerInput}
+                                            accessibilityLabel={`Describe what you ate for ${section.title}`}
+                                            multiline
+                                            autoCorrect={false}
+                                        />
+
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Add food to ${section.title}`}
+                                            activeOpacity={0.82}
+                                            style={[
+                                                styles.composerSendBtn,
+                                                (!foodDescription.trim()
+                                                    || isSubmittingDescription
+                                                    || descriptionScanUsage?.remaining === 0)
+                                                    && styles.composerSendBtnDisabled,
+                                            ]}
+                                            disabled={
+                                                !foodDescription.trim()
+                                                || isSubmittingDescription
+                                                || descriptionScanUsage?.remaining === 0
+                                            }
+                                            onPress={() => void handleSubmitDescription(section.type)}
+                                        >
+                                            {isSubmittingDescription ? (
+                                                <ActivityIndicator size="small" color={colors.onAccent} />
+                                            ) : (
+                                                <ArrowUp
+                                                    color={
+                                                        foodDescription.trim()
+                                                            ? colors.onAccent
+                                                            : colors.textMuted
+                                                    }
+                                                    size={16}
+                                                    strokeWidth={2.6}
+                                                />
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    {descriptionScanUsage ? (
+                                        <Text style={styles.composerUsageHint}>
+                                            {descriptionScanUsage.remaining > 0
+                                                ? getUsageResetLabel(descriptionScanUsage, "description")
+                                                : `No scans left today - ${getResetLabel(descriptionScanUsage.resetAt)}`}
+                                        </Text>
+                                    ) : null}
+                                </Animated.View>
+                            );
 
                             return (
-                                <View
+                                <Animated.View
                                     key={section.type}
+                                    // Grows and shrinks with the composer instead
+                                    // of snapping to the new height.
+                                    layout={LinearTransition.duration(180)}
+                                    onLayout={(event) => handleMealCardLayout(section.type, event)}
                                     style={[
                                         styles.mealCard,
                                         hasLoggedFood && styles.mealCardLogged,
@@ -737,9 +1077,10 @@ const DiaryScreen: React.FC = () => {
                                             <TouchableOpacity
                                                 accessibilityRole="button"
                                                 accessibilityLabel={`Add food to ${section.title}`}
+                                                accessibilityState={{ expanded: isComposing }}
                                                 activeOpacity={0.86}
                                                 style={styles.loggedMealHeader}
-                                                onPress={() => handleOpenAddFood(section.type, "all")}
+                                                onPress={() => handleToggleAddFood(section.type)}
                                             >
                                                 <View style={styles.mealTitleRow}>
                                                     <View style={styles.mealIconWrap}>
@@ -840,51 +1181,64 @@ const DiaryScreen: React.FC = () => {
                                                 ))}
                                             </View>
 
+                                            {composer ?? (
+                                                <TouchableOpacity
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel={`Add food to ${section.title}`}
+                                                    activeOpacity={0.86}
+                                                    style={styles.addFoodBox}
+                                                    onPress={() => handleToggleAddFood(section.type)}
+                                                >
+                                                    <Plus color={colors.accent} size={14} strokeWidth={2.4} />
+                                                    <Text style={styles.addFoodText}>Add food</Text>
+                                                </TouchableOpacity>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
                                             <TouchableOpacity
                                                 accessibilityRole="button"
                                                 accessibilityLabel={`Add food to ${section.title}`}
+                                                accessibilityState={{ expanded: isComposing }}
                                                 activeOpacity={0.86}
-                                                style={styles.addFoodBox}
-                                                onPress={() => handleOpenAddFood(section.type, "all")}
+                                                style={styles.emptyMealRow}
+                                                onPress={() => handleToggleAddFood(section.type)}
                                             >
-                                                <Plus color={colors.accent} size={14} strokeWidth={2.4} />
-                                                <Text style={styles.addFoodText}>Add food</Text>
-                                            </TouchableOpacity>
-                                        </>
-                                    ) : (
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Add food to ${section.title}`}
-                                            activeOpacity={0.86}
-                                            style={styles.emptyMealRow}
-                                            onPress={() => handleOpenAddFood(section.type, "all")}
-                                        >
-                                            <View style={styles.mealTitleRow}>
-                                                <View style={styles.mealIconWrap}>
-                                                    <MealIcon color={colors.textMuted} size={17} />
+                                                <View style={styles.mealTitleRow}>
+                                                    <View style={styles.mealIconWrap}>
+                                                        <MealIcon color={colors.textMuted} size={17} />
+                                                    </View>
+                                                    <View style={styles.emptyMealCopy}>
+                                                        <Text style={[styles.mealTitle, styles.emptyMealTitle]}>
+                                                            {section.title}
+                                                        </Text>
+                                                    </View>
                                                 </View>
-                                                <View style={styles.emptyMealCopy}>
-                                                    <Text style={[styles.mealTitle, styles.emptyMealTitle]}>
-                                                        {section.title}
-                                                    </Text>
-                                                </View>
-                                            </View>
 
-                                            <View style={styles.mealNavigateButton}>
-                                                <Plus
-                                                    color={colors.accent}
-                                                    size={18}
-                                                    strokeWidth={2.4}
-                                                />
-                                            </View>
-                                        </TouchableOpacity>
+                                                {/* Turns into a close cross while
+                                                    the composer is dropped open. */}
+                                                <View
+                                                    style={[
+                                                        styles.mealNavigateButton,
+                                                        isComposing && styles.mealNavigateButtonOpen,
+                                                    ]}
+                                                >
+                                                    <Plus
+                                                        color={colors.accent}
+                                                        size={18}
+                                                        strokeWidth={2.4}
+                                                    />
+                                                </View>
+                                            </TouchableOpacity>
+
+                                            {composer}
+                                        </>
                                     )}
-                                </View>
+                                </Animated.View>
                             );
                         })}
                     </View>
                 )}
-                            <BannerAdCard enabled unitId={AD_UNIT_IDS.banner} />
             </SmoothScrollView>
 
             <Modal

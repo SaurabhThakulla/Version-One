@@ -27,26 +27,9 @@ export const styles = createThemedStyles((colors) => ({
     scrollContent: {
         paddingHorizontal: spacing.lg,
         paddingTop: 8,
-        paddingBottom: 120,
+        // Clears the absolutely positioned bottom navbar, matching the Home tab.
+        paddingBottom: 164,
         alignItems: "stretch",
-    },
-    searchBar: {
-        minHeight: 58,
-        borderRadius: radii.large,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: spacing.md,
-        gap: spacing.sm,
-        marginBottom: spacing.md,
-    },
-    searchInput: {
-        flex: 1,
-        color: colors.text,
-        fontFamily: fonts.body,
-        fontSize: 16,
     },
     tabBar: {
         flexDirection: "row",
@@ -101,17 +84,6 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.button,
         fontSize: 14,
         textAlign: "center",
-    },
-    backButton: {
-        minWidth: 42,
-        minHeight: 42,
-        aspectRatio: 1,
-        borderRadius: radii.button,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
     },
     sectionHeader: {
         flexDirection: "row",

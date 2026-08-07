@@ -17,6 +17,7 @@ import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/stepsStyles";
+import PermissionAlert from "../../components/PermissionAlert";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
@@ -26,18 +27,23 @@ import {
 } from "../../services/health/healthConnectSteps";
 import { estimateStepCalories } from "../../services/health/stepHistory";
 import {
-    getStepSourceLabel,
     StepTrackingService,
     type StepTrackingSource,
 } from "../../services/health/StepTrackingService";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
 type StepRecord = { day: string; dateKey: string; steps: number; type: "done" | "low" | "today" };
 type StepRangeKey = "week" | "month" | "threeMonths" | "year";
-type StepRangeOption = { key: StepRangeKey; label: string; days: number; premium?: boolean };
+type StepRangeOption = {
+    key: StepRangeKey;
+    label: string;
+    days: number;
+    minimumTier?: "starter" | "premium";
+};
 type HealthConnectStatus = "unknown" | "unavailable" | "denied" | "granted";
 
 const DEFAULT_STEP_GOAL = 10000;
@@ -47,9 +53,9 @@ const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STEP_RANGE_OPTIONS: StepRangeOption[] = [
     { key: "week", label: "Week", days: 7 },
-    { key: "month", label: "Month", days: 30, premium: true },
-    { key: "threeMonths", label: "3 months", days: 90, premium: true },
-    { key: "year", label: "Year", days: 365, premium: true },
+    { key: "month", label: "Month", days: 30, minimumTier: "starter" },
+    { key: "threeMonths", label: "3 months", days: 90, minimumTier: "premium" },
+    { key: "year", label: "Year", days: 365, minimumTier: "premium" },
 ];
 const CHART_WIDTH = 320;
 const CHART_HEIGHT = 132;
@@ -59,6 +65,16 @@ const CHART_VERTICAL_PADDING = 14;
 const CHART_TICK_RATIOS = [0, 0.25, 0.5, 0.75, 1] as const;
 const radius = 84;
 const circumference = 2 * Math.PI * radius;
+
+function canUseStepRange(
+    range: StepRangeOption,
+    canUseStarterRanges: boolean,
+    canUsePremiumRanges: boolean
+) {
+    if (range.minimumTier === "starter") return canUseStarterRanges;
+    if (range.minimumTier === "premium") return canUsePremiumRanges;
+    return true;
+}
 
 function startOfLocalDay(date: Date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -157,6 +173,56 @@ function formatDistance(value: number) {
     return value.toFixed(1);
 }
 
+function getStartOfWeek(date: Date) {
+    const weekStart = startOfLocalDay(date);
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+    return weekStart;
+}
+
+function getChartRecordsForRange(records: StepRecord[], rangeKey: StepRangeKey): StepRecord[] {
+    if (rangeKey === "week" || rangeKey === "month") {
+        return records;
+    }
+
+    const groupedRecords = new Map<string, { date: Date; steps: number; includesToday: boolean }>();
+
+    records.forEach((record) => {
+        const recordDate = parseDateKey(record.dateKey);
+        const bucketDate = rangeKey === "threeMonths"
+            ? getStartOfWeek(recordDate)
+            : new Date(recordDate.getFullYear(), recordDate.getMonth(), 1);
+        const bucketKey = getDateKey(bucketDate);
+        const existing = groupedRecords.get(bucketKey);
+
+        groupedRecords.set(bucketKey, {
+            date: bucketDate,
+            steps: (existing?.steps ?? 0) + record.steps,
+            includesToday: (existing?.includesToday ?? false) || record.type === "today",
+        });
+    });
+
+    return Array.from(groupedRecords.values()).map(({ date, steps, includesToday }) => ({
+        day: rangeKey === "threeMonths"
+            ? `Week of ${getRangeDateLabel(getDateKey(date))}`
+            : date.toLocaleDateString(undefined, { month: "short" }),
+        dateKey: getDateKey(date),
+        steps,
+        type: includesToday ? "today" : "done",
+    }));
+}
+
+function getTrendTitle(range: StepRangeOption) {
+    if (range.key === "threeMonths") return "Weekly trend";
+    if (range.key === "year") return "Monthly trend";
+    return `${range.label} trend`;
+}
+
+function getChartGoal(range: StepRangeOption, stepGoal: number) {
+    if (range.key === "threeMonths") return stepGoal * 7;
+    if (range.key === "year") return stepGoal * 31;
+    return stepGoal;
+}
+
 function getRangeDateLabel(dateKey: string) {
     return parseDateKey(dateKey).toLocaleDateString(undefined, {
         month: "short",
@@ -207,6 +273,7 @@ function getDeltaText(current: number, previous: number, suffix = "") {
 export default function StepCounterScreen() {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
+    const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const watcherSessionRef = useRef(0);
@@ -228,13 +295,24 @@ export default function StepCounterScreen() {
     const [historySource, setHistorySource] = useState<StepTrackingSource>("unavailable");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
+    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
+    const [isRequestingStepAccess, setRequestingStepAccess] = useState(false);
+    const hasPromptedForStepAccess = useRef(false);
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRangeLoading, setIsRangeLoading] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
-    const canUsePremiumRanges = profileQuery.data?.profile.role === "premium"
-        || profileQuery.data?.profile.role === "admin";
+    const canUsePremiumRanges = isPremiumUser;
+    const canUseStarterRanges = isPremiumUser || hasRevenueCatStarterAccess;
+    const rangeAccessRef = useRef({
+        starter: canUseStarterRanges,
+        premium: canUsePremiumRanges,
+    });
+    rangeAccessRef.current = {
+        starter: canUseStarterRanges,
+        premium: canUsePremiumRanges,
+    };
     const selectedDateKey = useMemo(() => getDateKey(selectedDate), [selectedDate]);
     const isSelectedDateToday = isSameLocalDay(selectedDate, new Date());
 
@@ -271,6 +349,10 @@ export default function StepCounterScreen() {
         }
 
         const range = getStepRangeOption(rangeKey);
+        const access = rangeAccessRef.current;
+        if (!canUseStepRange(range, access.starter, access.premium)) {
+            return;
+        }
         setIsRangeLoading(true);
 
         try {
@@ -280,6 +362,16 @@ export default function StepCounterScreen() {
                 source,
                 goal
             );
+            const latestAccess = rangeAccessRef.current;
+            if (
+                !canUseStepRange(
+                    range,
+                    latestAccess.starter,
+                    latestAccess.premium
+                )
+            ) {
+                return;
+            }
             setRangeData(records);
 
             if (rangeKey === "week") {
@@ -350,14 +442,8 @@ export default function StepCounterScreen() {
 
             if (snapshot.source === "health_connect") {
                 setStatusMessage(null);
-            } else if (snapshot.source === "recording_api") {
-                setStatusMessage(
-                    "Battery-efficient phone step recording is active in the background."
-                );
-            } else if (snapshot.source === "phone_sensor_foreground") {
-                setStatusMessage(
-                    "Phone sensor fallback is foreground only. It does not track steps while Aurax.Fit is closed."
-                );
+            } else if (snapshot.source === "recording_api" || snapshot.source === "phone_sensor_foreground") {
+                setStatusMessage(null);
             } else if (!snapshot.activityPermissionGranted) {
                 setStatusMessage("Allow the physical activity permission to track your steps.");
             } else if (nextHealthConnectStatus === "denied") {
@@ -522,6 +608,17 @@ export default function StepCounterScreen() {
         };
     }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
 
+    useEffect(() => {
+        // Onboarding no longer asks for this, so prompt at the point of use.
+        // Once per visit: a decline must not re-open the alert on every render.
+        if (hasPromptedForStepAccess.current) return;
+        if (permissionGranted || healthConnectStatus === "unknown") return;
+        if (healthConnectStatus === "granted") return;
+
+        hasPromptedForStepAccess.current = true;
+        setPermissionAlertVisible(true);
+    }, [healthConnectStatus, permissionGranted]);
+
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
 
@@ -583,14 +680,45 @@ export default function StepCounterScreen() {
     }, [goalDraft, refreshStepData, startLiveStepWatcher, stopLiveStepWatcher]);
 
     const handleRangePress = useCallback((range: StepRangeOption) => {
-        if (range.premium && !canUsePremiumRanges) {
-            setStatusMessage("Use a coin pass to unlock month, 3-month, and year walking records.");
+        const isLocked = !canUseStepRange(
+            range,
+            canUseStarterRanges,
+            canUsePremiumRanges
+        );
+        if (isLocked) {
+            setStatusMessage(
+                range.minimumTier === "starter"
+                    ? "Starter Pack unlocks 30-day walking records."
+                    : "Premium unlocks 3-month and yearly walking records."
+            );
             return;
         }
 
         setSelectedRangeKey(range.key);
         void loadRangeData(range.key, historySource, stepGoalRef.current);
-    }, [canUsePremiumRanges, historySource, loadRangeData]);
+    }, [canUsePremiumRanges, canUseStarterRanges, historySource, loadRangeData]);
+
+    useEffect(() => {
+        const selectedRange = getStepRangeOption(selectedRangeKey);
+        if (
+            canUseStepRange(
+                selectedRange,
+                canUseStarterRanges,
+                canUsePremiumRanges
+            )
+        ) {
+            return;
+        }
+
+        setSelectedRangeKey("week");
+        setRangeData(weekData);
+        setStatusMessage("Your paid walking-history access has ended.");
+    }, [
+        canUsePremiumRanges,
+        canUseStarterRanges,
+        selectedRangeKey,
+        weekData,
+    ]);
 
     const displayedSteps = isSelectedDateToday ? todaySteps : selectedDateSteps;
     const previousDisplaySteps = isSelectedDateToday
@@ -709,9 +837,6 @@ export default function StepCounterScreen() {
                                 {isSelectedDateToday ? "steps today" : "steps logged"}
                             </Text>
                             <Text style={styles.ringGoal}>Goal: {formatNumber(stepGoal)}</Text>
-                            <Text style={[styles.ringGoal, { marginTop: spacing.xs }]}>
-                                Source: {getStepSourceLabel(historySource)}
-                            </Text>
                         </View>
                     </View>
 
@@ -768,13 +893,21 @@ export default function StepCounterScreen() {
                     >
                         {STEP_RANGE_OPTIONS.map((range) => {
                             const isActive = range.key === selectedRangeKey;
-                            const isLocked = Boolean(range.premium && !canUsePremiumRanges);
+                            const isLocked = !canUseStepRange(
+                                range,
+                                canUseStarterRanges,
+                                canUsePremiumRanges
+                            );
 
                             return (
                                 <TouchableOpacity
                                     key={range.key}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isLocked ? `${range.label}, coin pass only` : range.label}
+                                    accessibilityLabel={
+                                        isLocked
+                                            ? `${range.label}, ${range.minimumTier} plan required`
+                                            : range.label
+                                    }
                                     activeOpacity={0.78}
                                     style={[
                                         styles.rangeTab,
@@ -794,7 +927,11 @@ export default function StepCounterScreen() {
                                     {isLocked ? (
                                         <View style={styles.rangePremiumPill}>
                                             <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>Pass</Text>
+                                            <Text style={styles.rangePremiumText}>
+                                                {range.minimumTier === "starter"
+                                                    ? "Starter"
+                                                    : "Premium"}
+                                            </Text>
                                         </View>
                                     ) : null}
                                 </TouchableOpacity>
@@ -810,24 +947,6 @@ export default function StepCounterScreen() {
                     />
                 </View>
 
-                <View style={styles.motiveCard}>
-                    <View style={styles.motiveIcon}>
-                        <MaterialCommunityIcons name="format-quote-close" size={20} color={colors.accent} />
-                    </View>
-                    <Text style={styles.motiveText}>
-                        {historySource === "health_connect"
-                            ? "Aurax.Fit uses Health Connect's aggregated daily step total."
-                            : historySource === "recording_api"
-                                ? "Aurax.Fit uses Android's battery-efficient Recording API for phone steps, including while the app is closed."
-                                : historySource === "phone_sensor_foreground"
-                                    ? (Platform.OS === "ios"
-                                        ? "Aurax.Fit reads Core Motion while this screen is active."
-                                        : "Aurax.Fit is using the phone step sensor only while the app is in the foreground.")
-                                    : permissionGranted && isAvailable
-                                        ? "Pull down to try reading your steps again."
-                                        : "Allow motion or physical activity access to show phone steps."}
-                    </Text>
-                </View>
             </ScrollView>
             <AppCalendarModal
                 visible={isCalendarVisible}
@@ -841,6 +960,23 @@ export default function StepCounterScreen() {
                 onToday={handleJumpToToday}
                 onSelectDate={handleSelectCalendarDate}
                 selectLabel="Open steps for"
+            />
+            <PermissionAlert
+                visible={isPermissionAlertVisible}
+                icon="footsteps-outline"
+                title="Step tracking access"
+                message="Aurax Fit reads your step history so daily totals and goals stay accurate."
+                featureName="step tracking access"
+                confirmLabel="Allow steps"
+                isRequesting={isRequestingStepAccess}
+                onDismiss={() => setPermissionAlertVisible(false)}
+                onConfirm={() => {
+                    setRequestingStepAccess(true);
+                    void handleHealthConnectPermissionRequest().finally(() => {
+                        setRequestingStepAccess(false);
+                        setPermissionAlertVisible(false);
+                    });
+                }}
             />
         </SafeAreaView>
     );
@@ -857,23 +993,25 @@ function WalkingRecordGraph({
     stepGoal: number;
     isLoading: boolean;
 }) {
+    const chartRecords = getChartRecordsForRange(records, range.key);
     const totalSteps = records.reduce((sum, record) => sum + record.steps, 0);
     const totalCalories = records.reduce((sum, record) => sum + estimateCalories(record.steps), 0);
     const totalDistance = records.reduce((sum, record) => sum + record.steps * 0.0007, 0);
     const averageSteps = records.length > 0 ? Math.round(totalSteps / records.length) : 0;
-    const maxRecordSteps = Math.max(...records.map((record) => record.steps), 0);
+    const maxRecordSteps = Math.max(...chartRecords.map((record) => record.steps), 0);
     const chartMaxSteps = getChartMaxSteps(maxRecordSteps);
     const usableWidth = CHART_WIDTH - CHART_LEFT_PADDING - CHART_RIGHT_PADDING;
     const usableHeight = CHART_HEIGHT - CHART_VERTICAL_PADDING * 2;
-    const chartPoints = records.map((record, index) => {
-        const x = records.length === 1
+    const chartPoints = chartRecords.map((record, index) => {
+        const x = chartRecords.length === 1
             ? CHART_LEFT_PADDING + usableWidth / 2
-            : CHART_LEFT_PADDING + (index / Math.max(records.length - 1, 1)) * usableWidth;
+            : CHART_LEFT_PADDING + (index / Math.max(chartRecords.length - 1, 1)) * usableWidth;
         const y = CHART_VERTICAL_PADDING + (1 - record.steps / chartMaxSteps) * usableHeight;
         return { x, y };
     });
     const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
-    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(stepGoal / chartMaxSteps, 1)) * usableHeight;
+    const chartGoal = getChartGoal(range, stepGoal);
+    const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(chartGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
     const calorieTarget = estimateCalories(stepGoal * rangeDays);
     const distanceTarget = stepGoal * 0.0007 * rangeDays;
@@ -882,7 +1020,7 @@ function WalkingRecordGraph({
         <View style={styles.recordGraphWrap}>
             <View style={styles.recordGraphHeader}>
                 <View style={styles.recordGraphCopy}>
-                    <Text style={styles.recordGraphTitle}>{range.label} trend</Text>
+                    <Text style={styles.recordGraphTitle}>{getTrendTitle(range)}</Text>
                     <Text style={styles.recordGraphMeta}>
                         {formatNumber(totalSteps)} steps · {formatNumber(averageSteps)} avg/day
                     </Text>
@@ -950,12 +1088,12 @@ function WalkingRecordGraph({
                         ) : null}
                         {chartPoints.map((point, index) => (
                             <Circle
-                                key={`${records[index]?.dateKey ?? "point"}-${index}`}
+                                key={`${chartRecords[index]?.dateKey ?? "point"}-${index}`}
                                 cx={point.x}
                                 cy={point.y}
                                 r="4"
                                 fill={colors.card}
-                                stroke={records[index]?.type === "today" ? colors.warning : colors.accent}
+                                stroke={chartRecords[index]?.type === "today" ? colors.warning : colors.accent}
                                 strokeWidth="2.5"
                             />
                         ))}

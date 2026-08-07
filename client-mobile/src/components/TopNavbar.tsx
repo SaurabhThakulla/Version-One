@@ -87,7 +87,7 @@ export default function TopNavbar({ containerStyle }: TopNavbarProps) {
 
                     <View style={styles.brandCopy}>
                         <Text style={styles.brandName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} ellipsizeMode="tail">
-                            Aurax.Fit
+                            Aurax Fit
                         </Text>
                         <Text style={styles.headerHeading} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} ellipsizeMode="tail">
                             Welcome {firstName}

@@ -57,9 +57,13 @@ mealScanRouter.post("/meal-scan", async (req: Request, res: Response) => {
         if (error instanceof DailyScanLimitError) {
             return res.status(429).json({
                 success: false,
-                message: `Daily meal scan limit reached. You can scan up to ${error.limit} meals per day.`,
+                message: error.canEarnWithAd
+                    ? "Watch a short ad to unlock a meal scan."
+                    : `Daily meal scan limit reached. You can scan up to ${error.limit} meals per day.`,
                 limit: error.limit,
                 resetAt: error.resetAt,
+                // The client shows a "watch ad" action when this is true.
+                canEarnWithAd: error.canEarnWithAd,
             });
         }
 

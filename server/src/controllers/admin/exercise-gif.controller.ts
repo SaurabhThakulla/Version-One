@@ -13,6 +13,11 @@ import { parseUuidParam } from "../../utils/params.zod.js";
 
 export const adminExerciseGifRouter = express.Router();
 
+// Demonstration GIFs are far larger than avatars or banners: allow the upload
+// to Cloudinary the time it actually needs instead of the small-image default.
+const MAX_GIF_BYTES = 18 * 1024 * 1024;
+const GIF_UPLOAD_TIMEOUT_MS = 120_000;
+
 const uploadExerciseGifSchema = z.object({
     gif: z.string().trim().min(1),
     mimeType: z.literal("image/gif").optional().default("image/gif"),
@@ -43,6 +48,8 @@ adminExerciseGifRouter.post(
                 mimeType: payload.mimeType,
                 folder: "aurax/workout-gifs",
                 allowedMimeTypes: ["image/gif"],
+                timeoutMs: GIF_UPLOAD_TIMEOUT_MS,
+                maxBytes: MAX_GIF_BYTES,
             });
 
             const [exercise] = await db

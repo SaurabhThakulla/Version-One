@@ -25,8 +25,15 @@ in production.
 
 ## Rules
 
-- Production rewards are credited only after AdMob SSV signature validation.
-- Client claims are development fallback only unless explicitly enabled.
+- Production rewards are credited only after AdMob SSV signature validation,
+  except for the tester accounts named in `AD_REWARD_CLIENT_CLAIM_USER_IDS`.
+- Client claims are development fallback only unless explicitly enabled, and
+  outside production they take precedence over SSV: AdMob cannot deliver a
+  callback to a dev machine.
+- Internal test builds use Google's test ad units, which have no AdMob console
+  entry and therefore no SSV callback. The tester allowlist is what makes those
+  builds able to earn coins; it is server-side only and bounded by the daily
+  reward limit.
 - Daily reward limits are enforced by wallet/claim transactions.
 - Provider transaction ids are unique to prevent duplicate SSV credit.
 - Session data is signed and short-lived.

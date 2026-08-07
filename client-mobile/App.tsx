@@ -4,7 +4,10 @@ import {
 } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+} from "react-native-safe-area-context";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import {
   Sora_600SemiBold,
@@ -21,6 +24,8 @@ import {
 import TopToast from "./src/components/TopToast";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
+import ForceUpdateScreen from "./src/screens/PublicScreens/ForceUpdateScreen";
+import { useAppVersionGate } from "./src/hooks/useAppVersionGate";
 import ActiveWorkoutBubble from "./src/components/ActiveWorkoutBubble";
 import { useAuthStore } from "./src/store/authStore";
 import { useActiveWorkoutDraftStore } from "./src/store/activeWorkoutDraftStore";
@@ -40,7 +45,6 @@ import {
   refreshAuraEngagementNotifications,
   type AuraReminderAction,
 } from "./src/services/notifications/auraReminderNotification";
-import { updateHydration } from "./src/api/hydration";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { useOfflineSync } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
@@ -57,6 +61,11 @@ import {
 } from "./src/services/analytics";
 import { StepTrackingService } from "./src/services/health/StepTrackingService";
 import "./src/config/accessibilityText";
+import RevenueCatBridge from './src/components/RevenueCatBridge';
+import SubscriptionAccessBridge from './src/components/SubscriptionAccessBridge';
+import { useSubscriptionAccessStore } from './src/store/subscriptionAccessStore';
+import { getLocalOnboardingPlan } from './src/store/onboardingPlanStore';
+
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
@@ -69,7 +78,7 @@ function OfflineSyncBridge({ onSyncComplete, onSyncStart }: OfflineSyncBridgePro
   return null;
 }
 
-function App() {
+function AppContent() {
   const [soraLoaded] = useSoraFonts({
     Sora_600SemiBold,
     Sora_700Bold,
@@ -80,6 +89,7 @@ function App() {
     DMSans_600SemiBold,
     DMSans_700Bold,
   });
+  const appVersionGate = useAppVersionGate();
   const [isReady, setIsReady] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [startupDateKey, setStartupDateKey] = useState(getLocalDateKey);
@@ -88,7 +98,27 @@ function App() {
   const token = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const isHydrated = useAuthStore((state) => state.isHydrated);
-  const pendingSignupOnboarding = useAuthStore((state) => state.pendingSignupOnboarding);
+  // Guests who already answered the onboarding questions skip straight to the
+  // landing screen instead of repeating them before signing up.
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
+  const [isOnboardingChecked, setOnboardingChecked] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getLocalOnboardingPlan().then((plan) => {
+      if (cancelled) return;
+      setHasCompletedOnboarding(Boolean(plan));
+      setOnboardingChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const accessPhase = useSubscriptionAccessStore((state) => state.phase);
+  const serverAuthorized = useSubscriptionAccessStore(
+    (state) => state.phase === "ready" && state.access?.authorized === true
+  );
   const hydrateAuth = useAuthStore((state) => state.hydrateAuth);
   const activeWorkoutDraft = useActiveWorkoutDraftStore((state) => state.draft);
   const hydrateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.hydrateWorkoutDraft);
@@ -105,7 +135,7 @@ function App() {
   const navigationTheme = useMemo(() => getNavigationTheme(), [colorScheme]);
 
   const handleAuraReminderAction = useCallback(async (action: AuraReminderAction) => {
-    if (!token || !navigationRef.isReady()) {
+    if (!token || !serverAuthorized || !navigationRef.isReady()) {
       pendingReminderAction.current = action;
       return;
     }
@@ -116,43 +146,18 @@ function App() {
       action,
     });
 
-    if (action !== "view-steps") {
-      if (action === "add-water") {
-        try {
-          const response = await updateHydration(token, "increment", getLocalDateKey());
-          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), response);
-          syncLoggedDatesMonthCache(
-            queryClient,
-            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-            user?.id,
-            "hydration",
-            response.hydration.entryDate,
-            response.hydration.intakeMl > 0
-          );
-          void queryClient.invalidateQueries({ queryKey: queryKeys.hydration.all });
-          setStatusMsg("Added 200 ml to today's water.");
-        } catch (error) {
-          console.warn("Unable to add water from the AURA reminder:", error);
-          setStatusMsg("Water could not be added. Try again in Hydration.");
-        }
-      }
-
-      navigationRef.navigate("HydrationScreen");
-      return;
-    }
-
     navigationRef.navigate("StepCounterScreen");
-  }, [token, user?.id]);
+  }, [serverAuthorized, token]);
 
   useEffect(() => {
     void setAnalyticsUserId(user?.id ?? null);
     if (user?.id) {
       void setAnalyticsUserProperties({
         membership_role: user.role ?? "freemium",
-        onboarding_pending: pendingSignupOnboarding ? "true" : "false",
+        onboarding_pending: hasCompletedOnboarding ? "false" : "true",
       });
     }
-  }, [pendingSignupOnboarding, user?.id, user?.role]);
+  }, [hasCompletedOnboarding, user?.id, user?.role]);
 
   const handleOfflineSyncStart = useCallback((pendingCount: number) => {
     setStatusMsg(
@@ -214,7 +219,7 @@ function App() {
   // Re-register only after the user has explicitly opted in from Settings.
   // This sync path never displays the OS permission prompt.
   const ensurePushRegistration = useCallback(async () => {
-    if (!token || pushRegisteredRef.current) {
+    if (!token || !serverAuthorized || pushRegisteredRef.current) {
       return;
     }
 
@@ -222,7 +227,7 @@ function App() {
     if (registeredToken) {
       pushRegisteredRef.current = true;
     }
-  }, [token]);
+  }, [serverAuthorized, token]);
 
   useEffect(() => {
     // A new auth session should re-register this device.
@@ -236,7 +241,7 @@ function App() {
   // that was offline, denied, or only granted notification permission later in
   // OS settings still ends up registered without needing an app restart.
   useEffect(() => {
-    if (!isHydrated || !token) {
+    if (!isHydrated || !token || !serverAuthorized) {
       return;
     }
 
@@ -261,7 +266,7 @@ function App() {
     });
 
     return () => subscription.remove();
-  }, [isHydrated, token, user?.id, ensurePushRegistration]);
+  }, [isHydrated, serverAuthorized, token, user?.id, ensurePushRegistration]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -280,7 +285,7 @@ function App() {
   }, [handleAuraReminderAction]);
 
   const handleContinueWorkout = useCallback(() => {
-    if (!activeWorkoutDraft || !token || activeWorkoutDraft.userId !== user?.id || !navigationRef.isReady()) {
+    if (!activeWorkoutDraft || !token || !serverAuthorized || activeWorkoutDraft.userId !== user?.id || !navigationRef.isReady()) {
       return;
     }
 
@@ -292,9 +297,10 @@ function App() {
     });
 
     navigationRef.navigate("WorkoutLogScreen", activeWorkoutDraft.routeParams);
-  }, [activeWorkoutDraft, setActiveWorkout, token, user?.id]);
+  }, [activeWorkoutDraft, serverAuthorized, setActiveWorkout, token, user?.id]);
 
   const shouldShowActiveWorkoutBubble = Boolean(
+    serverAuthorized &&
     token &&
     user?.id &&
     activeWorkoutDraft?.userId === user.id &&
@@ -303,17 +309,17 @@ function App() {
   );
 
   useEffect(() => {
-    if (isReady && token && pendingReminderAction.current) {
+    if (isReady && token && serverAuthorized && pendingReminderAction.current) {
       void handleAuraReminderAction(pendingReminderAction.current);
     }
-  }, [handleAuraReminderAction, isReady, token]);
+  }, [handleAuraReminderAction, isReady, serverAuthorized, token]);
 
   useEffect(function initializeAdsEffect() {
     void initializeGoogleMobileAds();
   }, []);
 
   useEffect(() => {
-    if (!token || !user?.id) {
+    if (!token || !user?.id || !serverAuthorized) {
       startupSyncKeyRef.current = null;
       return;
     }
@@ -354,22 +360,6 @@ function App() {
 
         applyXpRewardToProfileCache(queryClient, response.xpReward);
 
-        if (response.hydration) {
-          queryClient.setQueryData(queryKeys.hydration.byDate(response.hydration.entryDate), {
-            success: true,
-            message: "Fetched hydration",
-            hydration: response.hydration,
-          });
-          syncLoggedDatesMonthCache(
-            queryClient,
-            queryKeys.hydration.loggedDatesMonth(response.hydration.entryDate.slice(0, 7)),
-            user?.id,
-            "hydration",
-            response.hydration.entryDate,
-            response.hydration.intakeMl > 0
-          );
-        }
-
         if (response.nutritionSummary) {
           queryClient.setQueryData(
             queryKeys.foodDiary.nutritionSummary(response.nutritionSummary.date),
@@ -381,16 +371,6 @@ function App() {
           );
         }
 
-        if (response.taskSummary) {
-          queryClient.setQueryData(queryKeys.tasks.summary, response.taskSummary);
-        }
-
-        if (response.dailyTasksReset) {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
-          if (!isCancelled) {
-            setStatusMsg(response.message || "Tasks reset for the day");
-          }
-        }
       } catch (error) {
         // The server reset + cache seed didn't happen — clear the guard so a
         // later token/user change (e.g. a token refresh) can retry this session.
@@ -412,6 +392,7 @@ function App() {
     isHydrated,
     isReady,
     isThemeHydrated,
+    serverAuthorized,
     soraLoaded,
     startupDateKey,
     token,
@@ -419,6 +400,7 @@ function App() {
   ]);
 
   if (
+    appVersionGate.status === "checking" ||
     !isReady ||
     !isHydrated ||
     !isThemeHydrated ||
@@ -432,16 +414,30 @@ function App() {
     );
   }
 
+  // Rendered instead of the entire app tree - not a Stack.Screen inside
+  // AppNavigator - so a blocked launch can never reach auth, the paywall, or
+  // any real screen underneath it.
+  if (appVersionGate.status === "blocked") {
+    return (
+      <View style={{ flex: 1 }}>
+        <ForceUpdateScreen result={appVersionGate.result} />
+      </View>
+    );
+  }
+
   return (
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={queryPersistOptions}
     >
-      <SafeAreaProvider>
-        <OfflineSyncBridge
-          onSyncComplete={handleOfflineSyncComplete}
-          onSyncStart={handleOfflineSyncStart}
-        />
+        <RevenueCatBridge />
+        <SubscriptionAccessBridge />
+        {serverAuthorized ? (
+          <OfflineSyncBridge
+            onSyncComplete={handleOfflineSyncComplete}
+            onSyncStart={handleOfflineSyncStart}
+          />
+        ) : null}
         <View style={{ flex: 1, backgroundColor: navigationTheme.colors.background }}>
           <NavigationContainer
             ref={navigationRef}
@@ -460,11 +456,18 @@ function App() {
               if (routeName) void logAnalyticsScreen(routeName);
             }}
           >
-            <AppNavigator token={token} pendingSignupOnboarding={pendingSignupOnboarding} />
-            <ActiveWorkoutBubble
-              visible={shouldShowActiveWorkoutBubble}
-              onPress={handleContinueWorkout}
+            <AppNavigator
+              token={token}
+              hasCompletedOnboarding={hasCompletedOnboarding}
+              accessPhase={accessPhase}
+              serverAuthorized={serverAuthorized}
             />
+            {serverAuthorized ? (
+              <ActiveWorkoutBubble
+                visible={shouldShowActiveWorkoutBubble}
+                onPress={handleContinueWorkout}
+              />
+            ) : null}
             <TopToast
               message={statusMsg ?? globalToastMsg}
               onHide={() => {
@@ -477,9 +480,14 @@ function App() {
             />
           </NavigationContainer>
         </View>
-      </SafeAreaProvider>
     </PersistQueryClientProvider>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}

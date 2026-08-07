@@ -61,27 +61,6 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 22,
     },
 
-    adminOnboardingButton: {
-        alignSelf: "flex-start",
-        minHeight: 34,
-        marginTop: 12,
-        paddingHorizontal: 12,
-        borderRadius: radii.button,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 7,
-    },
-
-    adminOnboardingButtonText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-    },
-
     heroCard: {
         marginTop: spacing.lg,
         padding: spacing.lg,
@@ -183,6 +162,38 @@ export const styles = createThemedStyles((colors) => ({
         height: "100%",
         borderRadius: 999,
         backgroundColor: colors.accent,
+    },
+
+    adminOnboardingButton: {
+        marginTop: spacing.lg,
+        minHeight: 64,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.accent,
+        backgroundColor: colors.accentSoft,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+
+    adminOnboardingCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+
+    adminOnboardingTitle: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 13,
+    },
+
+    adminOnboardingSubtitle: {
+        marginTop: 2,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 11,
     },
 
     quickActionRow: {
@@ -522,14 +533,6 @@ export const styles = createThemedStyles((colors) => ({
         maxWidth: 112,
     },
 
-    hydrationCardImage: {
-        position: "absolute",
-        right: -2,
-        top: 48,
-        width: 118,
-        height: 168,
-        opacity: 0.92,
-    },
 
     nutritionCardHeader: {
         flexDirection: "row",
@@ -684,21 +687,9 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accent,
     },
 
-    waterProgressTrack: {
-        width: "100%",
-        height: 7,
-        borderRadius: 999,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-        marginTop: 10,
-    },
 
-    waterProgressFill: {
-        width: "48%",
-        height: "100%",
-        borderRadius: 999,
-        backgroundColor: colors.accent,
-    },
+
+
 
     activityFooter: {
         minHeight: 24,
@@ -1179,6 +1170,50 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 4,
     },
 
+    challengeGroup: {
+        gap: 8,
+    },
+
+    challengeGroupLabel: {
+        color: colors.textSecondary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+    },
+
+    challengeCollectButton: {
+        minWidth: 92,
+        minHeight: 34,
+        paddingHorizontal: 10,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    challengeCollectButtonDisabled: {
+        backgroundColor: colors.elevated,
+        opacity: 0.6,
+    },
+
+    challengeCollectText: {
+        color: colors.onAccent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12.5,
+    },
+
+    challengeCollectTextDisabled: {
+        color: colors.textMuted,
+    },
+
+    challengeClaimed: {
+        minWidth: 92,
+        minHeight: 34,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
     overviewMessageRow: {
         borderRadius: radii.input,
         backgroundColor: colors.elevated,
@@ -1299,8 +1334,6 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
         textAlign: "center",
     },
-    showMoreDashboardButton: { minHeight: 42, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 },
-    showMoreDashboardText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 },
 }));
 
 

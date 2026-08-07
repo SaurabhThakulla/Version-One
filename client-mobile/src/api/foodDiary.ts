@@ -142,9 +142,16 @@ export type FoodDiaryPayload = {
     proteinGrams?: number;
     carbsGrams?: number;
     fatGrams?: number;
+    fiberGrams?: number;
+    sugarGrams?: number;
+    sodiumMg?: number;
     saturatedFatGrams?: number;
     transFatGrams?: number;
     cholesterolMg?: number;
+    // The real serving this entry represents. When omitted, the server falls
+    // back to a 100 g default (legacy behaviour).
+    quantity?: number;
+    unit?: FoodDiaryServingUnit;
     date?: string;
     mealType?: FoodDiaryMeal["mealType"];
     clientMutationId?: string;

@@ -12,6 +12,7 @@ import {
     type ViewStyle,
 } from "react-native";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 type Props = {
     visible: boolean;
     onClose: () => void;
@@ -40,6 +41,7 @@ export default function SequencedBottomSheetModal({
     containerStyle,
 }: Props) {
     const [mounted, setMounted] = useState(visible);
+    const insets = useSafeAreaInsets();
     const backdropOpacity = useRef(new Animated.Value(0)).current;
     const sheetTranslateY = useRef(new Animated.Value(SHEET_HIDDEN_OFFSET)).current;
     const closingRef = useRef(false);
@@ -131,12 +133,14 @@ export default function SequencedBottomSheetModal({
             transparent
             animationType="none"
             statusBarTranslucent
+            navigationBarTranslucent
             onRequestClose={requestClose}
         >
             <KeyboardAvoidingView
                 style={[
                     styles.root,
                     position === "center" && styles.centerRoot,
+                    { paddingTop: insets.top, paddingBottom: insets.bottom },
                     containerStyle,
                 ]}
                 behavior={
@@ -162,6 +166,7 @@ export default function SequencedBottomSheetModal({
                 <Animated.View
                     style={[
                         sheetStyle,
+                        styles.sheetFrame,
                         { transform: [{ translateY: sheetTranslateY }] },
                     ]}
                 >
@@ -179,5 +184,10 @@ const styles = StyleSheet.create({
     },
     centerRoot: {
         justifyContent: "center",
+    },
+    sheetFrame: {
+        width: "100%",
+        maxWidth: 720,
+        alignSelf: "center",
     },
 });

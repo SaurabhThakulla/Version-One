@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     StyleSheet,
@@ -13,7 +13,11 @@ import type {
     AdRewardSessionResponse,
     AdRewardVerificationMode,
 } from "../../api/shop";
-import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
+import {
+    AD_UNIT_IDS,
+    REWARDED_AD_MAX_AGE_MS,
+    isAdUnitConfigured,
+} from "../../config/ads";
 import { colors, fonts, radii } from "../../styling/theme";
 import {
     getGoogleMobileAdsModule,
@@ -33,6 +37,7 @@ type RewardedAdButtonProps = {
 };
 
 type RewardedAdStatus =
+    | "idle"
     | "initializing"
     | "loading"
     | "ready"
@@ -40,6 +45,20 @@ type RewardedAdStatus =
     | "error"
     | "unavailable"
     | "unconfigured";
+
+// Both checks are synchronous and never change for the life of the build, so
+// they resolve straight into the initial state instead of needing an effect.
+function getInitialStatus(): RewardedAdStatus {
+    if (!isAdUnitConfigured(AD_UNIT_IDS.rewarded)) {
+        return "unconfigured";
+    }
+
+    if (!isGoogleMobileAdsAvailable()) {
+        return "unavailable";
+    }
+
+    return "idle";
+}
 
 function getAdLoadErrorMessage(error: unknown) {
     const adError = error as { code?: string; message?: string };
@@ -57,9 +76,11 @@ export default function RewardedAdButton({
     onMessage,
 }: RewardedAdButtonProps) {
     const [rewardedAd, setRewardedAd] = useState<RewardedAd | null>(null);
-    const [status, setStatus] = useState<RewardedAdStatus>("initializing");
+    const [status, setStatus] = useState<RewardedAdStatus>(getInitialStatus);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const rewardHandledRef = useRef(false);
+    const preparedAtRef = useRef(0);
+    const autoShowRef = useRef(false);
     const verificationModeRef =
         useRef<AdRewardVerificationMode>("client");
     const createRewardSessionRef = useRef(createRewardSession);
@@ -78,6 +99,25 @@ export default function RewardedAdButton({
         onMessageRef.current = onMessage;
     }, [onMessage]);
 
+    const showRewardedAd = useCallback(async function showRewardedAd(
+        ad: RewardedAd
+    ) {
+        rewardHandledRef.current = false;
+        setStatus("showing");
+
+        try {
+            // show() throws synchronously when the native ad is no longer
+            // loaded, so it cannot be handled by chaining .catch() onto it.
+            await ad.show();
+        } catch (error) {
+            setRewardedAd(null);
+            setStatus("error");
+            onMessageRef.current?.(
+                "Ad could not be opened. Tap again to retry."
+            );
+        }
+    }, []);
+
     useEffect(function prepareRewardedAd() {
         let active = true;
         let ad: RewardedAd | null = null;
@@ -85,6 +125,14 @@ export default function RewardedAdButton({
         let unsubscribeReward: (() => void) | undefined;
         let unsubscribeClosed: (() => void) | undefined;
         let unsubscribeError: (() => void) | undefined;
+
+        // Nothing is prepared until the first tap. The reward session is signed
+        // for one ad request and expires within the hour, so creating it while
+        // the user is only passing through the tab risks spending it on an ad
+        // that is never watched.
+        if (loadAttempt === 0) {
+            return;
+        }
 
         if (!isAdUnitConfigured(AD_UNIT_IDS.rewarded)) {
             setStatus("unconfigured");
@@ -127,7 +175,7 @@ export default function RewardedAdButton({
             }
 
             verificationModeRef.current = session.verificationMode;
-            ad = googleMobileAds.RewardedAd.createForAdRequest(
+            const rewarded = googleMobileAds.RewardedAd.createForAdRequest(
                 AD_UNIT_IDS.rewarded,
                 {
                     requestNonPersonalizedAdsOnly: true,
@@ -140,19 +188,29 @@ export default function RewardedAdButton({
                 }
             );
 
-            setRewardedAd(ad);
+            ad = rewarded;
+            preparedAtRef.current = Date.now();
+            setRewardedAd(rewarded);
             setStatus("loading");
 
-            unsubscribeLoaded = ad.addAdEventListener(
+            unsubscribeLoaded = rewarded.addAdEventListener(
                 googleMobileAds.RewardedAdEventType.LOADED,
                 function handleLoaded() {
-                    if (active) {
-                        setStatus("ready");
+                    if (!active) {
+                        return;
+                    }
+
+                    setStatus("ready");
+
+                    // The tap that asked for this ad is still waiting on it.
+                    if (autoShowRef.current) {
+                        autoShowRef.current = false;
+                        void showRewardedAd(rewarded);
                     }
                 }
             );
 
-            unsubscribeReward = ad.addAdEventListener(
+            unsubscribeReward = rewarded.addAdEventListener(
                 googleMobileAds.RewardedAdEventType.EARNED_REWARD,
                 function handleEarnedReward() {
                     if (rewardHandledRef.current) {
@@ -174,30 +232,36 @@ export default function RewardedAdButton({
                 }
             );
 
-            unsubscribeClosed = ad.addAdEventListener(
+            unsubscribeClosed = rewarded.addAdEventListener(
                 googleMobileAds.AdEventType.CLOSED,
                 function handleClosed() {
                     if (!active) {
                         return;
                     }
 
+                    // Warm the next ad so the following tap opens immediately.
+                    autoShowRef.current = false;
                     setRewardedAd(null);
                     setStatus("initializing");
                     setLoadAttempt((attempt) => attempt + 1);
                 }
             );
 
-            unsubscribeError = ad.addAdEventListener(
+            unsubscribeError = rewarded.addAdEventListener(
                 googleMobileAds.AdEventType.ERROR,
                 function handleError(error) {
-                    if (active) {
-                        setStatus("error");
-                        onMessageRef.current?.(getAdLoadErrorMessage(error));
+                    if (!active) {
+                        return;
                     }
+
+                    autoShowRef.current = false;
+                    setRewardedAd(null);
+                    setStatus("error");
+                    onMessageRef.current?.(getAdLoadErrorMessage(error));
                 }
             );
 
-            ad.load();
+            rewarded.load();
         }
 
         void initializeAndLoadAd();
@@ -210,7 +274,7 @@ export default function RewardedAdButton({
             unsubscribeError?.();
             ad?.removeAllListeners();
         };
-    }, [loadAttempt]);
+    }, [loadAttempt, showRewardedAd]);
 
     function handlePress() {
         if (disabled || status === "showing") {
@@ -231,29 +295,26 @@ export default function RewardedAdButton({
             return;
         }
 
-        if (status === "error") {
-            setRewardedAd(null);
-            setStatus("initializing");
-            setLoadAttempt((attempt) => attempt + 1);
+        if (status === "initializing" || status === "loading") {
+            // An ad is already on the way; open it the moment it lands.
+            autoShowRef.current = true;
             return;
         }
 
-        if (!rewardedAd || status !== "ready") {
-            onMessageRef.current?.(
-                "Ad is not ready yet. Please try again in a moment."
-            );
+        const isStale =
+            Date.now() - preparedAtRef.current > REWARDED_AD_MAX_AGE_MS;
+
+        if (rewardedAd && status === "ready" && !isStale) {
+            void showRewardedAd(rewardedAd);
             return;
         }
 
-        rewardHandledRef.current = false;
-        setStatus("showing");
-
-        rewardedAd.show().catch(function handleShowError(error) {
-            setStatus("error");
-            onMessageRef.current?.(
-                "Ad could not be opened. Tap again to retry."
-            );
-        });
+        // Idle, errored, or holding an ad whose signed reward session has aged
+        // out. Rebuild from a fresh session and show it once it loads.
+        autoShowRef.current = true;
+        setRewardedAd(null);
+        setStatus("initializing");
+        setLoadAttempt((attempt) => attempt + 1);
     }
 
     const isBusy = status === "initializing" || status === "loading";

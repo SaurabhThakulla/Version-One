@@ -24,12 +24,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import type { ProfilePostListItem } from "../../components/profile/ProfilePostsList";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
-import TagSelector from "../../components/ui/TagSelector";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
@@ -40,7 +38,6 @@ import type {
     ProfileDetailTimeframe,
     ProfileImagePayload,
 } from "../../api/profile";
-import { getMyVotedPosts, POST_TAGS } from "../../api/posts";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
@@ -48,11 +45,9 @@ import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
 import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useDeleteAccountMutation,
-    useDeleteProfilePostMutation,
-    useEditProfilePostMutation,
-    useEditWorkoutCaptionMutation,
     useEquipProfileFrameMutation,
     useUpdateProfileMutation,
     useUpdatePrivacyMutation,
@@ -87,6 +82,7 @@ export type ProfileMetric = {
 
 type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
 type DetailVisualization = "nutrition-radar" | "workout-radar";
+type DetailAccessTier = "free" | "starter" | "premium";
 
 type DetailChartCardProps = {
     title: string;
@@ -99,7 +95,7 @@ type DetailChartCardProps = {
     visualization: DetailVisualization;
     isExpanded: boolean;
     onToggleExpanded: () => void;
-    isFreemium?: boolean;
+    accessTier?: DetailAccessTier;
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     hideDetailsButton?: boolean;
@@ -111,7 +107,6 @@ type ProfileScreenProps = {
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-type ActivityPanel = "menu" | "posts" | "votes";
 
 type DetailChartMetrics = {
     metrics: ProfileMetric[];
@@ -131,6 +126,24 @@ const DETAIL_TIMEFRAME_OPTIONS: Array<{
 
 const FREE_DETAIL_TIMEFRAME: DetailTimeframe = "Last week";
 const PAID_DETAIL_TIMEFRAME: DetailTimeframe = "Last month";
+
+const getDetailTimeframeRequiredTier = (
+    timeframe: DetailTimeframe
+): DetailAccessTier => {
+    if (timeframe === "Last week") return "free";
+    if (timeframe === "Last month") return "starter";
+    return "premium";
+};
+
+const canUseDetailTimeframe = (
+    accessTier: DetailAccessTier,
+    timeframe: DetailTimeframe
+) => {
+    const requiredTier = getDetailTimeframeRequiredTier(timeframe);
+    if (requiredTier === "free") return true;
+    if (requiredTier === "starter") return accessTier !== "free";
+    return accessTier === "premium";
+};
 
 const PARENT_MUSCLE_LABELS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
 const CHILD_MUSCLE_LABELS = [
@@ -393,15 +406,6 @@ function getUniqueMetricsByLabel(metrics: ProfileMetric[]) {
 
 function getMetricRenderKey(metric: ProfileMetric, index: number) {
     return `${metric.label || "metric"}-${index}`;
-}
-
-function getPostTimeLabel(createdAt: string) {
-    const hoursAgo = Math.floor((Date.now() - new Date(createdAt).getTime()) / 36e5);
-    return hoursAgo < 1 ? "just now" : `${hoursAgo}h ago`;
-}
-
-function getPostEditedState(createdAt: string, updatedAt: string) {
-    return new Date(updatedAt).getTime() - new Date(createdAt).getTime() > 1000;
 }
 
 function addMetricValue(counts: Map<string, number>, label: string | null | undefined, value: number) {
@@ -801,23 +805,29 @@ export function DetailChartCard({
     visualization,
     isExpanded,
     onToggleExpanded,
-    isFreemium = false,
+    accessTier = "free",
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
     hideDetailsButton = false,
 }: DetailChartCardProps) {
     const size = 300;
     const center = size / 2;
-    const radius = isExpanded ? 82 : 92;
-    const labelRadius = isExpanded ? 104 : 112;
-    const labelFontSize = isExpanded ? 9 : 11;
+    const canExpandDetails = accessTier !== "free";
+    const effectiveIsExpanded = canExpandDetails && isExpanded;
+    const radius = effectiveIsExpanded ? 82 : 92;
+    const labelRadius = effectiveIsExpanded ? 104 : 112;
+    const labelFontSize = effectiveIsExpanded ? 9 : 11;
     const [selectedTimeframe, setSelectedTimeframe] =
-        useState<DetailTimeframe>(() => isFreemium ? FREE_DETAIL_TIMEFRAME : PAID_DETAIL_TIMEFRAME);
+        useState<DetailTimeframe>(() =>
+            accessTier === "free"
+                ? FREE_DETAIL_TIMEFRAME
+                : PAID_DETAIL_TIMEFRAME
+        );
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
     const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
     const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
     const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
-    const visibleTileMetrics = isExpanded
+    const visibleTileMetrics = effectiveIsExpanded
         ? showOnlyExpandedMetricsWhenExpanded
             ? activeExpandedMetrics
             : getUniqueMetricsByLabel([...activeMetrics, ...activeExpandedMetrics])
@@ -890,10 +900,14 @@ export function DetailChartCard({
         .map((metric) => metric.label)
         .join(", ");
     useEffect(() => {
-        if (isFreemium && selectedTimeframe !== FREE_DETAIL_TIMEFRAME) {
-            setSelectedTimeframe(FREE_DETAIL_TIMEFRAME);
+        if (!canUseDetailTimeframe(accessTier, selectedTimeframe)) {
+            setSelectedTimeframe(
+                accessTier === "free"
+                    ? FREE_DETAIL_TIMEFRAME
+                    : PAID_DETAIL_TIMEFRAME
+            );
         }
-    }, [isFreemium, selectedTimeframe]);
+    }, [accessTier, selectedTimeframe]);
 
     return (
         <View style={styles.detailCard}>
@@ -1260,13 +1274,21 @@ export function DetailChartCard({
             {!hideDetailsButton ? (
                 <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityState={{ expanded: !isFreemium && isExpanded }}
-                    accessibilityLabel={isFreemium ? "More details, coin pass only" : "More details"}
-                    accessibilityHint={isFreemium ? "Opens Rewards to view coin pass options." : undefined}
+                    accessibilityState={{ expanded: effectiveIsExpanded }}
+                    accessibilityLabel={
+                        canExpandDetails
+                            ? "More details"
+                            : "More details, Starter Pack required"
+                    }
+                    accessibilityHint={
+                        canExpandDetails
+                            ? undefined
+                            : "Opens paid access options."
+                    }
                     activeOpacity={0.82}
                     style={styles.moreDetailsButton}
                     onPress={() => {
-                        if (isFreemium) {
+                        if (!canExpandDetails) {
                             onUpgradePress?.();
                             return;
                         }
@@ -1275,9 +1297,9 @@ export function DetailChartCard({
                     }}
                 >
                     <Text style={styles.moreDetailsButtonText}>
-                        {!isFreemium && isExpanded ? "Show less" : "More details"}
+                        {effectiveIsExpanded ? "Show less" : "More details"}
                     </Text>
-                    {isFreemium ? (
+                    {!canExpandDetails ? (
                         <View style={styles.moreDetailsPremiumPill}>
                             <Ionicons
                                 name="lock-closed-outline"
@@ -1285,12 +1307,12 @@ export function DetailChartCard({
                                 color={colors.accent}
                             />
                             <Text style={styles.moreDetailsPremiumPillText}>
-                                Coin pass
+                                Starter
                             </Text>
                         </View>
                     ) : (
                         <Ionicons
-                            name={isExpanded ? "chevron-up" : "chevron-down"}
+                            name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
                             size={16}
                             color={tint}
                         />
@@ -1315,22 +1337,34 @@ export function DetailChartCard({
                         >
                         {DETAIL_TIMEFRAME_OPTIONS.map(({ label: timeframe }) => {
                             const isSelected = timeframe === selectedTimeframe;
-                            const isPremiumOnly = isFreemium && timeframe !== FREE_DETAIL_TIMEFRAME;
+                            const requiredTier = getDetailTimeframeRequiredTier(timeframe);
+                            const isLocked = !canUseDetailTimeframe(
+                                accessTier,
+                                timeframe
+                            );
 
                             return (
                                 <TouchableOpacity
                                     key={timeframe}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isPremiumOnly ? `${timeframe}, coin pass only` : timeframe}
-                                    accessibilityHint={isPremiumOnly ? "Opens Rewards to view coin pass options." : undefined}
+                                    accessibilityLabel={
+                                        isLocked
+                                            ? `${timeframe}, ${requiredTier} plan required`
+                                            : timeframe
+                                    }
+                                    accessibilityHint={
+                                        isLocked
+                                            ? "Opens paid access options."
+                                            : undefined
+                                    }
                                     activeOpacity={0.82}
                                     style={[
                                         styles.timeframeOption,
                                         isSelected && styles.timeframeOptionSelected,
-                                        isPremiumOnly && styles.premiumTimeframeOptionLocked,
+                                        isLocked && styles.premiumTimeframeOptionLocked,
                                     ]}
                                     onPress={() => {
-                                        if (isPremiumOnly) {
+                                        if (isLocked) {
                                             setIsTimeframePickerOpen(false);
                                             onUpgradePress?.();
                                             return;
@@ -1349,7 +1383,7 @@ export function DetailChartCard({
                                         {timeframe}
                                     </Text>
                                     <View style={styles.premiumTimeframeOptionRight}>
-                                        {isPremiumOnly ? (
+                                        {isLocked ? (
                                             <View style={styles.premiumTimeframePill}>
                                                 <Ionicons
                                                     name="lock-closed-outline"
@@ -1357,7 +1391,9 @@ export function DetailChartCard({
                                                     color={colors.accent}
                                                 />
                                                 <Text style={styles.premiumTimeframePillText}>
-                                                    Coin pass
+                                                    {requiredTier === "starter"
+                                                        ? "Starter"
+                                                        : "Premium"}
                                                 </Text>
                                             </View>
                                         ) : null}
@@ -1390,6 +1426,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
+    const {
+        isFreeUser,
+        isPremiumUser,
+        hasRevenueCatStarterAccess,
+        isRoleLoading,
+    } = useAdEligibility();
     const leaderboardQuery = useLeaderboardQuery();
     const workoutSplitsQuery = useWorkoutSplitsQuery();
     const workoutCatalogQuery = useWorkoutCatalogQuery(Boolean(isHydrated && token));
@@ -1397,9 +1439,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
-    const editPostMutation = useEditProfilePostMutation();
-    const editWorkoutCaptionMutation = useEditWorkoutCaptionMutation();
-    const deletePostMutation = useDeleteProfilePostMutation();
     const updateProfileMutation = useUpdateProfileMutation();
     const uploadAvatarMutation = useUploadProfileAvatarMutation();
     const uploadBannerMutation = useUploadProfileBannerMutation();
@@ -1407,20 +1446,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
-    const savingPost = editPostMutation.isPending || editWorkoutCaptionMutation.isPending;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [editingPost, setEditingPost] = useState<Profile["posts"][number] | null>(null);
-    const [editTitle, setEditTitle] = useState("");
-    const [editDescription, setEditDescription] = useState("");
-    const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-    const [postPendingDelete, setPostPendingDelete] = useState<Profile["posts"][number] | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
     const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
     const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
-    const [activityPanel, setActivityPanel] = useState<ActivityPanel>("menu");
-    const [votedPostItems, setVotedPostItems] = useState<ProfilePostListItem[]>([]);
-    const [isVotedPostsLoading, setIsVotedPostsLoading] = useState(false);
-    const [votedPostsError, setVotedPostsError] = useState<string | null>(null);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
     const [profileNameDraft, setProfileNameDraft] = useState("");
     const [profileEmailDraft, setProfileEmailDraft] = useState("");
@@ -1444,10 +1473,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             (range) => range.key === auraActivityRange
         );
 
-        if (profile?.role === "freemium" && selectedRange?.premium) {
+        if (isFreeUser && selectedRange?.premium) {
             setAuraActivityRange("weekly");
         }
-    }, [auraActivityRange, profile?.role]);
+    }, [auraActivityRange, isFreeUser]);
 
     useRefreshOnFocus(profileQuery.refetch, Boolean(isHydrated && token));
     useRefreshOnFocus(leaderboardQuery.refetch, Boolean(isHydrated && token));
@@ -1581,47 +1610,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const handleOpenMyActivity = () => {
-        setActivityPanel("menu");
-        setVotedPostsError(null);
         closeSettings(() => setIsMyActivityVisible(true));
-    };
-
-    const handleShowMyVotes = async () => {
-        setActivityPanel("votes");
-        setVotedPostsError(null);
-
-        if (!token) {
-            setVotedPostsError("You must be logged in to view votes.");
-            return;
-        }
-
-        try {
-            setIsVotedPostsLoading(true);
-            const response = await getMyVotedPosts(token);
-
-            if (!response.success) {
-                setVotedPostsError(response.message || "Could not load voted posts.");
-                return;
-            }
-
-            setVotedPostItems(
-                response.posts.map((post) => ({
-                    id: post.id,
-                    title: post.title,
-                    description: post.description,
-                    votes: post.votes,
-                    commentsCount: post.commentsCount,
-                    showMeta: true,
-                    isEdited: getPostEditedState(post.createdAt, post.updatedAt),
-                    timeLabel: getPostTimeLabel(post.createdAt),
-                    descriptionNumberOfLines: 3,
-                }))
-            );
-        } catch (error) {
-            setVotedPostsError(getMutationMessage(error, "Could not load voted posts."));
-        } finally {
-            setIsVotedPostsLoading(false);
-        }
     };
 
     const handleOpenDeleteAccount = () => {
@@ -1653,24 +1642,24 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 if (!hasPermission) {
                     setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable Aurax.Fit reminders.");
+                    setToastMsg("Allow notifications to enable Aurax Fit reminders.");
                     return;
                 }
 
                 await createNotificationChannel();
                 await startAuraReminderNotification();
                 setIsAuraReminderEnabled(true);
-                setToastMsg("Aurax.Fit reminders enabled.");
+                setToastMsg("Aurax Fit reminders enabled.");
                 return;
             }
 
             await stopAuraReminderNotification();
             setIsAuraReminderEnabled(false);
-            setToastMsg("Aurax.Fit reminders disabled.");
+            setToastMsg("Aurax Fit reminders disabled.");
         } catch {
             const currentStatus = await getAuraReminderStatus();
             setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update Aurax.Fit reminders. Please try again.");
+            setToastMsg("Could not update Aurax Fit reminders. Please try again.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -1782,112 +1771,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         await clearToken();
     };
 
-    const openEditPost = (post: Profile["posts"][number]) => {
-        setIsMyActivityVisible(false);
-        setEditingPost(post);
-        setEditTitle(post.title);
-        setEditDescription(post.description);
-    };
-
-    const closeEditPost = () => {
-        if (savingPost) return;
-
-        setEditingPost(null);
-        setEditTitle("");
-        setEditDescription("");
-    };
-
-    const handleSavePost = async () => {
-        if (!token || !editingPost) return;
-
-        const nextTitle = editTitle.trim();
-        const nextDescription = editDescription.trim();
-
-        if (editingPost.postType === "workout") {
-            try {
-                const response = await editWorkoutCaptionMutation.mutateAsync({
-                    postId: editingPost.id,
-                    caption: editDescription,
-                });
-                if (!response.success) {
-                    setToastMsg(response.message || "Failed to edit workout caption");
-                    return;
-                }
-                setToastMsg("Workout caption updated");
-                setEditingPost(null);
-                setEditTitle("");
-                setEditDescription("");
-            } catch (error) {
-                setToastMsg(error instanceof Error ? error.message : "Failed to edit workout caption");
-            }
-            return;
-        }
-
-        if (!nextTitle || !nextDescription) {
-            setToastMsg("Post title and description are required");
-            return;
-        }
-
-        try {
-            const response = await editPostMutation.mutateAsync({
-                postId: editingPost.id,
-                data: {
-                    title: nextTitle,
-                    description: nextDescription,
-                },
-            });
-
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to edit post");
-                return;
-            }
-
-            setToastMsg("Post updated");
-            setEditingPost(null);
-            setEditTitle("");
-            setEditDescription("");
-        } catch (error) {
-            console.error("Failed to edit post:", error);
-            setToastMsg(error instanceof Error ? error.message : "Failed to edit post");
-        }
-    };
-
-    const openDeletePost = (post: Profile["posts"][number]) => {
-        setIsMyActivityVisible(false);
-        setPostPendingDelete(post);
-    };
-
-    const closeDeletePost = () => {
-        if (deletingPostId) return;
-
-        setPostPendingDelete(null);
-    };
-
-    const handleDeletePost = async () => {
-        if (!postPendingDelete) return;
-
-        const postId = postPendingDelete.id;
-        if (!token || deletingPostId) return;
-
-        try {
-            setDeletingPostId(postId);
-            const response = await deletePostMutation.mutateAsync(postId);
-
-            if (!response.success) {
-                setToastMsg(response.message || "Failed to delete post");
-                return;
-            }
-
-            setPostPendingDelete(null);
-            setToastMsg("Post deleted");
-        } catch (error) {
-            console.error("Failed to delete post:", error);
-            setToastMsg(error instanceof Error ? error.message : "Failed to delete post");
-        } finally {
-            setDeletingPostId(null);
-        }
-    };
-
     if (loading) {
         return (
             <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -1931,7 +1814,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         nutritionSummaryQuery.data,
         foodDiaryQuery.data?.meals ?? []
     );
-    const isFreemiumUser = profile?.role === "freemium";
+    const isFreemiumUser = isRoleLoading || isFreeUser;
+    const detailAccessTier: DetailAccessTier = isRoleLoading
+        ? "free"
+        : isPremiumUser
+            ? "premium"
+            : hasRevenueCatStarterAccess
+                ? "starter"
+                : "free";
     const selectedAuraActivity = profile?.auraActivity?.[auraActivityRange] ?? null;
     const fallbackExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
@@ -1958,7 +1848,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             return;
         }
 
-        setToastMsg("Use a coin pass to unlock longer profile detail history.");
+        setToastMsg(
+            "Starter Pack unlocks 30-day insights; Premium unlocks extended history."
+        );
     };
 
     const handleAuraActivityRangePress = (
@@ -1980,38 +1872,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         ? Math.min(100, Math.max(0, rawXpPercent))
         : 0;
     const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
-
-    const myPostItems: ProfilePostListItem[] = (profile?.posts ?? []).map((post) => {
-        return {
-            id: post.id,
-            title: post.title,
-            description: post.description,
-            votes: post.votes,
-            commentsCount: post.commentsCount,
-            showMeta: true,
-            isEdited: getPostEditedState(post.createdAt, post.updatedAt),
-            timeLabel: getPostTimeLabel(post.createdAt),
-            actions: (
-                <>
-                    <TouchableOpacity
-                        style={styles.postActionButton}
-                        onPress={() => openEditPost(post)}
-                    >
-                        <Text style={styles.postActionText}>Edit</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.postActionButton, styles.deletePostButton]}
-                        onPress={() => openDeletePost(post)}
-                        disabled={deletingPostId === post.id}
-                    >
-                        <Text style={[styles.postActionText, styles.deletePostText]}>
-                            {deletingPostId === post.id ? "Deleting" : "Delete"}
-                        </Text>
-                    </TouchableOpacity>
-                </>
-            ),
-        };
-    });
 
     const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
@@ -2180,7 +2040,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     visualization="workout-radar"
                     isExpanded={isExerciseDetailsExpanded}
                     onToggleExpanded={() => setIsExerciseDetailsExpanded((current) => !current)}
-                    isFreemium={isFreemiumUser}
+                    accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
                 />
@@ -2196,7 +2056,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     visualization="nutrition-radar"
                     isExpanded={isDietDetailsExpanded}
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
-                    isFreemium={isFreemiumUser}
+                    accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                 />
 
@@ -2258,61 +2118,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
-
-            <Modal
-                visible={Boolean(editingPost)}
-                transparent
-                animationType="fade"
-                onRequestClose={closeEditPost}
-            >
-                <View style={styles.modalBackdrop}>
-                    <View style={styles.editModalCard}>
-                        <Text style={styles.editModalTitle}>
-                            {editingPost?.postType === "workout" ? "Edit Workout Caption" : "Edit Post"}
-                        </Text>
-                        <Text style={styles.editFieldLabel}>Tag</Text>
-                        {editingPost?.postType === "workout" ? (
-                            <View style={styles.editTagSelector}>
-                                <Text style={styles.editFieldLabel}>Workout (locked)</Text>
-                            </View>
-                        ) : (
-                            <View style={styles.editTagSelector}>
-                                <TagSelector
-                                    options={POST_TAGS}
-                                    value={editTitle || null}
-                                    onChange={setEditTitle}
-                                    disabled={savingPost}
-                                />
-                            </View>
-                        )}
-                        <TextInput
-                            value={editDescription}
-                            onChangeText={setEditDescription}
-                            placeholder={editingPost?.postType === "workout" ? "Workout caption" : "Post description"}
-                            placeholderTextColor={colors.textSecondary}
-                            style={[styles.editInput, { minHeight: 112, textAlignVertical: "top" }]}
-                            multiline
-                            maxLength={editingPost?.postType === "workout" ? 500 : undefined}
-                            editable={!savingPost}
-                        />
-                        {editingPost?.postType === "workout" ? (
-                            <Text style={styles.editFieldLabel}>{editDescription.length}/500</Text>
-                        ) : null}
-                        <View style={styles.editActions}>
-                            <TouchableOpacity style={styles.cancelEditButton} onPress={closeEditPost} disabled={savingPost}>
-                                <Text style={styles.cancelEditText}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.saveEditButton, savingPost && styles.saveEditButtonDisabled]}
-                                onPress={() => void handleSavePost()}
-                                disabled={savingPost}
-                            >
-                                <Text style={styles.saveEditText}>{savingPost ? "Saving..." : "Save"}</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
 
             {profile ? (
                 <FollowListModal

@@ -189,46 +189,11 @@ export const sendOtpRateLimiter = createRateLimiter({
     keyGenerator: (req) => `ip:${getIpKey(req)}`,
 });
 
-export const taskRateLimiter = createRateLimiter({
-    identifier: "tasks",
-    windowMs: 1 * MINUTE_MS,
-    limit: 90,
-    context: "task requests",
-});
-
 export const workoutRateLimiter = createRateLimiter({
     identifier: "workouts",
     windowMs: 1 * MINUTE_MS,
     limit: 120,
     context: "workout requests",
-});
-
-export const hydrationRateLimiter = createRateLimiter({
-    identifier: "hydration",
-    windowMs: 1 * MINUTE_MS,
-    limit: 80,
-    context: "hydration requests",
-});
-
-export const postRateLimiter = createRateLimiter({
-    identifier: "posts",
-    windowMs: 1 * MINUTE_MS,
-    limit: 70,
-    context: "post requests",
-});
-
-export const commentRateLimiter = createRateLimiter({
-    identifier: "comments",
-    windowMs: 1 * MINUTE_MS,
-    limit: 20,
-    context: "comment requests",
-});
-
-export const voteRateLimiter = createRateLimiter({
-    identifier: "votes",
-    windowMs: 1 * MINUTE_MS,
-    limit: 15,
-    context: "vote requests",
 });
 
 export const profileRateLimiter = createRateLimiter({
@@ -250,6 +215,16 @@ export const adminRateLimiter = createRateLimiter({
     windowMs: 1 * MINUTE_MS,
     limit: 80,
     context: "admin requests",
+});
+
+// Authoritative RevenueCat refresh performs an external API call. Keep a
+// narrow per-user budget so purchase/restore can converge immediately without
+// allowing clients to turn the endpoint into an unbounded proxy.
+export const subscriptionRefreshRateLimiter = createRateLimiter({
+    identifier: "subscription-refresh",
+    windowMs: 1 * MINUTE_MS,
+    limit: 6,
+    context: "subscription refresh requests",
 });
 
 export const foodRateLimiter = createRateLimiter({
@@ -326,12 +301,7 @@ export const rateLimiters = {
     login: loginRateLimiter,
     signup: signupRateLimiter,
     sendOtp: sendOtpRateLimiter,
-    tasks: taskRateLimiter,
     workouts: workoutRateLimiter,
-    hydration: hydrationRateLimiter,
-    posts: postRateLimiter,
-    comments: commentRateLimiter,
-    votes: voteRateLimiter,
     profile: profileRateLimiter,
     dashboard: dashboardRateLimiter,
     admin: adminRateLimiter,

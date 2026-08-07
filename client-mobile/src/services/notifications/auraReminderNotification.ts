@@ -41,20 +41,20 @@ const AURA_REMINDER_NOTIFICATION_ID = "aura-reminder-notification";
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
 const AURA_DAILY_RESET_NOTIFICATION_ID = "aura-daily-reset-reminder";
 const AURA_MORNING_NOTIFICATION_ID = "aura-morning-reminder";
+// Hydration reminders are retired. The id is retained so cancelLegacyAuraNotifications
+// still clears reminders already scheduled on existing installs.
 const AURA_HYDRATION_NOTIFICATION_ID = "aura-hydration-reminder";
 const AURA_MOVE_NOTIFICATION_ID = "aura-move-reminder";
 const AURA_DAILY_RANDOM_NOTIFICATION_PREFIX = "aura-daily-random-reminder-";
 const AURA_WEEKLY_INACTIVE_NOTIFICATION_ID = "aura-weekly-inactive-reminder";
 const AURA_REMINDER_CHANNEL_ID = "aura-reminders-v2";
 const AURA_REMINDER_CATEGORY_ID = "auraReminderActions";
-const ADD_WATER_ACTION_ID = "AURA_ADD_WATER";
 const VIEW_STEPS_ACTION_ID = "AURA_VIEW_STEPS";
 const ENABLED_STORAGE_VALUE = "true";
 const DISABLED_STORAGE_VALUE = "false";
 const DAILY_RANDOM_REMINDER_DAYS = 7;
 const WEEKLY_INACTIVE_REMINDER_SECONDS = 7 * 24 * 60 * 60;
 const MORNING_REMINDER_HOUR = 8;
-const HYDRATION_REMINDER_HOUR = 14;
 const MOVE_REMINDER_HOUR = 17;
 const MOVE_REMINDER_MINUTE = 30;
 // Evening "day wrap-up" check-in at 7 PM in the device's local time.
@@ -64,7 +64,7 @@ const DAILY_RANDOM_REMINDER_WINDOW_END_HOUR = 21;
 
 const DAILY_RANDOM_REMINDER_COPY = [
     {
-        title: "Tiny Aurax.Fit Check-in",
+        title: "Tiny Aurax Fit Check-in",
         body: "Log one meal, one glass of water, or today's steps. Small wins count.",
     },
     {
@@ -77,7 +77,7 @@ const DAILY_RANDOM_REMINDER_COPY = [
     },
     {
         title: "Your daily reset",
-        body: "Open Aurax.Fit and lock in one healthy action for today.",
+        body: "Open Aurax Fit and lock in one healthy action for today.",
     },
     {
         title: "Momentum check",
@@ -101,14 +101,7 @@ const DAILY_AURA_REMINDERS: DailyAuraReminder[] = [
         hour: MORNING_REMINDER_HOUR,
         minute: 0,
         title: "Good morning ☀️",
-        body: "Kick off your day — log breakfast and your first glass of water.",
-    },
-    {
-        identifier: AURA_HYDRATION_NOTIFICATION_ID,
-        hour: HYDRATION_REMINDER_HOUR,
-        minute: 0,
-        title: "Hydration check 💧",
-        body: "Add a glass of water to keep your streak flowing.",
+        body: "Kick off your day — log your breakfast to stay on track.",
     },
     {
         identifier: AURA_MOVE_NOTIFICATION_ID,
@@ -122,14 +115,11 @@ const DAILY_AURA_REMINDERS: DailyAuraReminder[] = [
         hour: DAILY_RESET_REMINDER_HOUR,
         minute: 0,
         title: "Evening check-in 🌙",
-        body: "Wrap up your day — log your meals, water, steps, or workout.",
+        body: "Wrap up your day — log your meals, steps, or workout.",
     },
 ];
 
-export type AuraReminderAction =
-    | "add-water"
-    | "open-hydration"
-    | "view-steps";
+export type AuraReminderAction = "view-steps";
 
 function isNotificationPermissionGranted(
     permissions: NotificationPermissionsStatus
@@ -203,7 +193,7 @@ function isCurrentAuraReminderSchedule(
 
 function getAuraReminderContent(isTest = false, copy?: { title: string; body: string }): NotificationContentInput {
     return {
-        title: copy?.title ?? "Aurax.Fit Check-in",
+        title: copy?.title ?? "Aurax Fit Check-in",
         body: copy?.body ?? "Log your water, steps, workout, or nutrition progress.",
         data: {
             type: "aura-reminder",
@@ -274,8 +264,8 @@ async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
     await scheduleNotificationAsync({
         identifier: AURA_WEEKLY_INACTIVE_NOTIFICATION_ID,
         content: getAuraReminderContent(false, {
-            title: "Aurax.Fit misses your progress",
-            body: "It has been a week. Open Aurax.Fit and restart with one simple check-in.",
+            title: "Aurax Fit misses your progress",
+            body: "It has been a week. Open Aurax Fit and restart with one simple check-in.",
         }),
         trigger: {
             type: SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -375,11 +365,6 @@ setNotificationHandler({
 async function createAuraReminderCategory(): Promise<void> {
     await setNotificationCategoryAsync(AURA_REMINDER_CATEGORY_ID, [
         {
-            identifier: ADD_WATER_ACTION_ID,
-            buttonTitle: "Add 200 ml",
-            options: { opensAppToForeground: true },
-        },
-        {
             identifier: VIEW_STEPS_ACTION_ID,
             buttonTitle: "View steps",
             options: { opensAppToForeground: true },
@@ -394,16 +379,12 @@ function getAuraReminderAction(
         return null;
     }
 
-    if (response.actionIdentifier === ADD_WATER_ACTION_ID) {
-        return "add-water";
-    }
-
     if (response.actionIdentifier === VIEW_STEPS_ACTION_ID) {
         return "view-steps";
     }
 
     if (response.actionIdentifier === DEFAULT_ACTION_IDENTIFIER) {
-        return "open-hydration";
+        return "view-steps";
     }
 
     return null;
@@ -467,8 +448,8 @@ export async function createNotificationChannel(): Promise<void> {
 
     try {
         await setNotificationChannelAsync(AURA_REMINDER_CHANNEL_ID, {
-            name: "Aurax.Fit Reminders",
-            description: "Periodic Aurax.Fit progress check-in reminders.",
+            name: "Aurax Fit Reminders",
+            description: "Periodic Aurax Fit progress check-in reminders.",
             importance: AndroidImportance.HIGH,
             sound: null,
             enableVibrate: false,

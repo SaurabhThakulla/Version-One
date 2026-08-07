@@ -105,7 +105,6 @@ export type CompletedWorkoutSession = WorkoutSession & {
     totalVolume: number;
     totalDistanceKm: number;
     totalCardioMinutes: number;
-    sharedPostId: string | null;
 };
 
 type WorkoutSplitsResponse = {

@@ -1,16 +1,9 @@
 import type { Request, Response } from "express";
 
 import { db } from "../db/index.js";
-import {
-    getTodayHydration,
-    toHydrationPayload,
-} from "./hydration/hydration.controller.js";
 import { getNutritionSummaryPayload } from "./food/diary.controller.js";
 import { getOwnProfilePayload } from "./profile.controller.js";
-import { getTaskSummary } from "../services/task-summary.service.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
-import { awardDailyXpReward } from "../services/daily-xp-reward.service.js";
-import { resetDailyTasksIfNeeded } from "../services/daily-task-reset.service.js";
 import { getRequestDateKey } from "../utils/task-security.js";
 
 export const getStartupSync = async (req: Request, res: Response) => {
@@ -19,14 +12,10 @@ export const getStartupSync = async (req: Request, res: Response) => {
         const requestedDate = resolveDateKey(req.query.date);
         const today = getRequestDateKey(req.headers["x-timezone-offset"]);
 
-        const dailyTasksReset = await resetDailyTasksIfNeeded(userId, today);
-        const xpReward = await awardDailyXpReward(db, userId, "daily_login", today);
 
-        const [profile, hydration, nutritionSummary, taskSummary] = await Promise.all([
+        const [profile, nutritionSummary] = await Promise.all([
             getOwnProfilePayload(userId, requestedDate),
-            getTodayHydration(userId, requestedDate),
             getNutritionSummaryPayload(userId, requestedDate),
-            getTaskSummary(userId),
         ]);
 
         if (!profile) {
@@ -35,13 +24,9 @@ export const getStartupSync = async (req: Request, res: Response) => {
 
         return res.status(200).json({
             success: true,
-            message: dailyTasksReset ? "Tasks reset for the day" : "Startup sync complete",
-            dailyTasksReset,
-            xpReward,
+            message: "Startup sync complete",
             profile,
-            hydration: toHydrationPayload(hydration),
             nutritionSummary,
-            taskSummary,
         });
     } catch (error) {
         console.error("Failed to run startup sync:", error);

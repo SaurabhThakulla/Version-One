@@ -246,7 +246,7 @@ export default function CreateRecipeScreen({ navigation, route }: Props) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <StatusBar barStyle={getStatusBarStyle()} backgroundColor={colors.background} />
+            <StatusBar barStyle={getStatusBarStyle()} />
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"

@@ -31,19 +31,6 @@ export type ProfileCatalogItem = {
     priceCoins: number;
 };
 
-export type ProfilePost = {
-    id: string;
-    title: string;
-    description: string;
-    imageUrl: string | null;
-    postType: "community" | "workout";
-    workoutSummary: import("./posts").WorkoutPostSummary | null;
-    votes: number;
-    commentsCount: number;
-    createdAt: string;
-    updatedAt: string;
-};
-
 export type ProfileMetric = {
     label: string;
     value: number;
@@ -77,7 +64,6 @@ export type Profile = {
     level: number;
     isPrivate: boolean;
     xpForNextLevel: number;
-    tasksDoneToday: number;
     currentStreak: number;
     longestStreak: number;
     streakResetsRemaining?: number;
@@ -87,7 +73,6 @@ export type Profile = {
     isFollowing: boolean;
     weeklyActivity: WeeklyDay[];
     auraActivity: ProfileAuraActivity;
-    posts: ProfilePost[];
     exerciseDetail?: ProfileDetailMetrics;
     exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;
     dietDetail?: ProfileDetailMetrics;
@@ -113,16 +98,12 @@ export type PublicProfile = {
     followingCount: number;
     isFollowing: boolean;
     isAccessible: boolean;
-    postsAccessible?: boolean;
     joinedAt: string;
-    // Detailed stats require isAccessible. Posts may also be available when a
-    // private account follows the current viewer.
+    // Detailed stats require isAccessible.
     xp?: number;
     xpForNextLevel?: number;
     longestStreak?: number;
-    tasksDoneToday?: number;
     auraActivity?: ProfileAuraActivity;
-    posts?: ProfilePost[];
     detailsUnlocked?: boolean;
     detailsLockReason?: "target_not_premium" | "viewer_not_premium" | null;
     // Whether the *viewer* (not the target) has an active coin pass, which gates

@@ -67,7 +67,21 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accentSoft,
+        backgroundColor: "transparent",
+    },
+
+    // Unread dot over a tab icon. The card-coloured ring keeps it readable
+    // where it overlaps the icon underneath.
+    badgeDot: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        width: 11,
+        height: 11,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accentSecondary,
+        borderWidth: 2,
+        borderColor: colors.card,
     },
 
     activeText: {
