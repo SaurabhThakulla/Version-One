@@ -158,6 +158,10 @@ export const pushNotificationTokens = pgTable(
     ]
 );
 
+// The posts/feed feature was removed from the app. These three definitions are
+// retained so drizzle-kit does not generate a DROP for them and the existing
+// rows survive. Only `posts.imagePublicId` is still read, by the account
+// deletion paths, so a deleted user's legacy post images leave Cloudinary too.
 export const posts = pgTable("posts", {
         id: uuid("id").primaryKey().defaultRandom(),
         userId: uuid("user_id")
@@ -288,6 +292,9 @@ export const userOwnedFrames = pgTable(
     ]
 );
 
+// The tasks feature was removed from the app. These two definitions are
+// retained so drizzle-kit does not generate a DROP for them and the existing
+// tasks/tasklogs rows survive. Nothing reads or writes them at runtime.
 export const tasks = pgTable("tasks", {
         id: uuid("task_id").primaryKey().defaultRandom(),
         userId: uuid("user_id")

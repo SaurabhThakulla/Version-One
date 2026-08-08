@@ -1,9 +1,8 @@
-import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { foodDiary } from "../db/food.schema.js";
 import {
-    tasklogs,
     userStreakDays,
     userStreakStats,
 } from "../db/schema.js";
@@ -13,12 +12,6 @@ import { resolveDateKey } from "../utils/date.js";
 type StreakExecutor = typeof db;
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-const getDateRange = (dateKey: string) => {
-    const start = new Date(`${dateKey}T00:00:00.000Z`);
-    const end = new Date(start.getTime() + ONE_DAY_MS);
-    return { start, end };
-};
 
 const dateNumber = (dateKey: string) =>
     Math.floor(Date.parse(`${dateKey}T00:00:00.000Z`) / ONE_DAY_MS);
@@ -131,7 +124,6 @@ export const syncUserDailyStreakInTransaction = async (
     rawDate: string
 ) => {
     const dateKey = resolveDateKey(rawDate);
-    const { start, end } = getDateRange(dateKey);
 
     // Serialize streak rebuilds for one user while allowing different users to
     // update concurrently. The caller must provide a transaction executor.
@@ -139,15 +131,8 @@ export const syncUserDailyStreakInTransaction = async (
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`
     );
 
-    const [taskActivity] = await executor
-        .select({ id: tasklogs.id })
-        .from(tasklogs)
-        .where(and(
-            eq(tasklogs.userId, userId),
-            gte(tasklogs.createdAt, start),
-            lt(tasklogs.createdAt, end)
-        ))
-        .limit(1);
+    // The tasks feature was removed, so a qualifying day is now workout + food
+    // only. Days that previously qualified on all three still qualify.
     const [workoutActivity] = await executor
         .select({ id: workoutDailySummaries.id })
         .from(workoutDailySummaries)
@@ -166,7 +151,7 @@ export const syncUserDailyStreakInTransaction = async (
         ))
         .limit(1);
 
-    if (taskActivity && workoutActivity && foodActivity) {
+    if (workoutActivity && foodActivity) {
         await executor
             .insert(userStreakDays)
             .values({ userId, streakDate: dateKey })
