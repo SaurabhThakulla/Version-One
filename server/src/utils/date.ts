@@ -1,5 +1,17 @@
 export const getTodayKey = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * The day an Aura period belongs to, always 00:00 UTC.
+ *
+ * Deliberately ignores the client's timezone header. Aura periods and
+ * leaderboards have to close on the same boundary -- leaderboards already
+ * reset at 00:00 UTC (see getLeaderboardWindow) -- and a per-user boundary let
+ * someone move their device clock's zone to reopen a period that had closed,
+ * or earn on a day the leaderboard had already ruled off.
+ */
+export const getAuraDateKey = (now: Date = new Date()) =>
+    now.toISOString().slice(0, 10);
+
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Accepts a client-supplied local calendar date (YYYY-MM-DD), validated to be a
