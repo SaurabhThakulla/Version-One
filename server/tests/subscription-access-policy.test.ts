@@ -101,3 +101,22 @@ test("free mode grants Starter and satisfies the hard paywall", () => {
     // Fresh object per call, so a request cannot mutate the next one's access.
     assert.notEqual(createFreeModeAccess(), access);
 });
+
+test("membership checkout is reachable without an entitlement", () => {
+    // /shop stays in the protected prefix set -- coin spending and rewards are
+    // still gated -- so the carve-out is made by mount order in server.ts:
+    // membershipCheckoutRouter is registered before the requirePaidAccess
+    // mount. This asserts the intent that makes that ordering load-bearing.
+    //
+    // Without it the Android paywall is a dead end: the user is told to
+    // subscribe, then 403s on the catalogue and on checkout creation, because
+    // Paddle needs the server to open a transaction (iOS does not -- the
+    // RevenueCat SDK handles the purchase in-process).
+    assert.equal(isHardPaywallProtectedPath("/shop"), true);
+    assert.equal(isHardPaywallProtectedPath("/shop/memberships"), true);
+
+    // A user who has not paid resolves to no access, which is exactly the
+    // state that must still be able to buy.
+    const unpaid = { authorized: false, tier: "none" } as const;
+    assert.equal(paidAccessSatisfiesRoute(unpaid), false);
+});

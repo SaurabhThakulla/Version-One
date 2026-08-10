@@ -2,6 +2,7 @@ import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
+    membershipPlans,
     revenueCatEntitlements,
     users,
     userSubscriptions,
@@ -62,7 +63,10 @@ export const resolveDefaultAccessOverride: AccessOverrideResolver = async (
 /**
  * Reads the longest-running unexpired Paddle/coin membership. These rows are
  * written by the shop (Paddle checkout and coin purchases) and are the only
- * paid access that exists for customers who bought before RevenueCat.
+ * paid access that exists for customers who bought before RevenueCat, or who
+ * buy through Paddle on Android where RevenueCat/Play Billing is unavailable.
+ * Joined to membershipPlans so the caller gets the plan's real tier rather
+ * than assuming every legacy purchase is Premium.
  */
 const selectActiveLegacySubscription = async (
     database: MembershipDatabase,
@@ -73,8 +77,13 @@ const selectActiveLegacySubscription = async (
         .select({
             planId: userSubscriptions.planId,
             endsAt: userSubscriptions.endsAt,
+            tier: membershipPlans.tier,
         })
         .from(userSubscriptions)
+        .innerJoin(
+            membershipPlans,
+            eq(membershipPlans.id, userSubscriptions.planId)
+        )
         .where(
             and(
                 eq(userSubscriptions.userId, userId),
@@ -86,7 +95,9 @@ const selectActiveLegacySubscription = async (
         .orderBy(desc(userSubscriptions.endsAt))
         .limit(1);
 
-    return subscription ?? null;
+    return subscription
+        ? { ...subscription, tier: subscription.tier as MembershipTier }
+        : null;
 };
 
 /**
@@ -226,9 +237,11 @@ export const syncUserMembershipRoleWithDatabase = async (
     const hasRevenueCatStarter = activeRevenueCatIds.has(
         starterConfig!.entitlementId
     );
-    // Paddle and coin memberships predate RevenueCat. They must keep Premium
-    // until they expire, otherwise the hard paywall locks out — and this sync
-    // permanently demotes — customers who already paid.
+    // Paddle and coin memberships predate RevenueCat, and Paddle also covers
+    // Android where RevenueCat/Play Billing is unavailable. They must keep
+    // their purchased tier until they expire, otherwise the hard paywall
+    // locks out — and this sync permanently demotes — customers who already
+    // paid.
     const activeLegacySubscription = await selectActiveLegacySubscription(
         database,
         userId,
@@ -237,10 +250,12 @@ export const syncUserMembershipRoleWithDatabase = async (
     const nextMembershipTier: MembershipTier =
         user.role === "admin" ||
         hasRevenueCatPremium ||
-        activeLegacySubscription !== null ||
+        activeLegacySubscription?.tier === "premium" ||
         activeOverride?.tier === "premium"
             ? "premium"
-            : hasRevenueCatStarter || activeOverride?.tier === "starter"
+            : hasRevenueCatStarter ||
+                activeLegacySubscription?.tier === "starter" ||
+                activeOverride?.tier === "starter"
               ? "starter"
               : "none";
     const activeByEntitlementId = new Map(
@@ -318,7 +333,7 @@ export const resolveSubscriptionAccessWithDatabase = async (
 ): Promise<SubscriptionAccess | null> => {
     const now = options.now ?? new Date();
     const [user] = await database
-        .select({ role: users.role })
+        .select({ role: users.role, paywallExempt: users.paywallExempt })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -452,7 +467,7 @@ export const resolveSubscriptionAccessWithDatabase = async (
     const activeLegacy: SubscriptionAccessCandidate | null =
         activeLegacySubscription
             ? {
-                  tier: "premium",
+                  tier: activeLegacySubscription.tier,
                   status: "active",
                   expiresAt: activeLegacySubscription.endsAt,
                   store: null,
@@ -474,8 +489,16 @@ export const resolveSubscriptionAccessWithDatabase = async (
 
     // Free mode is applied last, to the unauthorized result only, so a real
     // entitlement keeps its own tier and expiry rather than being flattened to
-    // Starter. Turning the paywall back on simply stops backfilling here.
-    return access.authorized || isPaywallEnabled()
+    // Starter.
+    //
+    // Two things can put a user in free mode:
+    //   - PAYWALL_ENABLED=false, the global kill switch, which covers everyone;
+    //   - users.paywall_exempt, set for every account that already existed when
+    //     the paywall was switched on. Those users keep the free access they
+    //     signed up under, unchanged. Accounts created afterwards default to
+    //     false and hit the paywall, where Starter and Premium are sold and
+    //     expire on their own end dates.
+    return access.authorized || (isPaywallEnabled() && !user.paywallExempt)
         ? access
         : createFreeModeAccess();
 };

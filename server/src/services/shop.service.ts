@@ -14,7 +14,10 @@ import {
     userWallets,
 } from "../db/schema.js";
 import { getAdRewardVerificationMode } from "./admob-ssv.service.js";
-import { syncUserMembershipRole } from "./membership.service.js";
+import {
+    syncUserMembershipRole,
+    syncUserMembershipRoleWithDatabase,
+} from "./membership.service.js";
 import {
     createPaddleMembershipCheckout,
     getPublicCoinPacks,
@@ -114,6 +117,66 @@ const getAdClaimsToday = async (userId: string) => {
     return Number(result?.count ?? 0);
 };
 
+/**
+ * The membership catalogue on its own, for the one audience that cannot call
+ * getShop: a signed-in user who has not paid yet.
+ *
+ * The rest of /shop sits behind requirePaidAccess, which is right for coin
+ * spending and rewards but would make the paywall unbuyable on Android --
+ * Paddle checkout needs the server, unlike iOS where RevenueCat's SDK handles
+ * the purchase in-process. So this returns only what the paywall renders:
+ * plans, prices, and whether cash checkout is switched on. No wallet, no
+ * rewards, no banners, and nothing that spends.
+ */
+export const getMembershipCatalogue = async (userId: string) => {
+    const [user] = await db
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+    if (!user) {
+        throw new ShopServiceError("User not found", 404);
+    }
+
+    const planRows = await db
+        .select({
+            id: membershipPlans.id,
+            title: membershipPlans.title,
+            tier: membershipPlans.tier,
+            priceMinor: membershipPlans.priceMinor,
+            currency: membershipPlans.currency,
+            priceCoins: membershipPlans.priceCoins,
+            durationDays: membershipPlans.durationDays,
+            benefits: membershipPlans.benefits,
+            badge: membershipPlans.badge,
+        })
+        .from(membershipPlans)
+        .where(eq(membershipPlans.active, true))
+        .orderBy(asc(membershipPlans.sortOrder));
+
+    return {
+        userRole: user.role,
+        cashCheckoutEnabled: process.env.PAYMENT_CHECKOUT_ENABLED === "true",
+        membershipPlans: planRows
+            .filter((plan) => plan.currency !== "COIN")
+            .map((plan) => ({
+                id: plan.id,
+                title: plan.title,
+                tier: plan.tier,
+                priceMinor: plan.priceMinor,
+                currency: plan.currency,
+                priceCoins: plan.priceCoins,
+                durationDays: plan.durationDays,
+                benefits: plan.benefits,
+                badge: plan.badge,
+                // Only meaningful alongside a user's purchase history, which
+                // this endpoint deliberately does not load.
+                monthlyPurchaseLimit: null,
+            })),
+    };
+};
+
 export const getShop = async (userId: string) => {
     const userRole = await syncUserMembershipRole(userId);
 
@@ -144,6 +207,7 @@ export const getShop = async (userId: string) => {
                 .select({
                     id: membershipPlans.id,
                     title: membershipPlans.title,
+                    tier: membershipPlans.tier,
                     priceMinor: membershipPlans.priceMinor,
                     currency: membershipPlans.currency,
                     priceCoins: membershipPlans.priceCoins,
@@ -276,6 +340,7 @@ export const getShop = async (userId: string) => {
             .map((plan) => ({
                 id: plan.id,
                 title: plan.title,
+                tier: plan.tier,
                 priceMinor: plan.priceMinor,
                 currency: plan.currency,
                 priceCoins: plan.priceCoins,
@@ -960,6 +1025,21 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             throw new ShopServiceError("Membership plan not found", 404);
         }
 
+        // `price_minor` is only the displayed amount -- Paddle charges from its
+        // own price object -- so a currency disagreement means the catalogue and
+        // Paddle have drifted apart and we cannot account for what was charged.
+        //
+        // The amount itself is deliberately not equality-checked here:
+        // `input.amountMinor` is the tax-inclusive grand total, which legitimately
+        // exceeds `price_minor`. Amount agreement is enforced before the checkout
+        // ever opens, in assertMembershipPriceMatchesPlan().
+        if (plan.currency !== "COIN" && input.currency !== plan.currency) {
+            throw new ShopServiceError(
+                "Paddle membership transaction currency does not match the plan",
+                409
+            );
+        }
+
         await tx
             .update(membershipOrders)
             .set({
@@ -1003,11 +1083,13 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             autoRenew: false,
         });
 
+        // Recompute role *and* membershipTier from the subscription just
+        // inserted, rather than hand-setting role. A hand-set role only ever
+        // knew how to say "premium", so a Starter purchase left both columns
+        // untouched and the buyer looked unsubscribed until some unrelated sync
+        // ran. This also keeps admins intact and expires cleanly on its own.
         if (user.role !== "admin") {
-            await tx
-                .update(users)
-                .set({ role: "premium" })
-                .where(eq(users.id, input.userId));
+            await syncUserMembershipRoleWithDatabase(tx, input.userId);
         }
     });
 

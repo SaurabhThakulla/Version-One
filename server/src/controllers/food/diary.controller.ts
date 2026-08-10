@@ -5,6 +5,12 @@ import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import {
+    awardDailyXpReward,
+    formatXpRewardMessage,
+    noDailyXpReward,
+    type DailyXpRewardResult,
+} from "../../services/daily-xp-reward.service.js";
+import {
     customMealItems,
     customMeals,
     FoodStorage,
@@ -220,11 +226,16 @@ const getDiaryPayload = async (
     userId: string,
     diaryDate: string,
     message: string,
+    xpReward?: DailyXpRewardResult
 ) => ({
     success: true,
-    message,
+    message: formatXpRewardMessage(message, xpReward),
     date: diaryDate,
     meals: await getDiaryMeals(userId, diaryDate),
+    // Present on the two endpoints that can award XP -- always, awarded or not,
+    // so they return one shape -- and absent on the read/update/delete paths,
+    // which never award and would only be reporting a constant zero.
+    ...(xpReward ? { xpReward } : {}),
 });
 
 const getLatestNutritionGoal = async (userId: string, date: string) => {
@@ -440,6 +451,14 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
+        const rewardDate = getRequestDateKey(req.headers["x-timezone-offset"]);
+        // Replayed offline logs skip the insert, so they award nothing — but
+        // still report the same shape rather than dropping the key.
+        let xpReward: DailyXpRewardResult = noDailyXpReward(
+            "meal_log",
+            rewardDate
+        );
+
         await db.transaction(async (tx) => {
             const executor = tx as unknown as typeof db;
             const isNew = await claimMutation(executor, userId, clientMutationId);
@@ -465,12 +484,18 @@ diaryRouter.post("/diary", async (req: Request, res: Response) => {
                 nutrientsSnapshot: parsed.nutrientsSnapshot,
             });
 
+            xpReward = await awardDailyXpReward(
+                executor,
+                userId,
+                "meal_log",
+                rewardDate
+            );
             await syncUserDailyStreakInTransaction(executor, userId, parsed.diaryDate);
         });
 
         return res
             .status(201)
-            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary"));
+            .json(await getDiaryPayload(userId, parsed.diaryDate, "Food added to diary", xpReward));
     } catch (error) {
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
@@ -911,7 +936,7 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
             { calories: 0, protein: 0, carbs: 0, fat: 0 }
         );
 
-        await db.transaction(async (tx) => {
+        const xpReward = await db.transaction(async (tx) => {
             await tx.insert(foodDiary).values({
                 userId,
                 foodId: null,
@@ -935,15 +960,22 @@ diaryRouter.post("/custom-meals/:mealId/log", async (req: Request<MealParams>, r
                 },
             });
 
+            const reward = await awardDailyXpReward(
+                tx as unknown as typeof db,
+                userId,
+                "meal_log",
+                getRequestDateKey(req.headers["x-timezone-offset"])
+            );
             await syncUserDailyStreakInTransaction(
                 tx as unknown as typeof db,
                 userId,
                 parsed.diaryDate
             );
+            return reward;
         });
 
         return res.status(201).json(
-            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`)
+            await getDiaryPayload(userId, parsed.diaryDate, `${meal.name} added to diary`, xpReward)
         );
     } catch (error) {
         if (

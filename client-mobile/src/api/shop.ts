@@ -32,6 +32,21 @@ export type CoinPass = {
     monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
 };
 
+export type MembershipPlanTier = "starter" | "premium";
+
+export type MembershipPlan = {
+    id: string;
+    title: string;
+    tier: MembershipPlanTier;
+    priceMinor: number;
+    currency: string;
+    priceCoins: number;
+    durationDays: number;
+    benefits: string[];
+    badge: string | null;
+    monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
+};
+
 export type XpRewardStatus = "locked" | "claimable" | "claimed";
 
 export type XpReward = {
@@ -44,6 +59,7 @@ export type XpReward = {
 
 export type Shop = {
     userRole: UserRole;
+    cashCheckoutEnabled: boolean;
     wallet: {
         balance: number;
     };
@@ -60,6 +76,7 @@ export type Shop = {
         rewards: XpReward[];
     };
     coinPasses: CoinPass[];
+    membershipPlans: MembershipPlan[];
     banners: ShopBanner[];
 };
 
@@ -81,6 +98,25 @@ export type ShopResponse = {
 
 export type ShopMutationResponse = ShopResponse & {
     message: string;
+};
+
+export type MembershipCheckoutMode = "sandbox" | "live" | "demo";
+
+export type MembershipCheckoutResponse = {
+    success: boolean;
+    message: string;
+    checkoutUrl: string;
+    transactionId: string;
+    mode: MembershipCheckoutMode;
+    shop?: Shop;
+};
+
+export type MembershipCheckoutSyncResponse = {
+    success: boolean;
+    credited: boolean;
+    alreadyCredited: boolean;
+    status: string;
+    shop: Shop;
 };
 
 export type ProfileFramesResponse = {
@@ -162,6 +198,55 @@ export const purchaseMembershipWithCoins = async (
     const response = await api.post(
         `/shop/memberships/${planId}/purchase`,
         { idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+export type MembershipCatalogueResponse = {
+    success: boolean;
+    userRole: UserRole;
+    cashCheckoutEnabled: boolean;
+    membershipPlans: MembershipPlan[];
+};
+
+/**
+ * Plans only, and reachable without a subscription -- unlike GET /shop, which
+ * sits behind the paywall. The Android paywall needs prices before the user
+ * has paid for anything.
+ */
+export const getMembershipCatalogue = async (
+    token: string
+): Promise<MembershipCatalogueResponse> => {
+    const response = await api.get("/shop/memberships", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+};
+
+export const createMembershipCheckout = async (
+    token: string,
+    planId: string,
+    idempotencyKey: string
+): Promise<MembershipCheckoutResponse> => {
+    const response = await api.post(
+        `/shop/memberships/${planId}/orders`,
+        { idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+export const syncMembershipCheckout = async (
+    token: string,
+    transactionId: string
+): Promise<MembershipCheckoutSyncResponse> => {
+    const response = await api.post(
+        `/shop/memberships/paddle/${transactionId}/sync`,
+        {},
         { headers: { Authorization: `Bearer ${token}` } }
     );
 

@@ -1,0 +1,28 @@
+# The Dockerfile copies explicit paths rather than `COPY . .`, so nothing here
+# ever reached the image. It did all reach the build context though, which meant
+# shipping node_modules to the daemon on every build and handing it .env files
+# it has no business seeing.
+
+node_modules
+dist
+.git
+.gitignore
+
+# Secrets. Runtime config comes from the Lightsail container environment (see
+# scripts/gen-lightsail-config.mjs), never from a baked-in file.
+.env
+.env.*
+!.env.example
+
+# Generated deployment config -- contains live secrets.
+containers.json
+public-endpoint.json
+
+# Not built into the image.
+tests
+coverage
+*.log
+
+# One-off scratch scripts.
+fix_*.cjs
+test_*.cjs

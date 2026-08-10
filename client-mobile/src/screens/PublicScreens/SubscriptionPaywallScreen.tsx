@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Image,
+    Platform,
     ScrollView,
     Text,
     TextInput,
@@ -12,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getUserFriendlyApiErrorMessage } from "../../api/axios";
+import { usePaddleMembershipCheckout } from "../../hooks/usePaddleMembershipCheckout";
 import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { queryClient } from "../../lib/queryClient";
 import {
@@ -28,12 +30,18 @@ import { useSubscriptionAccessStore } from "../../store/subscriptionAccessStore"
 import { colors } from "../../styling/theme";
 import { styles } from "../../styling/Page/paywallStyles";
 
+const isAndroid = Platform.OS === "android";
+
 const logo = require("../../../assets/logo.png");
 
 // Product-owned copy. No trial is configured on the store products yet, so this
 // wording is ahead of the store: change it here (or configure a real
 // introductory offer) rather than editing the button in place.
 const TRIAL_CTA_LABEL = "Start my 3-day free trial";
+// No trial is configured on Paddle either, and Paddle checkout opens a
+// browser rather than starting a store subscription directly, so Android
+// gets its own, more literal label instead of promising a trial.
+const ANDROID_CTA_LABEL = "Continue to payment";
 
 const statusCopy: Record<string, string> = {
     billing_issue:
@@ -84,12 +92,13 @@ export default function SubscriptionPaywallScreen() {
         presentCustomerCenter,
         isCustomerCenterSupported,
         hasPurchaseHistory,
-        isInitializing,
+        isInitializing: isRevenueCatInitializing,
         isPurchasing,
         isRestoring,
         isPresentingCustomerCenter,
         error: revenueCatError,
     } = useRevenueCat();
+    const paddle = usePaddleMembershipCheckout();
 
     const [tier, setTier] = useState<RevenueCatTier>("premium");
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
@@ -99,16 +108,22 @@ export default function SubscriptionPaywallScreen() {
     const [isChecking, setChecking] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
-    const isBusy =
-        isPurchasing ||
-        isRestoring ||
-        isPresentingCustomerCenter ||
-        isRedeeming ||
-        isChecking;
+    const isInitializing = isAndroid
+        ? paddle.isLoadingPlans
+        : isRevenueCatInitializing;
+    const isBusy = isAndroid
+        ? paddle.isBusy || isRedeeming || isChecking
+        : isPurchasing ||
+          isRestoring ||
+          isPresentingCustomerCenter ||
+          isRedeeming ||
+          isChecking;
 
-    // Prices come from the store via RevenueCat, never hardcoded, so they stay
-    // correct per currency and region.
-    const priceFor = useMemo(() => {
+    // iOS prices come from the store via RevenueCat; Android prices come from
+    // the shop API since Paddle checkout happens in a browser, not a native
+    // store sheet. Neither is ever hardcoded, so both stay correct per
+    // currency and region.
+    const iosPriceFor = useMemo(() => {
         const packages = currentOffering?.availablePackages ?? [];
         return (forTier: RevenueCatTier, forPeriod: RevenueCatPeriod) => {
             const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
@@ -116,6 +131,7 @@ export default function SubscriptionPaywallScreen() {
             return match?.product.priceString ?? null;
         };
     }, [currentOffering]);
+    const priceFor = isAndroid ? paddle.priceFor : iosPriceFor;
 
     const selectedPrice = priceFor(tier, period);
 
@@ -136,6 +152,16 @@ export default function SubscriptionPaywallScreen() {
         if (!userId || isBusy) return;
         setMessage(null);
         try {
+            if (isAndroid) {
+                const result = await paddle.purchase(tier, period);
+                if (result.status === "pending") {
+                    setMessage(
+                        "Payment wasn't completed yet. If you already paid, access will update automatically in a moment."
+                    );
+                }
+                return;
+            }
+
             const result = await purchasePlan(tier, period);
             if (!result) return; // Cancelled by the user.
             const nextAccess = await refresh(5, true);
@@ -145,10 +171,18 @@ export default function SubscriptionPaywallScreen() {
                 );
             }
         } catch (error) {
+            // Android failures come back from our API (a 503 when Paddle pricing
+            // is unverified, for one), so they need the same friendly mapping the
+            // access-code path uses rather than "Request failed with status 503".
             setMessage(
-                error instanceof Error
-                    ? error.message
-                    : "The purchase could not be completed."
+                isAndroid
+                    ? getUserFriendlyApiErrorMessage(
+                          error,
+                          "The purchase could not be completed."
+                      )
+                    : error instanceof Error
+                      ? error.message
+                      : "The purchase could not be completed."
             );
         }
     };
@@ -325,21 +359,25 @@ export default function SubscriptionPaywallScreen() {
                     ]}
                     onPress={() => void startPurchase()}
                 >
-                    {isPurchasing ? (
+                    {isPurchasing || (isAndroid && isBusy) ? (
                         <ActivityIndicator color={colors.onAccent} />
                     ) : (
-                        <Text style={styles.primaryText}>{TRIAL_CTA_LABEL}</Text>
+                        <Text style={styles.primaryText}>
+                            {isAndroid ? ANDROID_CTA_LABEL : TRIAL_CTA_LABEL}
+                        </Text>
                     )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={isBusy}
-                    style={styles.linkButton}
-                    onPress={() => void restore()}
-                >
-                    <Text style={styles.footerLink}>Restore Purchase</Text>
-                </TouchableOpacity>
+                {!isAndroid ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => void restore()}
+                    >
+                        <Text style={styles.footerLink}>Restore Purchase</Text>
+                    </TouchableOpacity>
+                ) : null}
 
                 {isCodeVisible ? (
                     <View style={styles.codeRow}>

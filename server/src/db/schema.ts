@@ -57,6 +57,11 @@ export const users = pgTable("users", {
         productId: text("subscription_product_id"),
         originalAppUserId: text("revenuecat_original_app_user_id"),
         lastRevenueCatEventAt: timestamp("last_revenuecat_event_at"),
+        // Grandfathering flag for the paywall rollout. Everyone who already had
+        // an account when the paywall was switched on keeps the free access they
+        // signed up under; anyone created afterwards defaults to false and must
+        // subscribe. Server-owned: never written from a client.
+        paywallExempt: boolean("paywall_exempt").notNull().default(false),
         tokenVersion: integer("token_version").notNull().default(0),
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),

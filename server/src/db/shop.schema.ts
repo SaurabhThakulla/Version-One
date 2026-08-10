@@ -66,6 +66,7 @@ export const membershipPlans = pgTable(
     {
         id: text("plan_id").primaryKey(),
         title: text("title").notNull(),
+        tier: text("tier").notNull().default("premium"),
         priceMinor: integer("price_minor").notNull(),
         currency: text("currency").notNull().default("INR"),
         paddlePriceId: text("paddle_price_id"),
@@ -85,6 +86,10 @@ export const membershipPlans = pgTable(
         check(
             "membership_plans_currency_valid",
             sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
+        check(
+            "membership_plans_tier_valid",
+            sql`${table.tier} in ('starter', 'premium')`
         ),
     ]
 );

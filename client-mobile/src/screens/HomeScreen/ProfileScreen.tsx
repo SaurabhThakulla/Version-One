@@ -809,6 +809,7 @@ export function DetailChartCard({
                 : PAID_DETAIL_TIMEFRAME
         );
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
+    const [isCardCollapsed, setIsCardCollapsed] = useState(false);
     const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
     const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
     const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
@@ -901,409 +902,434 @@ export function DetailChartCard({
                     <Text style={styles.detailTitle}>{title}</Text>
                     <Text style={styles.detailSubtitle}>{subtitle}</Text>
                 </View>
-                <View style={[styles.detailBadge, { borderColor: tint }]}>
-                    <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
+                <View style={styles.detailHeaderActions}>
+                    <View style={[styles.detailBadge, { borderColor: tint }]}>
+                        <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
+                    </View>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: !isCardCollapsed }}
+                        accessibilityLabel={isCardCollapsed ? `Expand ${title}` : `Collapse ${title}`}
+                        activeOpacity={0.82}
+                        style={styles.collapseCardButton}
+                        onPress={() => {
+                            if (!isCardCollapsed) {
+                                setIsTimeframePickerOpen(false);
+                            }
+                            setIsCardCollapsed((current) => !current);
+                        }}
+                    >
+                        <Ionicons
+                            name={isCardCollapsed ? "chevron-down" : "chevron-up"}
+                            size={16}
+                            color={colors.text}
+                        />
+                    </TouchableOpacity>
                 </View>
             </View>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isTimeframePickerOpen }}
-                activeOpacity={0.84}
-                style={styles.detailDateSelector}
-                onPress={() => setIsTimeframePickerOpen(true)}
-            >
-                <Ionicons name="time-outline" size={17} color={colors.text} />
-                <Text style={styles.detailDateSelectorText}>
-                    {selectedTimeframe}
-                </Text>
-                <Ionicons
-                    name="chevron-down"
-                    size={18}
-                    color={colors.text}
-                />
-            </TouchableOpacity>
-
-            {visualization === "nutrition-radar" ? (
+            {isCardCollapsed ? null : (
                 <>
-            <View
-                style={styles.detailChartWrap}
-                accessible
-                accessibilityLabel="Nutrition balance radar normalized against each goal"
-            >
-                <Svg width={size} height={size}>
-                    {[0.25, 0.5, 0.75, 1].map((scale) => {
-                        const points = graphMetrics
-                            .map((_, index) => {
-                                const point = getChartPoint(index, total, radius * scale, center);
-                                return `${point.x},${point.y}`;
-                            })
-                            .join(" ");
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isTimeframePickerOpen }}
+                    activeOpacity={0.84}
+                    style={styles.detailDateSelector}
+                    onPress={() => setIsTimeframePickerOpen(true)}
+                >
+                    <Ionicons name="time-outline" size={17} color={colors.text} />
+                    <Text style={styles.detailDateSelectorText}>
+                        {selectedTimeframe}
+                    </Text>
+                    <Ionicons
+                        name="chevron-down"
+                        size={18}
+                        color={colors.text}
+                    />
+                </TouchableOpacity>
 
-                        return (
-                            <Polygon
-                                key={scale}
-                                points={points}
-                                fill="transparent"
-                                stroke={colors.borderStrong}
-                                strokeWidth={1.15}
+                {visualization === "nutrition-radar" ? (
+                    <>
+                <View
+                    style={styles.detailChartWrap}
+                    accessible
+                    accessibilityLabel="Nutrition balance radar normalized against each goal"
+                >
+                    <Svg width={size} height={size}>
+                        {[0.25, 0.5, 0.75, 1].map((scale) => {
+                            const points = graphMetrics
+                                .map((_, index) => {
+                                    const point = getChartPoint(index, total, radius * scale, center);
+                                    return `${point.x},${point.y}`;
+                                })
+                                .join(" ");
+
+                            return (
+                                <Polygon
+                                    key={scale}
+                                    points={points}
+                                    fill="transparent"
+                                    stroke={colors.borderStrong}
+                                    strokeWidth={1.15}
+                                />
+                            );
+                        })}
+                        {graphMetrics.map((metric, index) => {
+                            const edge = getChartPoint(index, total, radius, center);
+                            const chartLabel = getChartLabelText(metric.label);
+                            const label = getChartLabelPlacement(
+                                index,
+                                total,
+                                labelRadius,
+                                center,
+                                size,
+                                chartLabel,
+                                labelFontSize
+                            );
+                            const metricKey = getMetricRenderKey(metric, index);
+
+                            return (
+                                <React.Fragment key={`axis-${metricKey}`}>
+                                    <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderStrong} strokeWidth={1.15} />
+                                    <SvgText
+                                        x={label.x}
+                                        y={label.y}
+                                        fill={colors.text}
+                                        fontSize={labelFontSize}
+                                        fontWeight="500"
+                                        textAnchor={label.textAnchor}
+                                    >
+                                        {chartLabel}
+                                    </SvgText>
+                                </React.Fragment>
+                            );
+                        })}
+                        <Polygon points={nutritionShapePoints} fill={fill} stroke={tint} strokeWidth={2} />
+                        {nutritionRadarPoints.map((point, index) => (
+                            <Circle
+                                key={`radar-point-${getMetricRenderKey(graphMetrics[index], index)}`}
+                                cx={point.x}
+                                cy={point.y}
+                                r={3.5}
+                                fill={tint}
+                                stroke={colors.homeCardSurface}
+                                strokeWidth={1.5}
                             />
-                        );
-                    })}
-                    {graphMetrics.map((metric, index) => {
-                        const edge = getChartPoint(index, total, radius, center);
-                        const chartLabel = getChartLabelText(metric.label);
-                        const label = getChartLabelPlacement(
-                            index,
-                            total,
-                            labelRadius,
-                            center,
-                            size,
-                            chartLabel,
-                            labelFontSize
-                        );
-                        const metricKey = getMetricRenderKey(metric, index);
+                        ))}
+                        <Circle cx={center} cy={center} r={4} fill={tint} />
+                    </Svg>
+                </View>
 
-                        return (
-                            <React.Fragment key={`axis-${metricKey}`}>
-                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderStrong} strokeWidth={1.15} />
-                                <SvgText
-                                    x={label.x}
-                                    y={label.y}
-                                    fill={colors.text}
-                                    fontSize={labelFontSize}
-                                    fontWeight="500"
-                                    textAnchor={label.textAnchor}
-                                >
-                                    {chartLabel}
-                                </SvgText>
-                            </React.Fragment>
-                        );
-                    })}
-                    <Polygon points={nutritionShapePoints} fill={fill} stroke={tint} strokeWidth={2} />
-                    {nutritionRadarPoints.map((point, index) => (
-                        <Circle
-                            key={`radar-point-${getMetricRenderKey(graphMetrics[index], index)}`}
-                            cx={point.x}
-                            cy={point.y}
-                            r={3.5}
-                            fill={tint}
-                            stroke={colors.homeCardSurface}
-                            strokeWidth={1.5}
-                        />
-                    ))}
-                    <Circle cx={center} cy={center} r={4} fill={tint} />
-                </Svg>
-            </View>
+                <View style={styles.radarCaption}>
+                    <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
+                    <Text style={styles.radarCaptionText}>
+                        Goal-normalized intake; limits fill as intake increases
+                    </Text>
+                </View>
 
-            <View style={styles.radarCaption}>
-                <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
-                <Text style={styles.radarCaptionText}>
-                    Goal-normalized intake; limits fill as intake increases
-                </Text>
-            </View>
-
-            <View style={styles.metricGrid}>
-                {visibleTileMetrics.map((metric, index) => (
-                    <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
-                        <Text style={styles.metricLabel}>{metric.label}</Text>
-                        <View style={styles.metricValueRow}>
-                            <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
-                            <Text style={styles.metricValueContext}>
-                                {getMetricValueContext(metric, visualization)}
-                            </Text>
+                <View style={styles.metricGrid}>
+                    {visibleTileMetrics.map((metric, index) => (
+                        <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
+                            <Text style={styles.metricLabel}>{metric.label}</Text>
+                            <View style={styles.metricValueRow}>
+                                <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
+                                <Text style={styles.metricValueContext}>
+                                    {getMetricValueContext(metric, visualization)}
+                                </Text>
+                            </View>
                         </View>
-                    </View>
-                ))}
-            </View>
-                </>
-            ) : (
-                <View style={styles.workoutRadarSection}>
-                    <View
-                        style={styles.workoutRadarWrap}
-                        accessible
-                        accessibilityLabel="Workout focus radar compared with planned split targets"
-                    >
-                        <Svg width={size} height={size}>
-                            {[0.25, 0.5, 0.75, 1].map((scale) => {
-                                const points = graphMetrics
-                                    .map((_, index) => {
-                                        const point = getChartPoint(index, total, radius * scale, center);
-                                        return `${point.x},${point.y}`;
-                                    })
-                                    .join(" ");
+                    ))}
+                </View>
+                    </>
+                ) : (
+                    <View style={styles.workoutRadarSection}>
+                        <View
+                            style={styles.workoutRadarWrap}
+                            accessible
+                            accessibilityLabel="Workout focus radar compared with planned split targets"
+                        >
+                            <Svg width={size} height={size}>
+                                {[0.25, 0.5, 0.75, 1].map((scale) => {
+                                    const points = graphMetrics
+                                        .map((_, index) => {
+                                            const point = getChartPoint(index, total, radius * scale, center);
+                                            return `${point.x},${point.y}`;
+                                        })
+                                        .join(" ");
 
-                                return (
-                                    <Polygon
-                                        key={scale}
-                                        points={points}
-                                        fill="transparent"
-                                        stroke={colors.borderStrong}
-                                        strokeWidth={1.15}
-                                    />
-                                );
-                            })}
-                            {graphMetrics.map((metric, index) => {
-                                const edge = getChartPoint(index, total, radius, center);
-                                const chartLabel = getChartLabelText(metric.label);
-                                const label = getChartLabelPlacement(
-                                    index,
-                                    total,
-                                    labelRadius,
-                                    center,
-                                    size,
-                                    chartLabel,
-                                    labelFontSize
-                                );
-                                const isOverTarget = workoutRadarPoints[index]?.isOverTarget;
-
-                                return (
-                                    <React.Fragment key={`workout-axis-${getMetricRenderKey(metric, index)}`}>
-                                        <Line
-                                            x1={center}
-                                            y1={center}
-                                            x2={edge.x}
-                                            y2={edge.y}
+                                    return (
+                                        <Polygon
+                                            key={scale}
+                                            points={points}
+                                            fill="transparent"
                                             stroke={colors.borderStrong}
                                             strokeWidth={1.15}
                                         />
-                                        <SvgText
-                                            x={label.x}
-                                            y={label.y}
-                                            fill={isOverTarget ? colors.danger : colors.text}
-                                            fontSize={labelFontSize}
-                                            fontWeight={isOverTarget ? "700" : "500"}
-                                            textAnchor={label.textAnchor}
-                                        >
-                                            {chartLabel}
-                                        </SvgText>
-                                    </React.Fragment>
-                                );
-                            })}
-                            {hasWorkoutTargets ? (
+                                    );
+                                })}
+                                {graphMetrics.map((metric, index) => {
+                                    const edge = getChartPoint(index, total, radius, center);
+                                    const chartLabel = getChartLabelText(metric.label);
+                                    const label = getChartLabelPlacement(
+                                        index,
+                                        total,
+                                        labelRadius,
+                                        center,
+                                        size,
+                                        chartLabel,
+                                        labelFontSize
+                                    );
+                                    const isOverTarget = workoutRadarPoints[index]?.isOverTarget;
+
+                                    return (
+                                        <React.Fragment key={`workout-axis-${getMetricRenderKey(metric, index)}`}>
+                                            <Line
+                                                x1={center}
+                                                y1={center}
+                                                x2={edge.x}
+                                                y2={edge.y}
+                                                stroke={colors.borderStrong}
+                                                strokeWidth={1.15}
+                                            />
+                                            <SvgText
+                                                x={label.x}
+                                                y={label.y}
+                                                fill={isOverTarget ? colors.danger : colors.text}
+                                                fontSize={labelFontSize}
+                                                fontWeight={isOverTarget ? "700" : "500"}
+                                                textAnchor={label.textAnchor}
+                                            >
+                                                {chartLabel}
+                                            </SvgText>
+                                        </React.Fragment>
+                                    );
+                                })}
+                                {hasWorkoutTargets ? (
+                                    <Polygon
+                                        points={workoutTargetShapePoints}
+                                        fill="transparent"
+                                        stroke={colors.textMuted}
+                                        strokeWidth={1.6}
+                                        strokeDasharray="6 5"
+                                    />
+                                ) : null}
                                 <Polygon
-                                    points={workoutTargetShapePoints}
-                                    fill="transparent"
-                                    stroke={colors.textMuted}
-                                    strokeWidth={1.6}
-                                    strokeDasharray="6 5"
+                                    points={workoutShapePoints}
+                                    fill={fill}
+                                    stroke={tint}
+                                    strokeWidth={2.4}
                                 />
-                            ) : null}
-                            <Polygon
-                                points={workoutShapePoints}
-                                fill={fill}
-                                stroke={tint}
-                                strokeWidth={2.4}
-                            />
-                            {workoutRadarPoints.map((point, index) => (
-                                <React.Fragment key={`workout-point-${getMetricRenderKey(graphMetrics[index], index)}`}>
-                                    {point.isOverTarget && point.targetPoint ? (
-                                        <Line
-                                            x1={point.targetPoint.x}
-                                            y1={point.targetPoint.y}
-                                            x2={point.x}
-                                            y2={point.y}
-                                            stroke={colors.danger}
-                                            strokeWidth={3}
-                                            strokeLinecap="round"
-                                        />
-                                    ) : null}
-                                    {point.targetPoint ? (
-                                        <Circle
-                                            cx={point.targetPoint.x}
-                                            cy={point.targetPoint.y}
-                                            r={2.8}
-                                            fill={colors.homeCardSurface}
-                                            stroke={colors.textMuted}
-                                            strokeWidth={1.3}
-                                        />
-                                    ) : null}
-                                    <Circle
-                                        cx={point.x}
-                                        cy={point.y}
-                                        r={point.isOverTarget ? 4.5 : 3.5}
-                                        fill={point.isOverTarget ? colors.danger : tint}
-                                        stroke={colors.homeCardSurface}
-                                        strokeWidth={1.5}
-                                    />
-                                </React.Fragment>
-                            ))}
-                            <Circle cx={center} cy={center} r={4} fill={tint} />
-                        </Svg>
-                    </View>
-
-                    <View style={styles.workoutRadarLegend}>
-                        <View style={styles.workoutRadarLegendItem}>
-                            <View style={[styles.workoutRadarLegendDot, { backgroundColor: tint }]} />
-                            <Text style={styles.workoutRadarLegendText}>Recorded focus</Text>
-                        </View>
-                        {hasWorkoutTargets ? (
-                            <>
-                                <View style={styles.workoutRadarLegendItem}>
-                                    <View style={styles.workoutRadarLegendTarget} />
-                                    <Text style={styles.workoutRadarLegendText}>Planned target</Text>
-                                </View>
-                                <View style={styles.workoutRadarLegendItem}>
-                                    <View
-                                        style={[
-                                            styles.workoutRadarLegendDot,
-                                            { backgroundColor: colors.danger },
-                                        ]}
-                                    />
-                                    <Text style={styles.workoutRadarLegendText}>Above target</Text>
-                                </View>
-                            </>
-                        ) : null}
-                    </View>
-
-                    <View style={styles.workoutRadarCaption}>
-                        <Ionicons
-                            name="information-circle-outline"
-                            size={14}
-                            color={colors.textMuted}
-                        />
-                        <Text style={styles.workoutRadarCaptionText}>
-                            {hasWorkoutTargets
-                                ? "Each axis is normalized to its planned muscle share"
-                                : "No planned split found; showing relative recorded focus"}
-                        </Text>
-                    </View>
-
-                    {overTargetMetrics.length > 0 ? (
-                        <View
-                            style={styles.workoutWarning}
-                            accessible
-                            accessibilityRole="alert"
-                            accessibilityLabel={`${overTargetNames} above planned workout focus`}
-                        >
-                            <View style={styles.workoutWarningIcon}>
-                                <Ionicons name="warning-outline" size={18} color={colors.danger} />
-                            </View>
-                            <View style={styles.workoutWarningCopy}>
-                                <Text style={styles.workoutWarningTitle}>
-                                    Above workout target
-                                </Text>
-                                <Text style={styles.workoutWarningText}>
-                                    {overTargetNames}
-                                    {overTargetMetrics.length > 3
-                                        ? ` and ${overTargetMetrics.length - 3} more`
-                                        : ""}
-                                    {overTargetMetrics.length === 1 ? " is" : " are"} above the
-                                    planned focus. Review upcoming sessions to rebalance.
-                                </Text>
-                            </View>
-                        </View>
-                    ) : null}
-
-                    <View style={styles.metricGrid}>
-                        {visibleTileMetrics.map((metric, index) => {
-                            const value = clampPercent(metric.value);
-                            const target = getWorkoutMetricTarget(metric);
-                            const isOverTarget = target !== null && value > target;
-
-                            return (
-                                <View
-                                    key={`workout-pill-${getMetricRenderKey(metric, index)}`}
-                                    style={[
-                                        styles.metricPill,
-                                        isOverTarget && styles.workoutMetricPillOver,
-                                    ]}
-                                    accessible
-                                    accessibilityLabel={
-                                        target === null
-                                            ? `${metric.label}, ${value} percent of recorded focus`
-                                            : `${metric.label}, ${value} percent, target ${target} percent${isOverTarget ? ", above target" : ""}`
-                                    }
-                                >
-                                    <View style={styles.workoutMetricHeader}>
-                                        <Text
-                                            style={[
-                                                styles.metricLabel,
-                                                isOverTarget && styles.workoutMetricLabelOver,
-                                            ]}
-                                        >
-                                            {metric.label}
-                                        </Text>
-                                        {isOverTarget ? (
-                                            <Ionicons name="warning" size={13} color={colors.danger} />
+                                {workoutRadarPoints.map((point, index) => (
+                                    <React.Fragment key={`workout-point-${getMetricRenderKey(graphMetrics[index], index)}`}>
+                                        {point.isOverTarget && point.targetPoint ? (
+                                            <Line
+                                                x1={point.targetPoint.x}
+                                                y1={point.targetPoint.y}
+                                                x2={point.x}
+                                                y2={point.y}
+                                                stroke={colors.danger}
+                                                strokeWidth={3}
+                                                strokeLinecap="round"
+                                            />
                                         ) : null}
-                                    </View>
-                                    <View style={styles.metricValueRow}>
-                                        <Text
-                                            style={[
-                                                styles.metricValue,
-                                                isOverTarget && styles.workoutMetricValueOver,
-                                            ]}
-                                        >
-                                            {value}%
-                                        </Text>
-                                        <Text style={styles.metricValueContext}>focus</Text>
-                                    </View>
-                                    {target !== null ? (
-                                        <Text
-                                            style={[
-                                                styles.workoutMetricTarget,
-                                                isOverTarget && styles.workoutMetricTargetOver,
-                                            ]}
-                                        >
-                                            target {target}%
-                                        </Text>
-                                    ) : null}
-                                </View>
-                            );
-                        })}
-                    </View>
-                </View>
-            )}
+                                        {point.targetPoint ? (
+                                            <Circle
+                                                cx={point.targetPoint.x}
+                                                cy={point.targetPoint.y}
+                                                r={2.8}
+                                                fill={colors.homeCardSurface}
+                                                stroke={colors.textMuted}
+                                                strokeWidth={1.3}
+                                            />
+                                        ) : null}
+                                        <Circle
+                                            cx={point.x}
+                                            cy={point.y}
+                                            r={point.isOverTarget ? 4.5 : 3.5}
+                                            fill={point.isOverTarget ? colors.danger : tint}
+                                            stroke={colors.homeCardSurface}
+                                            strokeWidth={1.5}
+                                        />
+                                    </React.Fragment>
+                                ))}
+                                <Circle cx={center} cy={center} r={4} fill={tint} />
+                            </Svg>
+                        </View>
 
-            {!hideDetailsButton ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: effectiveIsExpanded }}
-                    accessibilityLabel={
-                        canExpandDetails
-                            ? "More details"
-                            : "More details, Starter Pack required"
-                    }
-                    accessibilityHint={
-                        canExpandDetails
-                            ? undefined
-                            : "Opens paid access options."
-                    }
-                    activeOpacity={0.82}
-                    style={styles.moreDetailsButton}
-                    onPress={() => {
-                        if (!canExpandDetails) {
-                            onUpgradePress?.();
-                            return;
-                        }
+                        <View style={styles.workoutRadarLegend}>
+                            <View style={styles.workoutRadarLegendItem}>
+                                <View style={[styles.workoutRadarLegendDot, { backgroundColor: tint }]} />
+                                <Text style={styles.workoutRadarLegendText}>Recorded focus</Text>
+                            </View>
+                            {hasWorkoutTargets ? (
+                                <>
+                                    <View style={styles.workoutRadarLegendItem}>
+                                        <View style={styles.workoutRadarLegendTarget} />
+                                        <Text style={styles.workoutRadarLegendText}>Planned target</Text>
+                                    </View>
+                                    <View style={styles.workoutRadarLegendItem}>
+                                        <View
+                                            style={[
+                                                styles.workoutRadarLegendDot,
+                                                { backgroundColor: colors.danger },
+                                            ]}
+                                        />
+                                        <Text style={styles.workoutRadarLegendText}>Above target</Text>
+                                    </View>
+                                </>
+                            ) : null}
+                        </View>
 
-                        onToggleExpanded();
-                    }}
-                >
-                    <Text style={styles.moreDetailsButtonText}>
-                        {effectiveIsExpanded ? "Show less" : "More details"}
-                    </Text>
-                    {!canExpandDetails ? (
-                        <View style={styles.moreDetailsPremiumPill}>
+                        <View style={styles.workoutRadarCaption}>
                             <Ionicons
-                                name="lock-closed-outline"
-                                size={10}
-                                color={colors.accent}
+                                name="information-circle-outline"
+                                size={14}
+                                color={colors.textMuted}
                             />
-                            <Text style={styles.moreDetailsPremiumPillText}>
-                                Starter
+                            <Text style={styles.workoutRadarCaptionText}>
+                                {hasWorkoutTargets
+                                    ? "Each axis is normalized to its planned muscle share"
+                                    : "No planned split found; showing relative recorded focus"}
                             </Text>
                         </View>
-                    ) : (
-                        <Ionicons
-                            name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
-                            size={16}
-                            color={tint}
-                        />
-                    )}
-                </TouchableOpacity>
-            ) : null}
+
+                        {overTargetMetrics.length > 0 ? (
+                            <View
+                                style={styles.workoutWarning}
+                                accessible
+                                accessibilityRole="alert"
+                                accessibilityLabel={`${overTargetNames} above planned workout focus`}
+                            >
+                                <View style={styles.workoutWarningIcon}>
+                                    <Ionicons name="warning-outline" size={18} color={colors.danger} />
+                                </View>
+                                <View style={styles.workoutWarningCopy}>
+                                    <Text style={styles.workoutWarningTitle}>
+                                        Above workout target
+                                    </Text>
+                                    <Text style={styles.workoutWarningText}>
+                                        {overTargetNames}
+                                        {overTargetMetrics.length > 3
+                                            ? ` and ${overTargetMetrics.length - 3} more`
+                                            : ""}
+                                        {overTargetMetrics.length === 1 ? " is" : " are"} above the
+                                        planned focus. Review upcoming sessions to rebalance.
+                                    </Text>
+                                </View>
+                            </View>
+                        ) : null}
+
+                        <View style={styles.metricGrid}>
+                            {visibleTileMetrics.map((metric, index) => {
+                                const value = clampPercent(metric.value);
+                                const target = getWorkoutMetricTarget(metric);
+                                const isOverTarget = target !== null && value > target;
+
+                                return (
+                                    <View
+                                        key={`workout-pill-${getMetricRenderKey(metric, index)}`}
+                                        style={[
+                                            styles.metricPill,
+                                            isOverTarget && styles.workoutMetricPillOver,
+                                        ]}
+                                        accessible
+                                        accessibilityLabel={
+                                            target === null
+                                                ? `${metric.label}, ${value} percent of recorded focus`
+                                                : `${metric.label}, ${value} percent, target ${target} percent${isOverTarget ? ", above target" : ""}`
+                                        }
+                                    >
+                                        <View style={styles.workoutMetricHeader}>
+                                            <Text
+                                                style={[
+                                                    styles.metricLabel,
+                                                    isOverTarget && styles.workoutMetricLabelOver,
+                                                ]}
+                                            >
+                                                {metric.label}
+                                            </Text>
+                                            {isOverTarget ? (
+                                                <Ionicons name="warning" size={13} color={colors.danger} />
+                                            ) : null}
+                                        </View>
+                                        <View style={styles.metricValueRow}>
+                                            <Text
+                                                style={[
+                                                    styles.metricValue,
+                                                    isOverTarget && styles.workoutMetricValueOver,
+                                                ]}
+                                            >
+                                                {value}%
+                                            </Text>
+                                            <Text style={styles.metricValueContext}>focus</Text>
+                                        </View>
+                                        {target !== null ? (
+                                            <Text
+                                                style={[
+                                                    styles.workoutMetricTarget,
+                                                    isOverTarget && styles.workoutMetricTargetOver,
+                                                ]}
+                                            >
+                                                target {target}%
+                                            </Text>
+                                        ) : null}
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    </View>
+                )}
+
+                {!hideDetailsButton ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: effectiveIsExpanded }}
+                        accessibilityLabel={
+                            canExpandDetails
+                                ? "More details"
+                                : "More details, Starter Pack required"
+                        }
+                        accessibilityHint={
+                            canExpandDetails
+                                ? undefined
+                                : "Opens paid access options."
+                        }
+                        activeOpacity={0.82}
+                        style={styles.moreDetailsButton}
+                        onPress={() => {
+                            if (!canExpandDetails) {
+                                onUpgradePress?.();
+                                return;
+                            }
+
+                            onToggleExpanded();
+                        }}
+                    >
+                        <Text style={styles.moreDetailsButtonText}>
+                            {effectiveIsExpanded ? "Show less" : "More details"}
+                        </Text>
+                        {!canExpandDetails ? (
+                            <View style={styles.moreDetailsPremiumPill}>
+                                <Ionicons
+                                    name="lock-closed-outline"
+                                    size={10}
+                                    color={colors.accent}
+                                />
+                                <Text style={styles.moreDetailsPremiumPillText}>
+                                    Starter
+                                </Text>
+                            </View>
+                        ) : (
+                            <Ionicons
+                                name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
+                                size={16}
+                                color={tint}
+                            />
+                        )}
+                    </TouchableOpacity>
+                ) : null}
+                </>
+            )}
 
             <SequencedBottomSheetModal
                 visible={isTimeframePickerOpen}

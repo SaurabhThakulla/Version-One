@@ -8,6 +8,7 @@ import {
     createMembershipOrder,
     creditPaddleMembershipPurchase,
     creditPaddleCoinPackPurchase,
+    getMembershipCatalogue,
     getShop,
     processVerifiedAdmobReward,
     purchaseMembershipWithCoins,
@@ -42,6 +43,20 @@ import {
 } from "../../services/profile-customization.service.js";
 
 export const shopRouter = express.Router();
+
+/**
+ * Membership catalogue and checkout, mounted *before* the paywalled /shop
+ * router so a signed-in user who has not paid can still buy.
+ *
+ * Android sells through Paddle, whose checkout needs these server endpoints;
+ * iOS goes through the RevenueCat SDK and never calls them. Leaving them
+ * behind requirePaidAccess made the Android paywall a dead end -- you were
+ * asked to subscribe and then 403'd on the way to paying.
+ *
+ * Nothing here spends coins, grants entitlements, or reads another user's
+ * data: it lists plans and opens/confirms a Paddle transaction for the caller.
+ */
+export const membershipCheckoutRouter = express.Router();
 
 const profileShopItemIdSchema = z.string().uuid();
 const xpRewardLevelSchema = z.coerce.number().int().positive();
@@ -265,7 +280,17 @@ shopRouter.post("/coin-packs/:coinPackId/checkout", async (req: Request, res: Re
     }
 });
 
-shopRouter.post("/memberships/paddle/:transactionId/sync", async (req: Request, res: Response) => {
+membershipCheckoutRouter.get("/memberships", async (req: Request, res: Response) => {
+    try {
+        const catalogue = await getMembershipCatalogue(req.userId!.id);
+
+        return res.status(200).json({ success: true, ...catalogue });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to load membership plans");
+    }
+});
+
+membershipCheckoutRouter.post("/memberships/paddle/:transactionId/sync", async (req: Request, res: Response) => {
     try {
         const transactionId = paddleTransactionIdSchema.parse(req.params.transactionId);
         const result = await syncPaddleMembershipTransaction(req.userId!.id, transactionId);
@@ -284,7 +309,7 @@ shopRouter.post("/memberships/paddle/:transactionId/sync", async (req: Request, 
         return handleShopError(error, res, "Failed to sync membership checkout");
     }
 });
-shopRouter.post("/memberships/:planId/orders", async (req: Request, res: Response) => {
+membershipCheckoutRouter.post("/memberships/:planId/orders", async (req: Request, res: Response) => {
     try {
         const planId = shopCatalogIdSchema.parse(req.params.planId);
         const checkoutRequest = membershipCheckoutSchema.parse(req.body);

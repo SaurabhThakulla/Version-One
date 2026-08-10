@@ -4,6 +4,10 @@ import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
 import {
+    formatXpRewardMessage,
+    tryAwardDailyXpReward,
+} from "../../services/daily-xp-reward.service.js";
+import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
     lookupFoodByBarcode,
@@ -141,11 +145,20 @@ searchAddFoodRouter.post("/diary/add-selected", async (req: Request, res: Respon
 
         const parsed = addSelectedSchema.parse(req.body);
         const result = await addSelectedFoodToDiary(userId, parsed);
+        // Awarded after the diary write has already committed inside the
+        // service, so a failure here must not turn a saved meal into a 500.
+        const xpReward = await tryAwardDailyXpReward(
+            db,
+            userId,
+            "meal_log",
+            getRequestDateKey(req.headers["x-timezone-offset"])
+        );
 
         return res.status(201).json({
             success: true,
-            message: "Selected food added to diary",
+            message: formatXpRewardMessage("Selected food added to diary", xpReward),
             data: result,
+            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {
@@ -180,14 +193,23 @@ searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response
             ...parsed,
             diaryDate,
         });
+        // Awarded after the diary write has already committed inside the
+        // service, so a failure here must not turn a saved meal into a 500.
+        const xpReward = await tryAwardDailyXpReward(
+            db,
+            userId,
+            "meal_log",
+            getRequestDateKey(req.headers["x-timezone-offset"])
+        );
         const message = result.source === "open_food_facts"
             ? "Open Food Facts product saved and added to diary"
             : "Stored food added to diary";
 
         return res.status(201).json({
             success: true,
-            message,
+            message: formatXpRewardMessage(message, xpReward),
             data: result,
+            xpReward,
         });
     } catch (error) {
         if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {

@@ -4,6 +4,11 @@ import { and, eq } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { membershipOrders, membershipPlans, paddleCoinOrders } from "../db/schema.js";
+import {
+    getMembershipFallbackPriceEnvName,
+    membershipPriceMatchesPlan,
+    resolveMembershipPriceId,
+} from "./paddle-pricing.utils.js";
 
 export type CoinPack = {
     id: string;
@@ -326,32 +331,86 @@ const withTransactionParams = (
     return parsed.toString();
 };
 
-const getMembershipFallbackPriceEnvName = (
-    plan: Pick<MembershipCheckoutPlan, "id" | "durationDays">
+const getMembershipPriceId = (plan: MembershipCheckoutPlan) =>
+    resolveMembershipPriceId(plan);
+
+/**
+ * Refuses to open a checkout whose Paddle price does not match the price the
+ * app is displaying. `membership_plans.price_minor` is only the *displayed*
+ * amount -- Paddle charges whatever the price object says -- so without this
+ * the two drift silently and the customer is charged something they never saw.
+ *
+ * Compares against `unit_price`, which is pre-tax and therefore directly
+ * comparable to `price_minor`. The webhook's `grand_total` is tax-inclusive
+ * and cannot be equality-checked this way.
+ *
+ * Fails closed: any mismatch, malformed payload, or unreachable Paddle API
+ * aborts the checkout rather than risking a wrong charge.
+ */
+const assertMembershipPriceMatchesPlan = async (
+    apiKey: string,
+    priceId: string,
+    plan: MembershipCheckoutPlan
 ) => {
-    if (plan.id === "yearly" || plan.durationDays >= 360) {
-        return "PADDLE_YEARLY_PRICE_ID";
+    type PaddlePricePayload = {
+        data?: {
+            unit_price?: { amount?: unknown; currency_code?: unknown };
+        };
+    };
+
+    let payload: PaddlePricePayload | null;
+
+    try {
+        const response = await fetch(
+            `${PADDLE_API_BASE}/prices/${encodeURIComponent(priceId)}`,
+            {
+                headers: { Authorization: `Bearer ${apiKey}` },
+                signal: AbortSignal.timeout(10000),
+            }
+        );
+        if (!response.ok) {
+            throw new Error(`Paddle price lookup returned ${response.status}`);
+        }
+        payload = (await response.json()) as PaddlePricePayload | null;
+    } catch (error) {
+        console.error("Paddle price verification failed", {
+            mode: PADDLE_ENV,
+            planId: plan.id,
+            priceId,
+            error: error instanceof Error ? error.message : String(error),
+        });
+        throw new PaddleServiceError(
+            "Membership pricing could not be verified",
+            503
+        );
     }
 
-    if (plan.id === "monthly" || (plan.durationDays >= 28 && plan.durationDays <= 31)) {
-        return "PADDLE_MONTHLY_PRICE_ID";
+    const unitPrice = payload?.data?.unit_price;
+    const paddleAmountMinor = parsePaddleAmountMinor(unitPrice?.amount);
+    const paddleCurrency = normalizeCurrencyCode(
+        typeof unitPrice?.currency_code === "string"
+            ? unitPrice.currency_code
+            : null
+    );
+
+    if (
+        !membershipPriceMatchesPlan(
+            { amountMinor: paddleAmountMinor, currency: paddleCurrency },
+            plan
+        )
+    ) {
+        console.error("Paddle price does not match the displayed plan price", {
+            mode: PADDLE_ENV,
+            planId: plan.id,
+            priceId,
+            displayed: { amountMinor: plan.priceMinor, currency: plan.currency },
+            paddle: { amountMinor: paddleAmountMinor, currency: paddleCurrency },
+        });
+        throw new PaddleServiceError(
+            "Membership pricing is out of date. Please try again later.",
+            503
+        );
     }
-
-    if (plan.id === "weekly" || plan.id === "weekly-membership" || plan.durationDays === 7) {
-        return "PADDLE_WEEKLY_PRICE_ID";
-    }
-
-    return "";
-};
-
-const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
-    const configuredPriceId = plan.paddlePriceId?.trim();
-    if (configuredPriceId) {
-        return configuredPriceId;
-    }
-
-    const envName = getMembershipFallbackPriceEnvName(plan);
-    return envName ? process.env[envName]?.trim() || "" : "";
 };
 
 const withMembershipCheckoutParams = (url: string, plan: MembershipCheckoutPlan) => {
@@ -503,7 +562,7 @@ export const validatePaddlePriceIdsOnStartup = async () => {
         priceId: getMembershipPriceId(plan),
         source: plan.paddlePriceId?.trim()
             ? "membership_plans.paddle_price_id"
-            : getMembershipFallbackPriceEnvName(plan) || "unconfigured",
+            : getMembershipFallbackPriceEnvName(plan.id) || "unconfigured",
     }));
     const targets = [...coinPackTargets, ...membershipTargets];
     const validTargets: PaddlePriceValidationTarget[] = [];
@@ -1049,6 +1108,8 @@ export const createPaddleMembershipCheckout = async ({
     if (!priceId) {
         throw new PaddleServiceError("Paddle price id is not configured for this membership plan", 503);
     }
+
+    await assertMembershipPriceMatchesPlan(apiKey, priceId, plan);
 
     console.info("Paddle membership checkout: sending price id", {
         mode: PADDLE_ENV,

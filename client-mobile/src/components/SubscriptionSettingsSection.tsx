@@ -1,5 +1,5 @@
-import React from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useRevenueCat, PAYWALL_RESULT } from "../hooks/useRevenueCat";
@@ -10,10 +10,13 @@ import {
     normalizeRevenueCatError,
 } from "../services/revenueCat";
 import { isFreeModeAccess } from "../api/subscriptionAccess";
+import PaddleMembershipPicker from "./PaddleMembershipPicker";
 import { styles } from "../styling/Page/profileStyles";
 import { colors } from "../styling/theme";
 import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
 import { useSubscriptionStore } from "../store/subscriptionStore";
+
+const isAndroid = Platform.OS === "android";
 
 type SubscriptionSettingsSectionProps = {
     onMessage: (message: string) => void;
@@ -81,10 +84,78 @@ export default function SubscriptionSettingsSection({
         presentCustomerCenter,
     } = useRevenueCat();
 
+    const [isPlanPickerVisible, setPlanPickerVisible] = useState(false);
+
     // Nothing here applies while the paywall is switched off: access is not
     // being sold, so purchase, upgrade and restore surfaces stay out of sight.
     if (isFreeModeAccess(serverAccess)) {
         return null;
+    }
+
+    // Android has no RevenueCat/Play Billing path (see usePaddleMembershipCheckout),
+    // so its status and actions come straight from the server projection
+    // instead of RevenueCat entitlement state, which is never populated here.
+    if (isAndroid) {
+        const tier = serverAccess?.tier ?? "none";
+        const hasAccess = Boolean(serverAccess?.authorized) && tier !== "none";
+        const expiresLabel = formatExpiration(serverAccess?.expiresAt ?? null);
+        const statusText = !hasAccess
+            ? "Starter Pack and Premium - monthly or yearly"
+            : expiresLabel
+              ? `${formatTierName(tier as "starter" | "premium")} access until ${expiresLabel}`
+              : `${formatTierName(tier as "starter" | "premium")} is active`;
+
+        return (
+            <>
+                <Text style={styles.settingsSectionTitle}>Subscription</Text>
+                <TouchableOpacity
+                    activeOpacity={0.84}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                        hasAccess
+                            ? "Change your Aurax Fit plan"
+                            : "Explore Aurax Fit Starter Pack and Premium"
+                    }
+                    style={styles.settingsAction}
+                    onPress={() => setPlanPickerVisible(true)}
+                >
+                    <View style={styles.settingsActionIcon}>
+                        <Ionicons
+                            name={
+                                tier === "premium"
+                                    ? "diamond"
+                                    : tier === "starter"
+                                        ? "sparkles"
+                                        : "diamond-outline"
+                            }
+                            size={22}
+                            color={hasAccess ? colors.accent : colors.text}
+                        />
+                    </View>
+                    <View style={styles.settingsActionCopy}>
+                        <Text style={styles.settingsActionTitle}>
+                            {hasAccess
+                                ? "Change plan"
+                                : "Explore Starter Pack and Premium"}
+                        </Text>
+                        <Text style={styles.settingsActionSubtitle}>
+                            {statusText}
+                        </Text>
+                    </View>
+                    <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={colors.textSecondary}
+                    />
+                </TouchableOpacity>
+
+                <PaddleMembershipPicker
+                    visible={isPlanPickerVisible}
+                    onClose={() => setPlanPickerVisible(false)}
+                    onMessage={onMessage}
+                />
+            </>
+        );
     }
 
     // Server-owned Premium (Paddle, coin access, or admin) outranks a

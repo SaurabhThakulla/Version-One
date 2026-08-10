@@ -76,8 +76,11 @@ export const isRevenueCatProduction =
     runtimeEnvironment === "production" ||
     (!__DEV__ && runtimeEnvironment !== "preview");
 
-export const isRevenueCatNativePlatform =
-    Platform.OS === "ios" || Platform.OS === "android";
+// Android sells memberships through Paddle web checkout instead (see
+// usePaddleMembershipCheckout): RevenueCat on Android requires Google Play
+// Billing, which is unavailable to merchants without a supported Play
+// Console country.
+export const isRevenueCatNativePlatform = Platform.OS === "ios";
 
 function isPlaceholder(value: string) {
     return /replace[_-]?me|your[_-]|placeholder|x{4,}/i.test(value);
@@ -106,7 +109,7 @@ export function getRevenueCatApiKey(): string | null {
 
 export function getRevenueCatConfigurationIssue(): string | null {
     if (!isRevenueCatNativePlatform) {
-        return "Aurax Fit subscriptions are available only on iOS and Android.";
+        return "RevenueCat subscriptions are available only on iOS.";
     }
 
     if (
