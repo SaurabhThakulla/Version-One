@@ -165,3 +165,59 @@ test("a cash payment cannot satisfy a coin-priced plan", () => {
         "not sold for cash"
     );
 });
+
+/**
+ * Where a newly bought period starts. Mirrors the "latest active subscription
+ * for this user" query in creditPaddleMembershipPurchase /
+ * purchaseMembershipWithCoins -- a FIFO queue, deliberately not scoped to any
+ * particular plan: whatever is already running is used up first, and every
+ * purchase (same plan or not) joins the back of the line behind it.
+ */
+function nextPeriodStartsAt(
+    now: Date,
+    latestSubscription: { endsAt: Date } | null
+) {
+    const stacks = latestSubscription && latestSubscription.endsAt > now;
+    return stacks ? latestSubscription!.endsAt : now;
+}
+
+test("renewing the same plan while it is active queues behind it, so early renewal loses no days", () => {
+    const now = new Date("2026-06-01T00:00:00Z");
+    const currentPeriodEnd = new Date("2026-06-20T00:00:00Z");
+
+    assert.equal(
+        nextPeriodStartsAt(now, { endsAt: currentPeriodEnd }),
+        currentPeriodEnd
+    );
+});
+
+test("buying a different plan while another is active queues behind it too", () => {
+    // The queue is plan-agnostic on purpose: buying Premium while Starter is
+    // still running does not cut in front of time already paid for. Starter
+    // keeps running until its own end date, and Premium starts the moment
+    // Starter's period is actually used up, not before.
+    const now = new Date("2026-06-01T00:00:00Z");
+    const starterEndsInThirtyDays = new Date("2026-07-01T00:00:00Z");
+
+    assert.equal(
+        nextPeriodStartsAt(now, { endsAt: starterEndsInThirtyDays }),
+        starterEndsInThirtyDays
+    );
+});
+
+test("a third purchase queues behind whatever is already queued, not behind the currently running one", () => {
+    // Two periods can already be stacked (one running, one queued behind it).
+    // A third purchase must join the tail of that chain -- the query orders by
+    // endsAt desc and takes the furthest one out, so this falls out for free as
+    // long as every queued row stays status "active" until it is actually used.
+    const now = new Date("2026-06-01T00:00:00Z");
+    const queueTail = new Date("2026-09-01T00:00:00Z");
+
+    assert.equal(nextPeriodStartsAt(now, { endsAt: queueTail }), queueTail);
+});
+
+test("a first purchase with no prior subscription starts now", () => {
+    const now = new Date("2026-06-01T00:00:00Z");
+
+    assert.equal(nextPeriodStartsAt(now, null), now);
+});

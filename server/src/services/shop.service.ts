@@ -1237,6 +1237,19 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             .where(eq(membershipOrders.id, order.id));
 
         const now = new Date();
+        // FIFO queue, deliberately not scoped to this plan: whatever the user is
+        // already running -- any plan -- is used up first, and this purchase
+        // joins the back of the line regardless of whether it matches. Matching
+        // on userId alone (ignoring plan) finds the tail of that queue, since
+        // every queued row is inserted with status "active" even though its
+        // startsAt is in the future; ordering by endsAt desc walks to the last
+        // one in the chain, however many are already stacked up.
+        //
+        // selectActiveLegacySubscription() in membership.service.ts requires
+        // startsAt <= now, so a future-dated row like this one grants nothing
+        // until its turn comes -- that delay is the intended behavior, not a bug:
+        // the buyer keeps the time they already paid for on the current plan, and
+        // this purchase does not start until it is actually used.
         const [latestSubscription] = await tx
             .select({ endsAt: userSubscriptions.endsAt })
             .from(userSubscriptions)
@@ -1471,6 +1484,10 @@ export const purchaseMembershipWithCoins = async (
         }
 
         const now = new Date();
+        // FIFO queue -- see the identical comment in
+        // creditPaddleMembershipPurchase. Not scoped to this plan: whatever the
+        // user is already running finishes first, and this purchase joins the
+        // back of the queue behind it, same plan or not.
         const [latestSubscription] = await tx
             .select({ endsAt: userSubscriptions.endsAt })
             .from(userSubscriptions)
