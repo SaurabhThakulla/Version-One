@@ -12,14 +12,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
-const BRAND_TEAL = "#2563EB";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -56,7 +55,7 @@ export default function AuthLandingScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
+        <View style={{ flex: 1, backgroundColor: brandBlue }}>
             <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
@@ -81,7 +80,7 @@ export default function AuthLandingScreen() {
 
                     {/* Social Buttons */}
                     <TouchableOpacity
-                        style={[styles.socialBtn, (!hasAcceptedTerms || googleLoading) && styles.authButtonDisabled]}
+                        style={[styles.socialBtn, googleLoading && styles.authButtonDisabled]}
                         onPress={handleGoogleSignIn}
                         disabled={googleLoading}
                     >
@@ -105,10 +104,10 @@ export default function AuthLandingScreen() {
 
                     {/* Sign Up with Email */}
                     <TouchableOpacity
-                        style={[styles.emailBtn, !hasAcceptedTerms && styles.authButtonDisabled]}
+                        style={styles.emailBtn}
                         onPress={handleSignupWithEmail}
                     >
-                        <Ionicons name="mail-outline" size={20} color={BRAND_TEAL} />
+                        <Ionicons name="mail-outline" size={20} color={brandBlue} />
                         <Text style={styles.emailBtnText} numberOfLines={1} ellipsizeMode="tail">
                             Sign Up with Email
                         </Text>
@@ -128,7 +127,7 @@ export default function AuthLandingScreen() {
                         checked={hasAcceptedTerms}
                         onChange={setHasAcceptedTerms}
                         actionText="I agree to the"
-                        accentColor={BRAND_TEAL}
+                        accentColor={brandBlue}
                     />
                 </View>
             </SafeAreaView>
@@ -237,7 +236,7 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         minHeight: 54,
         borderWidth: 1.5,
-        borderColor: BRAND_TEAL,
+        borderColor: brandBlue,
         borderRadius: radii.button,
         paddingHorizontal: 18,
         paddingVertical: 12,
@@ -249,7 +248,7 @@ const styles = createThemedStyles((colors) => ({
         flexShrink: 1,
         fontSize: 15,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: brandBlue,
         textAlign: "center",
     },
 
@@ -268,7 +267,7 @@ const styles = createThemedStyles((colors) => ({
     footerLink: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: brandBlue,
     },
 
     termsText: {
@@ -280,7 +279,7 @@ const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 10,
     },
     termsLink: {
-        color: BRAND_TEAL,
+        color: brandBlue,
         fontFamily: fonts.labelStrong,
     },
 }));

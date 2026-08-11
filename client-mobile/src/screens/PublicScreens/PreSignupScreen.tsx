@@ -5,7 +5,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as StoreReview from "expo-store-review";
-import { Camera } from "expo-camera";
+import { Camera, useCameraPermissions } from "expo-camera";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RouteProp } from "@react-navigation/native";
@@ -17,6 +17,13 @@ import { useThemeStore } from "../../store/themeStore";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { enableAllNotifications } from "../../services/notifications/notificationPreferences";
+import { requestStepTrackingPermission } from "../../services/health/StepTrackingService";
+import {
+    promptDevPermission,
+    useDevPermissionStore,
+    type DevPermissionKey,
+} from "../../store/devPermissionStore";
+import { isExpoGo } from "../../utils/runtimeEnvironment";
 import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../../styling/theme";
 import type { ColorScheme } from "../../styling/theme";
 
@@ -630,6 +637,16 @@ export default function PreSignupScreen() {
     const [notificationsOptIn, setNotificationsOptIn] = useState(true);
     const [isRequestingNotifications, setIsRequestingNotifications] = useState(false);
     const hasRequestedNotificationsRef = useRef(false);
+    // Camera and steps are asked for on the showcase that just explained them,
+    // so the OS prompt lands with obvious context. Granting here means the
+    // feature screen never asks -- its own prompt only appears when the
+    // permission is missing, denied, or revoked later in settings.
+    const [, requestCameraPermission] = useCameraPermissions();
+    const [isRequestingStepAccess, setIsRequestingStepAccess] = useState(false);
+    const hasRequestedCameraRef = useRef(false);
+    const hasRequestedStepsRef = useRef(false);
+    const allowDevPermission = useDevPermissionStore((state) => state.allow);
+    const devPermissionGrants = useDevPermissionStore((state) => state.granted);
     const [sex, setSex] = useState<SexKey | null>(null);
     const [age, setAge] = useState(24);
     const [measurementSystem, setMeasurementSystem] = useState<MeasurementSystem>("metric");
@@ -655,6 +672,24 @@ export default function PreSignupScreen() {
     const onboardingStartedRef = useRef(false);
 
     const currentStep = steps[stepIndex];
+    // Which permission, if any, this step is responsible for asking about.
+    const devPermissionForStep: DevPermissionKey | null =
+        currentStep === "mealShowcase"
+            ? "camera"
+            : currentStep === "stepsShowcase"
+              ? "steps"
+              : currentStep === "notifications"
+                ? "notifications"
+                : null;
+    const devPermissionLabel =
+        devPermissionForStep === "camera"
+            ? "camera"
+            : devPermissionForStep === "steps"
+              ? "step tracking"
+              : "notifications";
+    const devPermissionGranted = devPermissionForStep
+        ? devPermissionGrants[devPermissionForStep]
+        : false;
     const heightInches = Math.round(heightCm * INCHES_PER_CM);
     const weightPounds = Math.round(weightKg * POUNDS_PER_KG);
     const visibleSteps = useMemo(() => getVisibleSteps(), []);
@@ -932,9 +967,46 @@ export default function PreSignupScreen() {
     };
 
     const goNext = () => {
-        if (!canContinue || isAnimatingRef.current || isRequestingNotifications) return;
+        if (
+            !canContinue ||
+            isAnimatingRef.current ||
+            isRequestingNotifications ||
+            isRequestingStepAccess
+        ) {
+            return;
+        }
 
         lightImpact();
+
+        // Expo Go cannot open a real OS prompt for these, so a stand-in dialog
+        // takes its place at the same moment, and the answer is recorded as a
+        // test override. Either choice continues onboarding.
+        if (isExpoGo && devPermissionForStep && !devPermissionGranted) {
+            promptDevPermission(devPermissionForStep, () => advanceToNextStep());
+            return;
+        }
+
+        if (!isExpoGo) {
+            if (currentStep === "mealShowcase" && !hasRequestedCameraRef.current) {
+                hasRequestedCameraRef.current = true;
+                void requestCameraPermission()
+                    .catch(() => undefined)
+                    .finally(() => advanceToNextStep());
+                return;
+            }
+
+            if (currentStep === "stepsShowcase" && !hasRequestedStepsRef.current) {
+                hasRequestedStepsRef.current = true;
+                setIsRequestingStepAccess(true);
+                void requestStepTrackingPermission()
+                    .catch(() => undefined)
+                    .finally(() => {
+                        setIsRequestingStepAccess(false);
+                        advanceToNextStep();
+                    });
+                return;
+            }
+        }
 
         // Show the OS permission prompt while this step is still on screen, so
         // it reads as a response to what was just explained. Only once, and a
@@ -1773,7 +1845,7 @@ const styles = createThemedStyles((colors) => ({
     metricLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 11, marginBottom: 8 },
     metricSelectedValue: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 23 },
     metricValueRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    metricButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+    metricButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
     metricValue: { color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 31 },
     metricUnit: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body },
     pickerFrame: { height: PICKER_ITEM_HEIGHT * PICKER_VISIBLE_ITEMS, borderRadius: 18, overflow: "hidden", backgroundColor: "transparent" },
@@ -1783,16 +1855,16 @@ const styles = createThemedStyles((colors) => ({
     pickerItemTextSelected: { color: colors.text, fontSize: 27, lineHeight: 32 },
     miniMetric: { flex: 1, minHeight: 72, borderRadius: 14, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.08)", alignItems: "center", justifyContent: "center" },
     miniMetricValue: { marginTop: 3, color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    miniMetricLabel: { marginTop: 2, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10 },
+    miniMetricLabel: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
     scanCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: "rgba(96,165,250,0.06)", shadowColor: colors.accent, shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
-    scanFrame: { height: 238, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(255,255,255,0.04)" },
+    scanFrame: { height: 238, borderRadius: 20, borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: colors.surface },
     scanFoodImage: { width: "100%", height: "100%" },
     scanLine: { position: "absolute", left: 0, right: 0, height: 2, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 1, shadowRadius: 16 },
-    scanPill: { position: "absolute", bottom: 14, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.pill, paddingHorizontal: 13, paddingVertical: 7, borderWidth: 1, borderColor: colors.accent, backgroundColor: "rgba(0,0,0,0.82)" },
+    scanPill: { position: "absolute", bottom: 14, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.pill, paddingHorizontal: 13, paddingVertical: 7, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.overlay },
     scanPillText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
     macroGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
-    macroTile: { width: "48%", minHeight: 78, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", backgroundColor: "rgba(255,255,255,0.04)", alignItems: "center", justifyContent: "center", padding: 10 },
-    macroLabel: { marginTop: 5, color: "rgba(255,255,255,0.62)", fontFamily: fonts.body, fontSize: 11 },
+    macroTile: { width: "48%", minHeight: 78, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", padding: 10 },
+    macroLabel: { marginTop: 5, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11 },
     macroValue: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 16 },
     productShowcaseCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: colors.accentSoft, shadowColor: colors.accent, shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
     productShowcasePreview: { width: "100%", aspectRatio: 2 / 3, maxHeight: 520, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: "#F8FAFC", alignItems: "center", justifyContent: "center", overflow: "hidden" },
@@ -1834,7 +1906,7 @@ const styles = createThemedStyles((colors) => ({
     productPhoneChips: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 5 },
     productPhoneChip: { minHeight: 20, borderRadius: radii.pill, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentStrong, alignItems: "center", justifyContent: "center", paddingHorizontal: 7 },
     productPhoneChipText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 7.4, lineHeight: 10 },
-    productShowcaseTop: { minHeight: 132, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18 },
+    productShowcaseTop: { minHeight: 132, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18 },
     productShowcaseIcon: { width: 72, height: 72, borderRadius: 24, borderWidth: 1, borderColor: "rgba(96,165,250,0.36)", backgroundColor: "rgba(96,165,250,0.12)", alignItems: "center", justifyContent: "center" },
     productShowcaseMetric: { position: "absolute", right: 12, top: 12, minHeight: 48, borderRadius: 16, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 11, shadowColor: colors.accent, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
     productShowcaseMetricValue: { color: colors.onAccent, fontFamily: fonts.display, fontSize: 17, lineHeight: 20 },
@@ -1849,55 +1921,55 @@ const styles = createThemedStyles((colors) => ({
     productShowcaseChipText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 10.5, lineHeight: 14 },
 
     goalGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    goalTile: { width: "48%", minHeight: 116, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.035)", padding: 12, justifyContent: "center" },
+    goalTile: { width: "48%", minHeight: 116, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
     goalTileSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.16)", shadowColor: colors.accent, shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
     goalIcon: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", backgroundColor: "rgba(96,165,250,0.08)", marginBottom: 10 },
     goalIconSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.18)" },
     goalTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    goalSubtitle: { marginTop: 4, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+    goalSubtitle: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
     goalPreviewCard: { marginTop: 12, minHeight: 68, borderRadius: 16, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.09)", flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 13 },
     goalPreviewIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.14)", borderWidth: 1, borderColor: "rgba(96,165,250,0.34)" },
     goalPreviewCopy: { flex: 1, minWidth: 0 },
-    goalPreviewLabel: { color: "rgba(255,255,255,0.58)", fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
+    goalPreviewLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
     goalPreviewTitle: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 15, lineHeight: 20 },
 
-    chartCard: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", padding: 14 },
+    chartCard: { borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 14 },
     chartHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
     chartTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    chartTag: { color: "rgba(255,255,255,0.56)", fontFamily: fonts.labelStrong, fontSize: 10 },
-    chartArea: { height: 210, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.28)", overflow: "hidden", position: "relative", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
+    chartTag: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10 },
+    chartArea: { height: 210, borderRadius: 16, backgroundColor: colors.surface, overflow: "hidden", position: "relative", borderWidth: 1, borderColor: colors.border },
     chartLine: { position: "absolute", height: 3, borderRadius: 2 },
-    chartLineSoft: { left: 28, right: 28, top: 76, backgroundColor: "rgba(255,255,255,0.18)" },
+    chartLineSoft: { left: 28, right: 28, top: 76, backgroundColor: colors.surfaceMuted },
     chartLineAccentOne: { left: 40, width: 150, top: 116, backgroundColor: colors.accent, transform: [{ rotate: "18deg" }] },
     chartLineAccentTwo: { right: 34, width: 138, top: 91, backgroundColor: colors.accent, transform: [{ rotate: "-27deg" }] },
     chartDotStart: { position: "absolute", left: 28, top: 68, width: 12, height: 12, borderRadius: 6, backgroundColor: "#000000", borderWidth: 2, borderColor: colors.accent },
     chartDotEnd: { position: "absolute", right: 28, bottom: 43, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
-    chartLabelLeft: { position: "absolute", left: 25, bottom: 18, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10 },
-    chartLabelRight: { position: "absolute", right: 24, bottom: 18, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10 },
-    chartNote: { color: "rgba(255,255,255,0.7)", fontFamily: fonts.body, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 13 },
+    chartLabelLeft: { position: "absolute", left: 25, bottom: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
+    chartLabelRight: { position: "absolute", right: 24, bottom: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
+    chartNote: { color: colors.textSoft, fontFamily: fonts.body, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 13 },
 
-    compareCard: { minHeight: 248, borderRadius: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 24, padding: 18 },
+    compareCard: { minHeight: 248, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 24, padding: 18 },
     compareColumn: { width: 112, alignItems: "center" },
     compareLabel: { color: colors.text, fontFamily: fonts.display, fontSize: 12, textAlign: "center", marginBottom: 12 },
-    compareBarWrap: { width: 74, height: 132, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.08)", justifyContent: "flex-end", overflow: "hidden" },
-    compareBarSmall: { height: 42, backgroundColor: "rgba(255,255,255,0.28)" },
+    compareBarWrap: { width: 74, height: 132, borderRadius: 16, backgroundColor: colors.surfaceMuted, justifyContent: "flex-end", overflow: "hidden" },
+    compareBarSmall: { height: 42, backgroundColor: colors.surfaceMuted },
     compareBarTall: { height: 118, backgroundColor: colors.accent },
-    compareValue: { marginTop: 9, color: "rgba(255,255,255,0.7)", fontFamily: fonts.labelStrong, fontSize: 12 },
+    compareValue: { marginTop: 9, color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 12 },
     compareValueAccent: { marginTop: 9, color: colors.accent, fontFamily: fonts.display, fontSize: 14 },
-    explainCard: { marginTop: 11, minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 13 },
-    explainText: { flex: 1, color: "rgba(255,255,255,0.72)", fontFamily: fonts.labelStrong, fontSize: 11, lineHeight: 15 },
+    explainCard: { marginTop: 11, minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 13 },
+    explainText: { flex: 1, color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 11, lineHeight: 15 },
 
     trainingGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    trainingTile: { width: "48%", minHeight: 112, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.035)", padding: 12, justifyContent: "center" },
+    trainingTile: { width: "48%", minHeight: 112, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
     trainingTileSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.16)" },
     trainingTitle: { marginTop: 9, color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    trainingSubtitle: { marginTop: 3, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
-    sectionLabel: { color: "rgba(255,255,255,0.72)", fontFamily: fonts.labelStrong, fontSize: 12, marginTop: 15, marginBottom: 9 },
+    trainingSubtitle: { marginTop: 3, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+    sectionLabel: { color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 12, marginTop: 15, marginBottom: 9 },
 
 
     setupCard: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", padding: 16 },
     setupPercent: { color: colors.text, fontFamily: fonts.display, fontSize: 44, lineHeight: 50, textAlign: "center", marginBottom: 12 },
-    setupBarTrack: { height: 8, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.16)", overflow: "hidden", marginBottom: 15 },
+    setupBarTrack: { height: 8, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: "hidden", marginBottom: 15 },
     setupBarFill: { width: "92%", height: "100%", borderRadius: 5, backgroundColor: colors.accent },
     setupChecklist: { gap: 9 },
     setupRow: { minHeight: 30, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -1908,19 +1980,19 @@ const styles = createThemedStyles((colors) => ({
     reviewHeroTop: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 13 },
     reviewHeroIcon: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.13)" },
     reviewHeroCopy: { flex: 1, minWidth: 0 },
-    reviewHeroLabel: { color: "rgba(255,255,255,0.58)", fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
+    reviewHeroLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
     reviewHeroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 23 },
     reviewMetricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
     reviewList: { gap: 9, marginTop: 12 },
-    reviewRow: { minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.13)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 11, paddingHorizontal: 12 },
+    reviewRow: { minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 11, paddingHorizontal: 12 },
     reviewRowIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.1)", borderWidth: 1, borderColor: "rgba(96,165,250,0.3)" },
     reviewRowCopy: { flex: 1, minWidth: 0 },
-    reviewRowLabel: { color: "rgba(255,255,255,0.54)", fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+    reviewRowLabel: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
     reviewRowValue: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 18 },
-    reviewNote: { marginTop: 12, minHeight: 50, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.035)", flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12 },
-    reviewNoteText: { flex: 1, color: "rgba(255,255,255,0.66)", fontFamily: fonts.body, fontSize: 11, lineHeight: 16 },
+    reviewNote: { marginTop: 12, minHeight: 50, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12 },
+    reviewNoteText: { flex: 1, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11, lineHeight: 16 },
     sourceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    sourceChip: { minHeight: 40, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11 },
+    sourceChip: { minHeight: 40, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11 },
     sourceChipSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
     sourceText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 11 },
     sourceTextSelected: { color: "#04111F" },
@@ -1941,7 +2013,7 @@ const styles = createThemedStyles((colors) => ({
     welcomeBrand: { marginTop: 18, color: colors.text, fontFamily: fonts.display, fontSize: 34, lineHeight: 42, textAlign: "center" },
 
     multiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9, paddingTop: 28 },
-    multiTile: { width: "48%", minHeight: 82, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.035)", padding: 11, alignItems: "center", justifyContent: "center", gap: 8 },
+    multiTile: { width: "48%", minHeight: 82, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 11, alignItems: "center", justifyContent: "center", gap: 8 },
     multiTileSelected: { backgroundColor: colors.accent, borderColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
     multiTileText: { color: colors.text, fontFamily: fonts.display, fontSize: 12, lineHeight: 16, textAlign: "center" },
     multiTileTextSelected: { color: colors.onAccent },
@@ -1952,20 +2024,20 @@ const styles = createThemedStyles((colors) => ({
 
     weeklyHero: { minHeight: 168, borderRadius: 22, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", alignItems: "center", justifyContent: "center", marginBottom: 14 },
     weeklyValue: { color: colors.text, fontFamily: fonts.display, fontSize: 64, lineHeight: 70 },
-    weeklyLabel: { marginTop: 4, color: "rgba(255,255,255,0.64)", fontFamily: fonts.labelStrong, fontSize: 12, lineHeight: 17 },
+    weeklyLabel: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 12, lineHeight: 17 },
     weeklyGrid: { flexDirection: "row", gap: 8 },
-    weeklyPill: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", alignItems: "center", justifyContent: "center" },
+    weeklyPill: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
     weeklyPillSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
     weeklyPillText: { color: colors.text, fontFamily: fonts.display, fontSize: 15 },
     weeklyPillTextSelected: { color: "#04111F" },
 
 
     featureGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    featureCard: { width: "48%", minHeight: 122, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", padding: 12, justifyContent: "center" },
+    featureCard: { width: "48%", minHeight: 122, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
     featureCardWide: { width: "100%", minHeight: 98 },
     featureIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 10 },
     featureTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    featureSubtitle: { marginTop: 4, color: "rgba(255,255,255,0.56)", fontFamily: fonts.body, fontSize: 10.5, lineHeight: 14 },
+    featureSubtitle: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10.5, lineHeight: 14 },
     previewRail: { marginTop: 14, marginHorizontal: -18 },
     previewRailContent: { paddingHorizontal: 18, gap: 10 },
     previewCard: { width: 132, height: 238, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" },
@@ -1980,27 +2052,27 @@ const styles = createThemedStyles((colors) => ({
     testimonialQuote: { color: colors.text, fontFamily: fonts.display, fontSize: 21, lineHeight: 28, letterSpacing: 0 },
     testimonialFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
     testimonialName: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    testimonialMeta: { marginTop: 2, color: "rgba(255,255,255,0.58)", fontFamily: fonts.body, fontSize: 11 },
+    testimonialMeta: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11 },
     reviewNav: { flexDirection: "row", gap: 8 },
-    reviewNavButton: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.05)" },
+    reviewNavButton: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     giveReviewButton: { marginTop: 16, minHeight: 46, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: radii.button, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
     giveReviewButtonText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 13 },
     reviewDots: { flexDirection: "row", justifyContent: "center", gap: 7, marginTop: 14 },
-    reviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.22)" },
+    reviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.surfaceMuted },
     reviewDotActive: { width: 22, backgroundColor: colors.accent },
 
     buildingScreen: { minHeight: 560, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-    buildingIndex: { color: "rgba(255,255,255,0.34)", fontFamily: fonts.display, fontSize: 11, letterSpacing: 1, marginBottom: 20 },
+    buildingIndex: { color: colors.textMuted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1, marginBottom: 20 },
     buildingIcon: { width: 86, height: 86, borderRadius: 28, borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 22 },
     buildingTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 32, textAlign: "center", letterSpacing: 0 },
-    buildingText: { marginTop: 12, color: "rgba(255,255,255,0.66)", fontFamily: fonts.labelStrong, fontSize: 13, lineHeight: 18, textAlign: "center" },
-    buildingTrack: { width: "100%", height: 8, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.14)", overflow: "hidden", marginTop: 28 },
+    buildingText: { marginTop: 12, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 13, lineHeight: 18, textAlign: "center" },
+    buildingTrack: { width: "100%", height: 8, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: "hidden", marginTop: 28 },
     buildingFill: { height: "100%", borderRadius: 5, backgroundColor: colors.accent },
 
     bottomBar: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 12, backgroundColor: colors.background },
     railWrap: { marginBottom: 11 },
     railTrack: { flexDirection: "row", gap: 4, marginBottom: 7 },
-    railSegment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.14)" },
+    railSegment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.surfaceMuted },
     railSegmentFilled: { backgroundColor: "rgba(96,165,250,0.5)" },
     railSegmentActive: { backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.8, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
     onboardingLoginLink: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 4 },
