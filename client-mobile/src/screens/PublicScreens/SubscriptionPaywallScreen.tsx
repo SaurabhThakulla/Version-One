@@ -170,6 +170,25 @@ export default function SubscriptionPaywallScreen() {
     const startPurchase = async () => {
         if (!userId || isBusy) return;
         setMessage(null);
+
+        // Android prices come from the shop API, and the buy button below stays
+        // enabled even when that fetch failed or has not returned a matching
+        // plan yet -- previously it just disabled itself with no explanation,
+        // which reads as "nothing happens" when someone taps it. These two
+        // checks are what used to be silent no-ops; now they say why.
+        if (isAndroid && paddle.isPlansError) {
+            setMessage(
+                "Plans couldn't be loaded. Check your connection and try again."
+            );
+            return;
+        }
+        if (isAndroid && !selectedPrice) {
+            setMessage(
+                "This plan isn't available right now. Please try again shortly."
+            );
+            return;
+        }
+
         try {
             if (isAndroid) {
                 const result = await paddle.purchase(tier, period);
@@ -408,16 +427,37 @@ export default function SubscriptionPaywallScreen() {
                     ))}
                 </View>
 
+                {isAndroid && paddle.isPlansError ? (
+                    <View style={styles.planLoadError}>
+                        <Text style={styles.planLoadErrorText}>
+                            Couldn&apos;t load plans. Check your connection
+                            and try again.
+                        </Text>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={styles.planLoadRetry}
+                            onPress={() => void paddle.refetchPlans()}
+                        >
+                            <Text style={styles.planLoadRetryText}>Retry</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
+
                 <View style={styles.planRow}>
                     {(["monthly", "yearly"] as RevenueCatPeriod[]).map(renderPlanCard)}
                 </View>
 
                 <TouchableOpacity
                     accessibilityRole="button"
-                    disabled={isBusy || isInitializing || !selectedPrice}
+                    // Only disabled while genuinely mid-action -- both states
+                    // already show a spinner below. A missing price or a failed
+                    // fetch used to disable this silently too; startPurchase()
+                    // now answers a tap on those with an explicit message
+                    // instead, so this button is never a dead end.
+                    disabled={isBusy || isInitializing}
                     style={[
                         styles.primary,
-                        (isBusy || isInitializing || !selectedPrice) && styles.disabled,
+                        (isBusy || isInitializing) && styles.disabled,
                     ]}
                     onPress={() => void startPurchase()}
                 >

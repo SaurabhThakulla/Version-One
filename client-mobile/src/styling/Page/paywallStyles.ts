@@ -185,6 +185,38 @@ export const styles = createThemedStyles((colors) => ({
     },
     planNoteSelected: { color: colors.accent },
 
+    planLoadError: {
+        borderRadius: radii.card,
+        backgroundColor: colors.dangerSoft,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+        padding: spacing.md,
+        marginBottom: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.sm,
+    },
+    planLoadErrorText: {
+        flex: 1,
+        fontFamily: fonts.body,
+        fontSize: 12.5,
+        lineHeight: 17,
+        color: colors.danger,
+    },
+    planLoadRetry: {
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+    },
+    planLoadRetryText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        color: colors.danger,
+    },
+
     primary: {
         minHeight: 54,
         alignItems: "center",

@@ -118,6 +118,13 @@ export function usePaddleMembershipCheckout() {
         priceFor,
         purchase,
         isLoadingPlans: catalogueQuery.isLoading,
+        // The buy button disables itself when a plan has no price -- which also
+        // happens whenever this query fails, with nothing else distinguishing
+        // "still loading" from "will never load". Exposed so the picker can tell
+        // the difference and say so, instead of a button that silently does
+        // nothing when tapped.
+        isPlansError: catalogueQuery.isError,
+        refetchPlans: catalogueQuery.refetch,
         isBusy:
             createCheckout.isPending ||
             syncCheckout.isPending ||

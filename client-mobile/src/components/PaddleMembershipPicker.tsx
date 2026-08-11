@@ -37,8 +37,15 @@ export default function PaddleMembershipPicker({
 }: PaddleMembershipPickerProps) {
     const [tier, setTier] = useState<RevenueCatTier>("premium");
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
-    const { planFor, priceFor, purchase, isBusy, isLoadingPlans } =
-        usePaddleMembershipCheckout();
+    const {
+        planFor,
+        priceFor,
+        purchase,
+        isBusy,
+        isLoadingPlans,
+        isPlansError,
+        refetchPlans,
+    } = usePaddleMembershipCheckout();
 
     const selectedPrice = priceFor(tier, period);
     // Prefer the catalogue's own benefits so copy changes ship from the server,
@@ -62,6 +69,20 @@ export default function PaddleMembershipPicker({
 
     const handleBuy = async () => {
         if (isBusy) return;
+
+        if (isPlansError) {
+            onMessage(
+                "Plans couldn't be loaded. Check your connection and tap Retry above."
+            );
+            return;
+        }
+
+        if (!selectedPlan || !selectedPrice) {
+            onMessage(
+                "This plan isn't available right now. Please try again shortly."
+            );
+            return;
+        }
 
         try {
             const result = await purchase(tier, period);
@@ -107,6 +128,30 @@ export default function PaddleMembershipPicker({
                         Paid through Paddle. Access unlocks right after
                         payment.
                     </Text>
+
+                    {isPlansError ? (
+                        // Previously the buy button just went quietly disabled
+                        // here -- no spinner, no error, indistinguishable from a
+                        // dead tap. Plans failing to load is the single most
+                        // common reason "nothing happens" when someone presses
+                        // Continue, so it gets its own message and a retry
+                        // instead of falling through to a silent no-op.
+                        <View style={styles.planLoadError}>
+                            <Text style={styles.planLoadErrorText}>
+                                Couldn&apos;t load plans. Check your
+                                connection and try again.
+                            </Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                style={styles.planLoadRetry}
+                                onPress={() => void refetchPlans()}
+                            >
+                                <Text style={styles.planLoadRetryText}>
+                                    Retry
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : null}
 
                     <View style={styles.tierToggle} accessibilityRole="tablist">
                         {(["starter", "premium"] as RevenueCatTier[]).map(
@@ -254,15 +299,19 @@ export default function PaddleMembershipPicker({
 
                     <TouchableOpacity
                         accessibilityRole="button"
-                        disabled={isBusy || isLoadingPlans || !selectedPrice}
+                        // Only disabled while genuinely mid-action, both of which
+                        // already show a spinner. A missing plan or a failed
+                        // catalogue fetch used to disable this silently too --
+                        // now handleBuy() answers a tap on those with an explicit
+                        // message instead, so the button is never a dead end.
+                        disabled={isBusy || isLoadingPlans}
                         style={[
                             styles.primary,
-                            (isBusy || isLoadingPlans || !selectedPrice) &&
-                                styles.disabled,
+                            (isBusy || isLoadingPlans) && styles.disabled,
                         ]}
                         onPress={() => void handleBuy()}
                     >
-                        {isBusy ? (
+                        {isBusy || isLoadingPlans ? (
                             <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <Text style={styles.primaryText}>
