@@ -7,12 +7,6 @@
  * actually charged.
  */
 
-export type MembershipPricingPlan = {
-    id: string;
-    priceMinor: number;
-    currency: string;
-};
-
 /**
  * Env fallbacks are keyed by plan id alone, never by duration.
  *
@@ -57,18 +51,11 @@ export const resolveMembershipPriceId = (
     return envName ? env[envName]?.trim() || "" : "";
 };
 
-/**
- * True only when Paddle's price object matches the amount and currency the app
- * is showing. `membership_plans.price_minor` is the *displayed* amount and has
- * no effect on what Paddle charges, so the two drift apart silently unless
- * something compares them.
- *
- * Compare against Paddle's `unit_price`, which is pre-tax and so directly
- * comparable to `price_minor`. A webhook's `grand_total` is tax-inclusive and
- * cannot be equality-checked this way.
+/*
+ * membershipPriceMatchesPlan() used to live here, comparing Paddle's price
+ * against membership_plans.price_minor and refusing the checkout when they
+ * disagreed. It was deleted along with the drift it guarded: the paywall now
+ * displays the price read from this same price id via paddle-catalog.service,
+ * so there is no second copy left to disagree with. price_minor survives only
+ * as the amount shown when Paddle cannot be reached.
  */
-export const membershipPriceMatchesPlan = (
-    paddle: { amountMinor: number | undefined; currency: string | undefined },
-    plan: MembershipPricingPlan
-) =>
-    paddle.amountMinor === plan.priceMinor && paddle.currency === plan.currency;

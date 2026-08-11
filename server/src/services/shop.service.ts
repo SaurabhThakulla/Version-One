@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -19,9 +19,16 @@ import {
     syncUserMembershipRoleWithDatabase,
 } from "./membership.service.js";
 import {
+    applyLivePrice,
+    getLivePaddlePrices,
+} from "./paddle-catalog.service.js";
+import { resolveMembershipPriceId } from "./paddle-pricing.utils.js";
+import {
+    cancelPaddleSubscription,
     createPaddleMembershipCheckout,
     getPublicCoinPacks,
     type PaddleMembershipPayment,
+    type PaddleSubscriptionLifecycle,
 } from "./paddle.service.js";
 
 const readPositiveIntEnv = (name: string, fallback: number) => {
@@ -128,7 +135,10 @@ const getAdClaimsToday = async (userId: string) => {
  * plans, prices, and whether cash checkout is switched on. No wallet, no
  * rewards, no banners, and nothing that spends.
  */
-export const getMembershipCatalogue = async (userId: string) => {
+export const getMembershipCatalogue = async (
+    userId: string,
+    options: { customerIp?: string | undefined } = {}
+) => {
     const [user] = await db
         .select({ role: users.role })
         .from(users)
@@ -150,34 +160,47 @@ export const getMembershipCatalogue = async (userId: string) => {
             durationDays: membershipPlans.durationDays,
             benefits: membershipPlans.benefits,
             badge: membershipPlans.badge,
+            paddlePriceId: membershipPlans.paddlePriceId,
         })
         .from(membershipPlans)
         .where(eq(membershipPlans.active, true))
         .orderBy(asc(membershipPlans.sortOrder));
 
+    const cashPlans = planRows.filter((plan) => plan.currency !== "COIN");
+    const livePrices = await getLivePaddlePrices(
+        cashPlans.map((plan) => resolveMembershipPriceId(plan)),
+        options
+    );
+
     return {
         userRole: user.role,
         cashCheckoutEnabled: process.env.PAYMENT_CHECKOUT_ENABLED === "true",
-        membershipPlans: planRows
-            .filter((plan) => plan.currency !== "COIN")
-            .map((plan) => ({
-                id: plan.id,
-                title: plan.title,
-                tier: plan.tier,
-                priceMinor: plan.priceMinor,
-                currency: plan.currency,
-                priceCoins: plan.priceCoins,
-                durationDays: plan.durationDays,
-                benefits: plan.benefits,
-                badge: plan.badge,
-                // Only meaningful alongside a user's purchase history, which
-                // this endpoint deliberately does not load.
-                monthlyPurchaseLimit: null,
-            })),
+        membershipPlans: cashPlans.map((plan) =>
+            applyLivePrice(
+                {
+                    id: plan.id,
+                    title: plan.title,
+                    tier: plan.tier,
+                    priceMinor: plan.priceMinor,
+                    currency: plan.currency,
+                    priceCoins: plan.priceCoins,
+                    durationDays: plan.durationDays,
+                    benefits: plan.benefits,
+                    badge: plan.badge,
+                    // Only meaningful alongside a user's purchase history, which
+                    // this endpoint deliberately does not load.
+                    monthlyPurchaseLimit: null,
+                },
+                livePrices.get(resolveMembershipPriceId(plan))
+            )
+        ),
     };
 };
 
-export const getShop = async (userId: string) => {
+export const getShop = async (
+    userId: string,
+    options: { customerIp?: string | undefined } = {}
+) => {
     const userRole = await syncUserMembershipRole(userId);
 
     if (!userRole) {
@@ -214,6 +237,7 @@ export const getShop = async (userId: string) => {
                     durationDays: membershipPlans.durationDays,
                     benefits: membershipPlans.benefits,
                     badge: membershipPlans.badge,
+                    paddlePriceId: membershipPlans.paddlePriceId,
                 })
                 .from(membershipPlans)
                 .where(eq(membershipPlans.active, true))
@@ -319,6 +343,15 @@ export const getShop = async (userId: string) => {
     const monthlyCoinPassOrder = monthlyCoinPassOrderRows[0] ?? null;
     const currentLevel = Math.max(1, Number(userRows[0]?.level ?? 1));
 
+    const cashPlans = planRows.filter((plan) => plan.currency !== "COIN");
+    const [livePlanPrices, coinPacks] = await Promise.all([
+        getLivePaddlePrices(
+            cashPlans.map((plan) => resolveMembershipPriceId(plan)),
+            options
+        ),
+        getPublicCoinPacks(options),
+    ]);
+
     return {
         userRole,
         cashCheckoutEnabled:
@@ -335,33 +368,36 @@ export const getShop = async (userId: string) => {
             verificationMode: getAdRewardVerificationMode(userId),
         },
         xpRewards: buildXpRewardState(currentLevel, xpRewardRows),
-        membershipPlans: planRows
-            .filter((plan) => plan.currency !== "COIN")
-            .map((plan) => ({
-                id: plan.id,
-                title: plan.title,
-                tier: plan.tier,
-                priceMinor: plan.priceMinor,
-                currency: plan.currency,
-                priceCoins: plan.priceCoins,
-                durationDays: plan.durationDays,
-                benefits: plan.benefits,
-                badge: plan.badge,
-                monthlyPurchaseLimit:
-                    plan.id === MONTHLY_LIMITED_WEEKLY_PLAN_ID
-                        ? {
-                              allowed: !monthlyLimitedOrder,
-                              status: monthlyLimitedOrder
-                                  ? monthlyLimitedOrder.status === "paid"
-                                      ? "purchased"
-                                      : "pending"
-                                  : "available",
-                              resetAt: nextMonthStart.toISOString(),
-                              usedAt: monthlyLimitedOrder?.createdAt.toISOString() ?? null,
-                          }
-                        : null,
-            })),
-        coinPacks: getPublicCoinPacks(),
+        membershipPlans: cashPlans.map((plan) =>
+            applyLivePrice(
+                {
+                    id: plan.id,
+                    title: plan.title,
+                    tier: plan.tier,
+                    priceMinor: plan.priceMinor,
+                    currency: plan.currency,
+                    priceCoins: plan.priceCoins,
+                    durationDays: plan.durationDays,
+                    benefits: plan.benefits,
+                    badge: plan.badge,
+                    monthlyPurchaseLimit:
+                        plan.id === MONTHLY_LIMITED_WEEKLY_PLAN_ID
+                            ? {
+                                  allowed: !monthlyLimitedOrder,
+                                  status: monthlyLimitedOrder
+                                      ? monthlyLimitedOrder.status === "paid"
+                                          ? "purchased"
+                                          : "pending"
+                                      : "available",
+                                  resetAt: nextMonthStart.toISOString(),
+                                  usedAt: monthlyLimitedOrder?.createdAt.toISOString() ?? null,
+                              }
+                            : null,
+                },
+                livePlanPrices.get(resolveMembershipPriceId(plan))
+            )
+        ),
+        coinPacks,
         // The only "buy with coins" membership is the 3-Day Premium pass (the
         // repurposed 'weekly' plan). Title/duration come straight from the row.
         coinPasses: planRows
@@ -968,13 +1004,138 @@ export const createMembershipOrder = async (
     };
 };
 
+/**
+ * The user's current auto-renewing Paddle subscription, if they have one.
+ *
+ * Reads the access period that runs longest into the future, because that is the
+ * one still being renewed -- an older stacked period may carry a subscription id
+ * that Paddle has already closed.
+ */
+export const getActivePaddleSubscription = async (userId: string) => {
+    const now = new Date();
+
+    const [row] = await db
+        .select({
+            paddleSubscriptionId: userSubscriptions.paddleSubscriptionId,
+            planId: userSubscriptions.planId,
+            endsAt: userSubscriptions.endsAt,
+            autoRenew: userSubscriptions.autoRenew,
+        })
+        .from(userSubscriptions)
+        .where(
+            and(
+                eq(userSubscriptions.userId, userId),
+                eq(userSubscriptions.status, "active"),
+                gt(userSubscriptions.endsAt, now),
+                isNotNull(userSubscriptions.paddleSubscriptionId)
+            )
+        )
+        .orderBy(desc(userSubscriptions.endsAt))
+        .limit(1);
+
+    return row ?? null;
+};
+
+/**
+ * Turns off auto-renewal for the caller's subscription.
+ *
+ * Access is deliberately untouched: the current period was paid for and runs to
+ * its end. Paddle is the source of truth for billing, so it is cancelled there
+ * first -- flipping the local flag without that would show "cancelled" in the app
+ * while the customer kept getting charged.
+ */
+export const cancelOwnPaddleSubscription = async (userId: string) => {
+    const subscription = await getActivePaddleSubscription(userId);
+
+    if (!subscription?.paddleSubscriptionId) {
+        throw new ShopServiceError(
+            "You do not have an auto-renewing subscription to cancel.",
+            404
+        );
+    }
+
+    if (!subscription.autoRenew) {
+        return {
+            alreadyCancelled: true,
+            accessEndsAt: subscription.endsAt,
+        };
+    }
+
+    await cancelPaddleSubscription(subscription.paddleSubscriptionId);
+
+    await db
+        .update(userSubscriptions)
+        .set({ autoRenew: false, updatedAt: new Date() })
+        .where(
+            eq(
+                userSubscriptions.paddleSubscriptionId,
+                subscription.paddleSubscriptionId
+            )
+        );
+
+    return {
+        alreadyCancelled: false,
+        accessEndsAt: subscription.endsAt,
+    };
+};
+
+/**
+ * Records that a Paddle subscription stopped (or resumed) renewing.
+ *
+ * Access is deliberately NOT revoked. Periods already paid for were credited as
+ * fixed spans, so cancelling mid-period leaves the buyer with exactly what they
+ * bought -- which is what they are owed, and avoids refund disputes. All this
+ * changes is whether the app says another charge is coming.
+ */
+export const applyPaddleSubscriptionLifecycle = async (
+    input: PaddleSubscriptionLifecycle
+) => {
+    const autoRenew = input.state === "resumed";
+
+    await db
+        .update(userSubscriptions)
+        .set({ autoRenew, updatedAt: new Date() })
+        .where(eq(userSubscriptions.paddleSubscriptionId, input.paddleSubscriptionId));
+};
+
 export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPayment) => {
     await db.transaction(async (tx) => {
-        const [order] = await tx
+        let [order] = await tx
             .select()
             .from(membershipOrders)
             .where(eq(membershipOrders.providerOrderId, input.providerTransactionId))
             .limit(1);
+
+        if (!order && input.isRenewal) {
+            // Renewals have no order waiting for them: the checkout that made one
+            // ran on the first billing cycle. Create it here so the rest of this
+            // function -- which extends access from the current period's end --
+            // works unchanged.
+            //
+            // onConflictDoNothing on provider_order_id makes a redelivered webhook
+            // a no-op rather than a second period of access; the re-select below
+            // then picks up whichever row won.
+            await tx
+                .insert(membershipOrders)
+                .values({
+                    userId: input.userId,
+                    planId: input.planId,
+                    status: "pending",
+                    amountMinor: input.amountMinor,
+                    currency: input.currency,
+                    idempotencyKey: input.idempotencyKey,
+                    provider: "paddle",
+                    providerOrderId: input.providerTransactionId,
+                    paddleSubscriptionId: input.paddleSubscriptionId,
+                })
+                .onConflictDoNothing({ target: membershipOrders.providerOrderId });
+
+            [order] = await tx
+                .select()
+                .from(membershipOrders)
+                .where(eq(membershipOrders.providerOrderId, input.providerTransactionId))
+                .limit(1);
+        }
 
         if (!order) {
             throw new ShopServiceError("Membership order was not found for this Paddle transaction", 404);
@@ -1010,14 +1171,22 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             throw new ShopServiceError("User not found", 404);
         }
 
+        // A renewal is honoured even if the plan has since been retired. Paddle
+        // keeps billing an existing subscriber until they cancel, so requiring
+        // active=true here would take the renewal payment and then refuse to
+        // credit it -- exactly the grandfathering 0067 promised when it
+        // deactivated 'weekly-membership'. New purchases still require an active
+        // plan; that gate is in createMembershipOrder, before checkout opens.
         const [plan] = await tx
             .select()
             .from(membershipPlans)
             .where(
-                and(
-                    eq(membershipPlans.id, input.planId),
-                    eq(membershipPlans.active, true)
-                )
+                input.isRenewal
+                    ? eq(membershipPlans.id, input.planId)
+                    : and(
+                          eq(membershipPlans.id, input.planId),
+                          eq(membershipPlans.active, true)
+                      )
             )
             .limit(1);
 
@@ -1025,17 +1194,32 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             throw new ShopServiceError("Membership plan not found", 404);
         }
 
-        // `price_minor` is only the displayed amount -- Paddle charges from its
-        // own price object -- so a currency disagreement means the catalogue and
-        // Paddle have drifted apart and we cannot account for what was charged.
-        //
-        // The amount itself is deliberately not equality-checked here:
-        // `input.amountMinor` is the tax-inclusive grand total, which legitimately
-        // exceeds `price_minor`. Amount agreement is enforced before the checkout
-        // ever opens, in assertMembershipPriceMatchesPlan().
-        if (plan.currency !== "COIN" && input.currency !== plan.currency) {
+        // A cash transaction must never credit a coin-priced plan: the 3-Day pass
+        // is bought with the wallet, and letting a card payment satisfy it would
+        // hand out a pass nobody paid money for.
+        if (plan.currency === "COIN") {
             throw new ShopServiceError(
-                "Paddle membership transaction currency does not match the plan",
+                "This plan is not sold for cash",
+                409
+            );
+        }
+
+        // The charged currency is deliberately NOT compared against
+        // plan.currency. Prices are localized by Paddle -- a buyer outside India
+        // is quoted and charged in their own currency while the plan row still
+        // says INR -- so an equality check here rejected every foreign payment
+        // *after* Paddle had taken the money. What was actually charged is
+        // recorded on the order below instead.
+        //
+        // The amount is not equality-checked either: input.amountMinor is the
+        // tax-inclusive grand total, and price_minor is only the offline display
+        // fallback. Paddle is the authority on both.
+        if (input.amountMinor <= 0) {
+            // Zero-amount transactions reach here from a free trial or a 100%
+            // discount. Crediting one grants a full paid period for nothing, so
+            // it fails closed rather than guessing the intent.
+            throw new ShopServiceError(
+                "Paddle membership transaction has no payable amount",
                 409
             );
         }
@@ -1080,7 +1264,11 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             status: "active",
             startsAt,
             endsAt,
-            autoRenew: false,
+            // True whenever Paddle will bill again by itself. Purely informational
+            // here -- access is these stacked fixed periods, not a live status --
+            // but it is what tells the user whether to expect another charge.
+            autoRenew: Boolean(input.paddleSubscriptionId),
+            paddleSubscriptionId: input.paddleSubscriptionId,
         });
 
         // Recompute role *and* membershipTier from the subscription just

@@ -526,6 +526,20 @@
       "when": 1786470587824,
       "tag": "0074_repair_membership_plans_tier",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1786470987824,
+      "tag": "0075_launch_promo_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1786471387824,
+      "tag": "0076_paddle_subscriptions",
+      "breakpoints": true
     }
   ]
 }

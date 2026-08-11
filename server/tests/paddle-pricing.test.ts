@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { applyLivePrice } from "../src/services/paddle-catalog.service.js";
 import {
     getMembershipFallbackPriceEnvName,
-    membershipPriceMatchesPlan,
     resolveMembershipPriceId,
 } from "../src/services/paddle-pricing.utils.js";
 
@@ -93,43 +93,52 @@ test("Premium plans keep their existing env fallbacks", () => {
     );
 });
 
-test("a Paddle price that disagrees with the displayed price is rejected", () => {
-    // Migration 0072 reprices yearly Premium to INR 799 while the Paddle price
-    // object still says INR 948. Opening that checkout would charge 948 for a
-    // 799 listing, so it must not match.
-    assert.equal(
-        membershipPriceMatchesPlan(
-            { amountMinor: 94800, currency: "INR" },
-            PREMIUM_YEARLY
-        ),
-        false
+test("a live Paddle price replaces the stored amount and currency", () => {
+    // The point of the rewrite: what the paywall shows comes from Paddle, so a
+    // dashboard reprice reaches users without a migration or a deploy.
+    const shown = applyLivePrice(
+        { priceMinor: PREMIUM_YEARLY.priceMinor, currency: "INR" },
+        {
+            priceId: "pri_premium_yearly",
+            amountMinor: 59900,
+            currency: "INR",
+            formatted: "₹599.00",
+        }
     );
 
-    assert.equal(
-        membershipPriceMatchesPlan(
-            { amountMinor: 79900, currency: "INR" },
-            PREMIUM_YEARLY
-        ),
-        true
-    );
+    assert.equal(shown.priceMinor, 59900);
+    assert.equal(shown.currency, "INR");
+    assert.equal(shown.priceFormatted, "₹599.00");
+    assert.equal(shown.priceSource, "paddle");
 });
 
-test("an unreadable or foreign-currency Paddle price is rejected", () => {
-    // A malformed payload must fail closed rather than pass by coincidence.
-    assert.equal(
-        membershipPriceMatchesPlan(
-            { amountMinor: undefined, currency: undefined },
-            STARTER_MONTHLY
-        ),
-        false
+test("a localized Paddle price overrides the seeded currency, not just the amount", () => {
+    // A buyer outside India is quoted in their own currency. Carrying the
+    // stored INR through with a USD amount would misprice by ~85x.
+    const shown = applyLivePrice(
+        { priceMinor: STARTER_MONTHLY.priceMinor, currency: "INR" },
+        {
+            priceId: "pri_starter_monthly",
+            amountMinor: 99,
+            currency: "USD",
+            formatted: "$0.99",
+        }
     );
 
-    // Right number, wrong currency: INR 39 is not USD 39.
-    assert.equal(
-        membershipPriceMatchesPlan(
-            { amountMinor: 3900, currency: "USD" },
-            STARTER_MONTHLY
-        ),
-        false
+    assert.equal(shown.priceMinor, 99);
+    assert.equal(shown.currency, "USD");
+});
+
+test("a plan with no live price keeps its stored amount rather than showing zero", () => {
+    // Paddle being unreachable must degrade to the seeded price, not blank the
+    // paywall and not render a free plan.
+    const shown = applyLivePrice(
+        { priceMinor: STARTER_YEARLY.priceMinor, currency: "INR" },
+        undefined
     );
+
+    assert.equal(shown.priceMinor, 29900);
+    assert.equal(shown.currency, "INR");
+    assert.equal(shown.priceFormatted, null);
+    assert.equal(shown.priceSource, "stored");
 });
