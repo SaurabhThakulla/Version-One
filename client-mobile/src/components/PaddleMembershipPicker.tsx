@@ -1,13 +1,17 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
     ActivityIndicator,
     Modal,
+    ScrollView,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
 
 import { getUserFriendlyApiErrorMessage } from "../api/axios";
+import { TIER_COPY, TIER_HIGHLIGHTS } from "../config/membershipBenefits";
+import { buildPlanPriceDisplay } from "../config/membershipPromo";
 import type { RevenueCatPeriod, RevenueCatTier } from "../config/revenueCat";
 import { usePaddleMembershipCheckout } from "../hooks/usePaddleMembershipCheckout";
 import { styles } from "../styling/Page/paywallStyles";
@@ -33,10 +37,28 @@ export default function PaddleMembershipPicker({
 }: PaddleMembershipPickerProps) {
     const [tier, setTier] = useState<RevenueCatTier>("premium");
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
-    const { priceFor, purchase, isBusy, isLoadingPlans } =
+    const { planFor, priceFor, purchase, isBusy, isLoadingPlans } =
         usePaddleMembershipCheckout();
 
     const selectedPrice = priceFor(tier, period);
+    // Prefer the catalogue's own benefits so copy changes ship from the server,
+    // and fall back to the bundled list when the tier has no plan row yet.
+    const selectedPlan = planFor(tier, period);
+    const benefits = selectedPlan?.benefits?.length
+        ? selectedPlan.benefits
+        : TIER_HIGHLIGHTS[tier];
+
+    // Same formatter the paywall uses, so both surfaces round identically.
+    const priceDisplayFor = (cardPeriod: RevenueCatPeriod) => {
+        const plan = planFor(tier, cardPeriod);
+        return plan
+            ? buildPlanPriceDisplay(
+                  plan.priceMinor,
+                  plan.currency,
+                  cardPeriod === "yearly" ? 12 : 1
+              )
+            : null;
+    };
 
     const handleBuy = async () => {
         if (isBusy) return;
@@ -74,7 +96,12 @@ export default function PaddleMembershipPicker({
             onRequestClose={() => (isBusy ? null : onClose())}
         >
             <View style={styles.safe}>
-                <View style={{ padding: 24 }}>
+                {/* Scrolls because the benefit list makes the sheet taller than
+                    a short screen can hold. */}
+                <ScrollView
+                    contentContainerStyle={{ padding: 24 }}
+                    showsVerticalScrollIndicator={false}
+                >
                     <Text style={styles.title}>Choose your plan</Text>
                     <Text style={styles.subtitle}>
                         Paid through Paddle. Access unlocks right after
@@ -114,11 +141,36 @@ export default function PaddleMembershipPicker({
                         )}
                     </View>
 
+                    {TIER_COPY[tier].badge ? (
+                        <View style={styles.tierBadge}>
+                            <Text style={styles.tierBadgeText}>
+                                {TIER_COPY[tier].badge}
+                            </Text>
+                        </View>
+                    ) : null}
+                    <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
+                    <Text style={styles.tierTagline}>
+                        {TIER_COPY[tier].tagline}
+                    </Text>
+
+                    <View style={styles.highlightList}>
+                        {benefits.map((item) => (
+                            <View key={item} style={styles.highlightRow}>
+                                <Ionicons
+                                    name="checkmark-circle"
+                                    size={16}
+                                    color={colors.accent}
+                                />
+                                <Text style={styles.highlightText}>{item}</Text>
+                            </View>
+                        ))}
+                    </View>
+
                     <View style={styles.planRow}>
                         {(["monthly", "yearly"] as RevenueCatPeriod[]).map(
                             (cardPeriod) => {
                                 const isSelected = period === cardPeriod;
-                                const price = priceFor(tier, cardPeriod);
+                                const display = priceDisplayFor(cardPeriod);
                                 const isYearly = cardPeriod === "yearly";
 
                                 return (
@@ -136,17 +188,6 @@ export default function PaddleMembershipPicker({
                                         ]}
                                         onPress={() => setPeriod(cardPeriod)}
                                     >
-                                        {isYearly ? (
-                                            <View style={styles.planBadge}>
-                                                <Text
-                                                    style={
-                                                        styles.planBadgeText
-                                                    }
-                                                >
-                                                    Best value
-                                                </Text>
-                                            </View>
-                                        ) : null}
                                         <Text
                                             style={[
                                                 styles.planName,
@@ -156,15 +197,55 @@ export default function PaddleMembershipPicker({
                                         >
                                             {isYearly ? "Yearly" : "Monthly"}
                                         </Text>
-                                        <Text
-                                            style={[
-                                                styles.planPrice,
-                                                isSelected &&
-                                                    styles.planPriceSelected,
-                                            ]}
-                                        >
-                                            {price ?? "--"}
-                                        </Text>
+                                        {display ? (
+                                            <>
+                                                <View style={styles.planPriceRow}>
+                                                    {display.wasPerMonth ? (
+                                                        <Text style={styles.planWasPrice}>
+                                                            {display.wasPerMonth}
+                                                        </Text>
+                                                    ) : null}
+                                                    <Text
+                                                        style={[
+                                                            styles.planPrice,
+                                                            isSelected &&
+                                                                styles.planPriceSelected,
+                                                        ]}
+                                                    >
+                                                        {display.perMonth}
+                                                    </Text>
+                                                    <Text style={styles.planPriceUnit}>
+                                                        / month
+                                                    </Text>
+                                                </View>
+                                                {display.badge ? (
+                                                    <View style={styles.promoBadge}>
+                                                        <Text style={styles.promoBadgeText}>
+                                                            {display.badge}
+                                                        </Text>
+                                                    </View>
+                                                ) : null}
+                                                <Text
+                                                    style={[
+                                                        styles.planNote,
+                                                        isSelected &&
+                                                            styles.planNoteSelected,
+                                                    ]}
+                                                >
+                                                    {display.billingNote}
+                                                </Text>
+                                            </>
+                                        ) : (
+                                            <Text
+                                                style={[
+                                                    styles.planPrice,
+                                                    isSelected &&
+                                                        styles.planPriceSelected,
+                                                ]}
+                                            >
+                                                --
+                                            </Text>
+                                        )}
                                     </TouchableOpacity>
                                 );
                             }
@@ -198,7 +279,7 @@ export default function PaddleMembershipPicker({
                     >
                         <Text style={styles.footerLink}>Cancel</Text>
                     </TouchableOpacity>
-                </View>
+                </ScrollView>
             </View>
         </Modal>
     );

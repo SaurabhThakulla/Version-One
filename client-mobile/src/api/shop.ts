@@ -253,6 +253,52 @@ export const syncMembershipCheckout = async (
     return response.data;
 };
 
+export type ActivePaddleSubscription = {
+    planId: string;
+    autoRenew: boolean;
+    endsAt: string;
+    /** False once cancelled, so the UI can say "ends on" instead of offering cancel again. */
+    cancellable: boolean;
+};
+
+export type PaddleSubscriptionResponse = {
+    success: boolean;
+    subscription: ActivePaddleSubscription | null;
+};
+
+export type CancelPaddleSubscriptionResponse = {
+    success: boolean;
+    alreadyCancelled: boolean;
+    accessEndsAt: string;
+    message: string;
+};
+
+export const getPaddleSubscription = async (
+    token: string
+): Promise<PaddleSubscriptionResponse> => {
+    const response = await api.get("/shop/memberships/subscription", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data;
+};
+
+/**
+ * Stops the next charge. Access is untouched and runs to `accessEndsAt` -- the
+ * period is already paid for, so cancelling never takes time away.
+ */
+export const cancelPaddleSubscription = async (
+    token: string
+): Promise<CancelPaddleSubscriptionResponse> => {
+    const response = await api.post(
+        "/shop/memberships/subscription/cancel",
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
 export const getProfileFrames = async (
     token: string
 ): Promise<ProfileFramesResponse> => {

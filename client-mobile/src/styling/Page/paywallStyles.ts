@@ -100,6 +100,73 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
     },
     planNameSelected: { color: colors.accent },
+
+    // Struck-through list price sits on the price's baseline, so the row is
+    // baseline-aligned rather than centre-aligned.
+    planPriceRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        justifyContent: "center",
+        flexWrap: "wrap",
+        gap: 5,
+    },
+    planWasPrice: {
+        fontFamily: fonts.body,
+        fontSize: 13,
+        color: colors.textMuted,
+        textDecorationLine: "line-through",
+    },
+    planPriceUnit: {
+        fontFamily: fonts.body,
+        fontSize: 11,
+        color: colors.textMuted,
+    },
+    promoBadge: {
+        marginTop: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: radii.pill,
+        backgroundColor: colors.dangerSoft,
+        borderWidth: 1,
+        borderColor: colors.dangerBorder,
+    },
+    promoBadgeText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        letterSpacing: 0.6,
+        color: colors.danger,
+    },
+
+    tierBadge: {
+        alignSelf: "flex-start",
+        marginTop: spacing.md,
+        paddingHorizontal: 9,
+        paddingVertical: 3,
+        borderRadius: radii.pill,
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    tierBadgeText: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 9,
+        letterSpacing: 0.8,
+        color: colors.accent,
+    },
+    tierName: {
+        fontFamily: fonts.display,
+        fontSize: 20,
+        color: colors.text,
+        marginTop: spacing.sm,
+    },
+    tierTagline: {
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 18,
+        color: colors.textMuted,
+        marginTop: 2,
+    },
+
     planPrice: {
         fontFamily: fonts.display,
         fontSize: 19,

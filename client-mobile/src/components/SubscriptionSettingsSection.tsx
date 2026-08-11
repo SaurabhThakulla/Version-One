@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Alert, Platform, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useRevenueCat, PAYWALL_RESULT } from "../hooks/useRevenueCat";
@@ -10,11 +10,17 @@ import {
     normalizeRevenueCatError,
 } from "../services/revenueCat";
 import { isFreeModeAccess } from "../api/subscriptionAccess";
+import {
+    cancelPaddleSubscription,
+    getPaddleSubscription,
+    type ActivePaddleSubscription,
+} from "../api/shop";
 import PaddleMembershipPicker from "./PaddleMembershipPicker";
 import { styles } from "../styling/Page/profileStyles";
 import { colors } from "../styling/theme";
 import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
 import { useSubscriptionStore } from "../store/subscriptionStore";
+import { useAuthStore } from "../store/authStore";
 
 const isAndroid = Platform.OS === "android";
 
@@ -84,13 +90,90 @@ export default function SubscriptionSettingsSection({
         presentCustomerCenter,
     } = useRevenueCat();
 
+    const accessToken = useAuthStore((state) => state.accessToken);
     const [isPlanPickerVisible, setPlanPickerVisible] = useState(false);
+    const [paddleSubscription, setPaddleSubscription] =
+        useState<ActivePaddleSubscription | null>(null);
+    const [isCancelling, setCancelling] = useState(false);
 
-    // Nothing here applies while the paywall is switched off: access is not
-    // being sold, so purchase, upgrade and restore surfaces stay out of sight.
-    if (isFreeModeAccess(serverAccess)) {
-        return null;
-    }
+    // Android buys through Paddle, which has no SDK here -- whether a renewal is
+    // coming is only knowable from the server. iOS manages renewals through
+    // RevenueCat's Customer Center, so this never runs there.
+    useEffect(() => {
+        if (!isAndroid) return;
+
+        let cancelled = false;
+
+        (async () => {
+            try {
+                if (!accessToken) return;
+
+                const result = await getPaddleSubscription(accessToken);
+                if (!cancelled) setPaddleSubscription(result.subscription);
+            } catch {
+                // Purely additive information: failing to load it should leave
+                // the rest of the section usable rather than blocking it.
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accessToken, serverAccess?.expiresAt, serverAccess?.tier]);
+
+    const runCancelSubscription = useCallback(async () => {
+        setCancelling(true);
+        try {
+            if (!accessToken) {
+                throw new Error("Sign in again to manage your subscription.");
+            }
+
+            const result = await cancelPaddleSubscription(accessToken);
+            // Reflect the new state without a round trip; access itself is
+            // unchanged, so only the renewal flag moves.
+            setPaddleSubscription((current) =>
+                current ? { ...current, autoRenew: false, cancellable: false } : current
+            );
+            onMessage(result.message);
+        } catch (error) {
+            onMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Your subscription could not be cancelled. Please try again."
+            );
+        } finally {
+            setCancelling(false);
+        }
+    }, [accessToken, onMessage]);
+
+    const confirmCancelSubscription = useCallback(() => {
+        const endsLabel = formatExpiration(paddleSubscription?.endsAt ?? null);
+
+        Alert.alert(
+            "Cancel subscription?",
+            endsLabel
+                ? `You will not be charged again. Your access stays active until ${endsLabel}.`
+                : "You will not be charged again. Your access stays active until the current period ends.",
+            [
+                { text: "Keep subscription", style: "cancel" },
+                {
+                    text: "Cancel subscription",
+                    style: "destructive",
+                    onPress: () => void runCancelSubscription(),
+                },
+            ]
+        );
+    }, [paddleSubscription?.endsAt, runCancelSubscription]);
+
+    // Free mode used to hide this section outright. That left the overwhelming
+    // majority of accounts -- everyone with paywall_exempt -- with no way to
+    // upgrade, no way to cancel, and no way to buy again after cancelling,
+    // because the only entry point to all three was gone.
+    //
+    // The section renders for everyone now. What free mode really means is
+    // "Starter is already granted, so do not sell Starter" -- a copy decision,
+    // handled below, not a reason to remove the surface.
+    const isFreeMode = isFreeModeAccess(serverAccess);
 
     // Android has no RevenueCat/Play Billing path (see usePaddleMembershipCheckout),
     // so its status and actions come straight from the server projection
@@ -99,11 +182,26 @@ export default function SubscriptionSettingsSection({
         const tier = serverAccess?.tier ?? "none";
         const hasAccess = Boolean(serverAccess?.authorized) && tier !== "none";
         const expiresLabel = formatExpiration(serverAccess?.expiresAt ?? null);
-        const statusText = !hasAccess
-            ? "Starter Pack and Premium - monthly or yearly"
-            : expiresLabel
-              ? `${formatTierName(tier as "starter" | "premium")} access until ${expiresLabel}`
-              : `${formatTierName(tier as "starter" | "premium")} is active`;
+        const renewsLabel = formatExpiration(paddleSubscription?.endsAt ?? null);
+
+        // Free mode grants Starter and nothing above it, so Premium is the only
+        // thing worth offering. Saying "access until <date>" would be wrong too:
+        // a free-mode grant has no end date to show.
+        const statusText = isFreeMode
+            ? "Starter is free on your account - upgrade for Premium"
+            : !hasAccess
+              ? "Starter Pack and Premium - monthly or yearly"
+              : paddleSubscription?.autoRenew && renewsLabel
+                ? `${formatTierName(tier as "starter" | "premium")} renews on ${renewsLabel}`
+                : expiresLabel
+                  ? `${formatTierName(tier as "starter" | "premium")} access until ${expiresLabel}`
+                  : `${formatTierName(tier as "starter" | "premium")} is active`;
+
+        const actionTitle = isFreeMode
+            ? "Upgrade to Premium"
+            : hasAccess
+              ? "Change plan"
+              : "Explore Starter Pack and Premium";
 
         return (
             <>
@@ -111,11 +209,7 @@ export default function SubscriptionSettingsSection({
                 <TouchableOpacity
                     activeOpacity={0.84}
                     accessibilityRole="button"
-                    accessibilityLabel={
-                        hasAccess
-                            ? "Change your Aurax Fit plan"
-                            : "Explore Aurax Fit Starter Pack and Premium"
-                    }
+                    accessibilityLabel={`${actionTitle} on Aurax Fit`}
                     style={styles.settingsAction}
                     onPress={() => setPlanPickerVisible(true)}
                 >
@@ -134,9 +228,7 @@ export default function SubscriptionSettingsSection({
                     </View>
                     <View style={styles.settingsActionCopy}>
                         <Text style={styles.settingsActionTitle}>
-                            {hasAccess
-                                ? "Change plan"
-                                : "Explore Starter Pack and Premium"}
+                            {actionTitle}
                         </Text>
                         <Text style={styles.settingsActionSubtitle}>
                             {statusText}
@@ -148,6 +240,45 @@ export default function SubscriptionSettingsSection({
                         color={colors.textSecondary}
                     />
                 </TouchableOpacity>
+
+                {paddleSubscription?.cancellable ? (
+                    <TouchableOpacity
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel your Aurax Fit subscription"
+                        accessibilityState={{ disabled: isCancelling }}
+                        disabled={isCancelling}
+                        style={styles.settingsAction}
+                        onPress={confirmCancelSubscription}
+                    >
+                        <View style={styles.settingsActionIcon}>
+                            {isCancelling ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color={colors.textSecondary}
+                                />
+                            ) : (
+                                <Ionicons
+                                    name="close-circle-outline"
+                                    size={22}
+                                    color={colors.textSecondary}
+                                />
+                            )}
+                        </View>
+                        <View style={styles.settingsActionCopy}>
+                            <Text style={styles.settingsActionTitle}>
+                                {isCancelling
+                                    ? "Cancelling..."
+                                    : "Cancel subscription"}
+                            </Text>
+                            <Text style={styles.settingsActionSubtitle}>
+                                {renewsLabel
+                                    ? `Stops future charges. You keep access until ${renewsLabel}.`
+                                    : "Stops future charges. You keep access until the current period ends."}
+                            </Text>
+                        </View>
+                    </TouchableOpacity>
+                ) : null}
 
                 <PaddleMembershipPicker
                     visible={isPlanPickerVisible}

@@ -13,6 +13,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getUserFriendlyApiErrorMessage } from "../../api/axios";
+import { TIER_COPY, TIER_HIGHLIGHTS } from "../../config/membershipBenefits";
+import {
+    buildPlanPriceDisplay,
+    type PlanPriceDisplay,
+} from "../../config/membershipPromo";
 import { usePaddleMembershipCheckout } from "../../hooks/usePaddleMembershipCheckout";
 import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { queryClient } from "../../lib/queryClient";
@@ -64,21 +69,6 @@ const statusCopy: Record<string, string> = {
 // actually do. Offline logging is universal for both tiers (useOfflineSync has
 // no tier gate), so it appears under Starter, not as a Premium differentiator.
 // Swaps with the tier toggle rather than listing both tiers at once.
-const TIER_HIGHLIGHTS: Record<RevenueCatTier, string[]> = {
-    starter: [
-        "Full app access, no locked screens",
-        "Track workouts, meals & steps",
-        "Offline logging, online or off",
-        "2 AI meal scans a day",
-    ],
-    premium: [
-        "Everything in Starter",
-        "10 AI meal scans a day",
-        "Extended progress history",
-        "Ad-free experience",
-    ],
-};
-
 export default function SubscriptionPaywallScreen() {
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const clearAuth = useAuthStore((state) => state.clearAuth);
@@ -134,6 +124,35 @@ export default function SubscriptionPaywallScreen() {
     const priceFor = isAndroid ? paddle.priceFor : iosPriceFor;
 
     const selectedPrice = priceFor(tier, period);
+
+    // Both platforms feed the same promo formatter so rounding and the "was"
+    // figure stay identical between the store sheet and Paddle checkout.
+    const priceDisplayFor = (
+        forTier: RevenueCatTier,
+        forPeriod: RevenueCatPeriod
+    ): PlanPriceDisplay | null => {
+        const months = forPeriod === "yearly" ? 12 : 1;
+
+        if (isAndroid) {
+            const plan = paddle.planFor(forTier, forPeriod);
+            return plan
+                ? buildPlanPriceDisplay(plan.priceMinor, plan.currency, months)
+                : null;
+        }
+
+        const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
+        const match = (currentOffering?.availablePackages ?? []).find(
+            (item) => item.identifier === identifier
+        );
+        if (!match) return null;
+
+        // RevenueCat reports price in major units; the formatter works in minor.
+        return buildPlanPriceDisplay(
+            Math.round(match.product.price * 100),
+            match.product.currencyCode,
+            months
+        );
+    };
 
     const refresh = async (attempts = 1, authoritative = false) => {
         if (!userId) return null;
@@ -265,7 +284,7 @@ export default function SubscriptionPaywallScreen() {
 
     const renderPlanCard = (cardPeriod: RevenueCatPeriod) => {
         const isSelected = period === cardPeriod;
-        const price = priceFor(tier, cardPeriod);
+        const display = priceDisplayFor(tier, cardPeriod);
         const isYearly = cardPeriod === "yearly";
 
         return (
@@ -277,20 +296,53 @@ export default function SubscriptionPaywallScreen() {
                 style={[styles.planCard, isSelected && styles.planCardSelected]}
                 onPress={() => setPeriod(cardPeriod)}
             >
-                {isYearly ? (
-                    <View style={styles.planBadge}>
-                        <Text style={styles.planBadgeText}>Best value</Text>
-                    </View>
-                ) : null}
                 <Text style={[styles.planName, isSelected && styles.planNameSelected]}>
                     {isYearly ? "Yearly" : "Monthly"}
                 </Text>
-                <Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>
-                    {price ?? "--"}
-                </Text>
-                <Text style={[styles.planNote, isSelected && styles.planNoteSelected]}>
-                    {isYearly ? "billed annually" : "billed every month"}
-                </Text>
+                {display ? (
+                    <>
+                        <View style={styles.planPriceRow}>
+                            {display.wasPerMonth ? (
+                                <Text style={styles.planWasPrice}>
+                                    {display.wasPerMonth}
+                                </Text>
+                            ) : null}
+                            <Text
+                                style={[
+                                    styles.planPrice,
+                                    isSelected && styles.planPriceSelected,
+                                ]}
+                            >
+                                {display.perMonth}
+                            </Text>
+                            <Text style={styles.planPriceUnit}>/ month</Text>
+                        </View>
+                        {display.badge ? (
+                            <View style={styles.promoBadge}>
+                                <Text style={styles.promoBadgeText}>
+                                    {display.badge}
+                                </Text>
+                            </View>
+                        ) : null}
+                        <Text
+                            style={[
+                                styles.planNote,
+                                isSelected && styles.planNoteSelected,
+                            ]}
+                        >
+                            {display.billingNote}
+                        </Text>
+                    </>
+                ) : (
+                    <Text
+                        style={[
+                            styles.planPrice,
+                            isSelected && styles.planPriceSelected,
+                        ]}
+                    >
+                        --
+                    </Text>
+                )}
             </TouchableOpacity>
         );
     };
@@ -332,6 +384,16 @@ export default function SubscriptionPaywallScreen() {
                         </TouchableOpacity>
                     ))}
                 </View>
+
+                {TIER_COPY[tier].badge ? (
+                    <View style={styles.tierBadge}>
+                        <Text style={styles.tierBadgeText}>
+                            {TIER_COPY[tier].badge}
+                        </Text>
+                    </View>
+                ) : null}
+                <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
+                <Text style={styles.tierTagline}>{TIER_COPY[tier].tagline}</Text>
 
                 <View style={styles.highlightList}>
                     {TIER_HIGHLIGHTS[tier].map((item) => (
