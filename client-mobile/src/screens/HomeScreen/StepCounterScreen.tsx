@@ -17,7 +17,6 @@ import { Svg, Circle, Defs, Line, LinearGradient, Path, Polyline, Stop, Text as 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/stepsStyles";
-import PermissionAlert from "../../components/PermissionAlert";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
@@ -33,6 +32,11 @@ import {
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import {
+    promptDevPermission,
+    useDevPermissionGranted,
+} from "../../store/devPermissionStore";
+import { isExpoGo } from "../../utils/runtimeEnvironment";
 import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
@@ -295,9 +299,8 @@ export default function StepCounterScreen() {
     const [historySource, setHistorySource] = useState<StepTrackingSource>("unavailable");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
-    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
     const [isRequestingStepAccess, setRequestingStepAccess] = useState(false);
-    const hasPromptedForStepAccess = useRef(false);
+    const devStepsAllowed = useDevPermissionGranted("steps");
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRangeLoading, setIsRangeLoading] = useState(false);
@@ -608,17 +611,10 @@ export default function StepCounterScreen() {
         };
     }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
 
-    useEffect(() => {
-        // Onboarding no longer asks for this, so prompt at the point of use.
-        // Once per visit: a decline must not re-open the alert on every render.
-        if (hasPromptedForStepAccess.current) return;
-        if (permissionGranted || healthConnectStatus === "unknown") return;
-        if (healthConnectStatus === "granted") return;
-
-        hasPromptedForStepAccess.current = true;
-        setPermissionAlertVisible(true);
-    }, [healthConnectStatus, permissionGranted]);
-
+    // No modal here. The status banner above the ring already explains why
+    // steps are missing and carries "Allow Health Connect Steps", so a dialog
+    // on top of it asked the same question twice and covered the screen the
+    // answer applies to.
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
 
@@ -799,7 +795,10 @@ export default function StepCounterScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {statusMessage && (
+                {/* devStepsAllowed is the Expo Go test override and is always
+                    false in a real build, so it can never hide a genuine
+                    permission problem from a user. */}
+                {statusMessage && !devStepsAllowed && (
                     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, padding: spacing.md, marginBottom: spacing.lg, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
                         <Ionicons name="information-circle" size={18} color={colors.accent} style={{ marginTop: 1 }} />
                         <View style={{ flex: 1 }}>
@@ -808,9 +807,28 @@ export default function StepCounterScreen() {
                             </Text>
                             {Platform.OS === "android" &&
                                 (healthConnectStatus === "denied" || healthConnectStatus === "unavailable") ? (                                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.xs }}>
-                                    <TouchableOpacity onPress={handleHealthConnectPermissionRequest} hitSlop={8}>
-                                        <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 }}>
-                                            Allow Health Connect Steps
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        disabled={isRequestingStepAccess}
+                                        hitSlop={8}
+                                        onPress={() => {
+                                            // Expo Go cannot open the real
+                                            // prompt, so the stand-in dialog
+                                            // takes its place here too.
+                                            if (isExpoGo) {
+                                                promptDevPermission("steps");
+                                                return;
+                                            }
+                                            setRequestingStepAccess(true);
+                                            void handleHealthConnectPermissionRequest().finally(
+                                                () => setRequestingStepAccess(false)
+                                            );
+                                        }}
+                                    >
+                                        <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12, opacity: isRequestingStepAccess ? 0.6 : 1 }}>
+                                            {isRequestingStepAccess
+                                                ? "Opening Health Connect..."
+                                                : "Allow Health Connect Steps"}
                                         </Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity onPress={openHealthConnectApp} hitSlop={8}>
@@ -960,23 +978,6 @@ export default function StepCounterScreen() {
                 onToday={handleJumpToToday}
                 onSelectDate={handleSelectCalendarDate}
                 selectLabel="Open steps for"
-            />
-            <PermissionAlert
-                visible={isPermissionAlertVisible}
-                icon="footsteps-outline"
-                title="Step tracking access"
-                message="Aurax Fit reads your step history so daily totals and goals stay accurate."
-                featureName="step tracking access"
-                confirmLabel="Allow steps"
-                isRequesting={isRequestingStepAccess}
-                onDismiss={() => setPermissionAlertVisible(false)}
-                onConfirm={() => {
-                    setRequestingStepAccess(true);
-                    void handleHealthConnectPermissionRequest().finally(() => {
-                        setRequestingStepAccess(false);
-                        setPermissionAlertVisible(false);
-                    });
-                }}
             />
         </SafeAreaView>
     );
