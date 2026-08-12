@@ -268,12 +268,30 @@ const getDefaultCancelUrl = () =>
 
 const getPaddleCheckoutUrl = () => process.env.PADDLE_CHECKOUT_URL?.trim();
 
+/**
+ * Paddle.js's own vocabulary for Environment.set() and anything reading an
+ * `environment` param off the URL: production/staging/sandbox/development/local.
+ * PADDLE_ENV is ours -- "live"/"sandbox" -- chosen to match Paddle's account
+ * settings and API key prefixes (pdl_live_/pdl_sdbx_), which use "live" too.
+ * The two vocabularies were never the same thing.
+ */
+const toPaddleSdkEnvironment = (env: typeof PADDLE_ENV) =>
+    env === "live" ? "production" : "sandbox";
+
 const withPaddleClientParams = (url: string, clientToken: string) => {
     const parsed = new URL(url);
+    const sdkEnvironment = toPaddleSdkEnvironment(PADDLE_ENV);
     parsed.searchParams.set("client_token", clientToken);
     parsed.searchParams.set("paddle_client_token", clientToken);
-    parsed.searchParams.set("paddle_env", PADDLE_ENV);
-    parsed.searchParams.set("environment", PADDLE_ENV);
+    // Bug this fixes: these used to carry the raw "live"/"sandbox" value.
+    // checkout.astro's own Paddle.Environment.set() call already translates it
+    // correctly, but Paddle's bundled ProfitWell retention script reads
+    // `environment` straight off the URL -- got "live", didn't recognize it
+    // ("Expected one of production, staging, sandbox, development, local"),
+    // and fell back to loading its script from an insecure -local domain that
+    // the browser then blocked as mixed content, breaking the checkout page.
+    parsed.searchParams.set("paddle_env", sdkEnvironment);
+    parsed.searchParams.set("environment", sdkEnvironment);
     return parsed.toString();
 };
 

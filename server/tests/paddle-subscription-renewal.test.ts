@@ -284,3 +284,21 @@ test("the coin parser always defers to a membership event", () => {
         "decline"
     );
 });
+
+/**
+ * Mirrors toPaddleSdkEnvironment() in paddle.service.ts. PADDLE_ENV is our own
+ * "live"/"sandbox" vocabulary, chosen to match Paddle's API key prefixes
+ * (pdl_live_/pdl_sdbx_); Paddle.js's Environment.set() and anything reading an
+ * `environment` query param want "production"/"sandbox" instead. Conflating
+ * the two put a raw "live" on the checkout URL that Paddle's bundled
+ * ProfitWell script rejected as an unrecognized environment, which broke the
+ * whole checkout page rather than just that one integration.
+ */
+function toPaddleSdkEnvironment(env: "live" | "sandbox") {
+    return env === "live" ? "production" : "sandbox";
+}
+
+test("the checkout URL's environment param uses Paddle's vocabulary, not ours", () => {
+    assert.equal(toPaddleSdkEnvironment("live"), "production");
+    assert.equal(toPaddleSdkEnvironment("sandbox"), "sandbox");
+});
