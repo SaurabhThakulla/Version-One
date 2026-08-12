@@ -293,6 +293,10 @@ export default function MainShell() {
         navigation.navigate("MealScanScreen", {});
     }, [navigation]);
 
+    const handleOpenDailyRanking = useCallback(() => {
+        navigation.navigate("RankingLeaderboard", { period: "daily" });
+    }, [navigation]);
+
     return (
         <View style={styles.container}>
             <SafeAreaView
@@ -347,6 +351,7 @@ export default function MainShell() {
                 onOpenSteps={handleOpenSteps}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
+                onOpenDailyRanking={handleOpenDailyRanking}
             />
 
         </View>

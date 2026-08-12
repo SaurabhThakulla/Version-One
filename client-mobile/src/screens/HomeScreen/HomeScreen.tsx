@@ -372,9 +372,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : 0;
     const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
     const stepGoalText = formatRoundedNumber(stepGoal);
-   const stepMetaText = todaySteps == null
-       ? "Open steps to sync"
-       : `${Math.round(stepPercent)}% of goal`;
+    const stepMetaText = todaySteps == null
+        ? "Open steps to sync"
+        : `${Math.round(stepPercent)}% of goal`;
     const hasMacroGoals = [
         nutrition?.proteinGoal ?? 0,
         nutrition?.carbsGoal ?? 0,
@@ -472,7 +472,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                     ? "Syncing your day"
                                     : calorieGoal > 0
                                         ? `${formattedCaloriesRemaining} kcal Left`
-                                        : "Set your calorie goal"}
+                                        : "Set your calorie"}
                             </Text>
                             <Text style={styles.heroSubtitle}>
                                 Blend training and meals into one clean streak.
@@ -801,7 +801,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                                             style={[
                                                                 styles.challengeCollectText,
                                                                 (!challenge.claimable || isClaiming) &&
-                                                                    styles.challengeCollectTextDisabled,
+                                                                styles.challengeCollectTextDisabled,
                                                             ]}
                                                             numberOfLines={1}
                                                         >
