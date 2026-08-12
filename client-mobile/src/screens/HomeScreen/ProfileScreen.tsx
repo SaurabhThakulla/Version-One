@@ -809,7 +809,7 @@ export function DetailChartCard({
                 : PAID_DETAIL_TIMEFRAME
         );
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
-    const [isCardCollapsed, setIsCardCollapsed] = useState(false);
+    const [isCardCollapsed, setIsCardCollapsed] = useState(true);
     const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
     const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
     const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
