@@ -102,6 +102,7 @@ export default function SubscriptionPaywallScreen() {
     const [code, setCode] = useState("");
     const [isRedeeming, setRedeeming] = useState(false);
     const [isChecking, setChecking] = useState(false);
+    const [isContinuingFree, setContinuingFree] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
     const isInitializing = isAndroid
@@ -256,20 +257,30 @@ export default function SubscriptionPaywallScreen() {
      *
      * Starter is free now (PAYWALL_ENABLED=false), so resolveSubscriptionAccess
      * answers "authorized" and the navigation gate lets the user through on its
-     * own -- this screen never has to decide that itself. If the paywall is ever
-     * switched back on the server simply says no, and this reports that rather
-     * than pretending. Also the "Check access" action the post-purchase message
-     * has always told people to tap, which did not exist until now.
+     * own -- this screen never has to decide that itself. Also the "Check
+     * access" action the post-purchase message has always told people to tap,
+     * which did not exist until now.
+     *
+     * Owns its own busy flag rather than going through refresh(): that helper
+     * sets isChecking, which feeds isBusy, which drives the spinner on the
+     * *payment* button -- so tapping this used to spin both buttons at once.
+     * Deliberately kept out of isBusy for the same reason; the button disables
+     * itself directly instead.
      */
     const continueFree = async () => {
-        if (!userId || isBusy) return;
+        if (!userId || isBusy || isContinuingFree) return;
         setMessage(null);
-
-        const nextAccess = await refresh(3, true);
-        if (!nextAccess?.authorized) {
-            setMessage(
-                "Your account does not have access yet. Choose a plan, or try again in a moment."
-            );
+        setContinuingFree(true);
+        try {
+            await refreshSubscriptionAccess(userId, {
+                attempts: 3,
+                authoritative: true,
+            });
+            // No failure message on purpose. With Starter free this always
+            // authorizes and the gate navigates away; if it ever does not, the
+            // paywall simply stays put, which is its own answer.
+        } finally {
+            setContinuingFree(false);
         }
     };
 
@@ -476,11 +487,11 @@ export default function SubscriptionPaywallScreen() {
                 <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel="Continue for free on the Starter Pack"
-                    disabled={isBusy}
+                    disabled={isBusy || isContinuingFree}
                     style={styles.linkButton}
                     onPress={() => void continueFree()}
                 >
-                    {isChecking ? (
+                    {isContinuingFree ? (
                         <ActivityIndicator color={colors.textSecondary} />
                     ) : (
                         <Text style={styles.footerLink}>
