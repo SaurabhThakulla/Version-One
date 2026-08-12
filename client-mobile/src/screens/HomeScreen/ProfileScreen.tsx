@@ -795,6 +795,7 @@ export function DetailChartCard({
     showOnlyExpandedMetricsWhenExpanded = false,
     hideDetailsButton = false,
 }: DetailChartCardProps) {
+    const insets = useSafeAreaInsets();
     const size = 300;
     const center = size / 2;
     const canExpandDetails = accessTier !== "free";
@@ -1334,7 +1335,7 @@ export function DetailChartCard({
             <SequencedBottomSheetModal
                 visible={isTimeframePickerOpen}
                 onClose={() => setIsTimeframePickerOpen(false)}
-                sheetStyle={styles.timeframeSheet}
+                sheetStyle={[styles.timeframeSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
             >
                 {() => (
                     <>
@@ -1423,6 +1424,7 @@ export function DetailChartCard({
                     </>
                 )}
             </SequencedBottomSheetModal>
+
         </View>
     );
 }
@@ -1463,6 +1465,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
+    const [isAuraTimeframePickerOpen, setIsAuraTimeframePickerOpen] = useState(false);
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
@@ -1922,47 +1925,38 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <View>
+                        <View style={{ flex: 1 }}>
                             <Text style={styles.chartTitle}>Aura Earned</Text>
-                            <Text style={styles.auraActivitySubtitle}>UTC activity history</Text>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                                <Text style={styles.chartSub}>
+                                    {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
+                                </Text>
+                                <Text style={{ color: colors.textSecondary, fontSize: 10 }}>
+                                    • UTC activity history
+                                </Text>
+                            </View>
                         </View>
-                        <Text style={styles.chartSub}>
-                            {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
-                        </Text>
-                    </View>
-
-                    <View style={styles.auraActivityTabs}>
-                        {AURA_ACTIVITY_RANGES.map((range) => {
-                            const isSelected = auraActivityRange === range.key;
-                            const isLocked = range.premium && isFreemiumUser;
-
-                            return (
-                                <TouchableOpacity
-                                    key={range.key}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`${range.label} Aura activity${isLocked ? ", premium" : ""}`}
-                                    activeOpacity={0.82}
-                                    style={[
-                                        styles.auraActivityTab,
-                                        isSelected && styles.auraActivityTabSelected,
-                                    ]}
-                                    onPress={() => handleAuraActivityRangePress(range)}
-                                >
-                                    {isLocked ? (
-                                        <Ionicons name="lock-closed" size={10} color={colors.warning} />
-                                    ) : null}
-                                    <Text
-                                        style={[
-                                            styles.auraActivityTabText,
-                                            isSelected && styles.auraActivityTabTextSelected,
-                                            isLocked && styles.auraActivityTabTextLocked,
-                                        ]}
-                                    >
-                                        {range.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.84}
+                            style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: colors.surface,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                paddingVertical: 6,
+                                paddingHorizontal: 12,
+                                borderRadius: 9999,
+                                gap: 6,
+                            }}
+                            onPress={() => setIsAuraTimeframePickerOpen(true)}
+                        >
+                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                                {AURA_ACTIVITY_RANGES.find(r => r.key === auraActivityRange)?.label ?? "Week"}
+                            </Text>
+                            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+                        </TouchableOpacity>
                     </View>
 
                     {selectedAuraActivity ? (
@@ -1998,6 +1992,72 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 />
             ) : null}
 
+            <SequencedBottomSheetModal
+                visible={isAuraTimeframePickerOpen}
+                onClose={() => setIsAuraTimeframePickerOpen(false)}
+                sheetStyle={[styles.timeframeSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
+            >
+                {() => (
+                    <>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
+                        <ScrollView
+                            style={styles.timeframeOptionsScroll}
+                            contentContainerStyle={styles.timeframeOptionsContent}
+                            showsVerticalScrollIndicator={false}
+                            bounces={false}
+                        >
+                        {AURA_ACTIVITY_RANGES.map((range) => {
+                            const isSelected = range.key === auraActivityRange;
+                            const isLocked = range.premium && isFreemiumUser;
+
+                            return (
+                                <TouchableOpacity
+                                    key={range.key}
+                                    accessibilityRole="button"
+                                    activeOpacity={0.82}
+                                    style={[
+                                        styles.timeframeOption,
+                                        isSelected && styles.timeframeOptionSelected,
+                                        isLocked && styles.premiumTimeframeOptionLocked,
+                                    ]}
+                                    onPress={() => {
+                                        setIsAuraTimeframePickerOpen(false);
+                                        handleAuraActivityRangePress(range);
+                                    }}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.timeframeOptionText,
+                                            isSelected && styles.timeframeOptionTextSelected,
+                                        ]}
+                                    >
+                                        {range.label}
+                                    </Text>
+                                    <View style={styles.premiumTimeframeOptionRight}>
+                                        {isLocked ? (
+                                            <View style={styles.premiumTimeframePill}>
+                                                <Ionicons
+                                                    name="lock-closed-outline"
+                                                    size={12}
+                                                    color={colors.warning}
+                                                />
+                                            </View>
+                                        ) : isSelected ? (
+                                            <Ionicons
+                                                name="checkmark-circle"
+                                                size={22}
+                                                color={colors.accent}
+                                            />
+                                        ) : null}
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                        </ScrollView>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }

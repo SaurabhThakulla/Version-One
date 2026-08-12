@@ -13,8 +13,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { format, getISOWeek, isSameDay } from "date-fns";
+import * as Device from "expo-device";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { Svg, Circle, Defs, Line, LinearGradient, Path, Polyline, Stop, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/stepsStyles";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
@@ -279,6 +283,7 @@ export default function StepCounterScreen() {
     const profileQuery = useProfileQuery();
     const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id ?? null);
+    const insets = useSafeAreaInsets();
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const watcherSessionRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
@@ -304,6 +309,7 @@ export default function StepCounterScreen() {
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRangeLoading, setIsRangeLoading] = useState(false);
+    const [isStepTimeframePickerOpen, setIsStepTimeframePickerOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const canUsePremiumRanges = isPremiumUser;
@@ -893,69 +899,34 @@ export default function StepCounterScreen() {
 
                 <View style={styles.walkingRecordsCard}>
                     <View style={styles.walkingRecordsHeader}>
-                        <View>
+                        <View style={{ flex: 1 }}>
                             <Text style={styles.walkingRecordsTitle}>Walking records</Text>
                             <Text style={styles.walkingRecordsSubtitle}>
                                 Steps graph with calories and distance
                             </Text>
                         </View>
-                        <View style={styles.walkingRecordsIcon}>
-                            <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
-                        </View>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.84}
+                            style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: colors.surface,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                paddingVertical: 6,
+                                paddingHorizontal: 12,
+                                borderRadius: 9999,
+                                gap: 6,
+                            }}
+                            onPress={() => setIsStepTimeframePickerOpen(true)}
+                        >
+                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                                {getStepRangeOption(selectedRangeKey).label}
+                            </Text>
+                            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+                        </TouchableOpacity>
                     </View>
-
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.rangeTabs}
-                    >
-                        {STEP_RANGE_OPTIONS.map((range) => {
-                            const isActive = range.key === selectedRangeKey;
-                            const isLocked = !canUseStepRange(
-                                range,
-                                canUseStarterRanges,
-                                canUsePremiumRanges
-                            );
-
-                            return (
-                                <TouchableOpacity
-                                    key={range.key}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={
-                                        isLocked
-                                            ? `${range.label}, ${range.minimumTier} plan required`
-                                            : range.label
-                                    }
-                                    activeOpacity={0.78}
-                                    style={[
-                                        styles.rangeTab,
-                                        isActive && styles.rangeTabActive,
-                                        isLocked && styles.rangeTabLocked,
-                                    ]}
-                                    onPress={() => handleRangePress(range)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.rangeTabText,
-                                            isActive && styles.rangeTabTextActive,
-                                        ]}
-                                    >
-                                        {range.label}
-                                    </Text>
-                                    {isLocked ? (
-                                        <View style={styles.rangePremiumPill}>
-                                            <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>
-                                                {range.minimumTier === "starter"
-                                                    ? "Starter"
-                                                    : "Premium"}
-                                            </Text>
-                                        </View>
-                                    ) : null}
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </ScrollView>
 
                     <WalkingRecordGraph
                         records={chartRecords}
@@ -979,6 +950,83 @@ export default function StepCounterScreen() {
                 onSelectDate={handleSelectCalendarDate}
                 selectLabel="Open steps for"
             />
+            <SequencedBottomSheetModal
+                visible={isStepTimeframePickerOpen}
+                onClose={() => setIsStepTimeframePickerOpen(false)}
+                sheetStyle={{
+                    padding: 24,
+                    paddingTop: 12,
+                    paddingBottom: Math.max(insets.bottom + 24, 24),
+                    alignItems: "center",
+                }}
+            >
+                {() => (
+                    <>
+                        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 20 }} />
+                        <Text style={{ fontFamily: fonts.heading, fontSize: 18, color: colors.text, marginBottom: 16 }}>Select timeframe</Text>
+                        <ScrollView
+                            style={{ width: "100%", maxHeight: 300 }}
+                            contentContainerStyle={{ gap: 8 }}
+                            showsVerticalScrollIndicator={false}
+                            bounces={false}
+                        >
+                            {STEP_RANGE_OPTIONS.map((range) => {
+                                const isSelected = range.key === selectedRangeKey;
+                                const isLocked = !canUseStepRange(
+                                    range,
+                                    canUseStarterRanges,
+                                    canUsePremiumRanges
+                                );
+
+                                return (
+                                    <TouchableOpacity
+                                        key={range.key}
+                                        accessibilityRole="button"
+                                        activeOpacity={0.82}
+                                        style={[
+                                            {
+                                                flexDirection: "row",
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                padding: 16,
+                                                borderRadius: radii.large,
+                                                backgroundColor: colors.surface,
+                                            },
+                                            isSelected && { backgroundColor: `${colors.accent}15` },
+                                            isLocked && { opacity: 0.6 },
+                                        ]}
+                                        onPress={() => {
+                                            setIsStepTimeframePickerOpen(false);
+                                            handleRangePress(range);
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                { fontSize: 16, color: colors.textSecondary, fontWeight: "500" },
+                                                isSelected && { color: colors.accent, fontWeight: "700" },
+                                            ]}
+                                        >
+                                            {range.label}
+                                        </Text>
+                                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                                            {isLocked ? (
+                                                <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: `${colors.warning}20`, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9999, gap: 4 }}>
+                                                    <Ionicons name="lock-closed-outline" size={12} color={colors.warning} />
+                                                    <Text style={{ fontSize: 11, color: colors.warning, fontWeight: "700", textTransform: "uppercase" }}>
+                                                        {range.minimumTier === "starter" ? "Starter" : "Premium"}
+                                                    </Text>
+                                                </View>
+                                            ) : isSelected ? (
+                                                <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
+                                            ) : null}
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
