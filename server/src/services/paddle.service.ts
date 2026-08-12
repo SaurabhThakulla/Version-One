@@ -1,10 +1,11 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { membershipOrders, membershipPlans, paddleCoinOrders } from "../db/schema.js";
 import { getLivePaddlePrices } from "./paddle-catalog.service.js";
+import { sanitizePaddleApiKey } from "./paddle-credentials.utils.js";
 import {
     getMembershipFallbackPriceEnvName,
     resolveMembershipPriceId,
@@ -125,16 +126,11 @@ let cachedPaddleClientToken:
     | undefined;
 
 const normalizePaddleApiKey = (value: string | undefined) => {
-    let normalized = value?.trim() ?? "";
+    // Cleanup is shared with paddle-catalog.service.ts so a key that works for
+    // checkout cannot silently fail for pricing; only the validation below is
+    // specific to this path.
+    const normalized = sanitizePaddleApiKey(value);
     if (!normalized) return "";
-
-    normalized = normalized
-        .replace(/^PADDLE_API_KEY\s*=\s*/i, "")
-        .replace(/^Authorization\s*:\s*/i, "")
-        .replace(/^Bearer\s+/i, "")
-        .trim()
-        .replace(/^["'`]+|["'`]+$/g, "")
-        .trim();
 
     if (/^pdl_ntfset_/i.test(normalized)) {
         throw new PaddleServiceError(
@@ -545,6 +541,11 @@ export const validatePaddlePriceIdsOnStartup = async () => {
               source: getCoinPackPriceEnvName(pack.id),
           }))
         : [];
+    // Coin-priced plans (the 3-Day pass) are bought with the wallet and never
+    // open a Paddle checkout, so they have no price id to validate. Including
+    // them meant a "Paddle price id is missing" warning on every single boot
+    // for a plan that is working exactly as intended -- which is how a warning
+    // meant to catch real misconfiguration becomes noise people scroll past.
     const activePlans = await db
         .select({
             id: membershipPlans.id,
@@ -555,7 +556,12 @@ export const validatePaddlePriceIdsOnStartup = async () => {
             paddlePriceId: membershipPlans.paddlePriceId,
         })
         .from(membershipPlans)
-        .where(eq(membershipPlans.active, true));
+        .where(
+            and(
+                eq(membershipPlans.active, true),
+                sql`${membershipPlans.currency} <> 'COIN'`
+            )
+        );
 
     const membershipTargets: PaddlePriceValidationTarget[] = activePlans.map((plan) => ({
         kind: "membership",
@@ -1261,6 +1267,25 @@ export const parsePaddleCoinPackPayment = async (
         .from(paddleCoinOrders)
         .where(eq(paddleCoinOrders.providerTransactionId, providerTransactionId))
         .limit(1);
+
+    // Nothing ties this transaction to a coin purchase: no order row from a
+    // checkout this app opened, and no coin metadata on the event itself.
+    //
+    // Declining is the point. This parser runs FIRST in handlePaddleWebhook, so
+    // throwing here ends the request before parsePaddleMembershipPayment ever
+    // sees it -- which would 422 a renewal whose custom_data did not carry
+    // over, and 422 every transaction that did not originate in this app
+    // (dashboard-created invoices, adjustments), leaving Paddle retrying a
+    // webhook nothing could ever accept. Returning null hands it to the
+    // membership parser, and failing that to the handler's "ignored" branch.
+    //
+    // Deliberately not gated on isCoinPackCheckoutEnabled(): a coin order that
+    // was already in flight when coin sales were switched off must still
+    // credit, and the order lookup above is what decides that.
+    const hasCoinMetadata = typeof customData.coinPackId === "string";
+    if (!order && !hasCoinMetadata) {
+        return null;
+    }
 
     return buildCoinPackPaymentFromTransaction(
         providerTransactionId,

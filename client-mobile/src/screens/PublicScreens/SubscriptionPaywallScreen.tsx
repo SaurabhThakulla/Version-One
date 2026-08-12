@@ -211,7 +211,7 @@ export default function SubscriptionPaywallScreen() {
             const nextAccess = await refresh(5, true);
             if (!nextAccess?.authorized) {
                 setMessage(
-                    "The store confirmed your purchase. Access is still syncing; tap Check access in a moment."
+                    "The store confirmed your purchase. Access is still syncing; tap Continue in a moment."
                 );
             }
         } catch (error) {
@@ -247,6 +247,28 @@ export default function SubscriptionPaywallScreen() {
                 error instanceof Error
                     ? error.message
                     : "Purchases could not be restored."
+            );
+        }
+    };
+
+    /**
+     * Re-asks the server for access instead of granting anything locally.
+     *
+     * Starter is free now (PAYWALL_ENABLED=false), so resolveSubscriptionAccess
+     * answers "authorized" and the navigation gate lets the user through on its
+     * own -- this screen never has to decide that itself. If the paywall is ever
+     * switched back on the server simply says no, and this reports that rather
+     * than pretending. Also the "Check access" action the post-purchase message
+     * has always told people to tap, which did not exist until now.
+     */
+    const continueFree = async () => {
+        if (!userId || isBusy) return;
+        setMessage(null);
+
+        const nextAccess = await refresh(3, true);
+        if (!nextAccess?.authorized) {
+            setMessage(
+                "Your account does not have access yet. Choose a plan, or try again in a moment."
             );
         }
     };
@@ -447,6 +469,22 @@ export default function SubscriptionPaywallScreen() {
                     ) : (
                         <Text style={styles.primaryText}>
                             {isAndroid ? ANDROID_CTA_LABEL : TRIAL_CTA_LABEL}
+                        </Text>
+                    )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Continue for free on the Starter Pack"
+                    disabled={isBusy}
+                    style={styles.linkButton}
+                    onPress={() => void continueFree()}
+                >
+                    {isChecking ? (
+                        <ActivityIndicator color={colors.textSecondary} />
+                    ) : (
+                        <Text style={styles.footerLink}>
+                            Continue for free with Starter
                         </Text>
                     )}
                 </TouchableOpacity>

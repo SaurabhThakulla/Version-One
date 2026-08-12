@@ -292,13 +292,20 @@ export default function PaddleMembershipPicker({
                         )}
                     </TouchableOpacity>
 
+                    {/* "Cancel" read as "abandon this", which is wrong now that
+                        declining leaves you on a tier you actually keep. Naming
+                        the outcome makes staying on Starter a real choice
+                        rather than a dead end. */}
                     <TouchableOpacity
                         accessibilityRole="button"
+                        accessibilityLabel="Continue for free on the Starter Pack"
                         disabled={isBusy}
                         style={styles.linkButton}
                         onPress={onClose}
                     >
-                        <Text style={styles.footerLink}>Cancel</Text>
+                        <Text style={styles.footerLink}>
+                            Continue for free with Starter
+                        </Text>
                     </TouchableOpacity>
                 </ScrollView>
             </View>

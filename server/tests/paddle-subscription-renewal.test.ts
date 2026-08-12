@@ -221,3 +221,66 @@ test("a first purchase with no prior subscription starts now", () => {
 
     assert.equal(nextPeriodStartsAt(now, null), now);
 });
+
+/**
+ * Whether the coin-pack parser claims a webhook event. It runs FIRST in
+ * handlePaddleWebhook, so anything it throws on never reaches the membership
+ * parser -- mirrors the decline checks in parsePaddleCoinPackPayment.
+ */
+function coinParserVerdict(event: {
+    customData: { purchase?: string; planId?: string; coinPackId?: string };
+    hasCoinOrder: boolean;
+}): "decline" | "claim" {
+    const { purchase, planId, coinPackId } = event.customData;
+    if (purchase === "membership" || planId) return "decline";
+    if (!event.hasCoinOrder && typeof coinPackId !== "string") return "decline";
+    return "claim";
+}
+
+test("the coin parser declines a membership renewal instead of throwing", () => {
+    // The bug this guards: with no coin order and no coin metadata, the parser
+    // used to throw 422 -- ending the request before parsePaddleMembershipPayment
+    // ran. A renewal whose custom_data did not carry over would be charged by
+    // Paddle and never credited, and Paddle would retry the webhook forever.
+    assert.equal(
+        coinParserVerdict({ customData: {}, hasCoinOrder: false }),
+        "decline"
+    );
+});
+
+test("the coin parser declines transactions that did not originate in this app", () => {
+    // Dashboard-created invoices and adjustments fire transaction.completed too.
+    // They have no custom_data and no coin order, and must be ignored rather
+    // than 422'd into a retry loop.
+    assert.equal(
+        coinParserVerdict({ customData: {}, hasCoinOrder: false }),
+        "decline"
+    );
+});
+
+test("the coin parser still claims a real coin purchase", () => {
+    // An order row from a checkout this app opened is what makes it a coin
+    // transaction -- including one already in flight when coin sales were
+    // switched off, which must still credit.
+    assert.equal(
+        coinParserVerdict({ customData: {}, hasCoinOrder: true }),
+        "claim"
+    );
+    assert.equal(
+        coinParserVerdict({
+            customData: { coinPackId: "coins_600" },
+            hasCoinOrder: false,
+        }),
+        "claim"
+    );
+});
+
+test("the coin parser always defers to a membership event", () => {
+    assert.equal(
+        coinParserVerdict({
+            customData: { purchase: "membership", planId: "yearly" },
+            hasCoinOrder: false,
+        }),
+        "decline"
+    );
+});

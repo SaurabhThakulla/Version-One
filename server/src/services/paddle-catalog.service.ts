@@ -13,6 +13,8 @@
  * pick the currency; without it Paddle falls back to each price's base currency.
  */
 
+import { sanitizePaddleApiKey } from "./paddle-credentials.utils.js";
+
 const PADDLE_ENV = process.env.PADDLE_ENV === "live" ? "live" : "sandbox";
 const PADDLE_API_BASE =
     PADDLE_ENV === "live"
@@ -82,7 +84,15 @@ type PricingPreviewPayload = {
     error?: { detail?: string; message?: string };
 };
 
-const getPaddleApiKey = () => process.env.PADDLE_API_KEY?.trim() || "";
+/**
+ * Same cleanup checkout applies, so a key pasted with quotes or a `Bearer `
+ * prefix cannot work for checkout while silently failing here -- pricing
+ * degrades to the stored fallback without an error, so that mismatch would go
+ * unnoticed. Validation (right prefix for the environment, not a webhook
+ * secret) is deliberately left to paddle.service, which fails loudly; pricing
+ * must not throw.
+ */
+const getPaddleApiKey = () => sanitizePaddleApiKey(process.env.PADDLE_API_KEY);
 
 /**
  * One request covers every price id, so a paywall render costs a single call
