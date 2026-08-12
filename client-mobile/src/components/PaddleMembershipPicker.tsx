@@ -23,19 +23,23 @@ type PaddleMembershipPickerProps = {
     onMessage: (message: string) => void;
 };
 
+// Starter is never purchased here -- it's the free tier every account gets
+// automatically (see PAYWALL_ENABLED on the server). Premium is the only
+// thing Paddle sells, so this picker has no tier to choose, only a period.
+const tier: RevenueCatTier = "premium";
+
 /**
  * Android's "change plan" surface from Settings. SubscriptionPaywallScreen
  * only mounts before a user is authorized (see AppNavigator's access gate),
  * so an already-subscribed or upgrading user needs this reachable from
- * Settings instead -- it reuses the same tier/period picker shape, sourced
- * from usePaddleMembershipCheckout instead of RevenueCat.
+ * Settings instead -- it reuses the same period picker shape, sourced from
+ * usePaddleMembershipCheckout instead of RevenueCat.
  */
 export default function PaddleMembershipPicker({
     visible,
     onClose,
     onMessage,
 }: PaddleMembershipPickerProps) {
-    const [tier, setTier] = useState<RevenueCatTier>("premium");
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
     const {
         planFor,
@@ -123,9 +127,10 @@ export default function PaddleMembershipPicker({
                     contentContainerStyle={{ padding: 24 }}
                     showsVerticalScrollIndicator={false}
                 >
-                    <Text style={styles.title}>Choose your plan</Text>
+                    <Text style={styles.title}>Upgrade to Premium</Text>
                     <Text style={styles.subtitle}>
-                        Paid through Paddle. Access unlocks right after
+                        Starter is already included on your account, free.
+                        Paid through Paddle -- access unlocks right after
                         payment.
                     </Text>
 
@@ -152,39 +157,6 @@ export default function PaddleMembershipPicker({
                             </TouchableOpacity>
                         </View>
                     ) : null}
-
-                    <View style={styles.tierToggle} accessibilityRole="tablist">
-                        {(["starter", "premium"] as RevenueCatTier[]).map(
-                            (option) => (
-                                <TouchableOpacity
-                                    key={option}
-                                    accessibilityRole="tab"
-                                    accessibilityState={{
-                                        selected: tier === option,
-                                    }}
-                                    activeOpacity={0.88}
-                                    style={[
-                                        styles.tierOption,
-                                        tier === option &&
-                                            styles.tierOptionSelected,
-                                    ]}
-                                    onPress={() => setTier(option)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.tierOptionText,
-                                            tier === option &&
-                                                styles.tierOptionTextSelected,
-                                        ]}
-                                    >
-                                        {option === "starter"
-                                            ? "Starter"
-                                            : "Premium"}
-                                    </Text>
-                                </TouchableOpacity>
-                            )
-                        )}
-                    </View>
 
                     {TIER_COPY[tier].badge ? (
                         <View style={styles.tierBadge}>

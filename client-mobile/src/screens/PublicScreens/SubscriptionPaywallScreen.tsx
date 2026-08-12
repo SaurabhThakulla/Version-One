@@ -63,12 +63,18 @@ const statusCopy: Record<string, string> = {
         "Your previous subscription reached its expiry date. Choose a plan to continue.",
 };
 
-// Every line here is a real, enforced difference (meal-scan.service.ts's daily
-// limit, ProfileScreen's premium-only extended history range, and the Home
-// banner ad gating) so the paywall never promises something the app does not
-// actually do. Offline logging is universal for both tiers (useOfflineSync has
-// no tier gate), so it appears under Starter, not as a Premium differentiator.
-// Swaps with the tier toggle rather than listing both tiers at once.
+// Starter is never purchased here -- it's the free tier every account gets
+// automatically (see PAYWALL_ENABLED on the server), and with the paywall
+// permanently off this screen's "paywall" navigation gate essentially never
+// fires for a normal signed-in user any more (resolveSubscriptionAccess always
+// returns authorized: true, either from a real grant or from free_mode). Kept
+// working rather than deleted, since it's still reachable if the paywall is
+// ever switched back on. Premium is the only tier offered here.
+//
+// Every benefit line below is a real, enforced difference (meal-scan.service.ts's
+// daily limit, ProfileScreen's premium-only extended history range, and the
+// Home banner ad gating) so this never promises something the app does not
+// actually do.
 export default function SubscriptionPaywallScreen() {
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const clearAuth = useAuthStore((state) => state.clearAuth);
@@ -90,7 +96,7 @@ export default function SubscriptionPaywallScreen() {
     } = useRevenueCat();
     const paddle = usePaddleMembershipCheckout();
 
-    const [tier, setTier] = useState<RevenueCatTier>("premium");
+    const tier: RevenueCatTier = "premium";
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
     const [isCodeVisible, setCodeVisible] = useState(false);
     const [code, setCode] = useState("");
@@ -378,31 +384,6 @@ export default function SubscriptionPaywallScreen() {
                 <Text style={styles.subtitle}>
                     {lifecycleMessage ?? "Unlock the full Aurax Fit experience."}
                 </Text>
-
-                <View style={styles.tierToggle} accessibilityRole="tablist">
-                    {(["starter", "premium"] as RevenueCatTier[]).map((option) => (
-                        <TouchableOpacity
-                            key={option}
-                            accessibilityRole="tab"
-                            accessibilityState={{ selected: tier === option }}
-                            activeOpacity={0.88}
-                            style={[
-                                styles.tierOption,
-                                tier === option && styles.tierOptionSelected,
-                            ]}
-                            onPress={() => setTier(option)}
-                        >
-                            <Text
-                                style={[
-                                    styles.tierOptionText,
-                                    tier === option && styles.tierOptionTextSelected,
-                                ]}
-                            >
-                                {option === "starter" ? "Starter" : "Premium"}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
 
                 {TIER_COPY[tier].badge ? (
                     <View style={styles.tierBadge}>

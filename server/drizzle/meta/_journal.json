@@ -540,6 +540,20 @@
       "when": 1786471387824,
       "tag": "0076_paddle_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1786471787824,
+      "tag": "0077_starter_always_free",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1786472187824,
+      "tag": "0078_retire_weekly_membership",
+      "breakpoints": true
     }
   ]
 }

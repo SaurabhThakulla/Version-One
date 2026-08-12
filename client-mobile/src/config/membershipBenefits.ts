@@ -25,13 +25,13 @@ export type TierCopy = {
 export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
     starter: {
         name: "Starter Pack",
-        tagline: "Everything you need to get started",
+        tagline: "Included free with every account",
         highlights: [
             "Full app access, no locked screens",
             "Track workouts, meals & steps",
             "Offline logging, online or off",
-            "Limited text food logs",
-            "Limited AI meal scans",
+            "2 text food logs per day",
+            "1 AI meal scan per day",
         ],
     },
     premium: {
@@ -40,8 +40,8 @@ export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
         badge: "MOST POPULAR",
         highlights: [
             "Everything in Starter",
-            "Extended text food logs",
-            "Extended AI meal scans",
+            "5 text food logs per day",
+            "5 AI meal scans per day",
             "Extended progress history",
             "Ad-free experience",
         ],
