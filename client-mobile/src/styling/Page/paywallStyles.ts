@@ -5,6 +5,7 @@ export const styles = createThemedStyles((colors) => ({
     content: {
         flexGrow: 1,
         paddingHorizontal: spacing.xl,
+        paddingTop: spacing.lg,
         paddingBottom: spacing.xxxl,
         alignItems: "stretch",
     },

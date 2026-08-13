@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getUserFriendlyApiErrorMessage } from "../api/axios";
 import { TIER_COPY, TIER_HIGHLIGHTS } from "../config/membershipBenefits";
@@ -120,11 +121,11 @@ export default function PaddleMembershipPicker({
             navigationBarTranslucent
             onRequestClose={() => (isBusy ? null : onClose())}
         >
-            <View style={styles.safe}>
+            <SafeAreaView style={styles.safe}>
                 {/* Scrolls because the benefit list makes the sheet taller than
                     a short screen can hold. */}
                 <ScrollView
-                    contentContainerStyle={{ padding: 24 }}
+                    contentContainerStyle={[styles.content, { padding: 24, paddingTop: 24 }]}
                     showsVerticalScrollIndicator={false}
                 >
                     <Text style={styles.title}>Upgrade to Premium</Text>
@@ -308,7 +309,7 @@ export default function PaddleMembershipPicker({
                         </Text>
                     </TouchableOpacity>
                 </ScrollView>
-            </View>
+            </SafeAreaView>
         </Modal>
     );
 }
