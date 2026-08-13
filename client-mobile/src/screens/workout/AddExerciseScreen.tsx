@@ -550,12 +550,21 @@ export default function AddExerciseScreen() {
                                     onPress={() => toggleExercise(item)}
                                     disabled={isExisting || isAdding}
                                 >
-                                    <View style={styles.exerciseIcon}>
-                                        <Ionicons
-                                            name={isSelected ? "checkmark" : "barbell-outline"}
-                                            size={18}
-                                            color={isSelected ? colors.onAccent : colors.accent}
-                                        />
+                                    <View style={[styles.exerciseIcon, item.workoutGif ? { backgroundColor: 'transparent' } : null]}>
+                                        {item.workoutGif ? (
+                                            <ExpoImage
+                                                source={{ uri: item.workoutGif, isAnimated: true }}
+                                                style={{ width: "100%", height: "100%", borderRadius: 10 }}
+                                                contentFit="cover"
+                                                cachePolicy="memory-disk"
+                                            />
+                                        ) : (
+                                            <Ionicons
+                                                name={isSelected ? "checkmark" : "barbell-outline"}
+                                                size={18}
+                                                color={isSelected ? colors.onAccent : colors.accent}
+                                            />
+                                        )}
                                     </View>
 
                                     <View style={styles.exerciseCopy}>

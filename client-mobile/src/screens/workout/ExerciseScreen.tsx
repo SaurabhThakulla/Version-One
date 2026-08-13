@@ -1466,13 +1466,25 @@ export default function WorkoutLogScreen() {
                         </View>
                     )}
 
-                    {split?.exercises.map((exercise) => (
-                        <View key={exercise.id} style={styles.exerciseCard}>
-                            <View style={styles.exerciseTopRow}>
-                                <View style={styles.exerciseAvatar}>
-                                    <Text style={styles.exerciseAvatarText}>W</Text>
-                                </View>
-                                <View style={{ flex: 1 }}>
+                    {split?.exercises.map((exercise) => {
+                        const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
+                        
+                        return (
+                            <View key={exercise.id} style={styles.exerciseCard}>
+                                <View style={styles.exerciseTopRow}>
+                                    <View style={[styles.exerciseAvatar, catalogEx?.workoutGif ? { backgroundColor: 'transparent' } : null]}>
+                                        {catalogEx?.workoutGif ? (
+                                            <ExpoImage
+                                                source={{ uri: catalogEx.workoutGif, isAnimated: true }}
+                                                style={{ width: "100%", height: "100%", borderRadius: 28 }}
+                                                contentFit="cover"
+                                                cachePolicy="memory-disk"
+                                            />
+                                        ) : (
+                                            <Text style={styles.exerciseAvatarText}>{exercise.title.charAt(0).toUpperCase()}</Text>
+                                        )}
+                                    </View>
+                                    <View style={{ flex: 1 }}>
                                     <Text style={styles.addExerciseTitle}>{exercise.title}</Text>
                                     <Text style={styles.addExercisepara}>
                                         {exercise.sets.length > 0
@@ -1716,7 +1728,8 @@ export default function WorkoutLogScreen() {
                                 </TouchableOpacity>
                             )}
                         </View>
-                    ))}
+                        );
+                    })}
 
                 </ScrollView>
             )}
