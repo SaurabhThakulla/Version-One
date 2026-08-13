@@ -473,16 +473,6 @@ export default function SubscriptionPaywallScreen() {
 
     return (
         <SafeAreaView style={styles.safe}>
-            {navigation.canGoBack() ? (
-                <TouchableOpacity
-                    style={styles.dismissButton}
-                    accessibilityRole="button"
-                    accessibilityLabel="Close paywall"
-                    onPress={() => navigation.goBack()}
-                >
-                    <Ionicons name="close" size={20} color={colors.text} />
-                </TouchableOpacity>
-            ) : null}
             <KeyboardAvoidingView
                 style={{ flex: 1 }}
                 behavior={Platform.OS === "ios" ? "padding" : undefined}

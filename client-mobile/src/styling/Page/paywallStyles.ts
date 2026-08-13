@@ -2,18 +2,6 @@ import { createThemedStyles, fonts, radii, spacing, type } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
     safe: { flex: 1, backgroundColor: colors.background },
-    dismissButton: {
-        position: "absolute",
-        top: spacing.md,
-        right: spacing.md,
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.surface,
-        zIndex: 10,
-    },
     content: {
         flexGrow: 1,
         paddingHorizontal: spacing.xl,
