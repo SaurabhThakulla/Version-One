@@ -12,6 +12,7 @@ import {
     AppState,
     Platform,
     Vibration,
+    Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,7 +24,9 @@ import {
 } from "expo-notifications/build/NotificationChannelManager.types";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
-import { deleteWorkoutSplit, TEMPORARY_WORKOUT_DESCRIPTION, type CompletedWorkoutSession, WorkoutSplit } from "../../api/workout";
+import { Image as ExpoImage, type ImageSource } from "expo-image";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
+import { deleteWorkoutSplit, TEMPORARY_WORKOUT_DESCRIPTION, type CompletedWorkoutSession, WorkoutSplit, WorkoutCatalogExercise } from "../../api/workout";
 import { useAuthStore } from "../../store/authStore";
 import {
     ActiveWorkoutSetDraft,
@@ -34,6 +37,7 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import {
     useWorkoutHistoryQuery,
     useWorkoutSplitQuery,
+    useWorkoutCatalogQuery,
 } from "../../hooks/queries/useWorkoutQuery";
 import {
     useCreateWorkoutSetMutation,
@@ -48,6 +52,8 @@ import {
 import { getLocalDateKey } from "../../utils/date";
 import { queryClient } from "../../lib/queryClient";
 import { queryKeys } from "../../hooks/queries/queryKeys";
+
+const logo = require("../../../assets/logo.png");
 
 type RouteParams = {
     splitId: string;
@@ -93,6 +99,60 @@ function parseTimerPart(value: string) {
     return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
 
+type ExerciseInstruction = {
+    overview: string;
+    steps: string[];
+};
+
+type ExerciseDemoState = "idle" | "loading" | "success" | "unavailable" | "error";
+
+const getExerciseDemoErrorState = (message: string): ExerciseDemoState => {
+    if (/\b404\b|not available|not found/i.test(message)) {
+        return "unavailable";
+    }
+    return "error";
+};
+
+const getExerciseDemoMessage = (state: ExerciseDemoState) => {
+    if (state === "unavailable") {
+        return "Demonstration is not available for this exercise.";
+    }
+    return "Could not load the exercise demonstration.";
+};
+
+function formatSlug(slug: string | null) {
+    if (!slug) {
+        return "";
+    }
+    return slug
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+}
+
+function getExerciseInstruction(exercise: WorkoutCatalogExercise): ExerciseInstruction {
+    const instructions = Array.isArray(exercise.instructions)
+        ? exercise.instructions.map((step) => typeof step === 'string' ? step.trim() : "").filter(Boolean)
+        : [];
+    return {
+        overview: exercise.description?.trim() ?? "",
+        steps: instructions,
+    };
+}
+
+function getPrimaryTarget(exercise: WorkoutCatalogExercise) {
+    const primaryTarget = exercise.targets.reduce<WorkoutCatalogExercise["targets"][number] | null>(
+        (bestTarget, target) => {
+            if (!bestTarget || target.percentage > bestTarget.percentage) {
+                return target;
+            }
+            return bestTarget;
+        },
+        null
+    );
+    return primaryTarget?.muscleGroup.name.trim() || "Unassigned";
+}
+
 function getDefaultSetDraft(set: WorkoutSplit["exercises"][number]["sets"][number]): SetDraft {
     return {
         previousReps: String(set.reps),
@@ -133,6 +193,7 @@ export default function WorkoutLogScreen() {
     const params = route.params as RouteParams;
     const isReadOnly = params.mode === "view";
     const token = useAuthStore((state) => state.accessToken);
+    const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
     const userId = useAuthStore(function getUserId(state) {
         return state.user?.id;
     });
@@ -171,6 +232,37 @@ export default function WorkoutLogScreen() {
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
     const [exerciseMenuTarget, setExerciseMenuTarget] = useState<WorkoutSplit["exercises"][number] | null>(null);
+    
+    const [detailExercise, setDetailExercise] = useState<WorkoutCatalogExercise | null>(null);
+    const [demoState, setDemoState] = useState<ExerciseDemoState>("idle");
+    const [demoSource, setDemoSource] = useState<ImageSource | null>(null);
+
+    const openExerciseDescription = useCallback((exerciseCatalogId: string | null) => {
+        if (!exerciseCatalogId) return;
+        const catalogExercises = catalogQuery.data?.exercises ?? [];
+        const exercise = catalogExercises.find(e => e.id === exerciseCatalogId);
+        if (!exercise) return;
+        
+        if (exercise.workoutGif) {
+            setDemoSource({ uri: exercise.workoutGif, isAnimated: true });
+            setDemoState("loading");
+        } else {
+            setDemoSource(null);
+            setDemoState("unavailable");
+        }
+        setDetailExercise(exercise);
+    }, [catalogQuery.data?.exercises]);
+
+    const cancelExerciseDemo = useCallback(() => {
+        setDemoSource(null);
+        setDemoState("idle");
+    }, []);
+
+    const closeExerciseDescription = useCallback(() => {
+        cancelExerciseDemo();
+        setDetailExercise(null);
+    }, [cancelExerciseDemo]);
+
     const loading = !split && (splitQuery.isLoading || (isReadOnly && historyQuery.isLoading));
     const activeDraftMatchesScreen = Boolean(
         !isReadOnly &&
@@ -1248,6 +1340,11 @@ export default function WorkoutLogScreen() {
         }
     };
 
+    const detailInstruction = detailExercise ? getExerciseInstruction(detailExercise) : null;
+    const detailTargets = detailExercise
+        ? [...detailExercise.targets].sort((left, right) => right.percentage - left.percentage)
+        : [];
+
     return (
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
@@ -1383,19 +1480,27 @@ export default function WorkoutLogScreen() {
                                             : isCardioExercise(exercise) ? "No intervals yet" : "No sets yet"}
                                     </Text>
                                 </View>
-                                {!isReadOnly && (
+                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                                     <TouchableOpacity
                                         style={styles.menuBtn}
-                                        onPress={() => {
-                                            setExerciseMenuTarget((current) =>
-                                                current?.id === exercise.id ? null : exercise
-                                            );
-                                        }}
-                                        disabled={mutatingExerciseId === exercise.id}
+                                        onPress={() => openExerciseDescription(exercise.exerciseCatalogId)}
                                     >
-                                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
+                                        <Ionicons name="information-circle-outline" size={20} color={colors.textSecondary} />
                                     </TouchableOpacity>
-                                )}
+                                    {!isReadOnly && (
+                                        <TouchableOpacity
+                                            style={styles.menuBtn}
+                                            onPress={() => {
+                                                setExerciseMenuTarget((current) =>
+                                                    current?.id === exercise.id ? null : exercise
+                                                );
+                                            }}
+                                            disabled={mutatingExerciseId === exercise.id}
+                                        >
+                                            <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
                             </View>
 
                             {!isReadOnly && exerciseMenuTarget?.id === exercise.id && (
@@ -1814,6 +1919,125 @@ export default function WorkoutLogScreen() {
                     </View>
                 </View>
             </Modal>
+
+            <SequencedBottomSheetModal
+                visible={Boolean(detailExercise)}
+                onClose={closeExerciseDescription}
+                sheetStyle={styles.detailSheet}
+                backdropColor={colors.overlaySoft}
+            >
+                {(closeSheet) => detailExercise && (
+                    <>
+                        <View style={styles.detailHandle} />
+                        <View style={styles.detailHeaderRow}>
+                            <View style={styles.detailHeaderCopy}>
+                                <Text style={styles.detailTitle}>{detailExercise.name}</Text>
+                                <Text style={styles.detailSubtitle}>
+                                    {getPrimaryTarget(detailExercise)}
+                                </Text>
+                            </View>
+                            <TouchableOpacity
+                                activeOpacity={0.82}
+                                style={styles.detailCloseButton}
+                                onPress={closeSheet}
+                            >
+                                <Ionicons name="close" size={20} color={colors.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView
+                            style={styles.detailScroll}
+                            contentContainerStyle={styles.detailScrollContent}
+                            showsVerticalScrollIndicator={false}
+                        >
+                            <View style={styles.demoContainer}>
+                                {demoSource && (demoState === "loading" || demoState === "success") ? (
+                                    <ExpoImage
+                                        source={demoSource}
+                                        style={styles.demoImage}
+                                        contentFit="contain"
+                                        cachePolicy="none"
+                                        autoplay
+                                        accessible
+                                        accessibilityLabel={`${detailExercise.name} exercise demonstration`}
+                                        onLoad={() => setDemoState("success")}
+                                        onError={(event) => {
+                                            setDemoSource(null);
+                                            setDemoState(getExerciseDemoErrorState(event.error));
+                                        }}
+                                    />
+                                ) : null}
+
+                                {demoState === "loading" ? (
+                                    <View style={styles.demoStatusOverlay}>
+                                        <ActivityIndicator color={colors.accent} />
+                                        <Text style={styles.demoStatusText}>Loading demonstration...</Text>
+                                    </View>
+                                ) : null}
+
+                                {demoState === "unavailable" || demoState === "error" ? (
+                                    <View style={styles.demoStatusOverlay}>
+                                        <Ionicons
+                                            name="image-outline"
+                                            size={26}
+                                            color={colors.textTertiary}
+                                        />
+                                        <Text style={styles.demoStatusText}>
+                                            {getExerciseDemoMessage(demoState)}
+                                        </Text>
+                                    </View>
+                                ) : null}
+
+                                <Image source={logo} style={styles.demoLogoOverlay} />
+                            </View>
+
+                            {detailInstruction && detailInstruction.overview ? (
+                                <Text style={styles.detailOverview}>{detailInstruction.overview}</Text>
+                            ) : null}
+
+                            {detailInstruction ? (
+                                detailInstruction.steps.length > 0 ? (
+                                    <>
+                                        <Text style={styles.detailSectionTitle}>Steps</Text>
+                                        {detailInstruction.steps.map((step, index) => (
+                                            <View key={`${step}-${index}`} style={styles.stepRow}>
+                                                <View style={styles.stepNumber}>
+                                                    <Text style={styles.stepNumberText}>{index + 1}</Text>
+                                                </View>
+                                                <Text style={styles.stepText}>{step}</Text>
+                                            </View>
+                                        ))}
+                                    </>
+                                ) : (
+                                    <Text style={styles.detailEmptyText}>No steps saved yet.</Text>
+                                )
+                            ) : null}
+
+                            <Text style={styles.detailSectionTitle}>Muscles Trained</Text>
+                            {detailTargets.length === 0 ? (
+                                <Text style={styles.detailEmptyText}>No muscle targets saved yet.</Text>
+                            ) : (
+                                detailTargets.map((target) => {
+                                    const parentLabel = target.muscleGroup.parentSlug
+                                        ? formatSlug(target.muscleGroup.parentSlug)
+                                        : "Primary group";
+                                    return (
+                                        <View key={target.id} style={styles.targetRow}>
+                                            <View style={styles.targetCopy}>
+                                                <Text style={styles.targetName}>{target.muscleGroup.name}</Text>
+                                                <Text style={styles.targetParent}>{parentLabel}</Text>
+                                            </View>
+                                            <View style={styles.targetPercentPill}>
+                                                <Text style={styles.targetPercentText}>{target.percentage}%</Text>
+                                            </View>
+                                        </View>
+                                    );
+                                })
+                            )}
+                        </ScrollView>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
 
         </SafeAreaView>
     );
@@ -2330,5 +2554,190 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 12,
         marginHorizontal: 16,
         marginTop: 10,
+    },
+    detailSheet: {
+        width: "100%",
+        maxHeight: "82%",
+        backgroundColor: colors.card,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: 18,
+        paddingTop: 10,
+        paddingBottom: 18,
+    },
+    detailHandle: {
+        width: 44,
+        height: 4,
+        borderRadius: 999,
+        backgroundColor: colors.borderStrong,
+        alignSelf: "center",
+        marginBottom: 14,
+    },
+    detailHeaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginBottom: 14,
+    },
+    detailHeaderCopy: {
+        flex: 1,
+    },
+    detailTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+    detailSubtitle: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        marginTop: 3,
+    },
+    detailCloseButton: {
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.elevated,
+    },
+    detailScroll: {
+        maxHeight: "100%",
+        width: "100%",
+    },
+    detailScrollContent: {
+        paddingBottom: 12,
+        width: "100%",
+    },
+    demoContainer: {
+        width: "100%",
+        height: 220,
+        overflow: "hidden",
+        borderRadius: radii.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: "#ffffff",
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: 16,
+    },
+    demoImage: {
+        width: "100%",
+        height: "100%",
+    },
+    demoLogoOverlay: {
+        position: "absolute",
+        bottom: 8,
+        right: 8,
+        width: 38,
+        height: 38,
+        opacity: 0.9,
+    },
+    demoStatusOverlay: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        paddingHorizontal: 24,
+        backgroundColor: colors.surface,
+    },
+    demoStatusText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 18,
+        textAlign: "center",
+    },
+    detailOverview: {
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 21,
+        marginBottom: 16,
+    },
+    detailSectionTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        marginBottom: 10,
+        marginTop: 4,
+    },
+    stepRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 10,
+        marginBottom: 10,
+    },
+    stepNumber: {
+        width: 24,
+        height: 24,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+    stepNumberText: {
+        color: colors.onAccent,
+        fontFamily: fonts.button,
+        fontSize: 12,
+    },
+    stepText: {
+        flex: 1,
+        color: colors.textSecondary,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 21,
+    },
+    targetRow: {
+        minHeight: 52,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.elevated,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        marginBottom: 8,
+    },
+    targetCopy: {
+        flex: 1,
+    },
+    targetName: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+    },
+    targetParent: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        marginTop: 3,
+    },
+    targetPercentPill: {
+        minWidth: 54,
+        minHeight: 30,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+    },
+    targetPercentText: {
+        color: colors.accent,
+        fontFamily: fonts.button,
+        fontSize: 13,
+    },
+    detailEmptyText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 13,
     },
 }));
