@@ -524,22 +524,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </View>
                 </View>
 
-                {isAdmin ? (
-                    <TouchableOpacity
-                        activeOpacity={0.84}
-                        style={styles.adminOnboardingButton}
-                        accessibilityRole={'button'}
-                        accessibilityLabel={'Open onboarding page'}
-                        onPress={handleOnboardingPress}
-                    >
-                        <Ionicons name={'sparkles-outline'} size={17} color={colors.accent} />
-                        <View style={styles.adminOnboardingCopy}>
-                            <Text style={styles.adminOnboardingTitle}>Onboarding page</Text>
-                            <Text style={styles.adminOnboardingSubtitle}>Preview the new-user experience</Text>
-                        </View>
-                        <Ionicons name={'chevron-forward'} size={17} color={colors.textMuted} />
-                    </TouchableOpacity>
-                ) : null}
+
 
                 <BannerAdCard enabled={!isPremiumUser} />
 

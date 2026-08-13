@@ -517,9 +517,9 @@ export default function SubscriptionSettingsSection({
                         />
                     </View>
                     <View style={styles.settingsActionCopy}>
-                        <Text style={styles.settingsActionTitle}>Change plan</Text>
+                        <Text style={styles.settingsActionTitle}>Manage plan</Text>
                         <Text style={styles.settingsActionSubtitle}>
-                            Compare Starter and Premium billing options
+                            You are currently on the Premium plan
                         </Text>
                     </View>
                     {isPresentingPaywall ? (
