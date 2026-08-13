@@ -30,8 +30,8 @@ export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
             "Full app access, no locked screens",
             "Track workouts, meals & steps",
             "Offline logging, online or off",
-            "2 text food logs per day",
-            "1 AI meal scan per day",
+            "Limited text food logs",
+            "Limited AI meal scans",
         ],
     },
     premium: {
@@ -40,8 +40,8 @@ export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
         badge: "MOST POPULAR",
         highlights: [
             "Everything in Starter",
-            "5 text food logs per day",
-            "5 AI meal scans per day",
+            "Extended text food logs",
+            "Extended AI meal scans",
             "Extended progress history",
             "Ad-free experience",
         ],

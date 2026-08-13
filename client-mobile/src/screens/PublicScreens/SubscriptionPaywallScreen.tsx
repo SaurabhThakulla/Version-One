@@ -1,8 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Image,
+    Keyboard,
+    KeyboardAvoidingView,
     Platform,
     ScrollView,
     Text,
@@ -32,7 +35,7 @@ import {
 } from "../../services/subscriptionAccess";
 import { useAuthStore } from "../../store/authStore";
 import { useSubscriptionAccessStore } from "../../store/subscriptionAccessStore";
-import { colors } from "../../styling/theme";
+import { colors, spacing } from "../../styling/theme";
 import { styles } from "../../styling/Page/paywallStyles";
 
 const isAndroid = Platform.OS === "android";
@@ -76,6 +79,8 @@ const statusCopy: Record<string, string> = {
 // Home banner ad gating) so this never promises something the app does not
 // actually do.
 export default function SubscriptionPaywallScreen() {
+    const navigation = useNavigation();
+    const scrollViewRef = useRef<ScrollView>(null);
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const clearAuth = useAuthStore((state) => state.clearAuth);
     const access = useSubscriptionAccessStore((state) => state.access);
@@ -104,6 +109,41 @@ export default function SubscriptionPaywallScreen() {
     const [isChecking, setChecking] = useState(false);
     const [isContinuingFree, setContinuingFree] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+    const scrollToBottom = (delay = 100) => {
+        setTimeout(() => {
+            scrollViewRef.current?.scrollToEnd({ animated: true });
+        }, delay);
+    };
+
+    useEffect(() => {
+        const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+        const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+        const showSubscription = Keyboard.addListener(showEvent, (event) => {
+            const height = event.endCoordinates?.height ?? 280;
+            setKeyboardHeight(height);
+            scrollToBottom(50);
+            scrollToBottom(200);
+        });
+
+        const hideSubscription = Keyboard.addListener(hideEvent, () => {
+            setKeyboardHeight(0);
+        });
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (isCodeVisible) {
+            scrollToBottom(80);
+            scrollToBottom(250);
+        }
+    }, [isCodeVisible]);
 
     const isInitializing = isAndroid
         ? paddle.isLoadingPlans
@@ -203,6 +243,8 @@ export default function SubscriptionPaywallScreen() {
                     setMessage(
                         "Payment wasn't completed yet. If you already paid, access will update automatically in a moment."
                     );
+                } else if (result.status === "authorized" && navigation.canGoBack()) {
+                    navigation.goBack();
                 }
                 return;
             }
@@ -210,7 +252,9 @@ export default function SubscriptionPaywallScreen() {
             const result = await purchasePlan(tier, period);
             if (!result) return; // Cancelled by the user.
             const nextAccess = await refresh(5, true);
-            if (!nextAccess?.authorized) {
+            if (nextAccess?.authorized && navigation.canGoBack()) {
+                navigation.goBack();
+            } else if (!nextAccess?.authorized) {
                 setMessage(
                     "The store confirmed your purchase. Access is still syncing; tap Continue in a moment."
                 );
@@ -238,6 +282,10 @@ export default function SubscriptionPaywallScreen() {
         try {
             await restorePurchases();
             const nextAccess = await refresh(5, true);
+            if (nextAccess?.authorized && navigation.canGoBack()) {
+                navigation.goBack();
+                return;
+            }
             setMessage(
                 nextAccess?.authorized
                     ? "Purchase restored. Opening Aurax Fit..."
@@ -268,17 +316,31 @@ export default function SubscriptionPaywallScreen() {
      * itself directly instead.
      */
     const continueFree = async () => {
-        if (!userId || isBusy || isContinuingFree) return;
+        if (isBusy || isContinuingFree) return;
+
+        if (navigation.canGoBack()) {
+            navigation.goBack();
+            return;
+        }
+
+        if (!userId) return;
         setMessage(null);
         setContinuingFree(true);
         try {
-            await refreshSubscriptionAccess(userId, {
+            const nextAccess = await refreshSubscriptionAccess(userId, {
                 attempts: 3,
                 authoritative: true,
             });
-            // No failure message on purpose. With Starter free this always
-            // authorizes and the gate navigates away; if it ever does not, the
-            // paywall simply stays put, which is its own answer.
+            if (nextAccess?.authorized && navigation.canGoBack()) {
+                navigation.goBack();
+            }
+        } catch (error) {
+            setMessage(
+                getUserFriendlyApiErrorMessage(
+                    error,
+                    "Could not confirm access. Please try again."
+                )
+            );
         } finally {
             setContinuingFree(false);
         }
@@ -298,6 +360,10 @@ export default function SubscriptionPaywallScreen() {
             const nextAccess = await redeemAccessCodeForCurrentUser(userId, value);
             if (nextAccess?.authorized) {
                 setCode("");
+                if (navigation.canGoBack()) {
+                    navigation.goBack();
+                    return;
+                }
                 setMessage(
                     `${nextAccess.tier === "premium" ? "Premium" : "Starter Pack"} access granted.`
                 );
@@ -407,11 +473,36 @@ export default function SubscriptionPaywallScreen() {
 
     return (
         <SafeAreaView style={styles.safe}>
-            <ScrollView
-                contentContainerStyle={styles.content}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
+            {navigation.canGoBack() ? (
+                <TouchableOpacity
+                    style={styles.dismissButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close paywall"
+                    onPress={() => navigation.goBack()}
+                >
+                    <Ionicons name="close" size={20} color={colors.text} />
+                </TouchableOpacity>
+            ) : null}
+            <KeyboardAvoidingView
+                style={{ flex: 1 }}
+                behavior={Platform.OS === "ios" ? "padding" : undefined}
             >
+                <ScrollView
+                    ref={scrollViewRef}
+                    contentContainerStyle={[
+                        styles.content,
+                        {
+                            paddingBottom:
+                                keyboardHeight > 0
+                                    ? keyboardHeight + 80
+                                    : isCodeVisible
+                                      ? 140
+                                      : spacing.xxxl,
+                        },
+                    ]}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                >
                 <Image source={logo} style={styles.logo} />
                 <Text style={styles.title}>Train for real this time.</Text>
                 <Text style={styles.subtitle}>
@@ -523,6 +614,10 @@ export default function SubscriptionPaywallScreen() {
                             autoCorrect={false}
                             maxLength={128}
                             autoFocus
+                            onFocus={() => {
+                                scrollToBottom(50);
+                                scrollToBottom(200);
+                            }}
                             style={styles.input}
                         />
                         <TouchableOpacity
@@ -546,7 +641,10 @@ export default function SubscriptionPaywallScreen() {
                         accessibilityRole="button"
                         disabled={isBusy}
                         style={styles.linkButton}
-                        onPress={() => setCodeVisible(true)}
+                        onPress={() => {
+                            setCodeVisible(true);
+                            scrollToBottom(80);
+                        }}
                     >
                         <Text style={styles.footerLink}>Have an access code?</Text>
                     </TouchableOpacity>
@@ -587,6 +685,7 @@ export default function SubscriptionPaywallScreen() {
                     </Text>
                 ) : null}
             </ScrollView>
+            </KeyboardAvoidingView>
         </SafeAreaView>
     );
 }

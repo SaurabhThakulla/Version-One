@@ -142,6 +142,7 @@ export default function AppNavigator({
             {gate === "authorized" ? (
                 <>
                     <Stack.Screen name="Main" component={ThemeAwareMainShell} options={{ sheetResizeAnimationEnabled: false }} />
+                    <Stack.Screen name="SubscriptionPaywall" component={ThemeAwareSubscriptionPaywallScreen} options={{ headerShown: false }} />
                     <Stack.Screen name="PreSignup" component={ThemeAwarePreSignupScreen} options={{ sheetResizeAnimationEnabled: false }} />
                     <Stack.Screen name="SettingsScreen" component={ThemeAwareSettingsScreen} options={{ ...stackScreenOptions, animation: "slide_from_bottom" }} />
                     <Stack.Screen name="EditProfileScreen" component={ThemeAwareEditProfileScreen} options={stackScreenOptions} />

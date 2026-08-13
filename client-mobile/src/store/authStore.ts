@@ -240,7 +240,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
 				deleteAccessTokenKeys(),
 				SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
 				SecureStore.deleteItemAsync(USER_KEY),
-				SecureStore.deleteItemAsync(ONBOARDING_KEY),
 				clearPersistedQueryCache(),
 			]);
 		} catch (err) {

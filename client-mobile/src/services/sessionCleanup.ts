@@ -11,7 +11,6 @@ const PUSH_TOKEN_KEY = "aura_expo_push_token";
 const PUSH_OPT_IN_KEY = "aura_push_updates_opt_in";
 
 const GLOBAL_ACCOUNT_KEYS = new Set([
-    "aurafix_local_onboarding_plan",
     "aura_step_goal",
     "aura_reminder_enabled",
     PUSH_OPT_IN_KEY,

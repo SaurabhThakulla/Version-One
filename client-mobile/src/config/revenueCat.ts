@@ -109,7 +109,7 @@ export function getRevenueCatApiKey(): string | null {
 
 export function getRevenueCatConfigurationIssue(): string | null {
     if (!isRevenueCatNativePlatform) {
-        return "RevenueCat subscriptions are available only on iOS.";
+        return null;
     }
 
     if (
