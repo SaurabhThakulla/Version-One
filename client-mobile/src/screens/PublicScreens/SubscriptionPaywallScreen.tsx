@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Image,
     Keyboard,
     KeyboardAvoidingView,
@@ -21,6 +22,11 @@ import {
     buildPlanPriceDisplay,
     type PlanPriceDisplay,
 } from "../../config/membershipPromo";
+import {
+    cancelPaddleSubscription,
+    getPaddleSubscription,
+    type ActivePaddleSubscription,
+} from "../../api/shop";
 import { usePaddleMembershipCheckout } from "../../hooks/usePaddleMembershipCheckout";
 import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { queryClient } from "../../lib/queryClient";
@@ -82,6 +88,7 @@ export default function SubscriptionPaywallScreen() {
     const navigation = useNavigation();
     const scrollViewRef = useRef<ScrollView>(null);
     const userId = useAuthStore((state) => state.user?.id ?? null);
+    const accessToken = useAuthStore((state) => state.accessToken);
     const clearAuth = useAuthStore((state) => state.clearAuth);
     const access = useSubscriptionAccessStore((state) => state.access);
     const accessPhase = useSubscriptionAccessStore((state) => state.phase);
@@ -96,10 +103,14 @@ export default function SubscriptionPaywallScreen() {
         isInitializing: isRevenueCatInitializing,
         isPurchasing,
         isRestoring,
+        isPremium,
         isPresentingCustomerCenter,
         error: revenueCatError,
     } = useRevenueCat();
     const paddle = usePaddleMembershipCheckout();
+
+    const isUserPremium =
+        (Boolean(access?.authorized) && access?.tier === "premium") || isPremium;
 
     const tier: RevenueCatTier = "premium";
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
@@ -110,6 +121,15 @@ export default function SubscriptionPaywallScreen() {
     const [isContinuingFree, setContinuingFree] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
+    // Someone whose access has lapsed can reach nothing but this screen -- the
+    // paywall gate is the whole navigator (see AppNavigator). Without this they
+    // would have no way to stop a Paddle subscription that keeps billing, short
+    // of signing out, so the cancel action has to exist here too rather than
+    // only in Settings.
+    const [paddleSubscription, setPaddleSubscription] =
+        useState<ActivePaddleSubscription | null>(null);
+    const [isCancellingSubscription, setCancellingSubscription] =
+        useState(false);
 
     const scrollToBottom = (delay = 100) => {
         setTimeout(() => {
@@ -144,6 +164,27 @@ export default function SubscriptionPaywallScreen() {
             scrollToBottom(250);
         }
     }, [isCodeVisible]);
+
+    useEffect(() => {
+        if (!isAndroid || !accessToken) return;
+
+        let cancelled = false;
+
+        (async () => {
+            try {
+                const result = await getPaddleSubscription(accessToken);
+                if (!cancelled) setPaddleSubscription(result.subscription);
+            } catch {
+                // The purchase options below are the point of this screen and
+                // must render regardless; a missing cancel link is recoverable
+                // from Settings once access is restored.
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accessToken]);
 
     const isInitializing = isAndroid
         ? paddle.isLoadingPlans
@@ -382,6 +423,48 @@ export default function SubscriptionPaywallScreen() {
         }
     };
 
+    const runCancelSubscription = async () => {
+        if (!accessToken) {
+            setMessage("Sign in again to manage your subscription.");
+            return;
+        }
+
+        setCancellingSubscription(true);
+        setMessage(null);
+        try {
+            const result = await cancelPaddleSubscription(accessToken);
+            setPaddleSubscription((current) =>
+                current
+                    ? { ...current, autoRenew: false, cancellable: false }
+                    : current
+            );
+            setMessage(result.message);
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Your subscription could not be cancelled. Please try again."
+            );
+        } finally {
+            setCancellingSubscription(false);
+        }
+    };
+
+    const confirmCancelSubscription = () => {
+        Alert.alert(
+            "Cancel subscription?",
+            "You will not be charged again. Any time you have already paid for stays yours.",
+            [
+                { text: "Keep subscription", style: "cancel" },
+                {
+                    text: "Cancel subscription",
+                    style: "destructive",
+                    onPress: () => void runCancelSubscription(),
+                },
+            ]
+        );
+    };
+
     const manage = async () => {
         if (!userId || isBusy) return;
         setMessage(null);
@@ -494,9 +577,14 @@ export default function SubscriptionPaywallScreen() {
                     showsVerticalScrollIndicator={false}
                 >
                 <Image source={logo} style={styles.logo} />
-                <Text style={styles.title}>Train for real this time.</Text>
+                <Text style={styles.title}>
+                    {isUserPremium ? "Extend your subscription" : "Train for real this time."}
+                </Text>
                 <Text style={styles.subtitle}>
-                    {lifecycleMessage ?? "Unlock the full Aurax Fit experience."}
+                    {lifecycleMessage ??
+                        (isUserPremium
+                            ? "Add more time to your Aurax Fit Premium access."
+                            : "Unlock the full Aurax Fit experience.")}
                 </Text>
 
                 {TIER_COPY[tier].badge ? (
@@ -507,7 +595,11 @@ export default function SubscriptionPaywallScreen() {
                     </View>
                 ) : null}
                 <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
-                <Text style={styles.tierTagline}>{TIER_COPY[tier].tagline}</Text>
+                <Text style={styles.tierTagline}>
+                    {isUserPremium
+                        ? "Extend your premium benefits and features"
+                        : TIER_COPY[tier].tagline}
+                </Text>
 
                 <View style={styles.highlightList}>
                     {TIER_HIGHLIGHTS[tier].map((item) => (
@@ -560,26 +652,42 @@ export default function SubscriptionPaywallScreen() {
                         <ActivityIndicator color={colors.onAccent} />
                     ) : (
                         <Text style={styles.primaryText}>
-                            {isAndroid ? ANDROID_CTA_LABEL : TRIAL_CTA_LABEL}
+                            {isUserPremium
+                                ? "Extend your subscription"
+                                : isAndroid
+                                  ? ANDROID_CTA_LABEL
+                                  : TRIAL_CTA_LABEL}
                         </Text>
                     )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Continue for free on the Starter Pack"
-                    disabled={isBusy || isContinuingFree}
-                    style={styles.linkButton}
-                    onPress={() => void continueFree()}
-                >
-                    {isContinuingFree ? (
-                        <ActivityIndicator color={colors.textSecondary} />
-                    ) : (
-                        <Text style={styles.footerLink}>
-                            Continue for free with Starter
-                        </Text>
-                    )}
-                </TouchableOpacity>
+                {!isUserPremium ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Continue for free on the Starter Pack"
+                        disabled={isBusy || isContinuingFree}
+                        style={styles.linkButton}
+                        onPress={() => void continueFree()}
+                    >
+                        {isContinuingFree ? (
+                            <ActivityIndicator color={colors.textSecondary} />
+                        ) : (
+                            <Text style={styles.footerLink}>
+                                Continue for free with Starter
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                ) : navigation.canGoBack() ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Close"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => navigation.goBack()}
+                    >
+                        <Text style={styles.footerLink}>Close</Text>
+                    </TouchableOpacity>
+                ) : null}
 
                 {!isAndroid ? (
                     <TouchableOpacity
@@ -644,6 +752,23 @@ export default function SubscriptionPaywallScreen() {
                     <Text accessibilityRole="alert" style={styles.message}>
                         {message ?? accessError ?? revenueCatError?.message}
                     </Text>
+                ) : null}
+
+                {paddleSubscription?.cancellable ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel your Aurax Fit subscription"
+                        accessibilityState={{ disabled: isCancellingSubscription }}
+                        disabled={isCancellingSubscription}
+                        style={styles.linkButton}
+                        onPress={confirmCancelSubscription}
+                    >
+                        <Text style={styles.footerLink}>
+                            {isCancellingSubscription
+                                ? "Cancelling..."
+                                : "Cancel subscription"}
+                        </Text>
+                    </TouchableOpacity>
                 ) : null}
 
                 {isCustomerCenterSupported && hasPurchaseHistory ? (

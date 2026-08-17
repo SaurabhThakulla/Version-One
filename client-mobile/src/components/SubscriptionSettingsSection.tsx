@@ -94,6 +94,14 @@ export default function SubscriptionSettingsSection({
     const [isPlanPickerVisible, setPlanPickerVisible] = useState(false);
     const [paddleSubscription, setPaddleSubscription] =
         useState<ActivePaddleSubscription | null>(null);
+    // "unknown" is not the same as "nothing renews": the first says we could not
+    // ask the server, the second is an answer. Collapsing them meant a failed
+    // request rendered exactly like a one-time pass -- no cancel button, no
+    // explanation -- and looked to the buyer like cancelling was impossible.
+    const [subscriptionLoad, setSubscriptionLoad] = useState<
+        "loading" | "loaded" | "error"
+    >("loading");
+    const [reloadToken, setReloadToken] = useState(0);
     const [isCancelling, setCancelling] = useState(false);
 
     // Android buys through Paddle, which has no SDK here -- whether a renewal is
@@ -105,21 +113,24 @@ export default function SubscriptionSettingsSection({
         let cancelled = false;
 
         (async () => {
-            try {
-                if (!accessToken) return;
+            if (!accessToken) return;
 
+            setSubscriptionLoad("loading");
+            try {
                 const result = await getPaddleSubscription(accessToken);
-                if (!cancelled) setPaddleSubscription(result.subscription);
+                if (cancelled) return;
+                setPaddleSubscription(result.subscription);
+                setSubscriptionLoad("loaded");
             } catch {
-                // Purely additive information: failing to load it should leave
-                // the rest of the section usable rather than blocking it.
+                if (cancelled) return;
+                setSubscriptionLoad("error");
             }
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [accessToken, serverAccess?.expiresAt, serverAccess?.tier]);
+    }, [accessToken, reloadToken, serverAccess?.expiresAt, serverAccess?.tier]);
 
     const runCancelSubscription = useCallback(async () => {
         setCancelling(true);
@@ -181,6 +192,7 @@ export default function SubscriptionSettingsSection({
     if (isAndroid) {
         const tier = serverAccess?.tier ?? "none";
         const hasAccess = Boolean(serverAccess?.authorized) && tier !== "none";
+        const isPremiumUser = tier === "premium" && Boolean(serverAccess?.authorized);
         const expiresLabel = formatExpiration(serverAccess?.expiresAt ?? null);
         const renewsLabel = formatExpiration(paddleSubscription?.endsAt ?? null);
 
@@ -199,9 +211,11 @@ export default function SubscriptionSettingsSection({
 
         const actionTitle = isFreeMode
             ? "Upgrade to Premium"
-            : hasAccess
-              ? "Change plan"
-              : "Explore Starter Pack and Premium";
+            : isPremiumUser
+              ? "Extend your subscription"
+              : hasAccess
+                ? "Change plan"
+                : "Explore Starter Pack and Premium";
 
         return (
             <>
@@ -278,6 +292,59 @@ export default function SubscriptionSettingsSection({
                             </Text>
                         </View>
                     </TouchableOpacity>
+                ) : subscriptionLoad === "error" ? (
+                    <TouchableOpacity
+                        activeOpacity={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="Retry loading your renewal details"
+                        style={styles.settingsAction}
+                        onPress={() => setReloadToken((token) => token + 1)}
+                    >
+                        <View style={styles.settingsActionIcon}>
+                            <Ionicons
+                                name="alert-circle-outline"
+                                size={22}
+                                color={colors.textSecondary}
+                            />
+                        </View>
+                        <View style={styles.settingsActionCopy}>
+                            <Text style={styles.settingsActionTitle}>
+                                Renewal details unavailable
+                            </Text>
+                            <Text style={styles.settingsActionSubtitle}>
+                                We could not check whether your plan renews. Tap
+                                to try again.
+                            </Text>
+                        </View>
+                        <Ionicons
+                            name="refresh-outline"
+                            size={18}
+                            color={colors.textSecondary}
+                        />
+                    </TouchableOpacity>
+                ) : subscriptionLoad === "loaded" && hasAccess && !isFreeMode ? (
+                    // Says out loud that nothing will be charged again. Rendering
+                    // nothing here reads as a missing cancel button rather than
+                    // as "there is nothing to cancel".
+                    <View style={styles.settingsAction}>
+                        <View style={styles.settingsActionIcon}>
+                            <Ionicons
+                                name="information-circle-outline"
+                                size={22}
+                                color={colors.textSecondary}
+                            />
+                        </View>
+                        <View style={styles.settingsActionCopy}>
+                            <Text style={styles.settingsActionTitle}>
+                                No renewal scheduled
+                            </Text>
+                            <Text style={styles.settingsActionSubtitle}>
+                                {(renewsLabel ?? expiresLabel)
+                                    ? `You will not be charged again. Access ends on ${renewsLabel ?? expiresLabel}.`
+                                    : "You will not be charged again. Access ends when the current period does."}
+                            </Text>
+                        </View>
+                    </View>
                 ) : null}
 
                 <PaddleMembershipPicker
@@ -504,7 +571,7 @@ export default function SubscriptionSettingsSection({
                 <TouchableOpacity
                     activeOpacity={0.84}
                     accessibilityRole="button"
-                    accessibilityLabel="Change Premium subscription plan"
+                    accessibilityLabel="Extend or change Premium subscription plan"
                     disabled={isBusy}
                     style={[styles.settingsAction, isBusy && { opacity: 0.58 }]}
                     onPress={() => void handleChangePlan()}
@@ -517,7 +584,7 @@ export default function SubscriptionSettingsSection({
                         />
                     </View>
                     <View style={styles.settingsActionCopy}>
-                        <Text style={styles.settingsActionTitle}>Manage plan</Text>
+                        <Text style={styles.settingsActionTitle}>Extend or manage plan</Text>
                         <Text style={styles.settingsActionSubtitle}>
                             You are currently on the Premium plan
                         </Text>

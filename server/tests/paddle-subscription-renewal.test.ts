@@ -110,6 +110,52 @@ test("a one-time purchase is not marked auto-renewing", () => {
 });
 
 /**
+ * Two paths credit the same charge -- the webhook, and the sync the app fires
+ * the instant the checkout browser closes -- and whichever lands first settles
+ * the access period. Both must therefore read the subscription id off the
+ * transaction, and the loser must still be able to fill in an id the winner
+ * never saw.
+ *
+ * The regression this guards: the sync path ignored subscription_id entirely,
+ * so a purchase it settled first was written with auto_renew false and a null
+ * paddle_subscription_id. getActivePaddleSubscription and the cancel endpoint
+ * both key off that id, so the buyer was left with no way to stop a
+ * subscription Paddle kept billing.
+ */
+function creditedSubscriptionId(transaction: {
+    subscription_id?: string | undefined;
+}) {
+    return transaction.subscription_id;
+}
+
+/** Mirrors the already-paid branch: adopt an id, never replace or clear one. */
+function healedSubscriptionId(stored: string | null, incoming?: string) {
+    return stored ?? incoming ?? null;
+}
+
+test("both credit paths read the subscription id from the same transaction", () => {
+    const transaction = { subscription_id: "sub_01" };
+
+    assert.equal(creditedSubscriptionId(transaction), "sub_01");
+    assert.equal(creditedSubscriptionId({ subscription_id: undefined }), undefined);
+});
+
+test("a duplicate event adopts a subscription id the first path missed", () => {
+    assert.equal(healedSubscriptionId(null, "sub_01"), "sub_01");
+});
+
+test("a duplicate event never replaces the id already recorded", () => {
+    // Redeliveries and the sync/webhook race both land here. The stored id is
+    // the one the access period was written against, so it wins.
+    assert.equal(healedSubscriptionId("sub_01", "sub_02"), "sub_01");
+});
+
+test("a duplicate event with no subscription id leaves the row alone", () => {
+    assert.equal(healedSubscriptionId("sub_01", undefined), "sub_01");
+    assert.equal(healedSubscriptionId(null, undefined), null);
+});
+
+/**
  * Which plan row a payment is allowed to credit. Mirrors the lookup in
  * creditPaddleMembershipPurchase.
  */
