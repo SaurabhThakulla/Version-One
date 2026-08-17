@@ -18,6 +18,7 @@
     "sync:usda-fdc-nutrients": "node ./scripts/sync-usda-fdc-nutrients.mjs",
     "sync:ifct-nutrients": "node ./scripts/sync-ifct-nutrients.mjs",
     "sync:food-master-list": "node ./scripts/sync-food-master-list.mjs",
+    "backfill:paddle-subscription-ids": "node ./scripts/backfill-paddle-subscription-ids.mjs",
     "drizzle": "drizzle-kit generate --config drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config drizzle.config.ts"
   },
