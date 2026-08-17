@@ -637,17 +637,33 @@ export default createThemedStyles((colors) => {
         textAlignVertical: "top",
     },
 
-    composerManualBtn: {
-        height: 22,
-        paddingHorizontal: 8,
-        borderRadius: 8,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: diaryColors.mutedBg,
+    // The three ways into a meal, under the input box. Equal widths so no one
+    // route reads as the default -- typing a description is one of three, not
+    // the primary with two afterthoughts.
+    composerActions: {
+        marginTop: 8,
+        flexDirection: "row",
+        gap: 6,
     },
 
-    composerManualText: {
-        color: diaryColors.muted,
+    composerActionBtn: {
+        flex: 1,
+        minWidth: 0,
+        height: 30,
+        paddingHorizontal: 6,
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        backgroundColor: diaryColors.mutedBg,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
+    composerActionText: {
+        flexShrink: 1,
+        color: diaryColors.text,
         fontFamily: fonts.label,
         fontSize: 10,
         lineHeight: 13,

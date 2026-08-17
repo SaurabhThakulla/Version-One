@@ -24,6 +24,7 @@ import {
     ArrowLeft,
     ArrowUp,
     CalendarDays,
+    Camera,
     CheckCircle,
     ChevronDown,
     ChevronLeft,
@@ -36,6 +37,7 @@ import {
     Moon,
     Pencil,
     Plus,
+    ScanBarcode,
     SlidersHorizontal,
     Sun,
     Sunrise,
@@ -1309,23 +1311,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         <Text style={styles.composerHint} numberOfLines={2}>
                                             Describe what you ate, including how much.
                                         </Text>
-
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Add food to ${section.title} manually`}
-                                            activeOpacity={0.8}
-                                            hitSlop={8}
-                                            style={styles.composerManualBtn}
-                                            onPress={() => {
-                                                closeDescribeFood();
-                                                navigation.navigate("SelectMealScreen", {
-                                                    mealType: section.type,
-                                                    diaryDate: selectedDate,
-                                                });
-                                            }}
-                                        >
-                                            <Text style={styles.composerManualText}>Add manually</Text>
-                                        </TouchableOpacity>
                                     </View>
 
                                     <View style={styles.foodComposer}>
@@ -1383,11 +1368,75 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         </TouchableOpacity>
                                     </View>
 
+                                    {/* The other ways into this meal, sitting under
+                                        the box rather than beside the hint: typing
+                                        a description is one option of three, and
+                                        the scanners were previously reachable only
+                                        from elsewhere in the app. */}
+                                    <View style={styles.composerActions}>
+                                        {[
+                                            {
+                                                key: "scan-meal",
+                                                label: "Scan meal",
+                                                Icon: Camera,
+                                                onPress: () =>
+                                                    navigation.navigate("MealScanScreen", {
+                                                        mealType: section.type,
+                                                        diaryDate: selectedDate,
+                                                    }),
+                                            },
+                                            {
+                                                key: "scan-barcode",
+                                                label: "Scan barcode",
+                                                Icon: ScanBarcode,
+                                                onPress: () =>
+                                                    navigation.navigate("BarcodeScannerScreen", {
+                                                        mealType: section.type,
+                                                        diaryDate: selectedDate,
+                                                    }),
+                                            },
+                                            {
+                                                key: "manual",
+                                                label: "Manual",
+                                                Icon: Pencil,
+                                                onPress: () =>
+                                                    navigation.navigate("SelectMealScreen", {
+                                                        mealType: section.type,
+                                                        diaryDate: selectedDate,
+                                                    }),
+                                            },
+                                        ].map(({ key, label, Icon, onPress }) => (
+                                            <TouchableOpacity
+                                                key={key}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`${label} for ${section.title}`}
+                                                activeOpacity={0.82}
+                                                style={styles.composerActionBtn}
+                                                onPress={() => {
+                                                    closeDescribeFood();
+                                                    onPress();
+                                                }}
+                                            >
+                                                <Icon
+                                                    color={colors.accent}
+                                                    size={14}
+                                                    strokeWidth={2.2}
+                                                />
+                                                <Text
+                                                    style={styles.composerActionText}
+                                                    numberOfLines={1}
+                                                >
+                                                    {label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+
                                     {descriptionScanUsage ? (
                                         <Text style={styles.composerUsageHint}>
                                             {descriptionScanUsage.remaining > 0
                                                 ? getUsageResetLabel(descriptionScanUsage, "description")
-                                                : `No entry left today Try adding manually- ${getResetLabel(descriptionScanUsage.resetAt)}`}
+                                                : `No entry left today - use Scan meal, Scan barcode or Manual above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
                                         </Text>
                                     ) : null}
                                 </Animated.View>
