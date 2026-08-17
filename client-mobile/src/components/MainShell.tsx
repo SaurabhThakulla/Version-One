@@ -277,6 +277,13 @@ export default function MainShell() {
         handleTabPress("Workout");
     }, [handleTabPress]);
 
+    // The rewarded-ad flow lives on the Shop tab, with the session/claim
+    // mutations it needs. The quick action opens it rather than rebuilding that
+    // flow in the modal, which would duplicate the reward state in two places.
+    const handleOpenEarnCoins = useCallback(() => {
+        handleTabPress("Shop");
+    }, [handleTabPress]);
+
     const handleOpenSteps = useCallback(() => {
         navigation.navigate("StepCounterScreen");
     }, [navigation]);
@@ -352,6 +359,7 @@ export default function MainShell() {
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}
+                onOpenEarnCoins={handleOpenEarnCoins}
             />
 
         </View>

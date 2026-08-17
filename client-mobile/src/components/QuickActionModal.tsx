@@ -37,6 +37,7 @@ type QuickActionModalProps = {
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
+    onOpenEarnCoins: () => void;
 };
 
 type PrimaryAction = {
@@ -82,6 +83,7 @@ export default function QuickActionModal({
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
+    onOpenEarnCoins,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
@@ -300,6 +302,14 @@ export default function QuickActionModal({
             icon: "trophy",
             color: colors.accent,
             action: onOpenDailyRanking,
+        },
+        {
+            title: "Watch Ads",
+            subtitle: "Earn coins for passes and profile items",
+            value: "Earn",
+            icon: "play-circle",
+            color: colors.accent,
+            action: onOpenEarnCoins,
         },
     ];
 
