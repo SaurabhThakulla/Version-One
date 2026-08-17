@@ -39,7 +39,6 @@ import { styles } from "../../styling/Page/profileStyles";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
-import { sendAuraReminderTestNotification } from "../../services/notifications/auraReminderNotification";
 import {
     disableAllNotifications,
     enableAllNotifications,
@@ -279,21 +278,6 @@ export default function SettingsScreen() {
         } catch {
             setIsNotificationsEnabled(await getNotificationsEnabled());
             setToastMsg("Could not update notifications. Please try again.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
-    const handleAuraReminderTest = async () => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            await sendAuraReminderTestNotification();
-            setToastMsg("Test notification sent. Check your notification tray.");
-        } catch {
-            setToastMsg("Test failed. Check notification permission in settings.");
         } finally {
             setIsAuraReminderUpdating(false);
         }
@@ -603,19 +587,6 @@ export default function SettingsScreen() {
                                     <Text style={styles.settingsActionSubtitle}>
                                         Daily progress reminders and occasional app updates.
                                     </Text>
-                                    {isNotificationsEnabled ? (
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            disabled={isAuraReminderUpdating}
-                                            onPress={() => {
-                                                void handleAuraReminderTest();
-                                            }}
-                                        >
-                                            <Text style={styles.settingsTestAction}>
-                                                Test now
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ) : null}
                                 </View>
                                 <Switch
                                     accessibilityLabel="Notifications"
