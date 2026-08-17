@@ -133,12 +133,12 @@ export default function PaddleMembershipPicker({
                     showsVerticalScrollIndicator={false}
                 >
                     <Text style={styles.title}>
-                        {isUserPremium ? "Extend your subscription" : "Upgrade to Premium"}
+                        {isUserPremium ? "Extend your Gold Pass" : "Get a Gold Pass"}
                     </Text>
                     <Text style={styles.subtitle}>
                         {isUserPremium
-                            ? "Extend your Aurax Fit Premium access. Paid through Paddle -- access extends right after payment."
-                            : "Starter is already included on your account, free. Paid through Paddle -- access unlocks right after payment."}
+                            ? "Add more time to your Gold Pass. Paid once through Paddle -- your new time is added on top of what you already have."
+                            : "Starter is already included on your account, free. A Gold Pass is a one-time payment through Paddle -- access unlocks right after payment and never renews on its own."}
                     </Text>
 
                     {isPlansError ? (
@@ -175,7 +175,7 @@ export default function PaddleMembershipPicker({
                     <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
                     <Text style={styles.tierTagline}>
                         {isUserPremium
-                            ? "Extend your premium benefits and features"
+                            ? "Add more time to your Gold Pass benefits"
                             : TIER_COPY[tier].tagline}
                     </Text>
 
@@ -297,7 +297,7 @@ export default function PaddleMembershipPicker({
                         ) : (
                             <Text style={styles.primaryText}>
                                 {isUserPremium
-                                    ? "Extend your subscription"
+                                    ? "Extend your Gold Pass"
                                     : "Continue to payment"}
                             </Text>
                         )}

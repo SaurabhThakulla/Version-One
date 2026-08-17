@@ -49,7 +49,7 @@ export default function SubscriptionAccessLoadingScreen() {
         <SafeAreaView style={styles.safe}>
             <View style={styles.body}>
                 <ActivityIndicator size="large" color={colors.accent} />
-                <Text style={styles.title}>Checking membership</Text>
+                <Text style={styles.title}>Checking access</Text>
                 <Text style={styles.copy}>
                     {isSlow
                         ? "This is taking longer than usual. You may be offline -- check your connection and try again."
