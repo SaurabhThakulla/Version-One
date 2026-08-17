@@ -14,6 +14,7 @@ export const queryKeys = {
     profile: ["profile", "detail-timeframes-v3"] as const,
     leaderboard: ["leaderboard", "v1"] as const,
     shop: ["shop", "hardened-v4"] as const,
+    membershipCatalogue: ["shop", "membership-catalogue"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
     steps: {
         all: ["steps"] as const,

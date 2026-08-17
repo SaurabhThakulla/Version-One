@@ -1,15 +1,22 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { membershipOrders, membershipPlans, paddleCoinOrders } from "../db/schema.js";
+import { getLivePaddlePrices } from "./paddle-catalog.service.js";
+import { sanitizePaddleApiKey } from "./paddle-credentials.utils.js";
+import {
+    getMembershipFallbackPriceEnvName,
+    resolveMembershipPriceId,
+} from "./paddle-pricing.utils.js";
 
 export type CoinPack = {
     id: string;
     title: string;
     priceMinor: number;
-    currency: "USD";
+    /** Whatever Paddle localizes to for the buyer, not always the USD fallback. */
+    currency: string;
     coins: number;
     equivalentAds: number;
     badge: string | null;
@@ -62,6 +69,20 @@ export type PaddleMembershipPayment = {
     currency: string;
     providerTransactionId: string;
     idempotencyKey: string;
+    /** Present when the payment came from a recurring subscription. */
+    paddleSubscriptionId?: string | undefined;
+    /**
+     * True for every billing cycle after the first. Renewals have no order row
+     * waiting for them -- the checkout that created one happened months ago --
+     * so the credit path has to create it instead of failing to find it.
+     */
+    isRenewal?: boolean | undefined;
+};
+
+export type PaddleSubscriptionLifecycle = {
+    paddleSubscriptionId: string;
+    /** canceled and paused both mean "stop expecting renewals". */
+    state: "canceled" | "paused" | "resumed";
 };
 
 type PaddleTransactionPayload = {
@@ -105,16 +126,11 @@ let cachedPaddleClientToken:
     | undefined;
 
 const normalizePaddleApiKey = (value: string | undefined) => {
-    let normalized = value?.trim() ?? "";
+    // Cleanup is shared with paddle-catalog.service.ts so a key that works for
+    // checkout cannot silently fail for pricing; only the validation below is
+    // specific to this path.
+    const normalized = sanitizePaddleApiKey(value);
     if (!normalized) return "";
-
-    normalized = normalized
-        .replace(/^PADDLE_API_KEY\s*=\s*/i, "")
-        .replace(/^Authorization\s*:\s*/i, "")
-        .replace(/^Bearer\s+/i, "")
-        .trim()
-        .replace(/^["'`]+|["'`]+$/g, "")
-        .trim();
 
     if (/^pdl_ntfset_/i.test(normalized)) {
         throw new PaddleServiceError(
@@ -230,25 +246,52 @@ const getPaddleClientToken = () => {
     return normalized;
 };
 
-const getFrontendUrl = () =>
-    process.env.FRONTEND_URL?.trim() || "https://dashboard.aurax.fit";
+/**
+ * Where a buyer comes back to after Paddle.
+ *
+ * The whole payment flow -- bridge, success, cancelled -- is served by the Astro
+ * site on the main domain, so this deliberately does NOT read FRONTEND_URL.
+ * That variable points at the dashboard subdomain and exists for CORS and auth
+ * redirects; wiring it in here is what used to scatter the flow across two
+ * origins.
+ */
+const getPaymentSiteUrl = () =>
+    process.env.PAYMENT_SITE_URL?.trim() || "https://aurax.fit";
 
 const getDefaultSuccessUrl = () =>
     process.env.PADDLE_SUCCESS_URL?.trim() ||
-    `${getFrontendUrl().replace(/\/$/, "")}/payment/success`;
+    `${getPaymentSiteUrl().replace(/\/$/, "")}/payment/success`;
 
 const getDefaultCancelUrl = () =>
     process.env.PADDLE_CANCEL_URL?.trim() ||
-    `${getFrontendUrl().replace(/\/$/, "")}/payment/cancelled`;
+    `${getPaymentSiteUrl().replace(/\/$/, "")}/payment/cancelled`;
 
 const getPaddleCheckoutUrl = () => process.env.PADDLE_CHECKOUT_URL?.trim();
 
+/**
+ * Paddle.js's own vocabulary for Environment.set() and anything reading an
+ * `environment` param off the URL: production/staging/sandbox/development/local.
+ * PADDLE_ENV is ours -- "live"/"sandbox" -- chosen to match Paddle's account
+ * settings and API key prefixes (pdl_live_/pdl_sdbx_), which use "live" too.
+ * The two vocabularies were never the same thing.
+ */
+const toPaddleSdkEnvironment = (env: typeof PADDLE_ENV) =>
+    env === "live" ? "production" : "sandbox";
+
 const withPaddleClientParams = (url: string, clientToken: string) => {
     const parsed = new URL(url);
+    const sdkEnvironment = toPaddleSdkEnvironment(PADDLE_ENV);
     parsed.searchParams.set("client_token", clientToken);
     parsed.searchParams.set("paddle_client_token", clientToken);
-    parsed.searchParams.set("paddle_env", PADDLE_ENV);
-    parsed.searchParams.set("environment", PADDLE_ENV);
+    // Bug this fixes: these used to carry the raw "live"/"sandbox" value.
+    // checkout.astro's own Paddle.Environment.set() call already translates it
+    // correctly, but Paddle's bundled ProfitWell retention script reads
+    // `environment` straight off the URL -- got "live", didn't recognize it
+    // ("Expected one of production, staging, sandbox, development, local"),
+    // and fell back to loading its script from an insecure -local domain that
+    // the browser then blocked as mixed content, breaking the checkout page.
+    parsed.searchParams.set("paddle_env", sdkEnvironment);
+    parsed.searchParams.set("environment", sdkEnvironment);
     return parsed.toString();
 };
 
@@ -270,13 +313,21 @@ const resolveCheckoutUrl = (
     return withPaddleClientParams(configuredUrl, clientToken);
 };
 
+/**
+ * Origins a caller-supplied return URL is allowed to point at.
+ *
+ * Seeded from the payment site rather than FRONTEND_URL, so a client asking to
+ * be returned to the dashboard subdomain is rewritten to the aurax.fit page
+ * instead of being honoured. Add extra origins via PADDLE_ALLOWED_RETURN_ORIGINS
+ * if that is ever wanted deliberately.
+ */
 const readAllowedReturnOrigins = () => {
     const origins = new Set<string>();
 
     try {
-        origins.add(new URL(getFrontendUrl()).origin);
+        origins.add(new URL(getPaymentSiteUrl()).origin);
     } catch {
-        // FRONTEND_URL validation belongs to deployment config; fall back below.
+        // PAYMENT_SITE_URL validation belongs to deployment config; fall back below.
     }
 
     for (const rawOrigin of (process.env.PADDLE_ALLOWED_RETURN_ORIGINS || "").split(",")) {
@@ -326,33 +377,8 @@ const withTransactionParams = (
     return parsed.toString();
 };
 
-const getMembershipFallbackPriceEnvName = (
-    plan: Pick<MembershipCheckoutPlan, "id" | "durationDays">
-) => {
-    if (plan.id === "yearly" || plan.durationDays >= 360) {
-        return "PADDLE_YEARLY_PRICE_ID";
-    }
-
-    if (plan.id === "monthly" || (plan.durationDays >= 28 && plan.durationDays <= 31)) {
-        return "PADDLE_MONTHLY_PRICE_ID";
-    }
-
-    if (plan.id === "weekly" || plan.id === "weekly-membership" || plan.durationDays === 7) {
-        return "PADDLE_WEEKLY_PRICE_ID";
-    }
-
-    return "";
-};
-
-const getMembershipPriceId = (plan: MembershipCheckoutPlan) => {
-    const configuredPriceId = plan.paddlePriceId?.trim();
-    if (configuredPriceId) {
-        return configuredPriceId;
-    }
-
-    const envName = getMembershipFallbackPriceEnvName(plan);
-    return envName ? process.env[envName]?.trim() || "" : "";
-};
+const getMembershipPriceId = (plan: MembershipCheckoutPlan) =>
+    resolveMembershipPriceId(plan);
 
 const withMembershipCheckoutParams = (url: string, plan: MembershipCheckoutPlan) => {
     const parsed = new URL(url);
@@ -403,6 +429,26 @@ const normalizeMembershipCurrency = (value: string | null | undefined) => {
         : undefined;
 };
 
+/**
+ * Buying coins for cash is off by default: membership is the only thing sold
+ * through Paddle. This gates the *purchase* path only -- the coin wallet itself
+ * (earned from ads and XP, spent on banners, frames, and the 3-day pass) is
+ * untouched and still works.
+ *
+ * The webhook and sync paths deliberately stay live regardless, so a transaction
+ * that was already in flight when this was switched off still credits instead of
+ * taking someone's money and stranding it.
+ */
+export const isCoinPackCheckoutEnabled = () =>
+    process.env.COIN_PACK_CHECKOUT_ENABLED === "true";
+
+/**
+ * Coin pack metadata the app owns -- how many coins a pack grants, what it is
+ * called, which badge it wears. The *price* is deliberately not here: Paddle
+ * decides that, and `priceMinor` below is only the fallback shown when Paddle
+ * cannot be reached. Anything that displays a pack must go through
+ * getPublicCoinPacks(), which overlays the live amount.
+ */
 const getInternalCoinPacks = (): InternalCoinPack[] => [
     {
         id: "coins_100",
@@ -448,7 +494,32 @@ const getInternalCoinPacks = (): InternalCoinPack[] => [
 
 const toPublicCoinPack = ({ paddlePriceId: _paddlePriceId, ...pack }: InternalCoinPack) => pack;
 
-export const getPublicCoinPacks = (): CoinPack[] => getInternalCoinPacks().map(toPublicCoinPack);
+export const getPublicCoinPacks = async (
+    options: { customerIp?: string | undefined } = {}
+): Promise<CoinPack[]> => {
+    // Nothing to show, and no reason to spend a Paddle call pricing packs that
+    // cannot be bought.
+    if (!isCoinPackCheckoutEnabled()) return [];
+
+    const packs = getInternalCoinPacks();
+    const livePrices = await getLivePaddlePrices(
+        packs.map((pack) => pack.paddlePriceId),
+        options
+    );
+
+    return packs.map((pack) => {
+        const live = livePrices.get(pack.paddlePriceId);
+        return toPublicCoinPack(
+            live
+                ? {
+                      ...pack,
+                      priceMinor: live.amountMinor,
+                      currency: live.currency,
+                  }
+                : pack
+        );
+    });
+};
 
 const getCoinPack = (coinPackId: string) => {
     const pack = getInternalCoinPacks().find((item) => item.id === coinPackId);
@@ -477,13 +548,22 @@ export const validatePaddlePriceIdsOnStartup = async () => {
         return;
     }
 
-    const coinPackTargets: PaddlePriceValidationTarget[] = getInternalCoinPacks().map((pack) => ({
-        kind: "coin_pack",
-        id: pack.id,
-        title: pack.title,
-        priceId: pack.paddlePriceId,
-        source: getCoinPackPriceEnvName(pack.id),
-    }));
+    // Skipped entirely when coin packs are not for sale, otherwise every boot
+    // logs four warnings about price ids nobody is expected to configure.
+    const coinPackTargets: PaddlePriceValidationTarget[] = isCoinPackCheckoutEnabled()
+        ? getInternalCoinPacks().map((pack) => ({
+              kind: "coin_pack",
+              id: pack.id,
+              title: pack.title,
+              priceId: pack.paddlePriceId,
+              source: getCoinPackPriceEnvName(pack.id),
+          }))
+        : [];
+    // Coin-priced plans (the 3-Day pass) are bought with the wallet and never
+    // open a Paddle checkout, so they have no price id to validate. Including
+    // them meant a "Paddle price id is missing" warning on every single boot
+    // for a plan that is working exactly as intended -- which is how a warning
+    // meant to catch real misconfiguration becomes noise people scroll past.
     const activePlans = await db
         .select({
             id: membershipPlans.id,
@@ -494,7 +574,12 @@ export const validatePaddlePriceIdsOnStartup = async () => {
             paddlePriceId: membershipPlans.paddlePriceId,
         })
         .from(membershipPlans)
-        .where(eq(membershipPlans.active, true));
+        .where(
+            and(
+                eq(membershipPlans.active, true),
+                sql`${membershipPlans.currency} <> 'COIN'`
+            )
+        );
 
     const membershipTargets: PaddlePriceValidationTarget[] = activePlans.map((plan) => ({
         kind: "membership",
@@ -503,7 +588,7 @@ export const validatePaddlePriceIdsOnStartup = async () => {
         priceId: getMembershipPriceId(plan),
         source: plan.paddlePriceId?.trim()
             ? "membership_plans.paddle_price_id"
-            : getMembershipFallbackPriceEnvName(plan) || "unconfigured",
+            : getMembershipFallbackPriceEnvName(plan.id) || "unconfigured",
     }));
     const targets = [...coinPackTargets, ...membershipTargets];
     const validTargets: PaddlePriceValidationTarget[] = [];
@@ -718,6 +803,8 @@ type PaddleWebhookEvent = {
         id?: string;
         status?: string;
         currency_code?: string;
+        /** Set on transactions that belong to a recurring subscription. */
+        subscription_id?: string;
         details?: {
             totals?: {
                 grand_total?: string | number | null;
@@ -725,6 +812,50 @@ type PaddleWebhookEvent = {
         } | null;
         custom_data?: Record<string, unknown>;
     };
+};
+
+const TRANSACTION_EVENT_TYPES = new Set([
+    "transaction.completed",
+    "transaction.paid",
+]);
+
+/**
+ * Subscription lifecycle, as far as this codebase cares about it.
+ *
+ * Access is granted as stacked fixed-length periods, not as a live subscription
+ * status, so a cancellation does not revoke anything -- the buyer keeps what
+ * they already paid for and simply stops renewing. These events therefore only
+ * update the auto-renew flag that the app displays.
+ */
+const SUBSCRIPTION_EVENT_STATES: Record<string, PaddleSubscriptionLifecycle["state"]> = {
+    "subscription.canceled": "canceled",
+    "subscription.paused": "paused",
+    "subscription.resumed": "resumed",
+};
+
+export const parsePaddleSubscriptionLifecycle = (
+    rawBody: Buffer,
+    signatureHeader: unknown
+): PaddleSubscriptionLifecycle | null => {
+    verifyPaddleWebhookSignature(rawBody, signatureHeader);
+
+    const event = JSON.parse(rawBody.toString("utf8")) as PaddleWebhookEvent;
+    const state = event.event_type
+        ? SUBSCRIPTION_EVENT_STATES[event.event_type]
+        : undefined;
+    if (!state) return null;
+
+    // On subscription.* events the subscription is the subject, so its id is
+    // data.id rather than data.subscription_id.
+    const paddleSubscriptionId = event.data?.id;
+    if (!paddleSubscriptionId) {
+        throw new PaddleServiceError(
+            "Paddle subscription webhook did not include a subscription id",
+            422
+        );
+    }
+
+    return { paddleSubscriptionId, state };
 };
 
 type PaddleTransactionData = NonNullable<PaddleTransactionPayload["data"]>;
@@ -736,7 +867,7 @@ const parseVerifiedWebhookEvent = (
     verifyPaddleWebhookSignature(rawBody, signatureHeader);
 
     const event = JSON.parse(rawBody.toString("utf8")) as PaddleWebhookEvent;
-    if (event.event_type !== "transaction.completed" && event.event_type !== "transaction.paid") {
+    if (!event.event_type || !TRANSACTION_EVENT_TYPES.has(event.event_type)) {
         return null;
     }
 
@@ -870,6 +1001,10 @@ export const createPaddleCoinPackCheckout = async ({
     successUrl,
     cancelUrl,
 }: CreatePaddleCoinPackCheckoutInput) => {
+    if (!isCoinPackCheckoutEnabled()) {
+        throw new PaddleServiceError("Coin packs are not for sale", 404);
+    }
+
     const pack = getCoinPack(coinPackId);
     const safeSuccessUrl = withCheckoutParams(sanitizeReturnUrl(successUrl, getDefaultSuccessUrl()), pack);
     const safeCancelUrl = withCheckoutParams(sanitizeReturnUrl(cancelUrl, getDefaultCancelUrl()), pack);
@@ -1050,6 +1185,11 @@ export const createPaddleMembershipCheckout = async ({
         throw new PaddleServiceError("Paddle price id is not configured for this membership plan", 503);
     }
 
+    // No displayed-vs-charged price check any more, and none is needed: the
+    // paywall renders whatever getLivePaddlePrices() read from this same price
+    // id, so the two cannot disagree. The old guard existed only because
+    // membership_plans.price_minor was a second, independently edited copy of
+    // the price -- see paddle-catalog.service.ts.
     console.info("Paddle membership checkout: sending price id", {
         mode: PADDLE_ENV,
         userId,
@@ -1146,6 +1286,25 @@ export const parsePaddleCoinPackPayment = async (
         .where(eq(paddleCoinOrders.providerTransactionId, providerTransactionId))
         .limit(1);
 
+    // Nothing ties this transaction to a coin purchase: no order row from a
+    // checkout this app opened, and no coin metadata on the event itself.
+    //
+    // Declining is the point. This parser runs FIRST in handlePaddleWebhook, so
+    // throwing here ends the request before parsePaddleMembershipPayment ever
+    // sees it -- which would 422 a renewal whose custom_data did not carry
+    // over, and 422 every transaction that did not originate in this app
+    // (dashboard-created invoices, adjustments), leaving Paddle retrying a
+    // webhook nothing could ever accept. Returning null hands it to the
+    // membership parser, and failing that to the handler's "ignored" branch.
+    //
+    // Deliberately not gated on isCoinPackCheckoutEnabled(): a coin order that
+    // was already in flight when coin sales were switched off must still
+    // credit, and the order lookup above is what decides that.
+    const hasCoinMetadata = typeof customData.coinPackId === "string";
+    if (!order && !hasCoinMetadata) {
+        return null;
+    }
+
     return buildCoinPackPaymentFromTransaction(
         providerTransactionId,
         customData,
@@ -1178,6 +1337,8 @@ export const parsePaddleMembershipPayment = async (
         throw new PaddleServiceError("Paddle transaction is missing membership metadata", 422);
     }
 
+    const paddleSubscriptionId = event.data?.subscription_id;
+
     const [order] = await db
         .select()
         .from(membershipOrders)
@@ -1185,7 +1346,49 @@ export const parsePaddleMembershipPayment = async (
         .limit(1);
 
     if (!order) {
-        throw new PaddleServiceError("Membership order was not found for this Paddle transaction", 404);
+        // A renewal: Paddle copies the original checkout's custom_data onto the
+        // subscription, so every billing cycle arrives with the userId and planId
+        // intact but with a transaction id nothing has seen before. Refusing it
+        // for want of an order row would mean taking the payment and granting
+        // nothing, so the credit path creates the row instead.
+        if (!paddleSubscriptionId) {
+            throw new PaddleServiceError(
+                "Membership order was not found for this Paddle transaction",
+                404
+            );
+        }
+
+        const [renewalPlan] = await db
+            .select()
+            .from(membershipPlans)
+            .where(eq(membershipPlans.id, planId))
+            .limit(1);
+
+        if (!renewalPlan) {
+            throw new PaddleServiceError("Membership plan not found", 404);
+        }
+
+        return {
+            userId,
+            planId,
+            durationDays: Number.isFinite(durationDays) && durationDays > 0
+                ? durationDays
+                : renewalPlan.durationDays,
+            amountMinor:
+                parsePaddleAmountMinor(event.data?.details?.totals?.grand_total) ??
+                renewalPlan.priceMinor,
+            currency:
+                normalizeMembershipCurrency(event.data?.currency_code) ??
+                renewalPlan.currency,
+            providerTransactionId,
+            // The inherited key is identical on every cycle, and orders are unique
+            // per (userId, idempotencyKey) -- reusing it would make the second
+            // renewal collide with the first. The transaction id is unique per
+            // cycle and is what actually identifies this payment.
+            idempotencyKey: `paddle-renewal:${providerTransactionId}`,
+            paddleSubscriptionId,
+            isRenewal: true,
+        };
     }
 
     const [plan] = await db
@@ -1198,14 +1401,18 @@ export const parsePaddleMembershipPayment = async (
         throw new PaddleServiceError("Membership plan not found", 404);
     }
 
-    return buildMembershipPaymentFromTransaction(
-        providerTransactionId,
-        customData,
-        order,
-        plan,
-        event.data?.currency_code,
-        parsePaddleAmountMinor(event.data?.details?.totals?.grand_total)
-    );
+    return {
+        ...buildMembershipPaymentFromTransaction(
+            providerTransactionId,
+            customData,
+            order,
+            plan,
+            event.data?.currency_code,
+            parsePaddleAmountMinor(event.data?.details?.totals?.grand_total)
+        ),
+        paddleSubscriptionId,
+        isRenewal: false,
+    };
 };
 
 export const syncPaddleCoinPackTransaction = async (
@@ -1278,6 +1485,70 @@ export const syncPaddleMembershipTransaction = async (
         logMessage: "Paddle membership transaction sync failed",
         verificationFailureMessage: "Paddle membership transaction could not be verified",
     });
+
+/**
+ * Cancels a Paddle subscription at the end of the period already paid for.
+ *
+ * `next_billing_period`, never `immediately`: access here is stacked fixed-length
+ * periods that were paid for up front, so an immediate cancel would take away
+ * time the customer already owns and invite a refund dispute. This stops the
+ * next charge and nothing else -- which is also why no access rows are touched.
+ *
+ * Treats "already cancelled" as success. A user tapping cancel twice, or
+ * cancelling in Paddle's portal first, should not see an error for reaching the
+ * state they asked for.
+ */
+export const cancelPaddleSubscription = async (paddleSubscriptionId: string) => {
+    const apiKey = getPaddleApiKey();
+    if (!apiKey) {
+        throw new PaddleServiceError("Paddle API key is not configured", 503);
+    }
+
+    const response = await fetch(
+        `${PADDLE_API_BASE}/subscriptions/${encodeURIComponent(paddleSubscriptionId)}/cancel`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ effective_from: "next_billing_period" }),
+            signal: AbortSignal.timeout(15000),
+        }
+    );
+
+    const payload = (await response.json().catch(() => null)) as {
+        data?: { status?: string; scheduled_change?: { action?: string } | null };
+        error?: { code?: string; detail?: string; message?: string };
+    } | null;
+
+    if (!response.ok) {
+        const alreadyCancelled =
+            response.status === 409 ||
+            payload?.error?.code === "subscription_update_when_canceled";
+
+        if (!alreadyCancelled) {
+            console.error("Paddle subscription cancel failed", {
+                mode: PADDLE_ENV,
+                status: response.status,
+                paddleSubscriptionId,
+                error: payload?.error,
+            });
+
+            throw new PaddleServiceError(
+                payload?.error?.detail ||
+                    payload?.error?.message ||
+                    "Your subscription could not be cancelled. Please try again.",
+                502
+            );
+        }
+    }
+
+    return {
+        status: payload?.data?.status ?? "canceled",
+        scheduledAction: payload?.data?.scheduled_change?.action ?? "cancel",
+    };
+};
 
 export const markPaddleCoinOrderFailed = async (providerTransactionId: string) => {
     await db

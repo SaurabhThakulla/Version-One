@@ -14,7 +14,7 @@ import {
     claimChallenge,
     listChallenges,
 } from "../services/challenge.service.js";
-import { getRequestDateKey } from "../utils/task-security.js";
+import { getAuraDateKey } from "../utils/date.js";
 
 const claimSchema = z.object({ challengeId: z.string().trim().min(1) }).strict();
 
@@ -27,9 +27,10 @@ const challengeErrorStatus: Record<ChallengeError["code"], number> = {
 export const getChallenges = async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
-        // Derived from the server clock plus a validated timezone header, never
-        // a client-supplied date, so a user cannot re-roll a period to reclaim.
-        const today = getRequestDateKey(req.headers["x-timezone-offset"]);
+        // Server clock, 00:00 UTC, never a client-supplied date or timezone, so
+        // a user cannot re-roll a period to reclaim it and Aura closes on the
+        // same boundary the leaderboards do.
+        const today = getAuraDateKey();
 
         return res.status(200).json({
             success: true,
@@ -49,7 +50,7 @@ export const postChallengeClaim = async (req: Request, res: Response) => {
     try {
         const userId = req.userId!.id;
         const { challengeId } = claimSchema.parse(req.body);
-        const today = getRequestDateKey(req.headers["x-timezone-offset"]);
+        const today = getAuraDateKey();
         const result = await claimChallenge(userId, challengeId, today);
 
         return res.status(200).json({

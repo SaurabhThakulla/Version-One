@@ -10,7 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
 import { getAuthAccessToken, signup, sendSignupOtp } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
@@ -18,7 +18,6 @@ import TopToast from "../../components/TopToast";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
 
-const BRAND_TEAL = "#1B7A6B";
 const OTP_LENGTH = 6;
 const OTP_TIMEOUT_SECONDS = 5 * 60;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -116,7 +115,7 @@ export default function OtpScreen() {
     const filledDigits = otp.split("");
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
+        <View style={{ flex: 1, backgroundColor: brandBlue }}>
             <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
@@ -329,11 +328,11 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
     otpBoxFilled: {
-        borderColor: BRAND_TEAL,
+        borderColor: brandBlue,
         backgroundColor: colors.card,
     },
     otpBoxFocused: {
-        borderColor: BRAND_TEAL,
+        borderColor: brandBlue,
         borderWidth: 2,
     },
     otpDigit: {
@@ -345,7 +344,7 @@ const styles = createThemedStyles((colors) => ({
     cursor: {
         width: 2,
         height: 22,
-        backgroundColor: BRAND_TEAL,
+        backgroundColor: brandBlue,
         borderRadius: 1,
     },
 
@@ -358,7 +357,7 @@ const styles = createThemedStyles((colors) => ({
 
     verifyBtn: {
         minHeight: 54,
-        backgroundColor: BRAND_TEAL,
+        backgroundColor: brandBlue,
         borderRadius: radii.button,
         alignItems: "center",
         justifyContent: "center",
@@ -396,7 +395,7 @@ const styles = createThemedStyles((colors) => ({
     resendLink: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: brandBlue,
     },
     resendLinkDisabled: {
         color: colors.textMuted,

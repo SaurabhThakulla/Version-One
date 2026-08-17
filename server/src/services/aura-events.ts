@@ -1,23 +1,14 @@
 import { sql } from "drizzle-orm";
 
-import { TASK_AURA_AMOUNT } from "../constants/aura.js";
-
 /**
  * The shared source of truth for Aura earned during a time window.
  * Leaderboards and profile charts use this same event list so their totals match.
+ *
+ * The tasks feature was removed, so tasklogs no longer contributes here. Totals
+ * are recomputed from this list on every read rather than stored, so Aura that
+ * was previously earned from tasks no longer counts towards any window.
  */
 export const buildAuraEventsSql = (start: Date, end: Date) => sql`
-    SELECT
-        tasklogs.user_id,
-        ${TASK_AURA_AMOUNT}::int AS amount,
-        tasklogs.created_at AS occurred_at
-    FROM tasklogs
-    WHERE tasklogs.xp_awarded = true
-      AND tasklogs.created_at >= ${start}
-      AND tasklogs.created_at < ${end}
-
-    UNION ALL
-
     SELECT
         daily_xp_rewards.user_id,
         daily_xp_rewards.xp_awarded::int AS amount,

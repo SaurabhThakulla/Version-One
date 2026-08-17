@@ -13,7 +13,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { createThemedStyles, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
 import { sendSignupOtp } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
@@ -22,7 +22,6 @@ import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
 
 const logo = require("../../../assets/logo.png");
 
-const BRAND_TEAL = "#1B7A6B";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProps = RouteProp<RootStackParamList, "SignupDetails">;
@@ -77,7 +76,7 @@ export default function SignupDetailsScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
+        <View style={{ flex: 1, backgroundColor: brandBlue }}>
             <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
@@ -129,10 +128,14 @@ export default function SignupDetailsScreen() {
                             />
                         </View>
 
+                        {/* Not disabled on consent. handleContinue already toasts
+                            "Please accept the Terms and Privacy Policy", but a
+                            disabled button swallows the press, so the screen
+                            just went dead with no explanation. */}
                         <CustomButton
                             title={isSubmitting ? "Sending code..." : "Continue"}
                             onPress={handleContinue}
-                            disabled={isSubmitting || !hasAcceptedTerms}
+                            disabled={isSubmitting}
                         />
 
                         <View style={styles.stepRow}>
@@ -149,7 +152,7 @@ export default function SignupDetailsScreen() {
                             checked={hasAcceptedTerms}
                             onChange={setHasAcceptedTerms}
                             actionText="I agree to the"
-                            accentColor={BRAND_TEAL}
+                            accentColor={brandBlue}
                         />
                     </SmoothScrollView>
                 </View>
@@ -222,7 +225,7 @@ const styles = createThemedStyles((colors) => ({
         lineHeight: 22,
     },
     emailText: {
-        color: BRAND_TEAL,
+        color: brandBlue,
         fontFamily: fonts.labelStrong,
     },
 
@@ -245,11 +248,11 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.border,
     },
     stepDotDone: {
-        backgroundColor: BRAND_TEAL,
+        backgroundColor: brandBlue,
         opacity: 0.5,
     },
     stepDotActive: {
-        backgroundColor: BRAND_TEAL,
+        backgroundColor: brandBlue,
         width: 20,
         opacity: 1,
     },
@@ -270,7 +273,7 @@ const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 10,
     },
     termsLink: {
-        color: BRAND_TEAL,
+        color: brandBlue,
         fontFamily: fonts.labelStrong,
     },
 }));

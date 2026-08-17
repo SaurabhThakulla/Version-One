@@ -216,10 +216,13 @@ const getDiaryMeals = async (userId: string, diaryDate: string) => {
     });
 };
 
+// Logging a meal makes the meal_log challenge *claimable*; it does not pay it
+// out. The Aura is collected by the user from the challenges screen, or swept
+// once the day closes. See sweepUncollectedAura().
 const getDiaryPayload = async (
     userId: string,
     diaryDate: string,
-    message: string,
+    message: string
 ) => ({
     success: true,
     message,

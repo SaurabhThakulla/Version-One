@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
+    Image,
     ScrollView,
     Text,
     TextInput,
@@ -34,6 +35,8 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 // windows of this size and grow as the user scrolls (client-side infinite
 // scroll) instead of mounting the whole list up front.
 const PAGE_SIZE = 10;
+
+const logo = require("../../../assets/logo.png");
 
 type RouteParams = {
     splitId: string;
@@ -547,12 +550,21 @@ export default function AddExerciseScreen() {
                                     onPress={() => toggleExercise(item)}
                                     disabled={isExisting || isAdding}
                                 >
-                                    <View style={styles.exerciseIcon}>
-                                        <Ionicons
-                                            name={isSelected ? "checkmark" : "barbell-outline"}
-                                            size={18}
-                                            color={isSelected ? colors.onAccent : colors.accent}
-                                        />
+                                    <View style={[styles.exerciseIcon, item.workoutGif ? { backgroundColor: 'transparent' } : null]}>
+                                        {item.workoutGif ? (
+                                            <ExpoImage
+                                                source={{ uri: item.workoutGif, isAnimated: true }}
+                                                style={{ width: "100%", height: "100%", borderRadius: 10 }}
+                                                contentFit="cover"
+                                                cachePolicy="memory-disk"
+                                            />
+                                        ) : (
+                                            <Ionicons
+                                                name={isSelected ? "checkmark" : "barbell-outline"}
+                                                size={18}
+                                                color={isSelected ? colors.onAccent : colors.accent}
+                                            />
+                                        )}
                                     </View>
 
                                     <View style={styles.exerciseCopy}>
@@ -681,6 +693,8 @@ export default function AddExerciseScreen() {
                                         </Text>
                                     </View>
                                 ) : null}
+
+                                <Image source={logo} style={styles.demoLogoOverlay} />
                             </View>
 
                             {detailInstruction && detailInstruction.overview ? (
@@ -970,7 +984,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.card,
         borderWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surface,
+        backgroundColor: "#ffffff",
         alignItems: "center",
         justifyContent: "center",
         marginBottom: 16,
@@ -978,6 +992,14 @@ const styles = createThemedStyles((colors) => ({
     demoImage: {
         width: "100%",
         height: "100%",
+    },
+    demoLogoOverlay: {
+        position: "absolute",
+        bottom: 8,
+        right: 8,
+        width: 38,
+        height: 38,
+        opacity: 0.9,
     },
     demoStatusOverlay: {
         position: "absolute",

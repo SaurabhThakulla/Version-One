@@ -209,6 +209,7 @@ export default function WorkoutScreen() {
     const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("templates");
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
+    const [viewingTemplate, setViewingTemplate] = useState<WorkoutPlanTemplate | null>(null);
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
     const savedSplits = useMemo(
@@ -556,7 +557,7 @@ export default function WorkoutScreen() {
                             const totalSets = template.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 
                             return (
-                                <View key={template.id} style={styles.templateCard}>
+                                <TouchableOpacity key={template.id} style={styles.templateCard} activeOpacity={0.7} onPress={() => setViewingTemplate(template)}>
                                     <View style={styles.templateHeader}>
                                         <View style={styles.templateIcon}>
                                             <Ionicons name="barbell-outline" size={22} color={colors.accent} />
@@ -567,32 +568,42 @@ export default function WorkoutScreen() {
                                         </View>
                                     </View>
                                     <View style={styles.templateExerciseList}>
-                                        {template.exercises.map((exercise) => (
+                                        {template.exercises.slice(0, 3).map((exercise) => (
                                             <Text key={`${template.id}-${exercise.title}`} style={styles.templateExercise}>
                                                 {exercise.title} | {exercise.sets} sets x {exercise.reps} reps
                                             </Text>
                                         ))}
+                                        {template.exercises.length > 3 && (
+                                            <Text style={[styles.templateExercise, { color: colors.accent, fontWeight: "600", marginTop: 4 }]}>
+                                                + {template.exercises.length - 3} more exercises
+                                            </Text>
+                                        )}
                                     </View>
                                     <View style={styles.templateFooter}>
                                         <Text style={styles.templateMeta}>
                                             {template.exercises.length} exercises · {totalSets} sets
                                         </Text>
-                                        <TouchableOpacity
-                                            style={[styles.templateAddButton, isInstalling && styles.rowPlayDisabled]}
-                                            disabled={Boolean(installingTemplateId)}
-                                            onPress={() => void handleAddTemplate(template)}
-                                        >
-                                            {isInstalling ? (
-                                                <ActivityIndicator size="small" color={colors.onAccent} />
-                                            ) : (
-                                                <>
-                                                    <Ionicons name="add" size={18} color={colors.onAccent} />
-                                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateAddText}>Add plan</Text>
-                                                </>
-                                            )}
-                                        </TouchableOpacity>
+                                        <View style={{ flexDirection: "row", gap: 8 }}>
+                                            <View style={[styles.templateAddButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 16 }]}>
+                                                <Text style={[styles.templateAddText, { color: colors.text }]}>View</Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                style={[styles.templateAddButton, isInstalling && styles.rowPlayDisabled]}
+                                                disabled={Boolean(installingTemplateId)}
+                                                onPress={() => void handleAddTemplate(template)}
+                                            >
+                                                {isInstalling ? (
+                                                    <ActivityIndicator size="small" color={colors.onAccent} />
+                                                ) : (
+                                                    <>
+                                                        <Ionicons name="add" size={18} color={colors.onAccent} />
+                                                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateAddText}>Add plan</Text>
+                                                    </>
+                                                )}
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
-                                </View>
+                                </TouchableOpacity>
                             );
                         })}
                     </View>
@@ -794,6 +805,69 @@ export default function WorkoutScreen() {
                                     <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
                                 </TouchableOpacity>
                             </View>
+                        </View>
+                    </View>
+                </Modal>
+                <Modal
+                    visible={!!viewingTemplate}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setViewingTemplate(null)}
+                >
+                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }}>
+                        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '80%' }}>
+                            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                                <View>
+                                    <Text style={{ color: colors.text, fontSize: 22, fontWeight: "700" }}>{viewingTemplate?.title}</Text>
+                                    <Text style={{ color: colors.textSecondary, fontSize: 14, marginTop: 4 }}>
+                                        {viewingTemplate?.level} · {viewingTemplate?.days}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity onPress={() => setViewingTemplate(null)} style={{ padding: 4 }}>
+                                    <Ionicons name="close" size={24} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            </View>
+                            
+                            <SmoothScrollView style={{ marginBottom: 20 }} showsVerticalScrollIndicator={false}>
+                                {viewingTemplate?.description ? (
+                                    <Text style={{ color: colors.text, fontSize: 15, marginBottom: 20, lineHeight: 22 }}>
+                                        {viewingTemplate.description}
+                                    </Text>
+                                ) : null}
+                                <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600", marginBottom: 12 }}>
+                                    Exercises ({viewingTemplate?.exercises.length})
+                                </Text>
+                                {viewingTemplate?.exercises.map((exercise, idx) => (
+                                    <View key={idx} style={{ backgroundColor: colors.surface, padding: 16, borderRadius: 12, marginBottom: 8 }}>
+                                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600", marginBottom: 4 }}>
+                                            {exercise.title}
+                                        </Text>
+                                        <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+                                            {exercise.sets} sets x {exercise.reps} reps
+                                        </Text>
+                                    </View>
+                                ))}
+                            </SmoothScrollView>
+
+                            <TouchableOpacity
+                                style={{ backgroundColor: colors.accent, padding: 16, borderRadius: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+                                disabled={Boolean(installingTemplateId)}
+                                onPress={() => {
+                                    if (viewingTemplate) {
+                                        void handleAddTemplate(viewingTemplate);
+                                        setViewingTemplate(null);
+                                    }
+                                }}
+                            >
+                                {installingTemplateId === viewingTemplate?.id ? (
+                                    <ActivityIndicator size="small" color={colors.onAccent} />
+                                ) : (
+                                    <>
+                                        <Ionicons name="add" size={20} color={colors.onAccent} />
+                                        <Text style={{ color: colors.onAccent, fontSize: 16, fontWeight: "700" }}>Add {viewingTemplate?.title}</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
                         </View>
                     </View>
                 </Modal>

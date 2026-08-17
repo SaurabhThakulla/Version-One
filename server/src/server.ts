@@ -36,7 +36,7 @@ import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { textFoodScanRouter } from "./controllers/food/text-food-scan.controller.js";
-import { handleAdmobSsvCallback, handlePaddleWebhook, shopRouter } from "./controllers/shop/shop.controller.js";
+import { handleAdmobSsvCallback, handlePaddleWebhook, membershipCheckoutRouter, shopRouter } from "./controllers/shop/shop.controller.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
@@ -165,6 +165,11 @@ app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, require
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, FollowRouter);
 app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, SafetyRouter);
+// Mounted before the paywalled /shop so an unsubscribed user can still reach
+// the plans and open a Paddle checkout. Authenticated and rate-limited, just
+// not entitlement-gated: paying is how you get past the paywall, so it cannot
+// itself sit behind it. Everything else under /shop stays gated below.
+app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, writeRateLimiter, membershipCheckoutRouter);
 app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, shopRouter);
 app.use("/food", authmiddleware, apiRateLimiter, foodRateLimiter);
 app.get("/food/diary/search", foodSearchRateLimiter);
@@ -187,6 +192,10 @@ app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimit
 // Gated after /foods/admin so admin catalog tooling keeps its own requireAdmin gate.
 app.use("/foods", foodRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
 
+// POST because startup sync awards the daily-login XP, which writes. GET stays
+// registered so already-shipped clients keep working; it is served by the same
+// handler and the daily unique constraint makes the award idempotent either way.
+app.post("/app/startup-sync", authmiddleware, apiRateLimiter, requirePaidAccess, writeRateLimiter, getStartupSync);
 app.get("/app/startup-sync", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getStartupSync);
 app.get("/home/summary", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getHomeSummary);
 app.get("/leaderboard", authmiddleware, apiRateLimiter, requirePaidAccess, readRateLimiter, getLeaderboard);

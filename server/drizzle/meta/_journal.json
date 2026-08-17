@@ -505,6 +505,55 @@
       "when": 1785862167485,
       "tag": "0071_simple_agent_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1786213717911,
+      "tag": "0072_unique_unicorn",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1786384187824,
+      "tag": "0073_chief_donald_blake",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1786470587824,
+      "tag": "0074_repair_membership_plans_tier",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1786470987824,
+      "tag": "0075_launch_promo_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1786471387824,
+      "tag": "0076_paddle_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1786471787824,
+      "tag": "0077_starter_always_free",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1786472187824,
+      "tag": "0078_retire_weekly_membership",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { users, tasks, posts, postVotes, userFollows, userProfile } from "../db/schema.js";
+import { users, posts, userFollows, userProfile } from "../db/schema.js";
 import { foodDiary, userNutritionGoals } from "../db/food.schema.js";
 import {
     muscleGroups,
@@ -681,29 +681,6 @@ const handleProfileCustomizationError = (
 };
 
 
-// Tasks completed per day for the last 7 days
-async function getWeeklyActivity(userId: string) {
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
-
-    return db
-        .select({
-            day: sql<string>`TO_CHAR(${tasks.createdAt}, 'Dy')`,
-            count: sql<number>`count(*)`,
-        })
-        .from(tasks)
-        .where(
-            and(
-                eq(tasks.userId, userId),
-                eq(tasks.status, true),
-                gte(tasks.createdAt, sevenDaysAgo)
-            )
-        )
-        .groupBy(sql`TO_CHAR(${tasks.createdAt}, 'Dy'), DATE(${tasks.createdAt})`)
-        .orderBy(sql`DATE(${tasks.createdAt})`);
-}
-
 // Current + longest streak for a user
 const getStreaks = (userId: string, currentDate?: string) =>
     getUserStreak(userId, currentDate);
@@ -730,14 +707,12 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
     }
 
     const [
-        weeklyActivity,
         streakResult,
         customization,
         details,
         followSummary,
         auraActivity,
     ] = await Promise.all([
-        getWeeklyActivity(user.id),
         getStreaks(user.id, dateKey),
         getProfileCustomization(user.id),
         getPublicProfileDetails(user.id, dateKey),
@@ -766,7 +741,6 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         longestStreak: streakResult.longestStreak,
         streakResetsRemaining: streakResult.resetsRemaining,
         streakResetDate: streakResult.resetDate,
-        weeklyActivity,
         auraActivity,
         ...followSummary,
         ...details,

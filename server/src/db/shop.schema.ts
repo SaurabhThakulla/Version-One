@@ -66,6 +66,7 @@ export const membershipPlans = pgTable(
     {
         id: text("plan_id").primaryKey(),
         title: text("title").notNull(),
+        tier: text("tier").notNull().default("premium"),
         priceMinor: integer("price_minor").notNull(),
         currency: text("currency").notNull().default("INR"),
         paddlePriceId: text("paddle_price_id"),
@@ -85,6 +86,10 @@ export const membershipPlans = pgTable(
         check(
             "membership_plans_currency_valid",
             sql`${table.currency} = 'COIN' or ${table.currency} ~ '^[A-Z]{3}$'`
+        ),
+        check(
+            "membership_plans_tier_valid",
+            sql`${table.tier} in ('starter', 'premium')`
         ),
     ]
 );
@@ -231,6 +236,9 @@ export const membershipOrders = pgTable(
         provider: text("provider"),
         providerOrderId: text("provider_order_id"),
         providerPaymentId: text("provider_payment_id"),
+        /** Set on orders that came from a recurring Paddle subscription, including
+         *  every renewal. Null for one-time and coin-purchased passes. */
+        paddleSubscriptionId: text("paddle_subscription_id"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
         updatedAt: timestamp("updated_at").notNull().defaultNow(),
     },
@@ -241,6 +249,7 @@ export const membershipOrders = pgTable(
         ),
         uniqueIndex("membership_orders_provider_order_idx").on(table.providerOrderId),
         index("membership_orders_user_created_idx").on(table.userId, table.createdAt),
+        index("membership_orders_paddle_subscription_idx").on(table.paddleSubscriptionId),
         check("membership_orders_amount_nonnegative", sql`${table.amountMinor} >= 0`),
         check(
             "membership_orders_currency_valid",
@@ -266,12 +275,16 @@ export const userSubscriptions = pgTable(
         startsAt: timestamp("starts_at").notNull(),
         endsAt: timestamp("ends_at").notNull(),
         autoRenew: boolean("auto_renew").notNull().default(false),
+        /** The Paddle subscription this access period was bought by, so cancel and
+         *  pause events can find it. Null for one-time and coin passes. */
+        paddleSubscriptionId: text("paddle_subscription_id"),
         createdAt: timestamp("created_at").notNull().defaultNow(),
         updatedAt: timestamp("updated_at").notNull().defaultNow(),
     },
     (table) => [
         uniqueIndex("user_subscriptions_order_idx").on(table.orderId),
         index("user_subscriptions_user_status_idx").on(table.userId, table.status),
+        index("user_subscriptions_paddle_subscription_idx").on(table.paddleSubscriptionId),
         index("user_subscriptions_user_status_ends_idx").on(
             table.userId,
             table.status,

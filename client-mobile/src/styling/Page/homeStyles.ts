@@ -1174,12 +1174,24 @@ export const styles = createThemedStyles((colors) => ({
         gap: 8,
     },
 
+    challengeGroupHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+
     challengeGroupLabel: {
         color: colors.textSecondary,
         fontFamily: fonts.labelStrong,
         fontSize: 11,
         letterSpacing: 0.6,
         textTransform: "uppercase",
+    },
+
+    challengeGroupResetTime: {
+        color: colors.textTertiary,
+        fontFamily: fonts.body,
+        fontSize: 11,
     },
 
     challengeCollectButton: {

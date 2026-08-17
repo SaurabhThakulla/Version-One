@@ -118,6 +118,19 @@ export const colors = new Proxy({} as AppColors, {
     }),
 });
 
+/**
+ * The auth flow's brand colour: the coloured band behind the logo, and the
+ * inline links and accents on the card below it.
+ *
+ * Deliberately a fixed value rather than `colors.accent`. The band always
+ * carries white text, so it has to stay the same in light and dark, where
+ * `accent` shifts. Defined once here because it was previously copy-pasted
+ * into eight screens as a local constant, and they had drifted -- six were
+ * green, two were blue, and one of the green ones was even named BRAND_TEAL
+ * while holding the blue value.
+ */
+export const brandBlue = "#2563EB";
+
 export const spacing = {
     xs: 4,
     sm: 8,

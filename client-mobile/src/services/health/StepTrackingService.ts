@@ -11,6 +11,7 @@ import {
     hasStepReadPermission,
     isHealthConnectAvailable,
     readStepsBetween,
+    requestStepReadPermission,
 } from "./healthConnectSteps";
 import {
     readStoredStepsForDateKey,
@@ -638,6 +639,35 @@ export const StepTrackingService = {
         return { remove: () => undefined };
     },
 };
+
+/**
+ * Requests step permissions on their own, without a snapshot refresh.
+ *
+ * Onboarding asks before an account exists, so it cannot go through
+ * refreshStepTracking(), which is keyed by userId and caches per-user state.
+ * Returns whether anything usable was granted; a decline is not an error, it
+ * just means StepCounterScreen will ask again in place.
+ */
+export async function requestStepTrackingPermission(): Promise<boolean> {
+    try {
+        const activityGranted = await getMotionPermission(true);
+
+        if (Platform.OS !== "android") {
+            return activityGranted;
+        }
+
+        // Android reads history through Health Connect, which is a separate
+        // grant from activity recognition. Either one alone still gives a
+        // partial picture, so both are asked for and either counts.
+        const healthConnectGranted = (await isHealthConnectAvailable())
+            ? await requestStepReadPermission()
+            : false;
+
+        return activityGranted || healthConnectGranted;
+    } catch {
+        return false;
+    }
+}
 
 export function getStepSourceLabel(source: StepTrackingSource): string {
     switch (source) {

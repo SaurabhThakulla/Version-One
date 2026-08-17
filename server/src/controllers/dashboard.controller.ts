@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
-import { tasks, users } from "../db/schema.js";
+import { users } from "../db/schema.js";
 import { workoutSessions } from "../db/workout.schema.js";
 
 type DashboardRole = "admin" | "premium" | "freemium";
@@ -103,20 +103,16 @@ async function getAdminStats() {
 }
 
 async function getUserStats(userId: string) {
-    const [taskRows, sessionRows] = await Promise.all([
-        db.select({ count: sql<number>`count(*)::int` }).from(tasks).where(eq(tasks.userId, userId)),
-        db
-            .select({
-                startedAt: workoutSessions.startedAt,
-                finishedAt: workoutSessions.finishedAt,
-            })
-            .from(workoutSessions)
-            .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.status, "completed")))
-            .orderBy(desc(workoutSessions.finishedAt), desc(workoutSessions.startedAt)),
-    ]);
+    const sessionRows = await db
+        .select({
+            startedAt: workoutSessions.startedAt,
+            finishedAt: workoutSessions.finishedAt,
+        })
+        .from(workoutSessions)
+        .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.status, "completed")))
+        .orderBy(desc(workoutSessions.finishedAt), desc(workoutSessions.startedAt));
 
     return {
-        totalTasks: readCount(taskRows),
         workoutStreak: computeWorkoutStreak(sessionRows),
     };
 }

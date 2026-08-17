@@ -6,10 +6,13 @@ import {
     claimAdReward,
     claimXpReward,
     createAdRewardSession,
+    createMembershipCheckout,
+    MembershipCheckoutSyncResponse,
     ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
     purchaseBanner,
     ShopMutationResponse,
+    syncMembershipCheckout,
 } from "../../api/shop";
 import type { ProfileResponse } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
@@ -125,6 +128,67 @@ export function usePurchaseMembershipMutation() {
             ),
         onSuccess: async (response) => {
             updateShopCache(queryClient, response);
+            queryClient.setQueryData<ProfileResponse>(
+                queryKeys.profile,
+                (current) =>
+                    current
+                        ? {
+                              ...current,
+                              profile: {
+                                  ...current.profile,
+                                  role: response.shop.userRole,
+                              },
+                          }
+                        : current
+            );
+
+            if (user && user.role !== response.shop.userRole) {
+                await setUser({
+                    ...user,
+                    role: response.shop.userRole,
+                });
+            }
+        },
+    });
+}
+
+export function useCreateMembershipCheckoutMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+
+    return useMutation({
+        mutationFn: ({
+            planId,
+            idempotencyKey,
+        }: {
+            planId: string;
+            idempotencyKey: string;
+        }) =>
+            createMembershipCheckout(
+                requireToken(token),
+                planId,
+                idempotencyKey
+            ),
+    });
+}
+
+export function useSyncMembershipCheckoutMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+    const user = useAuthStore((state) => state.user);
+    const setUser = useAuthStore((state) => state.setUser);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (transactionId: string) =>
+            syncMembershipCheckout(requireToken(token), transactionId),
+        onSuccess: async (response: MembershipCheckoutSyncResponse) => {
+            queryClient.setQueryData(queryKeys.shop, {
+                success: response.success,
+                shop: response.shop,
+            });
+            // The catalogue carries userRole too, and a purchase just changed it.
+            await queryClient.invalidateQueries({
+                queryKey: queryKeys.membershipCatalogue,
+            });
             queryClient.setQueryData<ProfileResponse>(
                 queryKeys.profile,
                 (current) =>

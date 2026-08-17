@@ -164,13 +164,27 @@ function redirectToApp(res: Response, url: string) {
 const hashLoginCode = (code: string) =>
     createHash("sha256").update(code).digest("hex");
 
-export const googleWebAuthStart = (_req: Request, res: Response) => {
+export const googleWebAuthStart = (req: Request, res: Response) => {
     if (!GOOGLE_OAUTH_CLIENT_ID || !GOOGLE_OAUTH_CLIENT_SECRET || !GOOGLE_OAUTH_REDIRECT_URI) {
         return res.status(500).send("Google OAuth is not configured on the server.");
     }
 
+    // Two sites start this flow now -- the dashboard and the main aurax.fit
+    // site, which has its own sign-in since a session cannot cross origins.
+    // The caller says where it wants to come back to, and it is checked against
+    // the same allowlist the callback enforces: an unvalidated return target
+    // here would turn this endpoint into an open redirect that hands out a
+    // login code.
+    const requestedReturn = normalizeOAuthReturnUrl(
+        String(req.query.return ?? "").trim()
+    );
+    const returnUrl =
+        requestedReturn && isAllowedReturnUrl(requestedReturn)
+            ? requestedReturn
+            : WEB_OAUTH_RETURN_URL;
+
     const state = jwt.sign(
-        { returnUrl: WEB_OAUTH_RETURN_URL, source: "dashboard" },
+        { returnUrl, source: "web" },
         process.env.JWT_SECRET as string,
         { expiresIn: "10m" }
     );

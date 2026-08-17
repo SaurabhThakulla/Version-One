@@ -1,6 +1,15 @@
 import React from "react";
 import { Text, View } from "react-native";
-import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
+import Svg, {
+    Circle,
+    Defs,
+    Line,
+    LinearGradient,
+    Path,
+    Polyline,
+    Stop,
+    Text as SvgText,
+} from "react-native-svg";
 
 import type { AuraActivityPoint } from "../../api/profile";
 import { createThemedStyles, getColors, fonts } from "../../styling/theme";
@@ -67,6 +76,17 @@ export default function AuraEarnedLineChart({ points }: Props) {
         y: VERTICAL_PADDING + (1 - point.aura / chartMax) * graphHeight,
     }));
     const polylinePoints = coordinates.map(({ x, y }) => `${x},${y}`).join(" ");
+    // Closes the line down to the baseline (the 0 gridline) and back, so the
+    // area under it can be filled rather than just the stroke.
+    const baselineY = VERTICAL_PADDING + graphHeight;
+    const areaPath = coordinates.length > 0
+        ? [
+            `M ${coordinates[0]!.x},${baselineY}`,
+            ...coordinates.map(({ x, y }) => `L ${x},${y}`),
+            `L ${coordinates[coordinates.length - 1]!.x},${baselineY}`,
+            "Z",
+        ].join(" ")
+        : "";
 
     return (
         <View accessibilityRole="image" accessibilityLabel="Aura earned per day">
@@ -75,6 +95,13 @@ export default function AuraEarnedLineChart({ points }: Props) {
                 height={VIEWBOX_HEIGHT}
                 viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
             >
+                <Defs>
+                    <LinearGradient id="auraAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor={palette.accent} stopOpacity={0.32} />
+                        <Stop offset="1" stopColor={palette.accent} stopOpacity={0.02} />
+                    </LinearGradient>
+                </Defs>
+
                 {TICK_RATIOS.map((ratio) => {
                     const y = VERTICAL_PADDING + ratio * graphHeight;
                     const tickValue = chartMax * (1 - ratio);
@@ -103,6 +130,9 @@ export default function AuraEarnedLineChart({ points }: Props) {
                         </React.Fragment>
                     );
                 })}
+                {areaPath ? (
+                    <Path d={areaPath} fill="url(#auraAreaGradient)" stroke="none" />
+                ) : null}
                 <Polyline
                     points={polylinePoints}
                     fill="none"

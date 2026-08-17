@@ -23,10 +23,15 @@ export const getStartupSync = async (
     token: string,
     localDate: string = getLocalDateKey()
 ): Promise<StartupSyncResponse> => {
-    const response = await api.get("/app/startup-sync", {
-        params: { date: localDate },
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    // POST, not GET: startup sync awards the daily-login XP, so it writes.
+    const response = await api.post(
+        "/app/startup-sync",
+        {},
+        {
+            params: { date: localDate },
+            headers: { Authorization: `Bearer ${token}` },
+        }
+    );
 
     return response.data;
 };

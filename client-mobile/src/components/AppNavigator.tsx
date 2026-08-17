@@ -27,6 +27,7 @@ import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
 import RankingLeaderboardScreen from "../screens/HomeScreen/RankingLeaderboardScreen";
 import SettingsScreen from "../screens/HomeScreen/SettingsScreen";
+import EditProfileScreen from "../screens/HomeScreen/EditProfileScreen";
 import { resolveAppNavigationGate } from "../navigation/subscriptionGate";
 import type { SubscriptionAccessPhase } from "../store/subscriptionAccessStore";
 import type { RootStackParamList } from "../types/types";
@@ -72,6 +73,7 @@ const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
 const ThemeAwareRankingLeaderboardScreen = withThemeRefresh(RankingLeaderboardScreen);
 const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
+const ThemeAwareEditProfileScreen = withThemeRefresh(EditProfileScreen);
 
 type AppNavigatorProps = {
     token: string | null;
@@ -140,8 +142,10 @@ export default function AppNavigator({
             {gate === "authorized" ? (
                 <>
                     <Stack.Screen name="Main" component={ThemeAwareMainShell} options={{ sheetResizeAnimationEnabled: false }} />
+                    <Stack.Screen name="SubscriptionPaywall" component={ThemeAwareSubscriptionPaywallScreen} options={{ headerShown: false }} />
                     <Stack.Screen name="PreSignup" component={ThemeAwarePreSignupScreen} options={{ sheetResizeAnimationEnabled: false }} />
                     <Stack.Screen name="SettingsScreen" component={ThemeAwareSettingsScreen} options={{ ...stackScreenOptions, animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="EditProfileScreen" component={ThemeAwareEditProfileScreen} options={stackScreenOptions} />
                     <Stack.Screen name="RankingLeaderboard" component={ThemeAwareRankingLeaderboardScreen} />
                     <Stack.Screen name="WorkoutBreakdownScreen" component={ThemeAwareWorkoutBreakdownScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutLogScreen" component={ThemeAwareWorkoutLogScreen} options={overlayStackScreenOptions} />

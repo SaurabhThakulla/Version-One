@@ -13,12 +13,11 @@ import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import TopToast from "../../components/TopToast";
-import { createThemedStyles, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import { forgotPassword } from "../../api/auth";
 import { RootStackParamList } from "../../types/types";
 import axios from "axios";
 
-const BRAND_TEAL = "#1B7A6B";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -56,7 +55,7 @@ export default function ForgotPasswordScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_TEAL }}>
+        <View style={{ flex: 1, backgroundColor: brandBlue }}>
             <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 <View style={styles.header}>
@@ -194,6 +193,6 @@ const styles = createThemedStyles((colors) => ({
     footerLink: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_TEAL,
+        color: brandBlue,
     },
 }));

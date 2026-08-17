@@ -3,16 +3,16 @@ import { z } from "zod";
 
 import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
-import { adRewardClaims } from "../db/shop.schema.js";
 import { users } from "../db/schema.js";
 import { logWarning } from "../utils/logger.js";
 
-// Meal scanning is capped per UTC calendar day.
-//   premium / admin: a flat daily allowance.
-//   freemium: starts at zero and earns one scan per rewarded ad watched today,
-//             up to a daily cap - so they must watch an ad before each scan.
+// Meal scanning is capped per UTC calendar day, flat for every role -- no
+// ad-earning involved (that was removed when Starter became the free tier
+// every account gets automatically; see PAYWALL_ENABLED).
+//   premium / admin: a larger flat daily allowance.
+//   freemium (Starter): 1 scan/day.
 const DEFAULT_DAILY_SCAN_LIMIT = 5;
-const DEFAULT_FREEMIUM_DAILY_SCAN_CAP = 2;
+const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 1;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 // Verified against OpenRouter's own model list: accepts image input, cheap
 // ($0.15 / $0.60 per 1M prompt/completion tokens), and backed by OpenAI's
@@ -34,9 +34,12 @@ export class DailyScanLimitError extends Error {
     constructor(
         public readonly limit: number,
         public readonly resetAt: string,
-        // True when a freemium user could unlock another scan by watching a
-        // rewarded ad (i.e. they are under the daily cap). Lets the client
-        // prompt "watch an ad to scan" instead of a dead "limit reached".
+        // Always false: scans used to be ad-earnable for freemium, so the
+        // client could prompt "watch an ad to scan" instead of a dead "limit
+        // reached". That mechanic is gone now that Starter's 1/day is a flat,
+        // predictable allowance -- kept on the response shape rather than
+        // removed, since it's a client-facing field this isn't the place to
+        // drop.
         public readonly canEarnWithAd = false
     ) {
         super(`Daily meal scan limit of ${limit} reached`);
@@ -125,59 +128,34 @@ const getConfiguredPositiveInt = (value: string | undefined, fallback: number) =
         : fallback;
 };
 
-// Rewarded ads watched today, read from the shop's ad-reward ledger so the
-// scan quota stays in step with it. dayKey is the UTC date the ad ledger and
-// the scan window both key on. Accepts a tx (cast to db) for use inside the
-// scan transaction.
-const countRewardedAdsToday = async (
-    executor: typeof db,
-    userId: string,
-    dayKey: string
-) => {
-    const [row] = await executor
-        .select({ value: count() })
-        .from(adRewardClaims)
-        .where(and(
-            eq(adRewardClaims.userId, userId),
-            eq(adRewardClaims.claimDate, dayKey)
-        ));
-
-    return Number(row?.value ?? 0);
-};
-
 type ScanAllowance = {
     limit: number;
-    // Whether watching a rewarded ad would raise the limit (freemium, under cap).
+    // Always false now -- kept on the type (rather than deleted) because
+    // DailyScanLimitError and the controller response still carry it, and
+    // removing the field is a client-facing contract change this isn't. See
+    // the comment on DailyScanLimitError for what it's for.
     canEarnWithAd: boolean;
 };
 
 const resolveScanAllowance = async (
-    executor: typeof db,
-    userId: string,
+    _executor: typeof db,
+    _userId: string,
     role: UserRole,
-    dayKey: string
+    _dayKey: string
 ): Promise<ScanAllowance> => {
-    if (role !== "freemium") {
-        return {
-            limit: getConfiguredPositiveInt(
-                process.env.MEAL_SCAN_DAILY_LIMIT,
-                DEFAULT_DAILY_SCAN_LIMIT
-            ),
-            canEarnWithAd: false,
-        };
-    }
-
-    const cap = getConfiguredPositiveInt(
-        process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
-        DEFAULT_FREEMIUM_DAILY_SCAN_CAP
+    // Starter (freemium) is a flat 1/day now, same shape as the text food scan
+    // limit, not an ad-earned allowance -- Starter is the free tier every
+    // account gets automatically (see PAYWALL_ENABLED), and its limits are
+    // meant to be predictable rather than something to unlock. Premium/admin
+    // keep the larger flat daily allowance.
+    const limit = getConfiguredPositiveInt(
+        role !== "freemium"
+            ? process.env.MEAL_SCAN_DAILY_LIMIT
+            : process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
+        role !== "freemium" ? DEFAULT_DAILY_SCAN_LIMIT : DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT
     );
-    const rewardedAdsToday = await countRewardedAdsToday(executor, userId, dayKey);
 
-    // Base zero, plus one scan per ad watched, capped.
-    return {
-        limit: Math.min(cap, rewardedAdsToday),
-        canEarnWithAd: rewardedAdsToday < cap,
-    };
+    return { limit, canEarnWithAd: false };
 };
 
 const getAiTimeout = () => {

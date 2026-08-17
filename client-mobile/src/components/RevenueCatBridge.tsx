@@ -10,6 +10,7 @@ import {
     subscribeToRevenueCatCustomerInfo,
     synchronizeRevenueCatUser,
 } from "../services/revenueCat";
+import { isRevenueCatNativePlatform } from "../config/revenueCat";
 import { useAuthStore } from "../store/authStore";
 import { useSubscriptionStore } from "../store/subscriptionStore";
 
@@ -22,7 +23,7 @@ export default function RevenueCatBridge() {
     const user = useAuthStore((state) => state.user);
 
     useEffect(() => {
-        if (!isAuthHydrated) {
+        if (!isRevenueCatNativePlatform || !isAuthHydrated) {
             return;
         }
 

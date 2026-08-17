@@ -243,6 +243,10 @@ export const isRevenueCatCustomerCenterSupported =
 export async function ensureRevenueCatConfigured(
     initialAppUserID?: string | null
 ): Promise<void> {
+    if (!isRevenueCatNativePlatform) {
+        return;
+    }
+
     if (configurationPromise) {
         return configurationPromise;
     }

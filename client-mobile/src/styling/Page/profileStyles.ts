@@ -349,11 +349,28 @@ export const styles = createThemedStyles((colors) => ({
         marginTop: 3,
     },
 
+    detailHeaderActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+
     detailBadge: {
         borderWidth: 1,
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 4,
+        backgroundColor: colors.surfaceMuted,
+    },
+
+    collapseCardButton: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
         backgroundColor: colors.surfaceMuted,
     },
 
