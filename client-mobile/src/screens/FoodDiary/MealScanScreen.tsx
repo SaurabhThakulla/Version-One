@@ -22,6 +22,8 @@ import axios from "axios";
 import {
     ArrowLeft,
     Camera,
+    ChevronDown,
+    ChevronUp,
     Droplet,
     Drumstick,
     Flame,
@@ -52,7 +54,11 @@ import {
     isExpoGo,
 } from "../../utils/runtimeEnvironment";
 import { getUsageResetLabel } from "../../utils/usageReset";
-import { toDiaryNutrients } from "../../utils/scanNutrients";
+import {
+    formatScanNutrient,
+    SCAN_NUTRIENT_DISPLAY,
+    toDiaryNutrients,
+} from "../../utils/scanNutrients";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     colors,
@@ -231,6 +237,10 @@ export default function MealScanScreen({ navigation, route }: Props) {
     // picks it on the result sheet before logging.
     const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
     const [isAdding, setIsAdding] = useState(false);
+    // Closed on arrival: the four headline tiles answer the common question,
+    // and thirteen more rows above the meal picker would push the primary
+    // action off screen.
+    const [isNutrientBreakdownOpen, setNutrientBreakdownOpen] = useState(false);
     const [addError, setAddError] = useState<string | null>(null);
 
     const resetScanner = useCallback(() => {
@@ -558,6 +568,82 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                     <View style={styles.healthTrack}>
                                         <View style={[styles.healthFill, { width: healthProgress }]} />
                                     </View>
+                                </View>
+
+                                <View style={styles.nutrientCard}>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityState={{
+                                            expanded: isNutrientBreakdownOpen,
+                                        }}
+                                        accessibilityLabel={
+                                            isNutrientBreakdownOpen
+                                                ? "Hide detailed nutrients"
+                                                : "Show detailed nutrients"
+                                        }
+                                        activeOpacity={0.88}
+                                        style={styles.nutrientToggle}
+                                        onPress={() =>
+                                            setNutrientBreakdownOpen((open) => !open)
+                                        }
+                                    >
+                                        <View style={styles.nutrientToggleCopy}>
+                                            <Text style={styles.nutrientToggleTitle}>
+                                                Detailed nutrients
+                                            </Text>
+                                            <Text style={styles.nutrientToggleHint}>
+                                                Whole meal, every macro and micro
+                                            </Text>
+                                        </View>
+                                        {isNutrientBreakdownOpen ? (
+                                            <ChevronUp
+                                                color={colors.textMuted}
+                                                size={18}
+                                                strokeWidth={2.2}
+                                            />
+                                        ) : (
+                                            <ChevronDown
+                                                color={colors.textMuted}
+                                                size={18}
+                                                strokeWidth={2.2}
+                                            />
+                                        )}
+                                    </TouchableOpacity>
+
+                                    {isNutrientBreakdownOpen ? (
+                                        <View style={styles.nutrientList}>
+                                            {SCAN_NUTRIENT_DISPLAY.map((nutrient) => {
+                                                const value = formatScanNutrient(
+                                                    result.totals[nutrient.key],
+                                                    nutrient.unit
+                                                );
+
+                                                return (
+                                                    <View
+                                                        key={nutrient.key}
+                                                        style={styles.nutrientRow}
+                                                    >
+                                                        <Text style={styles.nutrientLabel}>
+                                                            {nutrient.label}
+                                                        </Text>
+                                                        <Text
+                                                            style={[
+                                                                styles.nutrientValue,
+                                                                !value &&
+                                                                    styles.nutrientValueMissing,
+                                                            ]}
+                                                        >
+                                                            {value ?? "—"}
+                                                        </Text>
+                                                    </View>
+                                                );
+                                            })}
+                                            <Text style={styles.nutrientFootnote}>
+                                                Totals for the whole meal. A dash means
+                                                the scan could not estimate it.
+                                            </Text>
+                                        </View>
+                                    ) : null}
                                 </View>
 
                                 {result.notes?.trim() ? (
@@ -991,6 +1077,78 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 16,
         lineHeight: 21,
         color: colors.text,
+        ...textRenderingFix,
+    },
+    nutrientCard: {
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.borderSoft,
+        backgroundColor: colors.surface,
+        overflow: "hidden",
+    },
+    nutrientToggle: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.md,
+    },
+    nutrientToggleCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    nutrientToggleTitle: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        lineHeight: 20,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    nutrientToggleHint: {
+        fontFamily: fonts.label,
+        fontSize: 12,
+        lineHeight: 16,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    nutrientList: {
+        borderTopWidth: 1,
+        borderTopColor: colors.borderSoft,
+        paddingHorizontal: spacing.md,
+        paddingBottom: spacing.md,
+    },
+    nutrientRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.md,
+        paddingVertical: spacing.sm,
+    },
+    nutrientLabel: {
+        flex: 1,
+        minWidth: 0,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 19,
+        color: colors.textMuted,
+        ...textRenderingFix,
+    },
+    nutrientValue: {
+        fontFamily: fonts.bodyStrong,
+        fontSize: 14,
+        lineHeight: 19,
+        color: colors.text,
+        ...textRenderingFix,
+    },
+    nutrientValueMissing: {
+        color: colors.textMuted,
+    },
+    nutrientFootnote: {
+        marginTop: spacing.sm,
+        fontFamily: fonts.body,
+        fontSize: 12,
+        lineHeight: 16,
+        color: colors.textMuted,
         ...textRenderingFix,
     },
     healthCard: {

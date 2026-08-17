@@ -953,20 +953,18 @@ export default function StepCounterScreen() {
             <SequencedBottomSheetModal
                 visible={isStepTimeframePickerOpen}
                 onClose={() => setIsStepTimeframePickerOpen(false)}
-                sheetStyle={{
-                    padding: 24,
-                    paddingTop: 12,
-                    paddingBottom: Math.max(insets.bottom + 24, 24),
-                    alignItems: "center",
-                }}
+                sheetStyle={[
+                    styles.timeframeSheet,
+                    { paddingBottom: Math.max(insets.bottom + 24, 24) },
+                ]}
             >
                 {() => (
                     <>
-                        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 20 }} />
-                        <Text style={{ fontFamily: fonts.heading, fontSize: 18, color: colors.text, marginBottom: 16 }}>Select timeframe</Text>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
                         <ScrollView
-                            style={{ width: "100%", maxHeight: 300 }}
-                            contentContainerStyle={{ gap: 8 }}
+                            style={styles.timeframeOptionsScroll}
+                            contentContainerStyle={styles.timeframeOptionsContent}
                             showsVerticalScrollIndicator={false}
                             bounces={false}
                         >
@@ -984,16 +982,9 @@ export default function StepCounterScreen() {
                                         accessibilityRole="button"
                                         activeOpacity={0.82}
                                         style={[
-                                            {
-                                                flexDirection: "row",
-                                                alignItems: "center",
-                                                justifyContent: "space-between",
-                                                padding: 16,
-                                                borderRadius: radii.large,
-                                                backgroundColor: colors.surface,
-                                            },
-                                            isSelected && { backgroundColor: `${colors.accent}15` },
-                                            isLocked && { opacity: 0.6 },
+                                            styles.timeframeOption,
+                                            isSelected && styles.timeframeOptionSelected,
+                                            isLocked && styles.timeframeOptionLocked,
                                         ]}
                                         onPress={() => {
                                             setIsStepTimeframePickerOpen(false);
@@ -1002,17 +993,17 @@ export default function StepCounterScreen() {
                                     >
                                         <Text
                                             style={[
-                                                { fontSize: 16, color: colors.textSecondary, fontWeight: "500" },
-                                                isSelected && { color: colors.accent, fontWeight: "700" },
+                                                styles.timeframeOptionText,
+                                                isSelected && styles.timeframeOptionTextSelected,
                                             ]}
                                         >
                                             {range.label}
                                         </Text>
                                         <View style={{ flexDirection: "row", alignItems: "center" }}>
                                             {isLocked ? (
-                                                <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: `${colors.warning}20`, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9999, gap: 4 }}>
+                                                <View style={styles.timeframeLockBadge}>
                                                     <Ionicons name="lock-closed-outline" size={12} color={colors.warning} />
-                                                    <Text style={{ fontSize: 11, color: colors.warning, fontWeight: "700", textTransform: "uppercase" }}>
+                                                    <Text style={styles.timeframeLockBadgeText}>
                                                         {range.minimumTier === "starter" ? "Starter" : "Premium"}
                                                     </Text>
                                                 </View>

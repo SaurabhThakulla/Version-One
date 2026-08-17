@@ -102,6 +102,62 @@ export const parsedResultSchema = z.object({
 
 export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 
+/** The optional nutrients, i.e. everything except the four required macros. */
+const OPTIONAL_NUTRIENT_KEYS = [
+    "fiber",
+    "sodium",
+    "addedSugar",
+    "saturatedFat",
+    "transFat",
+    "cholesterol",
+    "potassium",
+    "calcium",
+    "iron",
+    "vitaminA",
+    "vitaminC",
+    "vitaminD",
+    "vitaminB12",
+] as const satisfies readonly (keyof MealScanParsedResult["totals"])[];
+
+/**
+ * Fills any nutrient the model left off `totals` by summing the items.
+ *
+ * The prompt already asks for totals to be the sum of the items, but a model
+ * that runs out of attention tends to drop the tail of the object -- the
+ * micronutrients -- so the app ends up with per-item numbers and no overall
+ * figure to show. Deriving the sum here is exactly what was asked for, so it
+ * cannot contradict the model: a total it did supply is left untouched, and
+ * only absent ones are filled.
+ *
+ * A nutrient no item estimated stays absent rather than becoming 0, so "not
+ * measured" and "measured as none" remain distinguishable downstream.
+ */
+export const withDerivedTotals = (
+    result: MealScanParsedResult
+): MealScanParsedResult => {
+    const totals = { ...result.totals };
+
+    for (const key of OPTIONAL_NUTRIENT_KEYS) {
+        if (totals[key] !== undefined) continue;
+
+        let sum = 0;
+        let seen = false;
+        for (const item of result.items) {
+            const value = item[key];
+            if (typeof value === "number" && Number.isFinite(value)) {
+                sum += value;
+                seen = true;
+            }
+        }
+
+        if (seen) {
+            totals[key] = Math.round(sum * 100) / 100;
+        }
+    }
+
+    return { ...result, totals };
+};
+
 // Kept next to macroSchema and exported so the text scan asks for exactly the
 // same nutrients: a field the prompt forgets is a field the diary can never
 // show, however well the schema accepts it.
@@ -490,7 +546,9 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
         try {
             const { text, raw } = await PROVIDER_CALLERS[provider]!(mimeType, base64, prompt);
             lastRaw = raw;
-            const parsed = parsedResultSchema.parse(extractJson(text));
+            const parsed = withDerivedTotals(
+                parsedResultSchema.parse(extractJson(text))
+            );
 
             const [updated] = await db
                 .update(mealScans)

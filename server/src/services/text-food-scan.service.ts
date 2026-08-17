@@ -9,6 +9,7 @@ import {
     SCAN_NUTRIENT_COVERAGE_RULE,
     SCAN_NUTRIENT_JSON_FIELDS,
     SCAN_NUTRIENT_REQUEST,
+    withDerivedTotals,
     type MealScanParsedResult,
 } from "./meal-scan.service.js";
 
@@ -146,7 +147,11 @@ const callGroq = async (description: string) => {
         throw new TextFoodScanProviderError("Groq returned an empty response");
     }
 
-    return { model, result: parsedResultSchema.parse(extractJson(text)), raw };
+    return {
+        model,
+        result: withDerivedTotals(parsedResultSchema.parse(extractJson(text))),
+        raw,
+    };
 };
 
 export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsage> => {

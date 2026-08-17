@@ -6,6 +6,7 @@ import {
     USER_EDITABLE_NUTRITION_GOAL_KEYS,
     resolveNutrientTargets,
 } from "../src/constants/nutrition-targets.js";
+import { withDerivedTotals } from "../src/services/meal-scan.service.js";
 import { insertNutritionGoalSchema } from "../src/utils/food.validation.js";
 
 test("ships a positive default target for every extended nutrient", () => {
@@ -75,4 +76,46 @@ test("ignores a stored target that is unusable as a daily goal", () => {
 
     assert.equal(targets.fiber, GLOBAL_DAILY_NUTRIENT_TARGETS.fiber);
     assert.equal(targets.iron, GLOBAL_DAILY_NUTRIENT_TARGETS.iron);
+});
+
+/**
+ * Totals are what the app shows as the meal's overall nutrition. The model is
+ * asked to make them the sum of the items, but tends to drop the tail of the
+ * object -- the micronutrients -- leaving per-item numbers and nothing overall
+ * to show.
+ */
+test("a nutrient missing from totals is derived from the items", () => {
+    const result = withDerivedTotals({
+        items: [
+            { name: "rice", calories: 200, protein: 4, carbs: 44, fat: 1, iron: 1.2 },
+            { name: "dal", calories: 150, protein: 9, carbs: 20, fat: 3, iron: 2.3 },
+        ],
+        totals: { calories: 350, protein: 13, carbs: 64, fat: 4 },
+    });
+
+    assert.equal(result.totals.iron, 3.5);
+});
+
+test("a total the model supplied is never overwritten", () => {
+    // Deriving must not contradict the model: only absent fields are filled.
+    const result = withDerivedTotals({
+        items: [
+            { name: "rice", calories: 200, protein: 4, carbs: 44, fat: 1, sodium: 5 },
+        ],
+        totals: { calories: 200, protein: 4, carbs: 44, fat: 1, sodium: 400 },
+    });
+
+    assert.equal(result.totals.sodium, 400);
+});
+
+test("a nutrient no item estimated stays absent rather than becoming zero", () => {
+    // "Not measured" and "measured as none" must stay distinguishable, or the
+    // diary records a zero nobody estimated.
+    const result = withDerivedTotals({
+        items: [{ name: "rice", calories: 200, protein: 4, carbs: 44, fat: 1 }],
+        totals: { calories: 200, protein: 4, carbs: 44, fat: 1 },
+    });
+
+    assert.equal(result.totals.vitaminB12, undefined);
+    assert.equal("vitaminB12" in result.totals, false);
 });
