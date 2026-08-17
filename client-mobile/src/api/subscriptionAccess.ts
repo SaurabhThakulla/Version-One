@@ -1,4 +1,4 @@
-import api from "./axios";
+import api, { type ApiRequestOptions } from "./axios";
 
 export type MembershipTier = "none" | "starter" | "premium";
 export type SubscriptionAccessSource =
@@ -101,9 +101,23 @@ export function parseSubscriptionAccessEnvelope(
     };
 }
 
+/**
+ * The navigation gate blocks the entire app on this call, so it fails fast
+ * instead of riding the default 30s timeout with cold-start retries stacked on
+ * top -- together those could hold a user on "Checking membership" for over a
+ * minute on a connected-but-dead network. Failing is cheap here: the caller
+ * falls back to the last verified grant, and SubscriptionAccessBridge re-checks
+ * every five minutes and on every foreground.
+ */
+const gateRequestConfig: ApiRequestOptions = {
+    timeout: 15_000,
+    _skipColdStartRetry: true,
+};
+
 export async function getSubscriptionAccess() {
     const { data } = await api.get<SubscriptionAccessEnvelope>(
-        "/subscription/access"
+        "/subscription/access",
+        gateRequestConfig
     );
     return parseSubscriptionAccessEnvelope(data).access;
 }
