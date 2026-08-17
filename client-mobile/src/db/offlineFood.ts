@@ -681,6 +681,7 @@ export async function getLocalNutritionSummary(
         saturatedFatGoal: previous?.saturatedFatGoal,
         transFatGoal: previous?.transFatGoal,
         cholesterolGoal: previous?.cholesterolGoal,
+        nutrientTargets: previous?.nutrientTargets,
         globalNutrientTargets:
             previous?.globalNutrientTargets ?? GLOBAL_DAILY_NUTRIENT_TARGETS,
     } satisfies NutritionSummaryResponse;
@@ -724,6 +725,7 @@ export function addMealToNutritionSummary(
         saturatedFatGoal: current?.saturatedFatGoal,
         transFatGoal: current?.transFatGoal,
         cholesterolGoal: current?.cholesterolGoal,
+        nutrientTargets: current?.nutrientTargets,
         globalNutrientTargets:
             current?.globalNutrientTargets ?? GLOBAL_DAILY_NUTRIENT_TARGETS,
     };

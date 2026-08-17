@@ -40,6 +40,8 @@ import {
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
     GLOBAL_MACRO_TARGET_SHARES,
+    resolveNutrientTargets,
+    type GlobalDailyNutrientTargetKey,
 } from "../constants/nutrition-targets.js";
 
 export const ProfileRouter = express.Router();
@@ -161,26 +163,27 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     Obliques: "Core",
 };
 
+// Targets come from the user's own goal row when they have set one, so the diet
+// breakdown scores against the same numbers the Meal Log shows.
 const EXPANDED_DIET_NUTRIENTS: Array<{
     label: string;
     group: NutrientGroup;
-    key: string;
-    target: number;
+    key: GlobalDailyNutrientTargetKey;
     scoring: "minimum" | "maximum";
 }> = [
-    { label: "Fiber", group: "macro", key: "fiber", target: GLOBAL_DAILY_NUTRIENT_TARGETS.fiber, scoring: "minimum" },
-    { label: "Sugar", group: "macro", key: "sugar", target: GLOBAL_DAILY_NUTRIENT_TARGETS.sugar, scoring: "maximum" },
-    { label: "Sat Fat", group: "macro", key: "saturatedFat", target: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat, scoring: "maximum" },
-    { label: "Trans Fat", group: "macro", key: "transFat", target: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat, scoring: "maximum" },
-    { label: "Cholesterol", group: "micro", key: "cholesterol", target: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol, scoring: "maximum" },
-    { label: "Sodium", group: "micro", key: "sodium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.sodium, scoring: "maximum" },
-    { label: "Potassium", group: "micro", key: "potassium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.potassium, scoring: "minimum" },
-    { label: "Calcium", group: "micro", key: "calcium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.calcium, scoring: "minimum" },
-    { label: "Iron", group: "micro", key: "iron", target: GLOBAL_DAILY_NUTRIENT_TARGETS.iron, scoring: "minimum" },
-    { label: "Vitamin A", group: "micro", key: "vitaminA", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminA, scoring: "minimum" },
-    { label: "Vitamin C", group: "micro", key: "vitaminC", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminC, scoring: "minimum" },
-    { label: "Vitamin D", group: "micro", key: "vitaminD", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminD, scoring: "minimum" },
-    { label: "B12", group: "micro", key: "vitaminB12", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminB12, scoring: "minimum" },
+    { label: "Fiber", group: "macro", key: "fiber", scoring: "minimum" },
+    { label: "Sugar", group: "macro", key: "sugar", scoring: "maximum" },
+    { label: "Sat Fat", group: "macro", key: "saturatedFat", scoring: "maximum" },
+    { label: "Trans Fat", group: "macro", key: "transFat", scoring: "maximum" },
+    { label: "Cholesterol", group: "micro", key: "cholesterol", scoring: "maximum" },
+    { label: "Sodium", group: "micro", key: "sodium", scoring: "maximum" },
+    { label: "Potassium", group: "micro", key: "potassium", scoring: "minimum" },
+    { label: "Calcium", group: "micro", key: "calcium", scoring: "minimum" },
+    { label: "Iron", group: "micro", key: "iron", scoring: "minimum" },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", scoring: "minimum" },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", scoring: "minimum" },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", scoring: "minimum" },
+    { label: "B12", group: "micro", key: "vitaminB12", scoring: "minimum" },
 ];
 
 const RANGED_DETAIL_TIMEFRAME_DAY_COUNTS: Record<Exclude<DetailTimeframeKey, "lifetime">, number> = {
@@ -306,6 +309,7 @@ const buildDietDetailMetricsFromMeals = (
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
     const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
     const macroTargetShares = getMacroTargetShares(goal);
+    const nutrientTargets = resolveNutrientTargets(goal);
 
     const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
         label: nutrient.label,
@@ -319,7 +323,7 @@ const buildDietDetailMetricsFromMeals = (
                     ),
                 0
             ),
-            nutrient.target * Math.max(1, targetDayCount)
+            nutrientTargets[nutrient.key] * Math.max(1, targetDayCount)
         ),
         scoring: nutrient.scoring,
         target: 100,

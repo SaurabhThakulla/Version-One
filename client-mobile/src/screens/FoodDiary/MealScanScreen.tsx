@@ -52,6 +52,7 @@ import {
     isExpoGo,
 } from "../../utils/runtimeEnvironment";
 import { getUsageResetLabel } from "../../utils/usageReset";
+import { toDiaryNutrients } from "../../utils/scanNutrients";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
     colors,
@@ -394,9 +395,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     proteinGrams: round(item.protein),
                     carbsGrams: round(item.carbs),
                     fatGrams: round(item.fat),
-                    saturatedFatGrams: item.saturatedFat === undefined ? undefined : round(item.saturatedFat),
-                    transFatGrams: item.transFat === undefined ? undefined : round(item.transFat),
-                    cholesterolMg: item.cholesterol === undefined ? undefined : round(item.cholesterol),
+                    // Everything else the scan estimated - fiber, sugar and the
+                    // micronutrients - travels with the entry too.
+                    ...toDiaryNutrients(item),
                     date: resolvedDate,
                     mealType: selectedMeal,
                 });

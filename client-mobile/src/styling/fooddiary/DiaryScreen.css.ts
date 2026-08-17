@@ -32,13 +32,14 @@ export default createThemedStyles((colors) => {
         paddingHorizontal: 8,
     },
 
-    // Clears the bottom navbar, which floats over the tab screens.
+    // Clears the bottom navbar and provides stable space when keyboard opens.
     scrollContent: {
-        paddingBottom: 140,
+        paddingTop: 8,
+        paddingBottom: 280,
     },
 
     header: {
-        paddingTop: 8,
+        paddingTop: 4,
         paddingBottom: 10,
         flexDirection: "row",
         alignItems: "center",
@@ -977,6 +978,76 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
         lineHeight: 15,
+    },
+
+    // Keeps a sheet's header, error line and actions in place while its nutrient
+    // fields scroll under them.
+    sheetScroll: {
+        flexShrink: 1,
+        maxHeight: 340,
+    },
+
+    sheetScrollContent: {
+        paddingBottom: 4,
+    },
+
+    nutrientSectionTitle: {
+        marginTop: 16,
+        ...type.label,
+        color: diaryColors.faint,
+        fontSize: 11,
+    },
+
+    nutrientGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 8,
+    },
+
+    nutrientField: {
+        width: "48%",
+        flexGrow: 1,
+    },
+
+    nutrientGoalHint: {
+        marginTop: 6,
+        color: diaryColors.muted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        lineHeight: 15,
+    },
+
+    nutrientFieldLabel: {
+        marginTop: 11,
+        marginBottom: 5,
+        color: diaryColors.muted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    nutrientInput: {
+        minHeight: 44,
+        fontSize: 13,
+    },
+
+    microToggle: {
+        marginTop: 16,
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        backgroundColor: diaryColors.actionBg,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
+    microToggleText: {
+        color: diaryColors.actionText,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
     },
 
     modalErrorText: {

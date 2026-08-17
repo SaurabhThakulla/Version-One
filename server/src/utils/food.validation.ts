@@ -177,11 +177,33 @@ export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().r
 // ----------------------
 // userNutritionGoals
 // ----------------------
+// Per-nutrient overrides of the app-wide daily targets. An omitted key keeps
+// whatever the user had; an explicit null clears the override and puts that
+// nutrient back on the default.
+const nutrientTargetOverride = z.number().positive().nullable().optional();
+
+const nutrientTargetsSchema = z.object({
+    fiber: nutrientTargetOverride,
+    sugar: nutrientTargetOverride,
+    saturatedFat: nutrientTargetOverride,
+    transFat: nutrientTargetOverride,
+    cholesterol: nutrientTargetOverride,
+    sodium: nutrientTargetOverride,
+    potassium: nutrientTargetOverride,
+    calcium: nutrientTargetOverride,
+    iron: nutrientTargetOverride,
+    vitaminA: nutrientTargetOverride,
+    vitaminC: nutrientTargetOverride,
+    vitaminD: nutrientTargetOverride,
+    vitaminB12: nutrientTargetOverride,
+});
+
 export const insertNutritionGoalSchema = z.object({
     calories: z.number().positive(),
     protein: z.number().min(0).optional(),
     carbs: z.number().min(0).optional(),
     fat: z.number().min(0).optional(),
+    nutrientTargets: nutrientTargetsSchema.optional(),
     effectiveDate: z.string().date(),
 });
 
@@ -190,6 +212,7 @@ export const setCalorieGoalSchema = z.object({
     protein: z.number().min(0).optional(),
     carbs: z.number().min(0).optional(),
     fat: z.number().min(0).optional(),
+    nutrientTargets: nutrientTargetsSchema.optional(),
     effectiveDate: z.string().date(),
 });
 

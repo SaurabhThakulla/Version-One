@@ -541,14 +541,17 @@ function buildDietDetailMetrics(
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
     const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
     const macroTargetShares = getMacroTargetSharesFromSummary(nutritionSummary);
-    const globalNutrientTargets = nutritionSummary?.globalNutrientTargets
+    // The user's own targets where they set one, app defaults elsewhere. Older
+    // servers only send the defaults.
+    const nutrientTargets = nutritionSummary?.nutrientTargets
+        ?? nutritionSummary?.globalNutrientTargets
         ?? GLOBAL_DAILY_NUTRIENT_TARGETS;
 
     const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
         label: nutrient.label,
         value: percentOfTarget(
             sumNutrientValue(meals, nutrient.group, String(nutrient.key)),
-            globalNutrientTargets[nutrient.key]
+            nutrientTargets[nutrient.key]
         ),
         scoring: nutrient.scoring,
         target: 100,

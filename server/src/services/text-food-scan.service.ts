@@ -6,6 +6,9 @@ import { users } from "../db/schema.js";
 import {
     extractJson,
     parsedResultSchema,
+    SCAN_NUTRIENT_COVERAGE_RULE,
+    SCAN_NUTRIENT_JSON_FIELDS,
+    SCAN_NUTRIENT_REQUEST,
     type MealScanParsedResult,
 } from "./meal-scan.service.js";
 
@@ -43,15 +46,15 @@ export class TextFoodScanLimitError extends Error {
 const PROMPT = [
     "You are a nutrition assistant. Analyse the food described by the user and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is described, and",
-    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), sodium (mg), addedSugar (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    SCAN_NUTRIENT_REQUEST,
     "Estimate addedSugar when it is not explicitly stated based on food type, ingredients, and preparation.",
+    SCAN_NUTRIENT_COVERAGE_RULE,
     'Classify processingLevel as "whole", "processed", or "ultra_processed"; for example home-style dal is whole, packaged namkeen is ultra_processed.',
     "Set isFried to true when an item is deep-fried, shallow-fried, or cooked in visible oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}',
+    `{"items":[{"name":string,"quantity":string,${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],`,
+    `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
     "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented, and totals.isFried should be true if any item is fried.",
-    "If a nutrient is genuinely unavailable, omit that optional field rather than inventing precision.",
     'If the text describes no food, return a single item named "unknown" with zeroed macros and explain why in notes.',
 ].join(" ");
 

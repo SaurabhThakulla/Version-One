@@ -57,6 +57,9 @@ export type MealScanInput = {
     timezoneOffsetMinutes?: number | undefined;
 };
 
+// Shared by the photo scan and the text scan (text-food-scan.service.ts). The
+// micronutrients below are what the diary tracks and scores against, so a scan
+// that omits them leaves those entries permanently blank for the user.
 const macroSchema = z.object({
     calories: z.coerce.number().nonnegative(),
     protein: z.coerce.number().nonnegative(),
@@ -68,6 +71,13 @@ const macroSchema = z.object({
     saturatedFat: z.coerce.number().nonnegative().optional(),
     transFat: z.coerce.number().nonnegative().optional(),
     cholesterol: z.coerce.number().nonnegative().optional(),
+    potassium: z.coerce.number().nonnegative().optional(),
+    calcium: z.coerce.number().nonnegative().optional(),
+    iron: z.coerce.number().nonnegative().optional(),
+    vitaminA: z.coerce.number().nonnegative().optional(),
+    vitaminC: z.coerce.number().nonnegative().optional(),
+    vitaminD: z.coerce.number().nonnegative().optional(),
+    vitaminB12: z.coerce.number().nonnegative().optional(),
 });
 
 const processingLevelSchema = z.enum(["whole", "processed", "ultra_processed"]);
@@ -92,18 +102,32 @@ export const parsedResultSchema = z.object({
 
 export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 
+// Kept next to macroSchema and exported so the text scan asks for exactly the
+// same nutrients: a field the prompt forgets is a field the diary can never
+// show, however well the schema accepts it.
+export const SCAN_NUTRIENT_REQUEST =
+    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), addedSugar (g), saturatedFat (g), transFat (g), sodium (mg), cholesterol (mg), potassium (mg), calcium (mg), iron (mg), vitaminA (mcg RAE), vitaminC (mg), vitaminD (mcg), and vitaminB12 (mcg) for each item.";
+
+export const SCAN_NUTRIENT_JSON_FIELDS =
+    '"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"sodium":number,"cholesterol":number,"potassium":number,"calcium":number,"iron":number,"vitaminA":number,"vitaminC":number,"vitaminD":number,"vitaminB12":number';
+
+// Without this the models treat every micronutrient as "unavailable" and omit
+// it, which is what left scanned foods with nothing but macros.
+export const SCAN_NUTRIENT_COVERAGE_RULE =
+    "Estimate every nutrient listed above using standard food-composition data for that item and serving - micronutrients are expected for real food, not optional extras. Use 0 for a nutrient the food genuinely does not contain, and omit a field only when the item is not a real food.";
+
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
-    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), sodium (mg), addedSugar (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    SCAN_NUTRIENT_REQUEST,
     "Estimate addedSugar when it is not explicitly labeled based on food type, ingredients, and preparation.",
+    SCAN_NUTRIENT_COVERAGE_RULE,
     "Classify processingLevel as \"whole\", \"processed\", or \"ultra_processed\" based on the dish; for example home-style dal is whole, packaged namkeen is ultra_processed.",
     "Set isFried to true when an item is deep-fried, shallow-fried, or visibly fried in oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}',
+    `{"items":[{"name":string,"quantity":string,${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],`,
+    `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
     "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented in the meal, and totals.isFried should be true if any item is fried.",
-    "If a nutrient is genuinely unavailable, omit that optional field rather than inventing precision.",
     "If the image contains no food, return an empty notes explaining that and a single item with zeroed macros named \"unknown\".",
 ].join(" ");
 

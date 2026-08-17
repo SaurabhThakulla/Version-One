@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Keyboard,
@@ -214,6 +214,21 @@ export default function SelectMealScreen({ navigation, route }: Props) {
     const [isAddingOffline, setIsAddingOffline] = useState(false);
     const { isFreeUser } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id);
+
+    // Usually the diary is the Meal tab inside Main rather than a `DiaryScreen`
+    // route, so popTo("DiaryScreen") had nothing to pop to and pushed a second,
+    // standalone diary on top instead of returning to the one behind us.
+    // Popping this screen goes back to whichever diary opened it.
+    const returnToDiary = useCallback(() => {
+        if (navigation.canGoBack()) {
+            navigation.goBack();
+            return;
+        }
+
+        // Opened by a reset (the barcode scanner does this), so there is no
+        // history to pop - land on the diary tab instead.
+        navigation.replace("Main", { initialTab: "Meal" });
+    }, [navigation]);
 
     const diaryQuery = useFoodDiaryQuery(diaryDate);
     const foodSearch = useDebouncedFoodSearch(
@@ -439,7 +454,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
                 void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
                 setToastMsg("Food saved offline. We'll sync it when you're back online.");
-                navigation.popTo("DiaryScreen");
+                returnToDiary();
             } catch (error) {
                 setFeedback(
                     error instanceof Error
@@ -481,7 +496,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                 }
 
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
-                navigation.popTo("DiaryScreen");
+                returnToDiary();
             }
         } catch (error) {
             setFeedback(getErrorMessage(error, "Could not add this food."));
@@ -513,7 +528,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
 
             if (response.success) {
                 void InterstitialAdManager.showAfterCompletion("food", isFreeUser, userId);
-                navigation.popTo("DiaryScreen");
+                returnToDiary();
             }
         } catch (error) {
             setFeedback(getErrorMessage(error, "Could not add this meal."));
@@ -897,7 +912,7 @@ export default function SelectMealScreen({ navigation, route }: Props) {
                         accessibilityLabel="Go back"
                         hitSlop={8}
                         style={styles.backButton}
-                        onPress={() => navigation.popTo("DiaryScreen")}
+                        onPress={() => returnToDiary()}
                     >
                         <ArrowLeft color={colors.text} size={21} />
                     </TouchableOpacity>
