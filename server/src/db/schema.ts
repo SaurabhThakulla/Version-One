@@ -57,6 +57,11 @@ export const users = pgTable("users", {
         productId: text("subscription_product_id"),
         originalAppUserId: text("revenuecat_original_app_user_id"),
         lastRevenueCatEventAt: timestamp("last_revenuecat_event_at"),
+        // Grandfathering flag for the paywall rollout. Everyone who already had
+        // an account when the paywall was switched on keeps the free access they
+        // signed up under; anyone created afterwards defaults to false and must
+        // subscribe. Server-owned: never written from a client.
+        paywallExempt: boolean("paywall_exempt").notNull().default(false),
         tokenVersion: integer("token_version").notNull().default(0),
         xp: integer("xp").notNull().default(0),
         level: integer("level").notNull().default(1),
@@ -158,6 +163,10 @@ export const pushNotificationTokens = pgTable(
     ]
 );
 
+// The posts/feed feature was removed from the app. These three definitions are
+// retained so drizzle-kit does not generate a DROP for them and the existing
+// rows survive. Only `posts.imagePublicId` is still read, by the account
+// deletion paths, so a deleted user's legacy post images leave Cloudinary too.
 export const posts = pgTable("posts", {
         id: uuid("id").primaryKey().defaultRandom(),
         userId: uuid("user_id")
@@ -288,6 +297,9 @@ export const userOwnedFrames = pgTable(
     ]
 );
 
+// The tasks feature was removed from the app. These two definitions are
+// retained so drizzle-kit does not generate a DROP for them and the existing
+// tasks/tasklogs rows survive. Nothing reads or writes them at runtime.
 export const tasks = pgTable("tasks", {
         id: uuid("task_id").primaryKey().defaultRandom(),
         userId: uuid("user_id")

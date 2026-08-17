@@ -36,6 +36,7 @@ type QuickActionModalProps = {
     onOpenSteps: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
+    onOpenDailyRanking: () => void;
 };
 
 type PrimaryAction = {
@@ -80,6 +81,7 @@ export default function QuickActionModal({
     onOpenSteps,
     onOpenBarcodeScan,
     onOpenMealScan,
+    onOpenDailyRanking,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
@@ -290,6 +292,14 @@ export default function QuickActionModal({
             icon: "footsteps",
             color: colors.accent,
             action: onOpenSteps,
+        },
+        {
+            title: "Daily Ranking",
+            subtitle: "See where you stand today",
+            value: "View",
+            icon: "trophy",
+            color: colors.accent,
+            action: onOpenDailyRanking,
         },
     ];
 

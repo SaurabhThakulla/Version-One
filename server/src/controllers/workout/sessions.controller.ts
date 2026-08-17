@@ -540,6 +540,8 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
 
         const [sessionDetail] = await getSessionDetails(userId, [finishResult.session]);
 
+        // Finishing makes the workout_session challenge claimable. The Aura is
+        // collected by the user, or swept once the day closes.
         return res.status(200).json({
             success: true,
             message: "Workout session finished",

@@ -99,16 +99,6 @@
                     longestStreak: { type: "integer" },
                     streakResetsRemaining: { type: "integer", minimum: 0, maximum: 2 },
                     streakResetDate: { type: "string", format: "date" },
-                    weeklyActivity: {
-                        type: "array",
-                        items: {
-                            type: "object",
-                            properties: {
-                                day: { type: "string", example: "Mon" },
-                                count: { type: "integer" },
-                            },
-                        },
-                    },
                     auraActivity: { $ref: "#/components/schemas/ProfileAuraActivity" },
                 },
             },

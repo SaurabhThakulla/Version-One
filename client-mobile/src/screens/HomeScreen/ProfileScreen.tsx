@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import ProfileCard from "../../components/profile/ProfileCard";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
@@ -36,7 +35,6 @@ import type {
     Profile,
     ProfileDetailMetricsByTimeframe,
     ProfileDetailTimeframe,
-    ProfileImagePayload,
 } from "../../api/profile";
 import { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession, WorkoutCatalogExercise, WorkoutSplit } from "../../api/workout";
@@ -48,13 +46,8 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import {
     useDeleteAccountMutation,
-    useEquipProfileFrameMutation,
-    useUpdateProfileMutation,
     useUpdatePrivacyMutation,
-    useUploadProfileAvatarMutation,
-    useUploadProfileBannerMutation,
 } from "../../hooks/mutations/useProfileMutation";
-import { useProfileFramesQuery } from "../../hooks/queries/useShopQuery";
 import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import {
@@ -64,14 +57,6 @@ import {
 } from "../../constants/nutritionTargets";
 import type { MainTabKey, RootStackParamList } from "../../types/types";
 import type { FollowKind } from "../../api/follows";
-import {
-    createNotificationChannel,
-    getAuraReminderStatus,
-    requestNotificationPermission,
-    sendAuraReminderTestNotification,
-    startAuraReminderNotification,
-    stopAuraReminderNotification,
-} from "../../services/notifications/auraReminderNotification";
 
 export type ProfileMetric = {
     label: string;
@@ -810,6 +795,7 @@ export function DetailChartCard({
     showOnlyExpandedMetricsWhenExpanded = false,
     hideDetailsButton = false,
 }: DetailChartCardProps) {
+    const insets = useSafeAreaInsets();
     const size = 300;
     const center = size / 2;
     const canExpandDetails = accessTier !== "free";
@@ -824,6 +810,7 @@ export function DetailChartCard({
                 : PAID_DETAIL_TIMEFRAME
         );
     const [isTimeframePickerOpen, setIsTimeframePickerOpen] = useState(false);
+    const [isCardCollapsed, setIsCardCollapsed] = useState(true);
     const activeTimeframeMetrics = timeframeMetrics?.[selectedTimeframe];
     const activeMetrics = activeTimeframeMetrics?.metrics ?? metrics;
     const activeExpandedMetrics = activeTimeframeMetrics?.expandedMetrics ?? expandedMetrics;
@@ -916,414 +903,439 @@ export function DetailChartCard({
                     <Text style={styles.detailTitle}>{title}</Text>
                     <Text style={styles.detailSubtitle}>{subtitle}</Text>
                 </View>
-                <View style={[styles.detailBadge, { borderColor: tint }]}>
-                    <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
+                <View style={styles.detailHeaderActions}>
+                    <View style={[styles.detailBadge, { borderColor: tint }]}>
+                        <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
+                    </View>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: !isCardCollapsed }}
+                        accessibilityLabel={isCardCollapsed ? `Expand ${title}` : `Collapse ${title}`}
+                        activeOpacity={0.82}
+                        style={styles.collapseCardButton}
+                        onPress={() => {
+                            if (!isCardCollapsed) {
+                                setIsTimeframePickerOpen(false);
+                            }
+                            setIsCardCollapsed((current) => !current);
+                        }}
+                    >
+                        <Ionicons
+                            name={isCardCollapsed ? "chevron-down" : "chevron-up"}
+                            size={16}
+                            color={colors.text}
+                        />
+                    </TouchableOpacity>
                 </View>
             </View>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isTimeframePickerOpen }}
-                activeOpacity={0.84}
-                style={styles.detailDateSelector}
-                onPress={() => setIsTimeframePickerOpen(true)}
-            >
-                <Ionicons name="time-outline" size={17} color={colors.text} />
-                <Text style={styles.detailDateSelectorText}>
-                    {selectedTimeframe}
-                </Text>
-                <Ionicons
-                    name="chevron-down"
-                    size={18}
-                    color={colors.text}
-                />
-            </TouchableOpacity>
-
-            {visualization === "nutrition-radar" ? (
+            {isCardCollapsed ? null : (
                 <>
-            <View
-                style={styles.detailChartWrap}
-                accessible
-                accessibilityLabel="Nutrition balance radar normalized against each goal"
-            >
-                <Svg width={size} height={size}>
-                    {[0.25, 0.5, 0.75, 1].map((scale) => {
-                        const points = graphMetrics
-                            .map((_, index) => {
-                                const point = getChartPoint(index, total, radius * scale, center);
-                                return `${point.x},${point.y}`;
-                            })
-                            .join(" ");
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isTimeframePickerOpen }}
+                    activeOpacity={0.84}
+                    style={styles.detailDateSelector}
+                    onPress={() => setIsTimeframePickerOpen(true)}
+                >
+                    <Ionicons name="time-outline" size={17} color={colors.text} />
+                    <Text style={styles.detailDateSelectorText}>
+                        {selectedTimeframe}
+                    </Text>
+                    <Ionicons
+                        name="chevron-down"
+                        size={18}
+                        color={colors.text}
+                    />
+                </TouchableOpacity>
 
-                        return (
-                            <Polygon
-                                key={scale}
-                                points={points}
-                                fill="transparent"
-                                stroke={colors.borderStrong}
-                                strokeWidth={1.15}
+                {visualization === "nutrition-radar" ? (
+                    <>
+                <View
+                    style={styles.detailChartWrap}
+                    accessible
+                    accessibilityLabel="Nutrition balance radar normalized against each goal"
+                >
+                    <Svg width={size} height={size}>
+                        {[0.25, 0.5, 0.75, 1].map((scale) => {
+                            const points = graphMetrics
+                                .map((_, index) => {
+                                    const point = getChartPoint(index, total, radius * scale, center);
+                                    return `${point.x},${point.y}`;
+                                })
+                                .join(" ");
+
+                            return (
+                                <Polygon
+                                    key={scale}
+                                    points={points}
+                                    fill="transparent"
+                                    stroke={colors.borderStrong}
+                                    strokeWidth={1.15}
+                                />
+                            );
+                        })}
+                        {graphMetrics.map((metric, index) => {
+                            const edge = getChartPoint(index, total, radius, center);
+                            const chartLabel = getChartLabelText(metric.label);
+                            const label = getChartLabelPlacement(
+                                index,
+                                total,
+                                labelRadius,
+                                center,
+                                size,
+                                chartLabel,
+                                labelFontSize
+                            );
+                            const metricKey = getMetricRenderKey(metric, index);
+
+                            return (
+                                <React.Fragment key={`axis-${metricKey}`}>
+                                    <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderStrong} strokeWidth={1.15} />
+                                    <SvgText
+                                        x={label.x}
+                                        y={label.y}
+                                        fill={colors.text}
+                                        fontSize={labelFontSize}
+                                        fontWeight="500"
+                                        textAnchor={label.textAnchor}
+                                    >
+                                        {chartLabel}
+                                    </SvgText>
+                                </React.Fragment>
+                            );
+                        })}
+                        <Polygon points={nutritionShapePoints} fill={fill} stroke={tint} strokeWidth={2} />
+                        {nutritionRadarPoints.map((point, index) => (
+                            <Circle
+                                key={`radar-point-${getMetricRenderKey(graphMetrics[index], index)}`}
+                                cx={point.x}
+                                cy={point.y}
+                                r={3.5}
+                                fill={tint}
+                                stroke={colors.homeCardSurface}
+                                strokeWidth={1.5}
                             />
-                        );
-                    })}
-                    {graphMetrics.map((metric, index) => {
-                        const edge = getChartPoint(index, total, radius, center);
-                        const chartLabel = getChartLabelText(metric.label);
-                        const label = getChartLabelPlacement(
-                            index,
-                            total,
-                            labelRadius,
-                            center,
-                            size,
-                            chartLabel,
-                            labelFontSize
-                        );
-                        const metricKey = getMetricRenderKey(metric, index);
+                        ))}
+                        <Circle cx={center} cy={center} r={4} fill={tint} />
+                    </Svg>
+                </View>
 
-                        return (
-                            <React.Fragment key={`axis-${metricKey}`}>
-                                <Line x1={center} y1={center} x2={edge.x} y2={edge.y} stroke={colors.borderStrong} strokeWidth={1.15} />
-                                <SvgText
-                                    x={label.x}
-                                    y={label.y}
-                                    fill={colors.text}
-                                    fontSize={labelFontSize}
-                                    fontWeight="500"
-                                    textAnchor={label.textAnchor}
-                                >
-                                    {chartLabel}
-                                </SvgText>
-                            </React.Fragment>
-                        );
-                    })}
-                    <Polygon points={nutritionShapePoints} fill={fill} stroke={tint} strokeWidth={2} />
-                    {nutritionRadarPoints.map((point, index) => (
-                        <Circle
-                            key={`radar-point-${getMetricRenderKey(graphMetrics[index], index)}`}
-                            cx={point.x}
-                            cy={point.y}
-                            r={3.5}
-                            fill={tint}
-                            stroke={colors.homeCardSurface}
-                            strokeWidth={1.5}
-                        />
-                    ))}
-                    <Circle cx={center} cy={center} r={4} fill={tint} />
-                </Svg>
-            </View>
+                <View style={styles.radarCaption}>
+                    <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
+                    <Text style={styles.radarCaptionText}>
+                        Goal-normalized intake; limits fill as intake increases
+                    </Text>
+                </View>
 
-            <View style={styles.radarCaption}>
-                <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
-                <Text style={styles.radarCaptionText}>
-                    Goal-normalized intake; limits fill as intake increases
-                </Text>
-            </View>
-
-            <View style={styles.metricGrid}>
-                {visibleTileMetrics.map((metric, index) => (
-                    <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
-                        <Text style={styles.metricLabel}>{metric.label}</Text>
-                        <View style={styles.metricValueRow}>
-                            <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
-                            <Text style={styles.metricValueContext}>
-                                {getMetricValueContext(metric, visualization)}
-                            </Text>
+                <View style={styles.metricGrid}>
+                    {visibleTileMetrics.map((metric, index) => (
+                        <View key={`pill-${getMetricRenderKey(metric, index)}`} style={styles.metricPill}>
+                            <Text style={styles.metricLabel}>{metric.label}</Text>
+                            <View style={styles.metricValueRow}>
+                                <Text style={styles.metricValue}>{clampPercent(metric.value)}%</Text>
+                                <Text style={styles.metricValueContext}>
+                                    {getMetricValueContext(metric, visualization)}
+                                </Text>
+                            </View>
                         </View>
-                    </View>
-                ))}
-            </View>
-                </>
-            ) : (
-                <View style={styles.workoutRadarSection}>
-                    <View
-                        style={styles.workoutRadarWrap}
-                        accessible
-                        accessibilityLabel="Workout focus radar compared with planned split targets"
-                    >
-                        <Svg width={size} height={size}>
-                            {[0.25, 0.5, 0.75, 1].map((scale) => {
-                                const points = graphMetrics
-                                    .map((_, index) => {
-                                        const point = getChartPoint(index, total, radius * scale, center);
-                                        return `${point.x},${point.y}`;
-                                    })
-                                    .join(" ");
+                    ))}
+                </View>
+                    </>
+                ) : (
+                    <View style={styles.workoutRadarSection}>
+                        <View
+                            style={styles.workoutRadarWrap}
+                            accessible
+                            accessibilityLabel="Workout focus radar compared with planned split targets"
+                        >
+                            <Svg width={size} height={size}>
+                                {[0.25, 0.5, 0.75, 1].map((scale) => {
+                                    const points = graphMetrics
+                                        .map((_, index) => {
+                                            const point = getChartPoint(index, total, radius * scale, center);
+                                            return `${point.x},${point.y}`;
+                                        })
+                                        .join(" ");
 
-                                return (
-                                    <Polygon
-                                        key={scale}
-                                        points={points}
-                                        fill="transparent"
-                                        stroke={colors.borderStrong}
-                                        strokeWidth={1.15}
-                                    />
-                                );
-                            })}
-                            {graphMetrics.map((metric, index) => {
-                                const edge = getChartPoint(index, total, radius, center);
-                                const chartLabel = getChartLabelText(metric.label);
-                                const label = getChartLabelPlacement(
-                                    index,
-                                    total,
-                                    labelRadius,
-                                    center,
-                                    size,
-                                    chartLabel,
-                                    labelFontSize
-                                );
-                                const isOverTarget = workoutRadarPoints[index]?.isOverTarget;
-
-                                return (
-                                    <React.Fragment key={`workout-axis-${getMetricRenderKey(metric, index)}`}>
-                                        <Line
-                                            x1={center}
-                                            y1={center}
-                                            x2={edge.x}
-                                            y2={edge.y}
+                                    return (
+                                        <Polygon
+                                            key={scale}
+                                            points={points}
+                                            fill="transparent"
                                             stroke={colors.borderStrong}
                                             strokeWidth={1.15}
                                         />
-                                        <SvgText
-                                            x={label.x}
-                                            y={label.y}
-                                            fill={isOverTarget ? colors.danger : colors.text}
-                                            fontSize={labelFontSize}
-                                            fontWeight={isOverTarget ? "700" : "500"}
-                                            textAnchor={label.textAnchor}
-                                        >
-                                            {chartLabel}
-                                        </SvgText>
-                                    </React.Fragment>
-                                );
-                            })}
-                            {hasWorkoutTargets ? (
+                                    );
+                                })}
+                                {graphMetrics.map((metric, index) => {
+                                    const edge = getChartPoint(index, total, radius, center);
+                                    const chartLabel = getChartLabelText(metric.label);
+                                    const label = getChartLabelPlacement(
+                                        index,
+                                        total,
+                                        labelRadius,
+                                        center,
+                                        size,
+                                        chartLabel,
+                                        labelFontSize
+                                    );
+                                    const isOverTarget = workoutRadarPoints[index]?.isOverTarget;
+
+                                    return (
+                                        <React.Fragment key={`workout-axis-${getMetricRenderKey(metric, index)}`}>
+                                            <Line
+                                                x1={center}
+                                                y1={center}
+                                                x2={edge.x}
+                                                y2={edge.y}
+                                                stroke={colors.borderStrong}
+                                                strokeWidth={1.15}
+                                            />
+                                            <SvgText
+                                                x={label.x}
+                                                y={label.y}
+                                                fill={isOverTarget ? colors.danger : colors.text}
+                                                fontSize={labelFontSize}
+                                                fontWeight={isOverTarget ? "700" : "500"}
+                                                textAnchor={label.textAnchor}
+                                            >
+                                                {chartLabel}
+                                            </SvgText>
+                                        </React.Fragment>
+                                    );
+                                })}
+                                {hasWorkoutTargets ? (
+                                    <Polygon
+                                        points={workoutTargetShapePoints}
+                                        fill="transparent"
+                                        stroke={colors.textMuted}
+                                        strokeWidth={1.6}
+                                        strokeDasharray="6 5"
+                                    />
+                                ) : null}
                                 <Polygon
-                                    points={workoutTargetShapePoints}
-                                    fill="transparent"
-                                    stroke={colors.textMuted}
-                                    strokeWidth={1.6}
-                                    strokeDasharray="6 5"
+                                    points={workoutShapePoints}
+                                    fill={fill}
+                                    stroke={tint}
+                                    strokeWidth={2.4}
                                 />
-                            ) : null}
-                            <Polygon
-                                points={workoutShapePoints}
-                                fill={fill}
-                                stroke={tint}
-                                strokeWidth={2.4}
-                            />
-                            {workoutRadarPoints.map((point, index) => (
-                                <React.Fragment key={`workout-point-${getMetricRenderKey(graphMetrics[index], index)}`}>
-                                    {point.isOverTarget && point.targetPoint ? (
-                                        <Line
-                                            x1={point.targetPoint.x}
-                                            y1={point.targetPoint.y}
-                                            x2={point.x}
-                                            y2={point.y}
-                                            stroke={colors.danger}
-                                            strokeWidth={3}
-                                            strokeLinecap="round"
-                                        />
-                                    ) : null}
-                                    {point.targetPoint ? (
-                                        <Circle
-                                            cx={point.targetPoint.x}
-                                            cy={point.targetPoint.y}
-                                            r={2.8}
-                                            fill={colors.homeCardSurface}
-                                            stroke={colors.textMuted}
-                                            strokeWidth={1.3}
-                                        />
-                                    ) : null}
-                                    <Circle
-                                        cx={point.x}
-                                        cy={point.y}
-                                        r={point.isOverTarget ? 4.5 : 3.5}
-                                        fill={point.isOverTarget ? colors.danger : tint}
-                                        stroke={colors.homeCardSurface}
-                                        strokeWidth={1.5}
-                                    />
-                                </React.Fragment>
-                            ))}
-                            <Circle cx={center} cy={center} r={4} fill={tint} />
-                        </Svg>
-                    </View>
-
-                    <View style={styles.workoutRadarLegend}>
-                        <View style={styles.workoutRadarLegendItem}>
-                            <View style={[styles.workoutRadarLegendDot, { backgroundColor: tint }]} />
-                            <Text style={styles.workoutRadarLegendText}>Recorded focus</Text>
-                        </View>
-                        {hasWorkoutTargets ? (
-                            <>
-                                <View style={styles.workoutRadarLegendItem}>
-                                    <View style={styles.workoutRadarLegendTarget} />
-                                    <Text style={styles.workoutRadarLegendText}>Planned target</Text>
-                                </View>
-                                <View style={styles.workoutRadarLegendItem}>
-                                    <View
-                                        style={[
-                                            styles.workoutRadarLegendDot,
-                                            { backgroundColor: colors.danger },
-                                        ]}
-                                    />
-                                    <Text style={styles.workoutRadarLegendText}>Above target</Text>
-                                </View>
-                            </>
-                        ) : null}
-                    </View>
-
-                    <View style={styles.workoutRadarCaption}>
-                        <Ionicons
-                            name="information-circle-outline"
-                            size={14}
-                            color={colors.textMuted}
-                        />
-                        <Text style={styles.workoutRadarCaptionText}>
-                            {hasWorkoutTargets
-                                ? "Each axis is normalized to its planned muscle share"
-                                : "No planned split found; showing relative recorded focus"}
-                        </Text>
-                    </View>
-
-                    {overTargetMetrics.length > 0 ? (
-                        <View
-                            style={styles.workoutWarning}
-                            accessible
-                            accessibilityRole="alert"
-                            accessibilityLabel={`${overTargetNames} above planned workout focus`}
-                        >
-                            <View style={styles.workoutWarningIcon}>
-                                <Ionicons name="warning-outline" size={18} color={colors.danger} />
-                            </View>
-                            <View style={styles.workoutWarningCopy}>
-                                <Text style={styles.workoutWarningTitle}>
-                                    Above workout target
-                                </Text>
-                                <Text style={styles.workoutWarningText}>
-                                    {overTargetNames}
-                                    {overTargetMetrics.length > 3
-                                        ? ` and ${overTargetMetrics.length - 3} more`
-                                        : ""}
-                                    {overTargetMetrics.length === 1 ? " is" : " are"} above the
-                                    planned focus. Review upcoming sessions to rebalance.
-                                </Text>
-                            </View>
-                        </View>
-                    ) : null}
-
-                    <View style={styles.metricGrid}>
-                        {visibleTileMetrics.map((metric, index) => {
-                            const value = clampPercent(metric.value);
-                            const target = getWorkoutMetricTarget(metric);
-                            const isOverTarget = target !== null && value > target;
-
-                            return (
-                                <View
-                                    key={`workout-pill-${getMetricRenderKey(metric, index)}`}
-                                    style={[
-                                        styles.metricPill,
-                                        isOverTarget && styles.workoutMetricPillOver,
-                                    ]}
-                                    accessible
-                                    accessibilityLabel={
-                                        target === null
-                                            ? `${metric.label}, ${value} percent of recorded focus`
-                                            : `${metric.label}, ${value} percent, target ${target} percent${isOverTarget ? ", above target" : ""}`
-                                    }
-                                >
-                                    <View style={styles.workoutMetricHeader}>
-                                        <Text
-                                            style={[
-                                                styles.metricLabel,
-                                                isOverTarget && styles.workoutMetricLabelOver,
-                                            ]}
-                                        >
-                                            {metric.label}
-                                        </Text>
-                                        {isOverTarget ? (
-                                            <Ionicons name="warning" size={13} color={colors.danger} />
+                                {workoutRadarPoints.map((point, index) => (
+                                    <React.Fragment key={`workout-point-${getMetricRenderKey(graphMetrics[index], index)}`}>
+                                        {point.isOverTarget && point.targetPoint ? (
+                                            <Line
+                                                x1={point.targetPoint.x}
+                                                y1={point.targetPoint.y}
+                                                x2={point.x}
+                                                y2={point.y}
+                                                stroke={colors.danger}
+                                                strokeWidth={3}
+                                                strokeLinecap="round"
+                                            />
                                         ) : null}
-                                    </View>
-                                    <View style={styles.metricValueRow}>
-                                        <Text
-                                            style={[
-                                                styles.metricValue,
-                                                isOverTarget && styles.workoutMetricValueOver,
-                                            ]}
-                                        >
-                                            {value}%
-                                        </Text>
-                                        <Text style={styles.metricValueContext}>focus</Text>
-                                    </View>
-                                    {target !== null ? (
-                                        <Text
-                                            style={[
-                                                styles.workoutMetricTarget,
-                                                isOverTarget && styles.workoutMetricTargetOver,
-                                            ]}
-                                        >
-                                            target {target}%
-                                        </Text>
-                                    ) : null}
-                                </View>
-                            );
-                        })}
-                    </View>
-                </View>
-            )}
+                                        {point.targetPoint ? (
+                                            <Circle
+                                                cx={point.targetPoint.x}
+                                                cy={point.targetPoint.y}
+                                                r={2.8}
+                                                fill={colors.homeCardSurface}
+                                                stroke={colors.textMuted}
+                                                strokeWidth={1.3}
+                                            />
+                                        ) : null}
+                                        <Circle
+                                            cx={point.x}
+                                            cy={point.y}
+                                            r={point.isOverTarget ? 4.5 : 3.5}
+                                            fill={point.isOverTarget ? colors.danger : tint}
+                                            stroke={colors.homeCardSurface}
+                                            strokeWidth={1.5}
+                                        />
+                                    </React.Fragment>
+                                ))}
+                                <Circle cx={center} cy={center} r={4} fill={tint} />
+                            </Svg>
+                        </View>
 
-            {!hideDetailsButton ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: effectiveIsExpanded }}
-                    accessibilityLabel={
-                        canExpandDetails
-                            ? "More details"
-                            : "More details, Starter Pack required"
-                    }
-                    accessibilityHint={
-                        canExpandDetails
-                            ? undefined
-                            : "Opens paid access options."
-                    }
-                    activeOpacity={0.82}
-                    style={styles.moreDetailsButton}
-                    onPress={() => {
-                        if (!canExpandDetails) {
-                            onUpgradePress?.();
-                            return;
-                        }
+                        <View style={styles.workoutRadarLegend}>
+                            <View style={styles.workoutRadarLegendItem}>
+                                <View style={[styles.workoutRadarLegendDot, { backgroundColor: tint }]} />
+                                <Text style={styles.workoutRadarLegendText}>Recorded focus</Text>
+                            </View>
+                            {hasWorkoutTargets ? (
+                                <>
+                                    <View style={styles.workoutRadarLegendItem}>
+                                        <View style={styles.workoutRadarLegendTarget} />
+                                        <Text style={styles.workoutRadarLegendText}>Planned target</Text>
+                                    </View>
+                                    <View style={styles.workoutRadarLegendItem}>
+                                        <View
+                                            style={[
+                                                styles.workoutRadarLegendDot,
+                                                { backgroundColor: colors.danger },
+                                            ]}
+                                        />
+                                        <Text style={styles.workoutRadarLegendText}>Above target</Text>
+                                    </View>
+                                </>
+                            ) : null}
+                        </View>
 
-                        onToggleExpanded();
-                    }}
-                >
-                    <Text style={styles.moreDetailsButtonText}>
-                        {effectiveIsExpanded ? "Show less" : "More details"}
-                    </Text>
-                    {!canExpandDetails ? (
-                        <View style={styles.moreDetailsPremiumPill}>
+                        <View style={styles.workoutRadarCaption}>
                             <Ionicons
-                                name="lock-closed-outline"
-                                size={10}
-                                color={colors.accent}
+                                name="information-circle-outline"
+                                size={14}
+                                color={colors.textMuted}
                             />
-                            <Text style={styles.moreDetailsPremiumPillText}>
-                                Starter
+                            <Text style={styles.workoutRadarCaptionText}>
+                                {hasWorkoutTargets
+                                    ? "Each axis is normalized to its planned muscle share"
+                                    : "No planned split found; showing relative recorded focus"}
                             </Text>
                         </View>
-                    ) : (
-                        <Ionicons
-                            name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
-                            size={16}
-                            color={tint}
-                        />
-                    )}
-                </TouchableOpacity>
-            ) : null}
+
+                        {overTargetMetrics.length > 0 ? (
+                            <View
+                                style={styles.workoutWarning}
+                                accessible
+                                accessibilityRole="alert"
+                                accessibilityLabel={`${overTargetNames} above planned workout focus`}
+                            >
+                                <View style={styles.workoutWarningIcon}>
+                                    <Ionicons name="warning-outline" size={18} color={colors.danger} />
+                                </View>
+                                <View style={styles.workoutWarningCopy}>
+                                    <Text style={styles.workoutWarningTitle}>
+                                        Above workout target
+                                    </Text>
+                                    <Text style={styles.workoutWarningText}>
+                                        {overTargetNames}
+                                        {overTargetMetrics.length > 3
+                                            ? ` and ${overTargetMetrics.length - 3} more`
+                                            : ""}
+                                        {overTargetMetrics.length === 1 ? " is" : " are"} above the
+                                        planned focus. Review upcoming sessions to rebalance.
+                                    </Text>
+                                </View>
+                            </View>
+                        ) : null}
+
+                        <View style={styles.metricGrid}>
+                            {visibleTileMetrics.map((metric, index) => {
+                                const value = clampPercent(metric.value);
+                                const target = getWorkoutMetricTarget(metric);
+                                const isOverTarget = target !== null && value > target;
+
+                                return (
+                                    <View
+                                        key={`workout-pill-${getMetricRenderKey(metric, index)}`}
+                                        style={[
+                                            styles.metricPill,
+                                            isOverTarget && styles.workoutMetricPillOver,
+                                        ]}
+                                        accessible
+                                        accessibilityLabel={
+                                            target === null
+                                                ? `${metric.label}, ${value} percent of recorded focus`
+                                                : `${metric.label}, ${value} percent, target ${target} percent${isOverTarget ? ", above target" : ""}`
+                                        }
+                                    >
+                                        <View style={styles.workoutMetricHeader}>
+                                            <Text
+                                                style={[
+                                                    styles.metricLabel,
+                                                    isOverTarget && styles.workoutMetricLabelOver,
+                                                ]}
+                                            >
+                                                {metric.label}
+                                            </Text>
+                                            {isOverTarget ? (
+                                                <Ionicons name="warning" size={13} color={colors.danger} />
+                                            ) : null}
+                                        </View>
+                                        <View style={styles.metricValueRow}>
+                                            <Text
+                                                style={[
+                                                    styles.metricValue,
+                                                    isOverTarget && styles.workoutMetricValueOver,
+                                                ]}
+                                            >
+                                                {value}%
+                                            </Text>
+                                            <Text style={styles.metricValueContext}>focus</Text>
+                                        </View>
+                                        {target !== null ? (
+                                            <Text
+                                                style={[
+                                                    styles.workoutMetricTarget,
+                                                    isOverTarget && styles.workoutMetricTargetOver,
+                                                ]}
+                                            >
+                                                target {target}%
+                                            </Text>
+                                        ) : null}
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    </View>
+                )}
+
+                {!hideDetailsButton ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: effectiveIsExpanded }}
+                        accessibilityLabel={
+                            canExpandDetails
+                                ? "More details"
+                                : "More details, Starter Pack required"
+                        }
+                        accessibilityHint={
+                            canExpandDetails
+                                ? undefined
+                                : "Opens paid access options."
+                        }
+                        activeOpacity={0.82}
+                        style={styles.moreDetailsButton}
+                        onPress={() => {
+                            if (!canExpandDetails) {
+                                onUpgradePress?.();
+                                return;
+                            }
+
+                            onToggleExpanded();
+                        }}
+                    >
+                        <Text style={styles.moreDetailsButtonText}>
+                            {effectiveIsExpanded ? "Show less" : "More details"}
+                        </Text>
+                        {!canExpandDetails ? (
+                            <View style={styles.moreDetailsPremiumPill}>
+                                <Ionicons
+                                    name="lock-closed-outline"
+                                    size={10}
+                                    color={colors.accent}
+                                />
+                                <Text style={styles.moreDetailsPremiumPillText}>
+                                    Starter
+                                </Text>
+                            </View>
+                        ) : (
+                            <Ionicons
+                                name={effectiveIsExpanded ? "chevron-up" : "chevron-down"}
+                                size={16}
+                                color={tint}
+                            />
+                        )}
+                    </TouchableOpacity>
+                ) : null}
+                </>
+            )}
 
             <SequencedBottomSheetModal
                 visible={isTimeframePickerOpen}
                 onClose={() => setIsTimeframePickerOpen(false)}
-                sheetStyle={styles.timeframeSheet}
+                sheetStyle={[styles.timeframeSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
             >
                 {() => (
                     <>
@@ -1412,6 +1424,7 @@ export function DetailChartCard({
                     </>
                 )}
             </SequencedBottomSheetModal>
+
         </View>
     );
 }
@@ -1439,34 +1452,24 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
     const deleteAccountMutation = useDeleteAccountMutation();
-    const updateProfileMutation = useUpdateProfileMutation();
-    const uploadAvatarMutation = useUploadProfileAvatarMutation();
-    const uploadBannerMutation = useUploadProfileBannerMutation();
-    const equipFrameMutation = useEquipProfileFrameMutation();
     const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-    const [isEditProfileVisible, setIsEditProfileVisible] = useState(false);
     const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
     const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
-    const [profileNameDraft, setProfileNameDraft] = useState("");
-    const [profileEmailDraft, setProfileEmailDraft] = useState("");
     const [isSettingsClosing, setIsSettingsClosing] = useState(false);
     const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
-    const [isAuraReminderEnabled, setIsAuraReminderEnabled] = useState(false);
-    const [isAuraReminderLoading, setIsAuraReminderLoading] = useState(true);
-    const [isAuraReminderUpdating, setIsAuraReminderUpdating] = useState(false);
     const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
+    const [isAuraTimeframePickerOpen, setIsAuraTimeframePickerOpen] = useState(false);
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
-    const profileFramesQuery = useProfileFramesQuery(isEditProfileVisible);
 
     useEffect(() => {
         const selectedRange = AURA_ACTIVITY_RANGES.find(
@@ -1523,30 +1526,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     useEffect(() => {
         if (!isSettingsVisible) {
-            return;
-        }
-
-        let isMounted = true;
-
-        const loadAuraReminderStatus = async () => {
-            setIsAuraReminderLoading(true);
-            const isEnabled = await getAuraReminderStatus();
-
-            if (isMounted) {
-                setIsAuraReminderEnabled(isEnabled);
-                setIsAuraReminderLoading(false);
-            }
-        };
-
-        void loadAuraReminderStatus();
-
-        return () => {
-            isMounted = false;
-        };
-    }, [isSettingsVisible]);
-
-    useEffect(() => {
-        if (!isSettingsVisible) {
             setIsSettingsClosing(false);
             return;
         }
@@ -1596,9 +1575,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     };
 
     const handleEditProfile = () => {
-        setProfileNameDraft(profile?.username ?? "");
-        setProfileEmailDraft(profile?.email ?? "");
-        closeSettings(() => setIsEditProfileVisible(true));
+        closeSettings(() => navigation.navigate("EditProfileScreen"));
     };
 
     const handleThemeToggle = (useDarkTheme: boolean) => {
@@ -1631,55 +1608,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         }
     };
 
-    const handleAuraReminderToggle = async (shouldEnable: boolean) => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            if (shouldEnable) {
-                const hasPermission = await requestNotificationPermission();
-
-                if (!hasPermission) {
-                    setIsAuraReminderEnabled(false);
-                    setToastMsg("Allow notifications to enable Aurax Fit reminders.");
-                    return;
-                }
-
-                await createNotificationChannel();
-                await startAuraReminderNotification();
-                setIsAuraReminderEnabled(true);
-                setToastMsg("Aurax Fit reminders enabled.");
-                return;
-            }
-
-            await stopAuraReminderNotification();
-            setIsAuraReminderEnabled(false);
-            setToastMsg("Aurax Fit reminders disabled.");
-        } catch {
-            const currentStatus = await getAuraReminderStatus();
-            setIsAuraReminderEnabled(currentStatus);
-            setToastMsg("Could not update Aurax Fit reminders. Please try again.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
-    const handleAuraReminderTest = async () => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            await sendAuraReminderTestNotification();
-            setToastMsg("Test notification sent. Check your notification tray.");
-        } catch {
-            setToastMsg("Test failed. Check notification permission in settings.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
     const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
         if (updatePrivacyMutation.isPending) return;
 
@@ -1701,69 +1629,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         }
 
         return error instanceof Error ? error.message : fallback;
-    };
-
-    const closeEditProfile = () => {
-        if (
-            updateProfileMutation.isPending ||
-            uploadAvatarMutation.isPending ||
-            uploadBannerMutation.isPending ||
-            equipFrameMutation.isPending
-        ) {
-            return;
-        }
-
-        setIsEditProfileVisible(false);
-    };
-
-    const handleSaveProfile = async () => {
-        if (!profile) return;
-
-        const username = profileNameDraft.trim();
-        const email = profileEmailDraft.trim();
-
-        if (username.length < 3 || !email.includes("@")) {
-            setToastMsg("Enter a valid name and email.");
-            return;
-        }
-
-        try {
-            const response = await updateProfileMutation.mutateAsync({
-                username,
-                email,
-            });
-            setToastMsg(response.message || "Profile updated");
-            setIsEditProfileVisible(false);
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not update profile."));
-        }
-    };
-
-    const handleAvatarPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadAvatarMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile avatar updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload avatar."));
-        }
-    };
-
-    const handleBannerPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadBannerMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile banner updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload banner."));
-        }
-    };
-
-    const handleEquipFrame = async (frameId: string | null) => {
-        try {
-            const response = await equipFrameMutation.mutateAsync(frameId);
-            setToastMsg(response.message || "Profile frame updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not equip frame."));
-        }
     };
 
     const handleConfirmLogout = async () => {
@@ -1872,8 +1737,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         ? Math.min(100, Math.max(0, rawXpPercent))
         : 0;
     const visibleXpPercent = profile && profile.xp > 0 ? Math.max(xpPercent, 4) : 0;
-
-    const ownedFrames = (profileFramesQuery.data?.frames ?? []).filter((frame) => frame.owned);
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -2062,47 +1925,38 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <View>
+                        <View style={{ flex: 1 }}>
                             <Text style={styles.chartTitle}>Aura Earned</Text>
-                            <Text style={styles.auraActivitySubtitle}>UTC activity history</Text>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                                <Text style={styles.chartSub}>
+                                    {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
+                                </Text>
+                                <Text style={{ color: colors.textSecondary, fontSize: 10 }}>
+                                    • UTC activity history
+                                </Text>
+                            </View>
                         </View>
-                        <Text style={styles.chartSub}>
-                            {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
-                        </Text>
-                    </View>
-
-                    <View style={styles.auraActivityTabs}>
-                        {AURA_ACTIVITY_RANGES.map((range) => {
-                            const isSelected = auraActivityRange === range.key;
-                            const isLocked = range.premium && isFreemiumUser;
-
-                            return (
-                                <TouchableOpacity
-                                    key={range.key}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`${range.label} Aura activity${isLocked ? ", premium" : ""}`}
-                                    activeOpacity={0.82}
-                                    style={[
-                                        styles.auraActivityTab,
-                                        isSelected && styles.auraActivityTabSelected,
-                                    ]}
-                                    onPress={() => handleAuraActivityRangePress(range)}
-                                >
-                                    {isLocked ? (
-                                        <Ionicons name="lock-closed" size={10} color={colors.warning} />
-                                    ) : null}
-                                    <Text
-                                        style={[
-                                            styles.auraActivityTabText,
-                                            isSelected && styles.auraActivityTabTextSelected,
-                                            isLocked && styles.auraActivityTabTextLocked,
-                                        ]}
-                                    >
-                                        {range.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.84}
+                            style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: colors.surface,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                paddingVertical: 6,
+                                paddingHorizontal: 12,
+                                borderRadius: 9999,
+                                gap: 6,
+                            }}
+                            onPress={() => setIsAuraTimeframePickerOpen(true)}
+                        >
+                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                                {AURA_ACTIVITY_RANGES.find(r => r.key === auraActivityRange)?.label ?? "Week"}
+                            </Text>
+                            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+                        </TouchableOpacity>
                     </View>
 
                     {selectedAuraActivity ? (
@@ -2138,6 +1992,72 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 />
             ) : null}
 
+            <SequencedBottomSheetModal
+                visible={isAuraTimeframePickerOpen}
+                onClose={() => setIsAuraTimeframePickerOpen(false)}
+                sheetStyle={[styles.timeframeSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
+            >
+                {() => (
+                    <>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
+                        <ScrollView
+                            style={styles.timeframeOptionsScroll}
+                            contentContainerStyle={styles.timeframeOptionsContent}
+                            showsVerticalScrollIndicator={false}
+                            bounces={false}
+                        >
+                        {AURA_ACTIVITY_RANGES.map((range) => {
+                            const isSelected = range.key === auraActivityRange;
+                            const isLocked = range.premium && isFreemiumUser;
+
+                            return (
+                                <TouchableOpacity
+                                    key={range.key}
+                                    accessibilityRole="button"
+                                    activeOpacity={0.82}
+                                    style={[
+                                        styles.timeframeOption,
+                                        isSelected && styles.timeframeOptionSelected,
+                                        isLocked && styles.premiumTimeframeOptionLocked,
+                                    ]}
+                                    onPress={() => {
+                                        setIsAuraTimeframePickerOpen(false);
+                                        handleAuraActivityRangePress(range);
+                                    }}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.timeframeOptionText,
+                                            isSelected && styles.timeframeOptionTextSelected,
+                                        ]}
+                                    >
+                                        {range.label}
+                                    </Text>
+                                    <View style={styles.premiumTimeframeOptionRight}>
+                                        {isLocked ? (
+                                            <View style={styles.premiumTimeframePill}>
+                                                <Ionicons
+                                                    name="lock-closed-outline"
+                                                    size={12}
+                                                    color={colors.warning}
+                                                />
+                                            </View>
+                                        ) : isSelected ? (
+                                            <Ionicons
+                                                name="checkmark-circle"
+                                                size={22}
+                                                color={colors.accent}
+                                            />
+                                        ) : null}
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                        </ScrollView>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }

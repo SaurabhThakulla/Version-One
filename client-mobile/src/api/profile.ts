@@ -3,8 +3,6 @@ import api from "./axios";
 import type { UserRole } from "../types/user";
 import { getLocalDateKey } from "../utils/date";
 
-export type WeeklyDay = { day: string; count: number };
-
 export type AuraActivityRangeKey = "weekly" | "monthly" | "threeMonths" | "yearly";
 
 export type AuraActivityPoint = {
@@ -71,7 +69,6 @@ export type Profile = {
     followersCount: number;
     followingCount: number;
     isFollowing: boolean;
-    weeklyActivity: WeeklyDay[];
     auraActivity: ProfileAuraActivity;
     exerciseDetail?: ProfileDetailMetrics;
     exerciseDetailsByTimeframe?: ProfileDetailMetricsByTimeframe;

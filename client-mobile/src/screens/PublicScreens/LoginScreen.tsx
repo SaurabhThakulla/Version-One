@@ -6,13 +6,12 @@ import {
     StatusBar,
 } from "react-native";
 import { useState, useEffect } from "react";
-import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
 import { getAuthAccessToken, login } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
@@ -21,10 +20,10 @@ import axios from "axios";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";
 import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
+import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
 
 const logo = require("../../../assets/logo.png");
 
-const BRAND_BLUE = "#2563EB";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -92,20 +91,14 @@ export default function LoginScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: BRAND_BLUE }}>
+        <View style={{ flex: 1, backgroundColor: brandBlue }}>
             <StatusBar barStyle="light-content" />
             <SafeAreaView style={{ flex: 1 }}>
                 {/* ── Header ── */}
+                {/* No "New here?" affordance up here: the footer link below
+                    already goes to Signup, and two controls for one destination
+                    just cost the header a row. */}
                 <View style={styles.header}>
-                    <TouchableOpacity
-                        style={styles.topRightBtn}
-                        onPress={() => navigation.navigate("Signup")}
-                    >
-                        <Text style={styles.topRightText} numberOfLines={1} ellipsizeMode="tail">
-                            New here?
-                        </Text>
-                    </TouchableOpacity>
-
                     <View style={styles.logoRow}>
                         <Image source={logo} style={styles.logo} />
                         <Text style={styles.appName} numberOfLines={1} ellipsizeMode="tail">
@@ -124,10 +117,6 @@ export default function LoginScreen() {
                         <Text style={styles.cardTitle} numberOfLines={2} ellipsizeMode="tail">
                             Welcome Back
                         </Text>
-                        <Text style={styles.cardSubtitle} numberOfLines={2} ellipsizeMode="tail">
-                            Use Google or your email and password
-                        </Text>
-
                         <View style={styles.inputsGap}>
                             <CustomInput
                                 label="Email"
@@ -146,10 +135,14 @@ export default function LoginScreen() {
                             />
                         </View>
 
+                        {/* Not disabled on consent. Both handlers already toast
+                            "Please accept the Terms and Privacy Policy", but a
+                            disabled button swallows the press, so the screen
+                            just went dead with no explanation. */}
                         <CustomButton
                             title={isSubmitting ? "Logging in..." : "Login"}
                             onPress={handleLogin}
-                            disabled={isSubmitting || !hasAcceptedTerms}
+                            disabled={isSubmitting}
                         />
 
                         <TouchableOpacity
@@ -164,35 +157,29 @@ export default function LoginScreen() {
                         <View style={styles.dividerRow}>
                             <View style={styles.dividerLine} />
                             <Text style={styles.dividerText} numberOfLines={1}>
-                                or connect with
+                                or
                             </Text>
                             <View style={styles.dividerLine} />
                         </View>
 
                         <View style={styles.socialRow}>
-                            <TouchableOpacity
-                                style={[styles.socialCircle, (!hasAcceptedTerms || googleLoading) && styles.socialDisabled]}
+                            <GoogleAuthButton
+                                label="Continue with Google"
+                                loading={googleLoading}
                                 onPress={handleGoogleSignIn}
-                                disabled={googleLoading}
-                            >
-                                <FontAwesome name="google" size={22} color="#DB4437" />
-                                <Text style={styles.socialLabel} numberOfLines={1} ellipsizeMode="tail">
-                                    {googleLoading ? "..." : "Google"}
-                                </Text>
-                            </TouchableOpacity>
-                            {/*
-                              Facebook and round Email auth placeholders are hidden
-                              until those flows are real.
-                            */}
+                            />
                         </View>
 
                         <AuthConsentCheckbox
                             checked={hasAcceptedTerms}
                             onChange={setHasAcceptedTerms}
                             actionText="I agree to the"
-                            accentColor={BRAND_BLUE}
+                            accentColor={brandBlue}
                         />
 
+                        {/* Support contact lived here too, but "Forgot password?"
+                            above already covers why someone is stuck on this
+                            screen. */}
                         <View style={styles.footerRow}>
                             <Text style={styles.footerText} numberOfLines={1} ellipsizeMode="tail">
                                 Don't have an account?
@@ -201,11 +188,6 @@ export default function LoginScreen() {
                                 <Text style={styles.footerLink} numberOfLines={1}> Sign Up</Text>
                             </TouchableOpacity>
                         </View>
-
-                        <Text style={styles.helpText}>
-                            Need help? Contact{" "}
-                            <Text style={styles.termsLink}>support@aurax.fit</Text>
-                        </Text>
                     </SmoothScrollView>
                 </View>
             </SafeAreaView>
@@ -221,20 +203,6 @@ const styles = createThemedStyles((colors) => ({
         paddingBottom: 36,
         alignItems: "center",
         justifyContent: "center",
-    },
-    topRightBtn: {
-        position: "absolute",
-        right: 24,
-        top: 8,
-        paddingVertical: 4,
-        paddingHorizontal: 2,
-        maxWidth: "45%",
-    },
-    topRightText: {
-        color: "rgba(255,255,255,0.90)",
-        fontSize: 14,
-        fontFamily: fonts.labelStrong,
-        letterSpacing: 0.1,
     },
     logoRow: {
         flexDirection: "row",
@@ -275,16 +243,10 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.display,
         color: colors.text,
         letterSpacing: -0.4,
-        marginBottom: 4,
-    },
-    cardSubtitle: {
-        fontSize: 14,
-        fontFamily: fonts.body,
-        color: colors.textMuted,
+        // Carries the gap the removed subtitle used to hold, so the title does
+        // not sit on top of the first field.
         marginBottom: 26,
-        lineHeight: 20,
     },
-
     inputsGap: {
         gap: 4,
         marginBottom: 8,
@@ -310,44 +272,7 @@ const styles = createThemedStyles((colors) => ({
     },
 
     socialRow: {
-        flexDirection: "row",
-        justifyContent: "center",
-        gap: 22,
         marginBottom: 26,
-    },
-    socialCircle: {
-        width: 72,
-        height: 72,
-        borderRadius: 36,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-    },
-    socialLabel: {
-        fontSize: 11,
-        fontFamily: fonts.label,
-        color: colors.textMuted,
-    },
-
-    socialDisabled: {
-        opacity: 0.55,
-    },
-
-    termsText: {
-        textAlign: "center",
-        fontSize: 11.5,
-        fontFamily: fonts.body,
-        color: colors.textMuted,
-        lineHeight: 18,
-        marginBottom: 18,
-        paddingHorizontal: 10,
-    },
-    termsLink: {
-        color: BRAND_BLUE,
-        fontFamily: fonts.labelStrong,
     },
 
     footerRow: {
@@ -365,15 +290,7 @@ const styles = createThemedStyles((colors) => ({
     footerLink: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_BLUE,
-    },
-
-    helpText: {
-        textAlign: "center",
-        fontSize: 11.5,
-        fontFamily: fonts.body,
-        color: colors.textMuted,
-        lineHeight: 18,
+        color: brandBlue,
     },
 
     forgotBtn: {
@@ -385,6 +302,6 @@ const styles = createThemedStyles((colors) => ({
     forgotText: {
         fontSize: 13,
         fontFamily: fonts.labelStrong,
-        color: BRAND_BLUE,
+        color: brandBlue,
     },
 }));

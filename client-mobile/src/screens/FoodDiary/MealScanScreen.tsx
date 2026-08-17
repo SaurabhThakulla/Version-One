@@ -17,7 +17,6 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 
-import PermissionAlert from "../../components/PermissionAlert";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import axios from "axios";
 import {
@@ -44,6 +43,14 @@ import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryM
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
+import {
+    promptDevPermission,
+    useDevPermissionGranted,
+} from "../../store/devPermissionStore";
+import {
+    EXPO_GO_PERMISSION_MESSAGE,
+    isExpoGo,
+} from "../../utils/runtimeEnvironment";
 import { getUsageResetLabel } from "../../utils/usageReset";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import {
@@ -204,8 +211,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const isFocused = useIsFocused();
     const token = useAuthStore((state) => state.accessToken);
     const [permission, requestPermission] = useCameraPermissions();
-    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
     const [isRequestingCamera, setRequestingCamera] = useState(false);
+    const devCameraAllowed = useDevPermissionGranted("camera");
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
 
     const cameraRef = useRef<CameraView>(null);
@@ -633,12 +640,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
         );
     }
 
-    useEffect(() => {
-        if (permission && !permission.granted) {
-            setPermissionAlertVisible(true);
-        }
-    }, [permission]);
-
     // Permission still resolving on first mount.
     if (!permission) {
         return (
@@ -653,7 +654,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
     }
 
     // Permission not yet granted: ask, or guide to settings if blocked.
-    if (!permission.granted) {
+    // devCameraAllowed is the Expo Go test override and is always false in a
+    // real build, so it can never open the camera for someone who declined.
+    if (!permission.granted && !devCameraAllowed) {
         return (
             <SafeAreaView style={styles.container}>
                 <StatusBar barStyle="light-content" />
@@ -663,6 +666,47 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <Camera color={colors.accent} size={30} />
                     </View>
                     <Text style={styles.stateTitle}>Camera access needed</Text>
+                    {/* Asked inline, on the screen the answer applies to. A
+                        camera preview cannot render without the grant, so this
+                        state has to exist -- but it carries the request itself
+                        rather than stacking a dialog on top of it. */}
+                    <Text style={styles.stateText}>
+                        {isExpoGo
+                            ? EXPO_GO_PERMISSION_MESSAGE
+                            : "Aurax Fit needs your camera to photograph meals and estimate their nutrition."}
+                    </Text>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.primaryButton}
+                        activeOpacity={0.88}
+                        disabled={isRequestingCamera}
+                        onPress={() => {
+                            // Expo Go cannot open the real prompt, so the
+                            // stand-in dialog takes its place here too.
+                            if (isExpoGo) {
+                                promptDevPermission("camera");
+                                return;
+                            }
+                            if (!permission.canAskAgain) {
+                                void Linking.openSettings();
+                                return;
+                            }
+                            setRequestingCamera(true);
+                            void requestPermission().finally(() =>
+                                setRequestingCamera(false)
+                            );
+                        }}
+                    >
+                        {isRequestingCamera ? (
+                            <ActivityIndicator color={colors.onAccent} />
+                        ) : (
+                            <Text style={styles.primaryButtonText}>
+                                {permission.canAskAgain
+                                    ? "Allow camera"
+                                    : "Open settings"}
+                            </Text>
+                        )}
+                    </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.secondaryButton}
                         activeOpacity={0.88}
@@ -672,31 +716,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <Text style={styles.secondaryButtonText}>Choose from library</Text>
                     </TouchableOpacity>
                 </View>
-
-                {/* Asked here rather than during onboarding, so the request has
-                    obvious context and declining never blocks getting into the app. */}
-                <PermissionAlert
-                    visible={isPermissionAlertVisible}
-                    icon="camera-outline"
-                    title="Camera access needed"
-                    message="Aurax Fit needs your camera to photograph meals and estimate their nutrition."
-                    featureName="camera access"
-                    confirmLabel={permission.canAskAgain ? "Allow camera" : "Open settings"}
-                    isRequesting={isRequestingCamera}
-                    onDismiss={() => setPermissionAlertVisible(false)}
-                    onConfirm={() => {
-                        if (!permission.canAskAgain) {
-                            setPermissionAlertVisible(false);
-                            void Linking.openSettings();
-                            return;
-                        }
-                        setRequestingCamera(true);
-                        void requestPermission().finally(() => {
-                            setRequestingCamera(false);
-                            setPermissionAlertVisible(false);
-                        });
-                    }}
-                />
             </SafeAreaView>
         );
     }

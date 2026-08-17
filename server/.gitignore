@@ -39,3 +39,10 @@ coverage/
 # optional
 .cache/
 .temp/
+
+# one-off debugging/repair scratch scripts. These historically carried a
+# hardcoded production connection string; keep them out of the tree entirely.
+# Anything durable belongs in scripts/ and must read process.env.DATABASE_URL.
+/fix_*.cjs
+/test_*.cjs
+/*.local.cjs

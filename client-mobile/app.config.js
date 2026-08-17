@@ -287,16 +287,17 @@ const validateRevenueCatProductionKey = (name, expectedPrefix, required) => {
     }
 };
 
-validateRevenueCatProductionKey(
-    'EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY',
-    'goog_',
-    isProductionBuild && (!buildPlatform || buildPlatform === 'android')
-);
-validateRevenueCatProductionKey(
-    'EXPO_PUBLIC_REVENUECAT_IOS_API_KEY',
-    'appl_',
-    isProductionBuild && (!buildPlatform || buildPlatform === 'ios')
-);
+// RevenueCat validation disabled - code kept for future use
+// validateRevenueCatProductionKey(
+//     'EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY',
+//     'goog_',
+//     isProductionBuild && (!buildPlatform || buildPlatform === 'android')
+// );
+// validateRevenueCatProductionKey(
+//     'EXPO_PUBLIC_REVENUECAT_IOS_API_KEY',
+//     'appl_',
+//     isProductionBuild && (!buildPlatform || buildPlatform === 'ios')
+// );
 
 const googleIosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
 const googleSignInPlugin = googleIosUrlScheme

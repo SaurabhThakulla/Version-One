@@ -13,11 +13,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Svg, Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
+import { format, getISOWeek, isSameDay } from "date-fns";
+import * as Device from "expo-device";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
+import { Svg, Circle, Defs, Line, LinearGradient, Path, Polyline, Stop, Text as SvgText } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/stepsStyles";
-import PermissionAlert from "../../components/PermissionAlert";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
@@ -33,6 +36,11 @@ import {
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import {
+    promptDevPermission,
+    useDevPermissionGranted,
+} from "../../store/devPermissionStore";
+import { isExpoGo } from "../../utils/runtimeEnvironment";
 import { useAuthStore } from "../../store/authStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "StepCounterScreen">;
@@ -275,6 +283,7 @@ export default function StepCounterScreen() {
     const profileQuery = useProfileQuery();
     const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
     const userId = useAuthStore((state) => state.user?.id ?? null);
+    const insets = useSafeAreaInsets();
     const subscriptionRef = useRef<{ remove: () => void } | null>(null);
     const watcherSessionRef = useRef(0);
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
@@ -295,12 +304,12 @@ export default function StepCounterScreen() {
     const [historySource, setHistorySource] = useState<StepTrackingSource>("unavailable");
     const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
     const [permissionGranted, setPermissionGranted] = useState(false);
-    const [isPermissionAlertVisible, setPermissionAlertVisible] = useState(false);
     const [isRequestingStepAccess, setRequestingStepAccess] = useState(false);
-    const hasPromptedForStepAccess = useRef(false);
+    const devStepsAllowed = useDevPermissionGranted("steps");
     const [healthConnectStatus, setHealthConnectStatus] = useState<HealthConnectStatus>("unknown");
     const [isLoading, setIsLoading] = useState(true);
     const [isRangeLoading, setIsRangeLoading] = useState(false);
+    const [isStepTimeframePickerOpen, setIsStepTimeframePickerOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const canUsePremiumRanges = isPremiumUser;
@@ -608,17 +617,10 @@ export default function StepCounterScreen() {
         };
     }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
 
-    useEffect(() => {
-        // Onboarding no longer asks for this, so prompt at the point of use.
-        // Once per visit: a decline must not re-open the alert on every render.
-        if (hasPromptedForStepAccess.current) return;
-        if (permissionGranted || healthConnectStatus === "unknown") return;
-        if (healthConnectStatus === "granted") return;
-
-        hasPromptedForStepAccess.current = true;
-        setPermissionAlertVisible(true);
-    }, [healthConnectStatus, permissionGranted]);
-
+    // No modal here. The status banner above the ring already explains why
+    // steps are missing and carries "Allow Health Connect Steps", so a dialog
+    // on top of it asked the same question twice and covered the screen the
+    // answer applies to.
     const handleHealthConnectPermissionRequest = useCallback(async () => {
         setStatusMessage("Opening Health Connect permission...");
 
@@ -799,7 +801,10 @@ export default function StepCounterScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {statusMessage && (
+                {/* devStepsAllowed is the Expo Go test override and is always
+                    false in a real build, so it can never hide a genuine
+                    permission problem from a user. */}
+                {statusMessage && !devStepsAllowed && (
                     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, padding: spacing.md, marginBottom: spacing.lg, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
                         <Ionicons name="information-circle" size={18} color={colors.accent} style={{ marginTop: 1 }} />
                         <View style={{ flex: 1 }}>
@@ -808,9 +813,28 @@ export default function StepCounterScreen() {
                             </Text>
                             {Platform.OS === "android" &&
                                 (healthConnectStatus === "denied" || healthConnectStatus === "unavailable") ? (                                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.xs }}>
-                                    <TouchableOpacity onPress={handleHealthConnectPermissionRequest} hitSlop={8}>
-                                        <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12 }}>
-                                            Allow Health Connect Steps
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        disabled={isRequestingStepAccess}
+                                        hitSlop={8}
+                                        onPress={() => {
+                                            // Expo Go cannot open the real
+                                            // prompt, so the stand-in dialog
+                                            // takes its place here too.
+                                            if (isExpoGo) {
+                                                promptDevPermission("steps");
+                                                return;
+                                            }
+                                            setRequestingStepAccess(true);
+                                            void handleHealthConnectPermissionRequest().finally(
+                                                () => setRequestingStepAccess(false)
+                                            );
+                                        }}
+                                    >
+                                        <Text style={{ color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 12, opacity: isRequestingStepAccess ? 0.6 : 1 }}>
+                                            {isRequestingStepAccess
+                                                ? "Opening Health Connect..."
+                                                : "Allow Health Connect Steps"}
                                         </Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity onPress={openHealthConnectApp} hitSlop={8}>
@@ -875,69 +899,34 @@ export default function StepCounterScreen() {
 
                 <View style={styles.walkingRecordsCard}>
                     <View style={styles.walkingRecordsHeader}>
-                        <View>
+                        <View style={{ flex: 1 }}>
                             <Text style={styles.walkingRecordsTitle}>Walking records</Text>
                             <Text style={styles.walkingRecordsSubtitle}>
                                 Steps graph with calories and distance
                             </Text>
                         </View>
-                        <View style={styles.walkingRecordsIcon}>
-                            <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
-                        </View>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.84}
+                            style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                backgroundColor: colors.surface,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                paddingVertical: 6,
+                                paddingHorizontal: 12,
+                                borderRadius: 9999,
+                                gap: 6,
+                            }}
+                            onPress={() => setIsStepTimeframePickerOpen(true)}
+                        >
+                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                                {getStepRangeOption(selectedRangeKey).label}
+                            </Text>
+                            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+                        </TouchableOpacity>
                     </View>
-
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.rangeTabs}
-                    >
-                        {STEP_RANGE_OPTIONS.map((range) => {
-                            const isActive = range.key === selectedRangeKey;
-                            const isLocked = !canUseStepRange(
-                                range,
-                                canUseStarterRanges,
-                                canUsePremiumRanges
-                            );
-
-                            return (
-                                <TouchableOpacity
-                                    key={range.key}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={
-                                        isLocked
-                                            ? `${range.label}, ${range.minimumTier} plan required`
-                                            : range.label
-                                    }
-                                    activeOpacity={0.78}
-                                    style={[
-                                        styles.rangeTab,
-                                        isActive && styles.rangeTabActive,
-                                        isLocked && styles.rangeTabLocked,
-                                    ]}
-                                    onPress={() => handleRangePress(range)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.rangeTabText,
-                                            isActive && styles.rangeTabTextActive,
-                                        ]}
-                                    >
-                                        {range.label}
-                                    </Text>
-                                    {isLocked ? (
-                                        <View style={styles.rangePremiumPill}>
-                                            <Ionicons name="lock-closed-outline" size={9} color={colors.accent} />
-                                            <Text style={styles.rangePremiumText}>
-                                                {range.minimumTier === "starter"
-                                                    ? "Starter"
-                                                    : "Premium"}
-                                            </Text>
-                                        </View>
-                                    ) : null}
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </ScrollView>
 
                     <WalkingRecordGraph
                         records={chartRecords}
@@ -961,23 +950,83 @@ export default function StepCounterScreen() {
                 onSelectDate={handleSelectCalendarDate}
                 selectLabel="Open steps for"
             />
-            <PermissionAlert
-                visible={isPermissionAlertVisible}
-                icon="footsteps-outline"
-                title="Step tracking access"
-                message="Aurax Fit reads your step history so daily totals and goals stay accurate."
-                featureName="step tracking access"
-                confirmLabel="Allow steps"
-                isRequesting={isRequestingStepAccess}
-                onDismiss={() => setPermissionAlertVisible(false)}
-                onConfirm={() => {
-                    setRequestingStepAccess(true);
-                    void handleHealthConnectPermissionRequest().finally(() => {
-                        setRequestingStepAccess(false);
-                        setPermissionAlertVisible(false);
-                    });
+            <SequencedBottomSheetModal
+                visible={isStepTimeframePickerOpen}
+                onClose={() => setIsStepTimeframePickerOpen(false)}
+                sheetStyle={{
+                    padding: 24,
+                    paddingTop: 12,
+                    paddingBottom: Math.max(insets.bottom + 24, 24),
+                    alignItems: "center",
                 }}
-            />
+            >
+                {() => (
+                    <>
+                        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 20 }} />
+                        <Text style={{ fontFamily: fonts.heading, fontSize: 18, color: colors.text, marginBottom: 16 }}>Select timeframe</Text>
+                        <ScrollView
+                            style={{ width: "100%", maxHeight: 300 }}
+                            contentContainerStyle={{ gap: 8 }}
+                            showsVerticalScrollIndicator={false}
+                            bounces={false}
+                        >
+                            {STEP_RANGE_OPTIONS.map((range) => {
+                                const isSelected = range.key === selectedRangeKey;
+                                const isLocked = !canUseStepRange(
+                                    range,
+                                    canUseStarterRanges,
+                                    canUsePremiumRanges
+                                );
+
+                                return (
+                                    <TouchableOpacity
+                                        key={range.key}
+                                        accessibilityRole="button"
+                                        activeOpacity={0.82}
+                                        style={[
+                                            {
+                                                flexDirection: "row",
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                padding: 16,
+                                                borderRadius: radii.large,
+                                                backgroundColor: colors.surface,
+                                            },
+                                            isSelected && { backgroundColor: `${colors.accent}15` },
+                                            isLocked && { opacity: 0.6 },
+                                        ]}
+                                        onPress={() => {
+                                            setIsStepTimeframePickerOpen(false);
+                                            handleRangePress(range);
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                { fontSize: 16, color: colors.textSecondary, fontWeight: "500" },
+                                                isSelected && { color: colors.accent, fontWeight: "700" },
+                                            ]}
+                                        >
+                                            {range.label}
+                                        </Text>
+                                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                                            {isLocked ? (
+                                                <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: `${colors.warning}20`, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9999, gap: 4 }}>
+                                                    <Ionicons name="lock-closed-outline" size={12} color={colors.warning} />
+                                                    <Text style={{ fontSize: 11, color: colors.warning, fontWeight: "700", textTransform: "uppercase" }}>
+                                                        {range.minimumTier === "starter" ? "Starter" : "Premium"}
+                                                    </Text>
+                                                </View>
+                                            ) : isSelected ? (
+                                                <Ionicons name="checkmark-circle" size={22} color={colors.accent} />
+                                            ) : null}
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
         </SafeAreaView>
     );
 }
@@ -1010,6 +1059,17 @@ function WalkingRecordGraph({
         return { x, y };
     });
     const points = chartPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+    // Closes the step line down to the baseline (0 steps) and back, so the
+    // completed area under it can be filled rather than just the stroke.
+    const baselineY = CHART_VERTICAL_PADDING + usableHeight;
+    const areaPath = chartPoints.length > 0
+        ? [
+            `M ${chartPoints[0]!.x},${baselineY}`,
+            ...chartPoints.map(({ x, y }) => `L ${x},${y}`),
+            `L ${chartPoints[chartPoints.length - 1]!.x},${baselineY}`,
+            "Z",
+        ].join(" ")
+        : "";
     const chartGoal = getChartGoal(range, stepGoal);
     const goalY = CHART_VERTICAL_PADDING + (1 - Math.min(chartGoal / chartMaxSteps, 1)) * usableHeight;
     const rangeDays = Math.max(records.length, range.days, 1);
@@ -1039,6 +1099,13 @@ function WalkingRecordGraph({
                     <Text style={styles.recordGraphEmptyText}>No walking data yet</Text>
                 ) : (
                     <Svg width="100%" height={CHART_HEIGHT} viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}>
+                        <Defs>
+                            <LinearGradient id="stepsAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.32} />
+                                <Stop offset="1" stopColor={colors.accent} stopOpacity={0.02} />
+                            </LinearGradient>
+                        </Defs>
+
                         {CHART_TICK_RATIOS.map((line) => {
                             const y = CHART_VERTICAL_PADDING + line * usableHeight;
                             const tickValue = chartMaxSteps * (1 - line);
@@ -1067,6 +1134,9 @@ function WalkingRecordGraph({
                                 </React.Fragment>
                             );
                         })}
+                        {areaPath ? (
+                            <Path d={areaPath} fill="url(#stepsAreaGradient)" stroke="none" />
+                        ) : null}
                         <Line
                             x1={CHART_LEFT_PADDING}
                             x2={CHART_WIDTH - CHART_RIGHT_PADDING}

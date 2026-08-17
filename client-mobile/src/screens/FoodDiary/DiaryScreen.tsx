@@ -1054,7 +1054,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         <Text style={styles.composerUsageHint}>
                                             {descriptionScanUsage.remaining > 0
                                                 ? getUsageResetLabel(descriptionScanUsage, "description")
-                                                : `No scans left today - ${getResetLabel(descriptionScanUsage.resetAt)}`}
+                                                : `No entry left today Try adding manually- ${getResetLabel(descriptionScanUsage.resetAt)}`}
                                         </Text>
                                     ) : null}
                                 </Animated.View>

@@ -26,6 +26,21 @@ export const formatXpRewardMessage = (
     reward?: DailyXpRewardResult | null
 ) => reward?.awarded ? `${message}. +${reward.xpAwarded} Aura` : message;
 
+/**
+ * The "nothing was awarded" shape. Every endpoint that can award XP returns a
+ * `xpReward` object, awarded or not, so clients read one shape instead of
+ * three (present-and-awarded / present-and-zero / key absent).
+ */
+export const noDailyXpReward = (
+    rewardType: DailyXpRewardType,
+    localDate: string
+): DailyXpRewardResult => ({
+    awarded: false,
+    rewardType,
+    localDate,
+    xpAwarded: 0,
+});
+
 export const awardDailyXpReward = async (
     executor: DbExecutor,
     userId: string,
@@ -52,12 +67,7 @@ export const awardDailyXpReward = async (
         .returning({ id: dailyXpRewards.id });
 
     if (inserted.length === 0) {
-        return {
-            awarded: false,
-            rewardType,
-            localDate,
-            xpAwarded: 0,
-        };
+        return noDailyXpReward(rewardType, localDate);
     }
 
     const [updatedUser] = await executor
@@ -91,4 +101,32 @@ export const awardDailyXpReward = async (
               }
             : {}),
     };
+};
+
+/**
+ * For callers that award *after* their own transaction has already committed.
+ * A throw there would turn a successful write into a 500 and make the client
+ * retry something that already happened; XP is a bonus on top of the real
+ * outcome, so a failure is logged and the caller continues without it.
+ *
+ * Callers that can award inside their transaction should use
+ * awardDailyXpReward directly and keep it atomic.
+ */
+export const tryAwardDailyXpReward = async (
+    executor: DbExecutor,
+    userId: string,
+    rewardType: DailyXpRewardType,
+    localDate: string
+): Promise<DailyXpRewardResult> => {
+    try {
+        return await awardDailyXpReward(executor, userId, rewardType, localDate);
+    } catch (error) {
+        console.error("Failed to award daily XP reward:", {
+            userId,
+            rewardType,
+            localDate,
+            error,
+        });
+        return noDailyXpReward(rewardType, localDate);
+    }
 };

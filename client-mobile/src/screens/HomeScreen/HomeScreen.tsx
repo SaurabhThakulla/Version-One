@@ -60,6 +60,33 @@ const getLocalDateKey = (date = new Date()) =>
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
+const formatRemainingTime = (diffMs: number) => {
+    const totalMinutes = Math.max(0, Math.floor(diffMs / (1000 * 60)));
+    const days = Math.floor(totalMinutes / (60 * 24));
+    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+    const minutes = totalMinutes % 60;
+
+    if (days > 0) {
+        return `Resets in ${days}d ${hours}h`;
+    }
+    if (hours > 0) {
+        return `Resets in ${hours}h ${minutes}m`;
+    }
+    return `Resets in ${minutes}m`;
+};
+
+const getDailyResetTimeText = (now = new Date()) => {
+    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    return formatRemainingTime(endOfDay.getTime() - now.getTime());
+};
+
+const getWeeklyResetTimeText = (now = new Date()) => {
+    const day = now.getDay(); // 0 is Sunday, 1 is Monday ... 6 is Saturday
+    const daysUntilNextMonday = day === 0 ? 1 : 8 - day;
+    const nextMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilNextMonday, 0, 0, 0, 0);
+    return formatRemainingTime(nextMonday.getTime() - now.getTime());
+};
+
 type ActionButtonProps = {
     title: string;
     variant?: "dark" | "outline" | "accent";
@@ -234,6 +261,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
+    const [currentTime, setCurrentTime] = useState(() => new Date());
+
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setCurrentTime(new Date());
+        }, 60_000);
+        return () => clearInterval(timer);
+    }, []);
     const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
     const nutrition = homeSummaryQuery.data?.nutrition;
@@ -372,9 +407,9 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : 0;
     const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
     const stepGoalText = formatRoundedNumber(stepGoal);
-   const stepMetaText = todaySteps == null
-       ? "Open steps to sync"
-       : `${Math.round(stepPercent)}% of goal`;
+    const stepMetaText = todaySteps == null
+        ? "Open steps to sync"
+        : `${Math.round(stepPercent)}% of goal`;
     const hasMacroGoals = [
         nutrition?.proteinGoal ?? 0,
         nutrition?.carbsGoal ?? 0,
@@ -406,10 +441,13 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const challengesLoading = challengesQuery.isLoading && challenges.length === 0;
     const claimableCount = challenges.filter((challenge) => challenge.claimable).length;
     const isClaiming = claimChallengeMutation.isPending;
+    const dailyResetText = getDailyResetTimeText(currentTime);
+    const weeklyResetText = getWeeklyResetTimeText(currentTime);
     const challengeGroups = (["daily", "weekly"] as ChallengeCadence[])
         .map((cadence) => ({
             cadence,
             items: challenges.filter((challenge) => challenge.cadence === cadence),
+            resetText: cadence === "daily" ? dailyResetText : weeklyResetText,
         }))
         .filter((group) => group.items.length > 0);
     const claimChallengeReward = (challengeId: string) => {
@@ -472,7 +510,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                     ? "Syncing your day"
                                     : calorieGoal > 0
                                         ? `${formattedCaloriesRemaining} kcal Left`
-                                        : "Set your calorie goal"}
+                                        : "Set your calorie"}
                             </Text>
                             <Text style={styles.heroSubtitle}>
                                 Blend training and meals into one clean streak.
@@ -523,23 +561,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         <View style={[styles.heroProgressFill, { width: `${nutritionPercent}%` }]} />
                     </View>
                 </View>
-
-                {isAdmin ? (
-                    <TouchableOpacity
-                        activeOpacity={0.84}
-                        style={styles.adminOnboardingButton}
-                        accessibilityRole={'button'}
-                        accessibilityLabel={'Open onboarding page'}
-                        onPress={handleOnboardingPress}
-                    >
-                        <Ionicons name={'sparkles-outline'} size={17} color={colors.accent} />
-                        <View style={styles.adminOnboardingCopy}>
-                            <Text style={styles.adminOnboardingTitle}>Onboarding page</Text>
-                            <Text style={styles.adminOnboardingSubtitle}>Preview the new-user experience</Text>
-                        </View>
-                        <Ionicons name={'chevron-forward'} size={17} color={colors.textMuted} />
-                    </TouchableOpacity>
-                ) : null}
 
                 <BannerAdCard enabled={!isPremiumUser} />
 
@@ -746,9 +767,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     >
                         {challengeGroups.map((group) => (
                             <View key={group.cadence} style={styles.challengeGroup}>
-                                <Text style={styles.challengeGroupLabel}>
-                                    {group.cadence === "daily" ? "Daily" : "Weekly"}
-                                </Text>
+                                <View style={styles.challengeGroupHeader}>
+                                    <Text style={styles.challengeGroupLabel}>
+                                        {group.cadence === "daily" ? "Daily" : "Weekly"}
+                                    </Text>
+                                    <Text style={styles.challengeGroupResetTime}>
+                                        {group.resetText}
+                                    </Text>
+                                </View>
 
                                 {group.items.map((challenge) => {
                                     const percent = clampPercent(
@@ -801,7 +827,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                                             style={[
                                                                 styles.challengeCollectText,
                                                                 (!challenge.claimable || isClaiming) &&
-                                                                    styles.challengeCollectTextDisabled,
+                                                                styles.challengeCollectTextDisabled,
                                                             ]}
                                                             numberOfLines={1}
                                                         >
