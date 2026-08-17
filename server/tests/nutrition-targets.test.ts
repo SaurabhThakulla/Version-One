@@ -6,7 +6,11 @@ import {
     USER_EDITABLE_NUTRITION_GOAL_KEYS,
     resolveNutrientTargets,
 } from "../src/constants/nutrition-targets.js";
-import { withDerivedTotals } from "../src/services/meal-scan.service.js";
+import {
+    SCAN_JSON_SCHEMA,
+    SCAN_RESPONSE_SCHEMA,
+    withDerivedTotals,
+} from "../src/services/meal-scan.service.js";
 import { insertNutritionGoalSchema } from "../src/utils/food.validation.js";
 
 test("ships a positive default target for every extended nutrient", () => {
@@ -118,4 +122,65 @@ test("a nutrient no item estimated stays absent rather than becoming zero", () =
 
     assert.equal(result.totals.vitaminB12, undefined);
     assert.equal("vitaminB12" in result.totals, false);
+});
+
+/**
+ * Both providers are handed the same shape in their own dialect. The models
+ * omit whatever is not required -- consistently the micronutrients, which are
+ * the ones absent from a packaging label -- so these assertions are what stop a
+ * scan silently going back to macros only.
+ */
+const MICRONUTRIENTS = [
+    "potassium",
+    "calcium",
+    "iron",
+    "vitaminA",
+    "vitaminC",
+    "vitaminD",
+    "vitaminB12",
+];
+
+test("both provider schemas require every micronutrient", () => {
+    for (const schema of [SCAN_RESPONSE_SCHEMA, SCAN_JSON_SCHEMA] as any[]) {
+        for (const scope of [schema.properties.totals, schema.properties.items.items]) {
+            MICRONUTRIENTS.forEach((key) => {
+                assert.ok(
+                    scope.required.includes(key),
+                    `${key} must be required, or the model will omit it`
+                );
+            });
+        }
+    }
+});
+
+test("the two dialects describe the same fields", () => {
+    // Written once and emitted twice on purpose: hand-maintained copies drift
+    // until one provider quietly stops asking for something.
+    const gemini = (SCAN_RESPONSE_SCHEMA as any).properties.totals;
+    const json = (SCAN_JSON_SCHEMA as any).properties.totals;
+
+    assert.deepEqual(
+        Object.keys(gemini.properties).sort(),
+        Object.keys(json.properties).sort()
+    );
+});
+
+test("each dialect uses its own type spelling", () => {
+    // Gemini rejects lower-case type names; JSON Schema rejects upper-case.
+    assert.equal((SCAN_RESPONSE_SCHEMA as any).type, "OBJECT");
+    assert.equal((SCAN_JSON_SCHEMA as any).type, "object");
+});
+
+test("the strict schema closes the object and requires every property", () => {
+    // OpenAI strict mode rejects a schema that omits either.
+    const json = SCAN_JSON_SCHEMA as any;
+    const item = json.properties.items.items;
+
+    assert.equal(json.additionalProperties, false);
+    assert.equal(item.additionalProperties, false);
+    assert.deepEqual(
+        Object.keys(item.properties).sort(),
+        [...item.required].sort(),
+        "strict mode has no optional properties"
+    );
 });

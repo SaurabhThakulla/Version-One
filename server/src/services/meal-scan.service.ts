@@ -181,58 +181,84 @@ export const SCAN_NUTRIENT_COVERAGE_RULE =
  * appear on a nutrition label. Declaring them required is what actually makes
  * them turn up.
  */
-const NUTRIENT_SCHEMA_PROPERTIES = Object.fromEntries(
-    [
-        "calories",
-        "protein",
-        "carbs",
-        "fat",
-        ...OPTIONAL_NUTRIENT_KEYS,
-    ].map((key) => [key, { type: "NUMBER" }])
-);
+const NUTRIENT_KEYS = [
+    "calories",
+    "protein",
+    "carbs",
+    "fat",
+    ...OPTIONAL_NUTRIENT_KEYS,
+];
 
-const NUTRIENT_SCHEMA_KEYS = Object.keys(NUTRIENT_SCHEMA_PROPERTIES);
+const PROCESSING_LEVELS = ["whole", "processed", "ultra_processed"];
 
-const PROCESSING_LEVEL_SCHEMA = {
-    type: "STRING",
-    enum: ["whole", "processed", "ultra_processed"],
-};
+/**
+ * The same shape in each provider's dialect.
+ *
+ * Built from one key list rather than written twice: the whole point is that
+ * every nutrient is required, and two hand-maintained copies would drift until
+ * one provider quietly stopped asking for something.
+ *
+ * Gemini spells its types in upper case; OpenRouter takes standard JSON Schema,
+ * where strict mode additionally demands every property be listed in `required`
+ * and additionalProperties be false.
+ */
+const buildScanSchema = (dialect: "gemini" | "json-schema") => {
+    const upper = dialect === "gemini";
+    const t = (name: "object" | "array" | "number" | "string" | "boolean") =>
+        upper ? name.toUpperCase() : name;
+    const strictOnly = upper ? {} : { additionalProperties: false };
 
-export const SCAN_RESPONSE_SCHEMA = {
-    type: "OBJECT",
-    properties: {
-        items: {
-            type: "ARRAY",
+    const nutrients = Object.fromEntries(
+        NUTRIENT_KEYS.map((key) => [key, { type: t("number") }])
+    );
+    const processingLevel = { type: t("string"), enum: PROCESSING_LEVELS };
+
+    return {
+        type: t("object"),
+        ...strictOnly,
+        properties: {
             items: {
-                type: "OBJECT",
-                properties: {
-                    name: { type: "STRING" },
-                    quantity: { type: "STRING" },
-                    ...NUTRIENT_SCHEMA_PROPERTIES,
-                    processingLevel: PROCESSING_LEVEL_SCHEMA,
-                    isFried: { type: "BOOLEAN" },
+                type: t("array"),
+                items: {
+                    type: t("object"),
+                    ...strictOnly,
+                    properties: {
+                        name: { type: t("string") },
+                        quantity: { type: t("string") },
+                        ...nutrients,
+                        processingLevel,
+                        isFried: { type: t("boolean") },
+                    },
+                    required: [
+                        "name",
+                        // Strict JSON Schema has no notion of an optional
+                        // property: anything not required is rejected outright,
+                        // so quantity is asked for and allowed to be empty.
+                        ...(upper ? [] : ["quantity"]),
+                        ...NUTRIENT_KEYS,
+                        "processingLevel",
+                        "isFried",
+                    ],
                 },
-                required: [
-                    "name",
-                    ...NUTRIENT_SCHEMA_KEYS,
-                    "processingLevel",
-                    "isFried",
-                ],
             },
-        },
-        totals: {
-            type: "OBJECT",
-            properties: {
-                ...NUTRIENT_SCHEMA_PROPERTIES,
-                processingLevel: PROCESSING_LEVEL_SCHEMA,
-                isFried: { type: "BOOLEAN" },
+            totals: {
+                type: t("object"),
+                ...strictOnly,
+                properties: {
+                    ...nutrients,
+                    processingLevel,
+                    isFried: { type: t("boolean") },
+                },
+                required: [...NUTRIENT_KEYS, "processingLevel", "isFried"],
             },
-            required: [...NUTRIENT_SCHEMA_KEYS, "processingLevel", "isFried"],
+            notes: { type: t("string") },
         },
-        notes: { type: "STRING" },
-    },
-    required: ["items", "totals"],
+        required: ["items", "totals", ...(upper ? [] : ["notes"])],
+    };
 };
+
+export const SCAN_RESPONSE_SCHEMA = buildScanSchema("gemini");
+export const SCAN_JSON_SCHEMA = buildScanSchema("json-schema");
 
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
@@ -427,32 +453,59 @@ const callOpenRouter = async (
     }
 
     const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
-    const response = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            response_format: { type: "json_object" },
-            messages: [
+    const messages = [
+        {
+            role: "user",
+            content: [
+                { type: "text", text: prompt },
                 {
-                    role: "user",
-                    content: [
-                        { type: "text", text: prompt },
-                        {
-                            type: "image_url",
-                            image_url: { url: `data:${mimeType};base64,${base64}` },
-                        },
-                    ],
+                    type: "image_url",
+                    image_url: { url: `data:${mimeType};base64,${base64}` },
                 },
             ],
-        }),
-    });
+        },
+    ];
 
-    const raw = await response.json().catch(() => null);
+    const request = (responseFormat: unknown) =>
+        fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+                model,
+                temperature: 0.2,
+                response_format: responseFormat,
+                messages,
+            }),
+        });
+
+    // Same enforcement as Gemini: without a schema the model is free to drop
+    // the micronutrients, and it does. Not every model reachable through
+    // OpenRouter supports json_schema though, and this provider only runs when
+    // Gemini is already down -- so a rejection falls back to plain JSON rather
+    // than failing the scan outright. Fewer nutrients beats no result.
+    let response = await request({
+        type: "json_schema",
+        json_schema: {
+            name: "meal_scan",
+            strict: true,
+            schema: SCAN_JSON_SCHEMA,
+        },
+    });
+    let raw = await response.json().catch(() => null);
+
+    if (!response.ok && response.status >= 400 && response.status < 500) {
+        logWarning("meal-scan.openrouter.schema_rejected", {
+            model,
+            status: response.status,
+            detail: (raw as any)?.error?.message,
+        });
+        response = await request({ type: "json_object" });
+        raw = await response.json().catch(() => null);
+    }
+
     if (!response.ok) {
         const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
         throw new MealScanProviderError(`OpenRouter request failed (${response.status}): ${detail}`);
