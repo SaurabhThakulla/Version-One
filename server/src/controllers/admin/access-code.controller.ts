@@ -5,6 +5,7 @@ import {
     AccessOverrideConfigurationError,
     FreeAccessServiceError,
     createFreeAccessCode,
+    grantFreeAccessOverride,
     listFreeAccessCodes,
     listFreeAccessGrants,
     revokeFreeAccessGrant,
@@ -39,6 +40,21 @@ const listSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+// Null expiry means the grant does not lapse on its own -- the usual shape for
+// "give this person premium" -- and is the default so the common case needs no
+// argument.
+const createGrantSchema = z
+    .object({
+        userId: z.string().uuid(),
+        tier: z.enum(["starter", "premium"]),
+        expiresAt: z
+            .string()
+            .datetime({ offset: true })
+            .nullable()
+            .optional()
+            .default(null),
+    })
+    .strict();
 const codeStatusSchema = z.object({ active: z.boolean() }).strict();
 const grantStatusSchema = z
     .object({ active: z.literal(false) })
@@ -179,6 +195,40 @@ export const getAdminAccessGrants = async (
         });
     } catch (error) {
         return handleError(error, res, "Failed to list access grants:");
+    }
+};
+
+/**
+ * Grants access to one user with no code involved. The counterpart to
+ * updateAdminAccessGrant, which revokes.
+ */
+export const createAdminAccessGrant = async (
+    req: Request,
+    res: Response
+) => {
+    try {
+        const grantedBy = adminId(req);
+        if (!grantedBy) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required",
+            });
+        }
+        const input = createGrantSchema.parse(req.body);
+        const { grant, role } = await grantFreeAccessOverride(
+            {
+                userId: input.userId,
+                tier: input.tier,
+                expiresAt:
+                    input.expiresAt === null
+                        ? null
+                        : new Date(input.expiresAt),
+            },
+            grantedBy
+        );
+        return res.status(201).json({ success: true, grant, role });
+    } catch (error) {
+        return handleError(error, res, "Failed to create access grant:");
     }
 };
 

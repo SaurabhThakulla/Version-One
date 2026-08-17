@@ -402,6 +402,161 @@ export const listFreeAccessGrants = async (
     }));
 };
 
+export type GrantFreeAccessOverrideInput = {
+    userId: string;
+    tier: FreeAccessTier;
+    expiresAt: Date | null;
+};
+
+/**
+ * Grants access directly, with no code involved -- the manual "give this person
+ * premium" path.
+ *
+ * It writes a grant row rather than users.role because role is a *derived*
+ * column: syncUserMembershipRole recomputes it from the verified access sources
+ * on every profile fetch, which getOwnProfilePayload runs on every login. A
+ * hand-set role therefore survives exactly until the user next opens the app,
+ * and then silently reverts to freemium. A grant is one of the sources that
+ * recomputation reads, so it holds.
+ *
+ * Any existing manual grant for the user is replaced rather than stacked:
+ * grants resolve to the highest active tier, so leaving the old one in place
+ * would make a later downgrade do nothing. Access codes the user redeemed
+ * themselves are left alone.
+ */
+export const grantFreeAccessOverride = async (
+    input: GrantFreeAccessOverrideInput,
+    adminUserId: string,
+    now = new Date()
+) => {
+    if (input.expiresAt && input.expiresAt.getTime() <= now.getTime()) {
+        throw new FreeAccessServiceError(
+            "INVALID_STATE",
+            "expiresAt must be in the future"
+        );
+    }
+
+    const environment = getAccessOverrideEnvironment();
+
+    return db.transaction(async (tx) => {
+        const [user] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, input.userId))
+            .for("update")
+            .limit(1);
+        if (!user) {
+            throw new FreeAccessServiceError("NOT_FOUND", "User not found");
+        }
+
+        await tx
+            .update(freeAccessGrants)
+            .set({
+                active: false,
+                revokedAt: now,
+                revokedByUserId: adminUserId,
+                revocationReason: "admin_replaced",
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(freeAccessGrants.userId, input.userId),
+                    eq(freeAccessGrants.environment, environment),
+                    eq(freeAccessGrants.source, "admin_override"),
+                    eq(freeAccessGrants.active, true)
+                )
+            );
+
+        const [grant] = await tx
+            .insert(freeAccessGrants)
+            .values({
+                id: randomUUID(),
+                userId: input.userId,
+                tier: input.tier,
+                environment,
+                source: "admin_override",
+                // Null on both is required by free_access_grants_source_valid:
+                // an admin override is precisely a grant with no code behind it.
+                sourceCodeId: null,
+                sourceRedemptionId: null,
+                grantedByUserId: adminUserId,
+                startsAt: now,
+                expiresAt: input.expiresAt,
+                active: true,
+                createdAt: now,
+                updatedAt: now,
+            })
+            .returning({
+                id: freeAccessGrants.id,
+                userId: freeAccessGrants.userId,
+                tier: freeAccessGrants.tier,
+                source: freeAccessGrants.source,
+                startsAt: freeAccessGrants.startsAt,
+                expiresAt: freeAccessGrants.expiresAt,
+                active: freeAccessGrants.active,
+            });
+        if (!grant) {
+            throw new Error("Access grant insert returned no row");
+        }
+
+        const role = await syncUserMembershipRoleWithDatabase(
+            tx,
+            input.userId
+        );
+        return { grant, role };
+    });
+};
+
+/**
+ * Withdraws every manual grant a user holds, the inverse of
+ * grantFreeAccessOverride.
+ *
+ * Access codes the user redeemed are deliberately untouched: those are theirs,
+ * not something an admin handed out, and the resulting role is returned so the
+ * caller can see whether the user actually ended up demoted.
+ */
+export const revokeFreeAccessOverrides = async (
+    userId: string,
+    adminUserId: string,
+    now = new Date()
+) => {
+    const environment = getAccessOverrideEnvironment();
+
+    return db.transaction(async (tx) => {
+        const [user] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, userId))
+            .for("update")
+            .limit(1);
+        if (!user) {
+            throw new FreeAccessServiceError("NOT_FOUND", "User not found");
+        }
+
+        const revoked = await tx
+            .update(freeAccessGrants)
+            .set({
+                active: false,
+                revokedAt: now,
+                revokedByUserId: adminUserId,
+                revocationReason: "admin_disabled",
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(freeAccessGrants.userId, userId),
+                    eq(freeAccessGrants.environment, environment),
+                    eq(freeAccessGrants.source, "admin_override"),
+                    eq(freeAccessGrants.active, true)
+                )
+            )
+            .returning({ id: freeAccessGrants.id });
+
+        const role = await syncUserMembershipRoleWithDatabase(tx, userId);
+        return { revokedCount: revoked.length, role };
+    });
+};
+
 export const revokeFreeAccessGrant = async (
     grantId: string,
     adminUserId: string,
