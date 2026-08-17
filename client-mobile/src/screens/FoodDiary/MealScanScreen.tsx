@@ -174,6 +174,12 @@ const hasFood = (result: MealScanResult) =>
 // base64 image is several MB, which slows the upload and can blow past the
 // server's 20s AI timeout (surfacing as "failed to scan meal"). ~1024px wide at
 // 0.6 JPEG keeps it to a few hundred KB while staying readable for the model.
+// Said once in the breakdown and again while the scan runs. These are model
+// estimates from a photo, not a weighed measurement, and a number presented
+// without that caveat gets treated as fact.
+const MEAL_SCAN_ACCURACY_NOTE =
+    "AI meal scans are roughly 80% accurate. Edit anything that looks off before adding it.";
+
 const MAX_SCAN_IMAGE_WIDTH = 1024;
 const SCAN_IMAGE_COMPRESSION = 0.6;
 
@@ -650,6 +656,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                                 Totals for the whole meal. A dash means
                                                 the scan could not estimate it.
                                             </Text>
+                                            <Text style={styles.nutrientFootnote}>
+                                                {MEAL_SCAN_ACCURACY_NOTE}
+                                            </Text>
                                         </View>
                                     ) : null}
                                 </View>
@@ -847,6 +856,11 @@ export default function MealScanScreen({ navigation, route }: Props) {
                             <Text style={styles.statusOverlaySubtext}>
                                 Reading the plate for portions, ingredients and
                                 nutrients. This usually takes a few seconds.
+                            </Text>
+                        ) : null}
+                        {scanningImageUri ? (
+                            <Text style={styles.statusOverlaySubtext}>
+                                {MEAL_SCAN_ACCURACY_NOTE}
                             </Text>
                         ) : null}
                     </View>

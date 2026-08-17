@@ -170,7 +170,69 @@ export const SCAN_NUTRIENT_JSON_FIELDS =
 // Without this the models treat every micronutrient as "unavailable" and omit
 // it, which is what left scanned foods with nothing but macros.
 export const SCAN_NUTRIENT_COVERAGE_RULE =
-    "Estimate every nutrient listed above using standard food-composition data for that item and serving - micronutrients are expected for real food, not optional extras. Use 0 for a nutrient the food genuinely does not contain, and omit a field only when the item is not a real food.";
+    "Estimate every nutrient listed above using standard food-composition data for that item and serving - micronutrients are expected for real food, not optional extras. Use 0 for a nutrient the food genuinely does not contain, and omit a field only when the item is not a real food. Never leave potassium, calcium, iron, vitaminA, vitaminC, vitaminD or vitaminB12 out: these are the ones models most often skip because they are absent from packaging labels, and a missing value is shown to the user as an unknown.";
+
+/**
+ * The nutrient fields, as a Gemini response schema fragment.
+ *
+ * Asking for JSON is not the same as constraining its shape. Gemini was being
+ * given responseMimeType alone, so dropping a field cost the model nothing --
+ * and it consistently dropped the same ones, the micronutrients that do not
+ * appear on a nutrition label. Declaring them required is what actually makes
+ * them turn up.
+ */
+const NUTRIENT_SCHEMA_PROPERTIES = Object.fromEntries(
+    [
+        "calories",
+        "protein",
+        "carbs",
+        "fat",
+        ...OPTIONAL_NUTRIENT_KEYS,
+    ].map((key) => [key, { type: "NUMBER" }])
+);
+
+const NUTRIENT_SCHEMA_KEYS = Object.keys(NUTRIENT_SCHEMA_PROPERTIES);
+
+const PROCESSING_LEVEL_SCHEMA = {
+    type: "STRING",
+    enum: ["whole", "processed", "ultra_processed"],
+};
+
+export const SCAN_RESPONSE_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+        items: {
+            type: "ARRAY",
+            items: {
+                type: "OBJECT",
+                properties: {
+                    name: { type: "STRING" },
+                    quantity: { type: "STRING" },
+                    ...NUTRIENT_SCHEMA_PROPERTIES,
+                    processingLevel: PROCESSING_LEVEL_SCHEMA,
+                    isFried: { type: "BOOLEAN" },
+                },
+                required: [
+                    "name",
+                    ...NUTRIENT_SCHEMA_KEYS,
+                    "processingLevel",
+                    "isFried",
+                ],
+            },
+        },
+        totals: {
+            type: "OBJECT",
+            properties: {
+                ...NUTRIENT_SCHEMA_PROPERTIES,
+                processingLevel: PROCESSING_LEVEL_SCHEMA,
+                isFried: { type: "BOOLEAN" },
+            },
+            required: [...NUTRIENT_SCHEMA_KEYS, "processingLevel", "isFried"],
+        },
+        notes: { type: "STRING" },
+    },
+    required: ["items", "totals"],
+};
 
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
@@ -331,6 +393,7 @@ const callGemini = async (
                 generationConfig: {
                     temperature: 0.2,
                     responseMimeType: "application/json",
+                    responseSchema: SCAN_RESPONSE_SCHEMA,
                 },
             }),
         }
