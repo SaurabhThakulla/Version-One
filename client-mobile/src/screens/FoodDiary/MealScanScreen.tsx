@@ -232,6 +232,11 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [resultImageUri, setResultImageUri] = useState<string | null>(null);
     const [usage, setUsage] = useState<MealScanUsage | null>(null);
     const [pendingScanImage, setPendingScanImage] = useState<PendingScanImage | null>(null);
+    // The photo currently being analysed. Held separately from resultImageUri,
+    // which only exists once the scan succeeds -- without this the wait happened
+    // over a live camera feed, so there was nothing on screen tying the spinner
+    // to the picture that was actually sent.
+    const [scanningImageUri, setScanningImageUri] = useState<string | null>(null);
     const [aiHint, setAiHint] = useState("");
     // Meal is known up-front when launched from a meal context; otherwise the user
     // picks it on the result sheet before logging.
@@ -249,6 +254,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
         setErrorMessage(null);
         setResult(null);
         setResultImageUri(null);
+        setScanningImageUri(null);
         setUsage(null);
         setPendingScanImage(null);
         setAiHint("");
@@ -268,6 +274,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
             }
 
             setWorkingLabel("Analysing your meal…");
+            setScanningImageUri(imageUri);
             setIsWorking(true);
             setErrorMessage(null);
 
@@ -286,6 +293,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
             } finally {
                 lockRef.current = false;
                 setIsWorking(false);
+                setScanningImageUri(null);
             }
         },
         [token]
@@ -825,8 +833,22 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
                 {isWorking ? (
                     <View style={styles.statusOverlay}>
+                        {scanningImageUri ? (
+                            <Image
+                                source={{ uri: scanningImageUri }}
+                                style={styles.statusOverlayThumb}
+                                resizeMode="cover"
+                                accessibilityLabel="The photo being analysed"
+                            />
+                        ) : null}
                         <ActivityIndicator color={colors.accent} size="large" />
                         <Text style={styles.statusOverlayText}>{workingLabel}</Text>
+                        {scanningImageUri ? (
+                            <Text style={styles.statusOverlaySubtext}>
+                                Reading the plate for portions, ingredients and
+                                nutrients. This usually takes a few seconds.
+                            </Text>
+                        ) : null}
                     </View>
                 ) : null}
 
@@ -1358,6 +1380,18 @@ const styles = createThemedStyles((colors) => ({
     statusOverlayText: {
         ...type.body,
         color: colors.text,
+    },
+    statusOverlayThumb: {
+        width: 132,
+        height: 132,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.18)",
+    },
+    statusOverlaySubtext: {
+        ...type.caption,
+        color: colors.textMuted,
+        textAlign: "center",
     },
     errorTitle: {
         ...type.heading,
