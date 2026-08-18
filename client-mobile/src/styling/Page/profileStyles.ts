@@ -386,20 +386,18 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 4,
     },
 
-    radarCaption: {
-        flexDirection: "row",
+    radarEmpty: {
+        height: 200,
         alignItems: "center",
         justifyContent: "center",
-        gap: 5,
-        marginTop: -4,
-        marginBottom: 14,
-        paddingHorizontal: 10,
+        gap: 8,
+        paddingHorizontal: 24,
     },
 
-    radarCaptionText: {
+    radarEmptyText: {
         color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 10,
+        fontSize: 11,
         textAlign: "center",
     },
 
@@ -597,22 +595,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 9,
     },
 
-    workoutRadarCaption: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        marginBottom: 14,
-        paddingHorizontal: 10,
-    },
-
-    workoutRadarCaptionText: {
-        color: colors.textMuted,
-        fontFamily: fonts.body,
-        fontSize: 10,
-        textAlign: "center",
-    },
-
     workoutWarning: {
         flexDirection: "row",
         alignItems: "flex-start",
@@ -702,6 +684,47 @@ export const styles = createThemedStyles((colors) => ({
         paddingVertical: 9,
     },
 
+    metricGoalText: {
+        marginTop: 4,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 9,
+    },
+
+    metricGoalTextOver: {
+        color: colors.danger,
+    },
+
+    // Sits under the tile's existing readout rather than replacing any of it:
+    // the number says how much, the bar says how much of the way there.
+    metricBarTrack: {
+        marginTop: 6,
+        height: 6,
+        borderRadius: 999,
+        backgroundColor: colors.borderSoft,
+        overflow: "hidden",
+    },
+
+    metricBarFill: {
+        height: "100%",
+        borderRadius: 999,
+    },
+
+    // Drawn after the fill so it stays visible on a bar that has run past it —
+    // which is the case where knowing where the goal was matters most.
+    metricBarGoal: {
+        position: "absolute",
+        top: 0,
+        width: 1.5,
+        height: "100%",
+        backgroundColor: colors.textMuted,
+    },
+
+    metricPillInspected: {
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+
     metricLabel: {
         color: colors.textSecondary,
         fontSize: 10,
@@ -709,11 +732,12 @@ export const styles = createThemedStyles((colors) => ({
         textTransform: "uppercase",
     },
 
+    // The reading, not the caption — it carries the full text colour so it is
+    // the first thing the eye lands on inside the tile.
     metricValue: {
-        color: colors.textSecondary,
-        fontSize: 14,
+        color: colors.text,
+        fontSize: 15,
         fontWeight: "700",
-        textTransform: "uppercase",
     },
 
     metricValueRow: {
