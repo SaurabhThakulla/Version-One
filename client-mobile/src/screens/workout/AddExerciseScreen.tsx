@@ -175,8 +175,8 @@ export default function AddExerciseScreen() {
         setDetailExercise(null);
     }, [cancelExerciseDemo]);
 
-    useRefreshOnFocus(catalogQuery.refetch, Boolean(token));
-    useRefreshOnFocus(splitQuery.refetch, Boolean(token && params.splitId));
+    useRefreshOnFocus(catalogQuery, Boolean(token));
+    useRefreshOnFocus(splitQuery, Boolean(token && params.splitId));
 
     const catalogExercises = catalogQuery.data?.exercises ?? [];
     const split = splitQuery.data?.split ?? null;

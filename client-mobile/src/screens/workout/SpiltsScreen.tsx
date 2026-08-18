@@ -160,6 +160,9 @@ const getCompletedWorkoutDayCount = (sessions: CompletedWorkoutSession[]) => {
     return completedDays.size;
 };
 
+const EMPTY_SPLITS: WorkoutSplit[] = [];
+const EMPTY_SESSIONS: CompletedWorkoutSession[] = [];
+
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
     const token = useAuthStore((state) => state.accessToken);
@@ -176,8 +179,12 @@ export default function WorkoutScreen() {
     const createSetMutation = useCreateWorkoutSetMutation();
     const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
-    const splits = splitsQuery.data?.splits ?? [];
-    const completedSessions = historyQuery.data?.success ? historyQuery.data.sessions : [];
+    // `?? []` builds a new array on every render, which defeated the memos
+    // below — all three recomputed over the whole history each pass.
+    const splits = splitsQuery.data?.splits ?? EMPTY_SPLITS;
+    const completedSessions = historyQuery.data?.success
+        ? historyQuery.data.sessions
+        : EMPTY_SESSIONS;
     const latestWorkoutMonth = useMemo(
         () => getLatestWorkoutMonth(completedSessions),
         [completedSessions]
@@ -217,8 +224,8 @@ export default function WorkoutScreen() {
         [splits]
     );
 
-    useRefreshOnFocus(splitsQuery.refetch, Boolean(token));
-    useRefreshOnFocus(historyQuery.refetch, Boolean(token));
+    useRefreshOnFocus(splitsQuery, Boolean(token));
+    useRefreshOnFocus(historyQuery, Boolean(token));
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || createSplitMutation.isPending) {

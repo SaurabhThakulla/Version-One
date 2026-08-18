@@ -26,11 +26,21 @@ function requireToken(token: string | null) {
     return token;
 }
 
+/**
+ * Invalidate the user's own workout data after a write.
+ *
+ * Deliberately not `queryKeys.workouts.all`: that prefix also covers the
+ * exercise catalog, so every set created, edited or deleted during a workout
+ * threw away the whole admin-managed catalog and refetched it mid-session.
+ * Nothing the user does here can change it.
+ */
 function invalidateWorkoutData(
     queryClient: ReturnType<typeof useQueryClient>,
     splitId?: string
 ) {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.splits });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.sessions });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.history });
 
     if (splitId) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.split(splitId) });
