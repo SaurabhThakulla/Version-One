@@ -30,6 +30,7 @@ import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
 import { useChallengesQuery } from "../hooks/queries/useChallengesQuery";
+import { useAutoCollectAura } from "../hooks/useAutoCollectAura";
 import { queryKeys } from "../hooks/queries/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import { getLocalDateKey } from "../utils/date";
@@ -167,9 +168,19 @@ export default function MainShell() {
 
     // Shares HomeScreen's query key, so this reads the cache rather than
     // costing a second request.
-    const challengesQuery = useChallengesQuery(getLocalDateKey());
+    const todayKey = getLocalDateKey();
+    const challengesQuery = useChallengesQuery(todayKey);
     const hasUncollectedAura = (challengesQuery.data?.challenges ?? []).some(
         (challenge) => challenge.claimable
+    );
+
+    // Finished rewards left uncollected are taken for the user after a grace
+    // period. It lives here rather than on Home so the wait keeps running while
+    // they are off in another tab, which is when a reward gets forgotten.
+    useAutoCollectAura(
+        challengesQuery.data?.challenges,
+        Boolean(token),
+        todayKey
     );
     const navBadges = useMemo(
         () => (hasUncollectedAura ? { Home: "Aura ready to collect" } : {}),
