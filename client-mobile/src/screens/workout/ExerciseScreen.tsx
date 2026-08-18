@@ -13,6 +13,8 @@ import {
     Platform,
     Vibration,
     Image,
+    type StyleProp,
+    type TextStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -70,6 +72,19 @@ type PendingDeleteSet = {
 
 const WORKOUT_REST_TIMER_CHANNEL_ID = "workout-rest-timer";
 
+const getElapsedSeconds = (startedAt: string | null) => {
+    if (!startedAt) {
+        return 0;
+    }
+
+    const started = new Date(startedAt).getTime();
+    if (Number.isNaN(started)) {
+        return 0;
+    }
+
+    return Math.max(0, Math.floor((Date.now() - started) / 1000));
+};
+
 function formatDuration(seconds: number) {
     const safeSeconds = Math.max(0, Math.floor(seconds));
     if (safeSeconds < 60) {
@@ -98,6 +113,88 @@ function parseTimerPart(value: string) {
     const parsed = Number(value.replace(/[^\d]/g, ""));
     return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
+
+/**
+ * The two clocks own their own ticks.
+ *
+ * Both used to be state on the screen itself, so every tick re-rendered the
+ * whole workout — each exercise, each set row, each input — and re-ran the
+ * volume and set-count reductions over the entire split. During a rest that was
+ * four full re-renders a second, which is what made logging sets feel stuck.
+ * Kept as leaf components, a tick repaints one line of text.
+ */
+const WorkoutElapsedTime = React.memo(function WorkoutElapsedTime({
+    startedAt,
+}: {
+    startedAt: string | null;
+}) {
+    const [secondsElapsed, setSecondsElapsed] = useState(() =>
+        getElapsedSeconds(startedAt)
+    );
+
+    useEffect(() => {
+        setSecondsElapsed(getElapsedSeconds(startedAt));
+        if (!startedAt) {
+            return;
+        }
+
+        const timer = setInterval(
+            () => setSecondsElapsed(getElapsedSeconds(startedAt)),
+            1000
+        );
+        return () => clearInterval(timer);
+    }, [startedAt]);
+
+    return <Text style={styles.statValue}>{formatDuration(secondsElapsed)}</Text>;
+});
+
+const RestTimerCountdown = React.memo(function RestTimerCountdown({
+    endsAt,
+    onComplete,
+    style,
+}: {
+    endsAt: number | null;
+    onComplete: () => void;
+    style: StyleProp<TextStyle>;
+}) {
+    const [remainingSeconds, setRemainingSeconds] = useState(0);
+    // Read through a ref so a new inline handler on the parent cannot restart
+    // the interval — which would reset the countdown mid-rest.
+    const onCompleteRef = useRef(onComplete);
+    onCompleteRef.current = onComplete;
+
+    useEffect(() => {
+        if (!endsAt) {
+            setRemainingSeconds(0);
+            return;
+        }
+
+        let completed = false;
+        const tick = () => {
+            if (completed) {
+                return;
+            }
+
+            const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+            setRemainingSeconds(remaining);
+
+            if (remaining <= 0) {
+                completed = true;
+                onCompleteRef.current();
+            }
+        };
+
+        tick();
+        const timer = setInterval(tick, 250);
+        return () => clearInterval(timer);
+    }, [endsAt]);
+
+    return (
+        <Text style={style} numberOfLines={1}>
+            {formatRestTimer(endsAt ? remainingSeconds : 0)}
+        </Text>
+    );
+});
 
 type ExerciseInstruction = {
     overview: string;
@@ -216,7 +313,6 @@ export default function WorkoutLogScreen() {
     // only after the create round-trip resolves.
     const [savingDraftKey, setSavingDraftKey] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [secondsElapsed, setSecondsElapsed] = useState(0);
     const [setDrafts, setSetDrafts] = useState<Record<string, SetDraft[]>>({});
     const [setEditDrafts, setSetEditDrafts] = useState<Record<string, SetDraft>>({});
     const [checkedSets, setCheckedSets] = useState<Record<string, boolean>>({});
@@ -225,7 +321,6 @@ export default function WorkoutLogScreen() {
     const [pendingDiscardSession, setPendingDiscardSession] = useState(false);
     const [restTimerModalVisible, setRestTimerModalVisible] = useState(false);
     const [restDurationSeconds, setRestDurationSeconds] = useState(0);
-    const [restRemainingSeconds, setRestRemainingSeconds] = useState(0);
     const [restTimerEndsAt, setRestTimerEndsAt] = useState<number | null>(null);
     const [restMinutesInput, setRestMinutesInput] = useState("0");
     const [restSecondsInput, setRestSecondsInput] = useState("0");
@@ -444,7 +539,7 @@ export default function WorkoutLogScreen() {
         }
     }, [applySplit, splitQuery.isError]);
 
-    useRefreshOnFocus(refetchSplit, Boolean(token && params.splitId));
+    useRefreshOnFocus(splitQuery, Boolean(token && params.splitId));
 
     useEffect(() => {
         if (!activeDraftMatchesScreen || !activeDraft || draftAppliedRef.current) {
@@ -607,41 +702,19 @@ export default function WorkoutLogScreen() {
             return;
         }
 
-        setRestRemainingSeconds(duration);
         setRestTimerEndsAt(Date.now() + duration * 1000);
     }, [isReadOnly]);
 
     useEffect(() => {
         if (isReadOnly) {
             setRestTimerEndsAt(null);
-            setRestRemainingSeconds(0);
-            return;
         }
+    }, [isReadOnly]);
 
-        if (!restTimerEndsAt) {
-            return;
-        }
-
-        let completed = false;
-        const updateRestTimer = () => {
-            if (completed) {
-                return;
-            }
-
-            const remaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-            setRestRemainingSeconds(remaining);
-
-            if (remaining <= 0) {
-                completed = true;
-                setRestTimerEndsAt(null);
-                void notifyRestComplete();
-            }
-        };
-
-        updateRestTimer();
-        const timer = setInterval(updateRestTimer, 250);
-        return () => clearInterval(timer);
-    }, [isReadOnly, notifyRestComplete, restTimerEndsAt]);
+    const handleRestComplete = useCallback(() => {
+        setRestTimerEndsAt(null);
+        void notifyRestComplete();
+    }, [notifyRestComplete]);
 
     const openRestTimerModal = useCallback(() => {
         const configuredSeconds = restDurationRef.current;
@@ -657,7 +730,6 @@ export default function WorkoutLogScreen() {
 
         restDurationRef.current = nextDuration;
         setRestDurationSeconds(nextDuration);
-        setRestRemainingSeconds(0);
         setRestTimerEndsAt(null);
         setRestMinutesInput(String(minutes));
         setRestSecondsInput(String(seconds));
@@ -672,35 +744,12 @@ export default function WorkoutLogScreen() {
     const handleClearRestTimer = useCallback(() => {
         restDurationRef.current = 0;
         setRestDurationSeconds(0);
-        setRestRemainingSeconds(0);
         setRestTimerEndsAt(null);
         setRestMinutesInput("0");
         setRestSecondsInput("0");
         setRestTimerModalVisible(false);
         setToastMsg("Rest timer cleared.");
     }, []);
-
-    useEffect(() => {
-        if (isReadOnly) {
-            setSecondsElapsed(0);
-            return;
-        }
-
-        const startedAt = activeStartedAt;
-        if (!startedAt) {
-            setSecondsElapsed(0);
-            return;
-        }
-
-        const updateElapsed = () => {
-            const diff = Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000);
-            setSecondsElapsed(Math.max(0, diff));
-        };
-
-        updateElapsed();
-        const timer = setInterval(updateElapsed, 1000);
-        return () => clearInterval(timer);
-    }, [activeStartedAt, isReadOnly]);
 
     const handleOpenAddExercise = () => {
         if (!token || !split) {
@@ -1054,7 +1103,12 @@ export default function WorkoutLogScreen() {
                 ?? activeDraftRef.current?.sessionId
                 ?? null
             );
-            const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
+            // Read the clock here rather than mirroring it in state: the elapsed
+            // display owns its own tick now, and this is the only other reader.
+            const durationMinutes = Math.max(
+                0,
+                Math.round(getElapsedSeconds(activeStartedAt) / 60)
+            );
 
             const completedSets = (split?.exercises ?? []).flatMap((exercise) =>
                 exercise.sets.filter((set) => checkedSets[set.id])
@@ -1395,15 +1449,14 @@ export default function WorkoutLogScreen() {
                                 >
                                     Rest
                                 </Text>
-                                <Text
+                                <RestTimerCountdown
+                                    endsAt={restTimerEndsAt}
+                                    onComplete={handleRestComplete}
                                     style={[
                                         styles.restTimerValue,
                                         restTimerEndsAt ? styles.restTimerValueActive : null,
                                     ]}
-                                    numberOfLines={1}
-                                >
-                                    {formatRestTimer(restTimerEndsAt ? restRemainingSeconds : 0)}
-                                </Text>
+                                />
                             </View>
                         </TouchableOpacity>
 
@@ -1421,9 +1474,11 @@ export default function WorkoutLogScreen() {
             <View style={styles.statsRow}>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>{isReadOnly ? "Exercises" : "Duration"}</Text>
-                    <Text style={styles.statValue}>
-                        {isReadOnly ? totalExercises : formatDuration(secondsElapsed)}
-                    </Text>
+                    {isReadOnly ? (
+                        <Text style={styles.statValue}>{totalExercises}</Text>
+                    ) : (
+                        <WorkoutElapsedTime startedAt={activeStartedAt} />
+                    )}
                 </View>
                 <View style={styles.statCard}>
                     <Text style={styles.statLabel}>
