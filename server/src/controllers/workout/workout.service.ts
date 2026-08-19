@@ -704,8 +704,9 @@ export const buildFinishExercises = async (
         return { error: "Workout split is no longer available" as const, exercises: [] };
     }
 
-    const splits = await getWorkoutSplitDetails(userId);
-    const split = splits.find((item) => item.id === session.splitId);
+    // By id, not by searching the list: the list hides temporary splits, so
+    // finishing an empty workout reported its own split as gone.
+    const [split] = await getWorkoutSplitDetails(userId, { splitId: session.splitId });
 
     if (!split) {
         return { error: "Workout split is no longer available" as const, exercises: [] };

@@ -518,6 +518,20 @@ export default function WorkoutLogScreen() {
     const getSplitLoadError = (response: { success: boolean; message?: string }) =>
         (response.success ? null : response.message) || "Failed to load workout";
 
+    // A load that comes back empty must not clear a workout that is already on
+    // screen. The session is running, the local draft holds the plan, and the
+    // server having nothing to say about it for a moment is no reason to throw
+    // that away -- an empty workout was losing its own split three seconds in.
+    // The error is only worth showing when there is nothing left behind it.
+    const handleFailedLoad = useCallback(function (message: string) {
+        if (splitRef.current) {
+            return;
+        }
+
+        applySplit(null);
+        setError(message);
+    }, [applySplit]);
+
     const refetchSplit = useCallback(async function () {
         const result = await splitQuery.refetch();
         const response = result.data;
@@ -526,12 +540,11 @@ export default function WorkoutLogScreen() {
             applySplit(response.split, { preserveLocalDrafts: !isReadOnly });
             setError(null);
         } else if (response) {
-            applySplit(null);
-            setError(getSplitLoadError(response));
+            handleFailedLoad(getSplitLoadError(response));
         }
 
         return result;
-    }, [applySplit, isReadOnly, splitQuery.refetch]);
+    }, [applySplit, handleFailedLoad, isReadOnly, splitQuery.refetch]);
 
     useEffect(function () {
         const response = splitQuery.data;
@@ -543,17 +556,15 @@ export default function WorkoutLogScreen() {
         }
 
         if (response && !splitQuery.isLoading) {
-            applySplit(null);
-            setError(getSplitLoadError(response));
+            handleFailedLoad(getSplitLoadError(response));
         }
-    }, [applySplit, isReadOnly, splitQuery.data, splitQuery.isLoading]);
+    }, [applySplit, handleFailedLoad, isReadOnly, splitQuery.data, splitQuery.isLoading]);
 
     useEffect(function () {
         if (splitQuery.isError) {
-            applySplit(null);
-            setError("Failed to load workout");
+            handleFailedLoad("Failed to load workout");
         }
-    }, [applySplit, splitQuery.isError]);
+    }, [handleFailedLoad, splitQuery.isError]);
 
     useRefreshOnFocus(splitQuery, Boolean(token && params.splitId));
 
