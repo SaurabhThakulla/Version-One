@@ -264,20 +264,38 @@ export const buildWorkoutSnapshot = (
     };
 };
 
-export const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSplitDetail[]> => {
+/**
+ * Split details for a user, or for one split of theirs.
+ *
+ * The temporary split behind "Start empty workout" is hidden from the *list* —
+ * it is a scratch container, not a routine the user saved. Asking for one by id
+ * is the opposite case: the caller already knows which split it wants, and the
+ * only caller that passes an id is the endpoint the empty-workout screen loads
+ * itself from. Applying the list's exclusion there returned `split: null` for a
+ * split the request had just found, so an empty workout opened onto an error.
+ */
+export const getWorkoutSplitDetails = async (
+    userId: string,
+    options: { splitId?: string } = {}
+): Promise<WorkoutSplitDetail[]> => {
+    const { splitId } = options;
     const splits = await db
         .select()
         .from(workoutSplits)
-        .where(and(
-            eq(workoutSplits.userId, userId),
-            ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
-        ))
+        .where(splitId
+            ? and(eq(workoutSplits.userId, userId), eq(workoutSplits.id, splitId))
+            : and(
+                eq(workoutSplits.userId, userId),
+                ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+            ))
         .orderBy(asc(workoutSplits.createdAt));
 
     const exercises = await db
         .select()
         .from(workoutExercises)
-        .where(eq(workoutExercises.userId, userId))
+        .where(splitId
+            ? and(eq(workoutExercises.userId, userId), eq(workoutExercises.splitId, splitId))
+            : eq(workoutExercises.userId, userId))
         .orderBy(asc(workoutExercises.orderIndex), asc(workoutExercises.createdAt));
 
     const sets = await db

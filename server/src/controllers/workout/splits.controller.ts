@@ -71,8 +71,7 @@ workoutSplitsRouter.get("/splits/:splitId", async (req: Request<SplitParams>, re
             return res.status(404).json({ success: false, message: "Workout split not found" });
         }
 
-        const details = await getWorkoutSplitDetails(userId);
-        const selectedSplit = details.find((item) => item.id === split.id);
+        const [selectedSplit] = await getWorkoutSplitDetails(userId, { splitId: split.id });
 
         return res.status(200).json({
             success: true,
@@ -144,12 +143,12 @@ workoutSplitsRouter.put("/splits/:splitId", async (req: Request<SplitParams>, re
             })
             .where(and(eq(workoutSplits.id, split.id), eq(workoutSplits.userId, userId)))
             .returning();
-        const details = await getWorkoutSplitDetails(userId);
+        const [details] = await getWorkoutSplitDetails(userId, { splitId: updatedSplit!.id });
 
         return res.status(200).json({
             success: true,
             message: "Workout split updated",
-            split: details.find((item) => item.id === updatedSplit!.id) ?? updatedSplit,
+            split: details ?? updatedSplit,
         });
     } catch (error) {
         if (error instanceof ZodError) {
