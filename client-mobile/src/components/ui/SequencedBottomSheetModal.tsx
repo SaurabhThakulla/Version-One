@@ -8,11 +8,15 @@ import {
     Platform,
     Pressable,
     StyleSheet,
+    type DimensionValue,
     type StyleProp,
     type ViewStyle,
 } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useBottomSafeInset } from "../../utils/safeArea";
+
 type Props = {
     visible: boolean;
     onClose: () => void;
@@ -28,6 +32,17 @@ type Props = {
 
 const SHEET_HIDDEN_OFFSET = 900;
 
+// The caller's `containerStyle` padding is the sheet's margin from the screen
+// edge; the safe area belongs underneath it, not instead of it. Merged by hand
+// because the modal window is drawn edge to edge: passing the inset through the
+// same style array let a caller's `padding` shorthand replace it outright, and
+// the sheet then sat under the Android navigation bar with its buttons half
+// covered.
+const readPadding = (...candidates: Array<DimensionValue | undefined>) => {
+    const value = candidates.find((candidate) => candidate !== undefined);
+    return typeof value === "number" ? value : 0;
+};
+
 export default function SequencedBottomSheetModal({
     visible,
     onClose,
@@ -42,6 +57,7 @@ export default function SequencedBottomSheetModal({
 }: Props) {
     const [mounted, setMounted] = useState(visible);
     const insets = useSafeAreaInsets();
+    const bottomInset = useBottomSafeInset();
     const backdropOpacity = useRef(new Animated.Value(0)).current;
     const sheetTranslateY = useRef(new Animated.Value(SHEET_HIDDEN_OFFSET)).current;
     const closingRef = useRef(false);
@@ -127,6 +143,27 @@ export default function SequencedBottomSheetModal({
 
     const requestClose = useCallback(() => animateClose(true), [animateClose]);
 
+    // Rebuilt edge by edge rather than layered. `padding: 16` from the caller
+    // and `paddingBottom: <inset>` from here in one style array is precedence
+    // roulette, and losing that roll is what put the sheet under the bar.
+    const {
+        padding,
+        paddingVertical,
+        paddingHorizontal,
+        paddingTop: containerTop,
+        paddingBottom: containerBottom,
+        paddingLeft: containerLeft,
+        paddingRight: containerRight,
+        ...containerRest
+    } = StyleSheet.flatten(containerStyle) ?? {};
+
+    const edgePadding = {
+        paddingTop: insets.top + readPadding(containerTop, paddingVertical, padding),
+        paddingBottom: bottomInset + readPadding(containerBottom, paddingVertical, padding),
+        paddingLeft: insets.left + readPadding(containerLeft, paddingHorizontal, padding),
+        paddingRight: insets.right + readPadding(containerRight, paddingHorizontal, padding),
+    };
+
     return (
         <Modal
             visible={mounted}
@@ -140,8 +177,8 @@ export default function SequencedBottomSheetModal({
                 style={[
                     styles.root,
                     position === "center" && styles.centerRoot,
-                    { paddingTop: insets.top, paddingBottom: insets.bottom },
-                    containerStyle,
+                    containerRest,
+                    edgePadding,
                 ]}
                 behavior={
                     avoidKeyboard
