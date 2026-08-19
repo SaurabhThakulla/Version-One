@@ -247,7 +247,7 @@ export default function QuickActionModal({
 
     const primaryActions: PrimaryAction[] = [
         {
-            title: "Log Food",
+            title: "Text to Log",
             subtitle: mealsToday.length > 0
                 ? `${mealsToday.length} meals | ${formatNumber(consumedCalories)} kcal today`
                 : "No meals logged today",
