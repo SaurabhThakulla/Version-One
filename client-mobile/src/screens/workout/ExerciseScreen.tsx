@@ -45,6 +45,7 @@ import {
     useCreateWorkoutSetMutation,
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
+    useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 import {
@@ -288,7 +289,15 @@ export default function WorkoutLogScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
     const params = route.params as RouteParams;
+    /**
+     * "view" means there is no session running — no clock, no rest timer, no
+     * checking sets off, nothing to finish. It never meant the split itself was
+     * frozen: it is the user's own plan, and the screen already let them add an
+     * exercise to it here. Editing the sets is the same act, so the two ideas
+     * are separate now and only the session half is gated by the mode.
+     */
     const isReadOnly = params.mode === "view";
+    const canEditSplit = true;
     const token = useAuthStore((state) => state.accessToken);
     const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
     const userId = useAuthStore(function getUserId(state) {
@@ -304,6 +313,7 @@ export default function WorkoutLogScreen() {
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createSetMutation = useCreateWorkoutSetMutation();
+    const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
@@ -502,6 +512,12 @@ export default function WorkoutLogScreen() {
         };
     }, [getSetEditDraft]);
 
+    // A failed load carries its own reason; a successful one that came back
+    // without a split does not, and printing its message put "Fetched workout
+    // split" on screen where an error belonged.
+    const getSplitLoadError = (response: { success: boolean; message?: string }) =>
+        (response.success ? null : response.message) || "Failed to load workout";
+
     const refetchSplit = useCallback(async function () {
         const result = await splitQuery.refetch();
         const response = result.data;
@@ -511,7 +527,7 @@ export default function WorkoutLogScreen() {
             setError(null);
         } else if (response) {
             applySplit(null);
-            setError(response.message || "Failed to load workout");
+            setError(getSplitLoadError(response));
         }
 
         return result;
@@ -528,7 +544,7 @@ export default function WorkoutLogScreen() {
 
         if (response && !splitQuery.isLoading) {
             applySplit(null);
-            setError(response.message || "Failed to load workout");
+            setError(getSplitLoadError(response));
         }
     }, [applySplit, isReadOnly, splitQuery.data, splitQuery.isLoading]);
 
@@ -787,7 +803,7 @@ export default function WorkoutLogScreen() {
         exercise: WorkoutSplit["exercises"][number],
         draftIndex: number
     ) => {
-        if (isReadOnly || !token) {
+        if (!canEditSplit || !token) {
             return;
         }
 
@@ -900,7 +916,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteSet = async () => {
-        if (isReadOnly || !token || !pendingDeleteSet) {
+        if (!canEditSplit || !token || !pendingDeleteSet) {
             return;
         }
 
@@ -974,6 +990,65 @@ export default function WorkoutLogScreen() {
         }));
     };
 
+    /**
+     * Persist an edited set value when the field is left.
+     *
+     * During a session these edits ride along with the completion payload, so
+     * they are already saved. Outside one there is no finish step to carry
+     * them, and typing into a set would have looked like it worked and then
+     * lost the number on the next load — so it is written on blur instead.
+     *
+     * A blur with nothing changed must not write: leaving a field you only
+     * tapped into is the common case, and every write costs a round-trip and
+     * invalidates the split.
+     */
+    const handleCommitSetField = async (
+        set: WorkoutSplit["exercises"][number]["sets"][number],
+        field: "reps" | "weight" | "distanceKm" | "durationMinutes"
+    ) => {
+        if (!isReadOnly || !token || saving) {
+            return;
+        }
+
+        const draft = setEditDrafts[set.id];
+        const raw = draft?.[field]?.trim();
+        if (!raw) {
+            return;
+        }
+
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+            setError("Enter a valid number");
+            return;
+        }
+
+        const next = field === "durationMinutes" ? Math.round(parsed) : parsed;
+        if (next === set[field]) {
+            return;
+        }
+
+        try {
+            setSaving(true);
+            const response = await updateSetMutation.mutateAsync({
+                splitId: params.splitId,
+                setId: set.id,
+                [field]: next,
+            });
+
+            if (!response.success) {
+                setError(response.message || "Failed to update set");
+                return;
+            }
+
+            setError(null);
+            await refetchSplit();
+        } catch (updateError) {
+            setError(updateError instanceof Error ? updateError.message : "Failed to update set");
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const confirmDeleteSet = (setId: string, setNumber: number) => {
         setPendingDeleteSet({ id: setId, setNumber });
     };
@@ -1002,7 +1077,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteExercise = async (exercise: WorkoutSplit["exercises"][number]) => {
-        if (isReadOnly || !token || mutatingExerciseId === exercise.id) {
+        if (!canEditSplit || !token || mutatingExerciseId === exercise.id) {
             return;
         }
 
@@ -1499,7 +1574,24 @@ export default function WorkoutLogScreen() {
             {loading ? (
                 <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
             ) : error ? (
-                <Text style={styles.errorText}>{error}</Text>
+                // The message used to be the entire screen with nothing to act
+                // on -- a load that failed once (a dropped connection, a split
+                // still being written) left no way back but leaving.
+                <View style={styles.errorState}>
+                    <Text style={styles.errorText}>{error}</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.errorRetryButton}
+                        onPress={() => void refetchSplit()}
+                        disabled={splitQuery.isFetching}
+                    >
+                        {splitQuery.isFetching ? (
+                            <ActivityIndicator color={colors.onAccent} size="small" />
+                        ) : (
+                            <Text style={styles.addExerciseButtonText}>Try again</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
             ) : (
                 <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
                     <View style={styles.activeBadge}>
@@ -1512,12 +1604,26 @@ export default function WorkoutLogScreen() {
                         </Text>
                     </View>
 
-                    {isReadOnly && split?.exercises.length === 0 && (
+                    {/* An empty workout is the normal starting point of "start
+                        empty workout", not a fault: it opens on the one action
+                        that moves it forward instead of a bare line of text. */}
+                    {split?.exercises.length === 0 && (
                         <View style={styles.addExerciseCard}>
-                            <Text style={styles.addExerciseTitle}>No exercises in this split</Text>
+                            <Text style={styles.addExerciseTitle}>No exercises yet</Text>
                             <Text style={styles.addExercisepara}>
-                                Add exercises from the catalog to build this split.
+                                {isReadOnly
+                                    ? "Add exercises from the catalog to build this split."
+                                    : "Pick your first exercise from the catalog and start logging sets."}
                             </Text>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.emptyAddExerciseButton}
+                                onPress={handleOpenAddExercise}
+                                disabled={saving}
+                            >
+                                <Ionicons name="add-circle-outline" size={18} color={colors.onAccent} />
+                                <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
+                            </TouchableOpacity>
                         </View>
                     )}
 
@@ -1554,7 +1660,7 @@ export default function WorkoutLogScreen() {
                                     >
                                         <Ionicons name="information-circle-outline" size={20} color={colors.textSecondary} />
                                     </TouchableOpacity>
-                                    {!isReadOnly && (
+                                    {canEditSplit && (
                                         <TouchableOpacity
                                             style={styles.menuBtn}
                                             onPress={() => {
@@ -1570,7 +1676,7 @@ export default function WorkoutLogScreen() {
                                 </View>
                             </View>
 
-                            {!isReadOnly && exerciseMenuTarget?.id === exercise.id && (
+                            {canEditSplit && exerciseMenuTarget?.id === exercise.id && (
                                 <View style={styles.exerciseContextMenu}>
                                     <TouchableOpacity
                                         activeOpacity={0.86}
@@ -1603,7 +1709,7 @@ export default function WorkoutLogScreen() {
                                 <Text style={styles.setHeaderCell}>PREVIOUS</Text>
                                 <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "KM" : "WEIGHT"}</Text>
                                 <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "TIME" : "REPS"}</Text>
-                                {!isReadOnly && <View style={styles.setDeleteWrap} />}
+                                {canEditSplit && <View style={styles.setDeleteWrap} />}
                                 <View style={styles.setCheckWrap}>
                                     <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
                                 </View>
@@ -1611,10 +1717,16 @@ export default function WorkoutLogScreen() {
 
                             {exercise.sets.map((set, index) => {
                                 const cardio = isCardioExercise(exercise);
-                                const draft = getSetEditDraft(set.id, {
-                                    ...getDefaultSetDraft(set),
-                                    reps: "0",
-                                });
+                                // Logging a set starts its reps at zero — you fill in
+                                // what you actually did. Editing the plan starts from
+                                // what the plan says, or the field would read 0 for
+                                // every set the moment it became editable.
+                                const draft = getSetEditDraft(
+                                    set.id,
+                                    isReadOnly
+                                        ? getDefaultSetDraft(set)
+                                        : { ...getDefaultSetDraft(set), reps: "0" }
+                                );
 
                                 const isSetCompleted = isReadOnly
                                     ? completedSetIds.has(set.id)
@@ -1635,44 +1747,39 @@ export default function WorkoutLogScreen() {
                                                 ? `${draft.previousDistanceKm ?? String(set.distanceKm ?? 0)} km / ${draft.previousDurationMinutes ?? String(set.durationMinutes ?? 0)} min`
                                                 : `${draft.previousReps ?? String(set.reps)} x ${draft.previousWeight ?? String(set.weight)}`}
                                         </Text>
-                                        {isReadOnly ? (
-                                            <>
-                                                <Text style={styles.setCell}>
-                                                    {cardio ? formatKm(set.distanceKm ?? 0) : set.weight}
-                                                </Text>
-                                                <Text style={styles.setCell}>
-                                                    {cardio ? `${set.durationMinutes ?? 0}m` : set.reps}
-                                                </Text>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <View style={styles.setCellInputWrap}>
-                                                    <TextInput
-                                                        value={cardio ? draft.distanceKm ?? "0" : draft.weight}
-                                                        onChangeText={(text) =>
-                                                            handleUpdateSetField(set.id, cardio ? "distanceKm" : "weight", text)
-                                                        }
-                                                        keyboardType="numeric"
-                                                        selectTextOnFocus
-                                                        editable={!saving}
-                                                        style={styles.setCellInput}
-                                                    />
-                                                </View>
-                                                <View style={styles.setCellInputWrap}>
-                                                    <TextInput
-                                                        value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
-                                                        onChangeText={(text) =>
-                                                            handleUpdateSetField(set.id, cardio ? "durationMinutes" : "reps", text)
-                                                        }
-                                                        keyboardType="numeric"
-                                                        selectTextOnFocus
-                                                        editable={!saving}
-                                                        style={styles.setCellInput}
-                                                    />
-                                                </View>
-                                            </>
-                                        )}
-                                        {!isReadOnly && (
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={cardio ? draft.distanceKm ?? "0" : draft.weight}
+                                                onChangeText={(text) =>
+                                                    handleUpdateSetField(set.id, cardio ? "distanceKm" : "weight", text)
+                                                }
+                                                // Outside a session there is no finish step to carry the
+                                                // edit, so it is saved as the field is left.
+                                                onBlur={() =>
+                                                    void handleCommitSetField(set, cardio ? "distanceKm" : "weight")
+                                                }
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                editable={canEditSplit && !saving}
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        <View style={styles.setCellInputWrap}>
+                                            <TextInput
+                                                value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
+                                                onChangeText={(text) =>
+                                                    handleUpdateSetField(set.id, cardio ? "durationMinutes" : "reps", text)
+                                                }
+                                                onBlur={() =>
+                                                    void handleCommitSetField(set, cardio ? "durationMinutes" : "reps")
+                                                }
+                                                keyboardType="numeric"
+                                                selectTextOnFocus
+                                                editable={canEditSplit && !saving}
+                                                style={styles.setCellInput}
+                                            />
+                                        </View>
+                                        {canEditSplit && (
                                             <View style={styles.setDeleteWrap}>
                                                 <TouchableOpacity
                                                     activeOpacity={0.82}
@@ -1708,7 +1815,7 @@ export default function WorkoutLogScreen() {
                                 );
                             })}
 
-                            {!isReadOnly && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
+                            {canEditSplit && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
                                 const cardio = isCardioExercise(exercise);
                                 const setNumber = exercise.sets.length + draftIndex + 1;
                                 const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
@@ -1770,7 +1877,7 @@ export default function WorkoutLogScreen() {
                                 );
                             })}
 
-                            {!isReadOnly && (
+                            {canEditSplit && (
                                 <TouchableOpacity
                                     activeOpacity={0.86}
                                     style={styles.addSetButton}
@@ -1881,7 +1988,7 @@ export default function WorkoutLogScreen() {
             </Modal>
 
             <Modal
-                visible={!isReadOnly && !!pendingDeleteSet}
+                visible={canEditSplit && !!pendingDeleteSet}
                 transparent
                 animationType="fade"
                 onRequestClose={() => setPendingDeleteSet(null)}
@@ -2578,6 +2685,18 @@ const styles = createThemedStyles((colors) => ({
         gap: 8,
         paddingVertical: 14,
     },
+    emptyAddExerciseButton: {
+        marginTop: 4,
+        alignSelf: "flex-start",
+        backgroundColor: colors.accent,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        flexDirection: "row",
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+    },
     addExerciseButtonText: {
         color: colors.onAccent,
         fontFamily: fonts.button,
@@ -2617,11 +2736,27 @@ const styles = createThemedStyles((colors) => ({
     contextMenuDangerText: {
         color: colors.danger,
     },
+    errorState: {
+        alignItems: "center",
+        gap: 12,
+        marginTop: 24,
+        paddingHorizontal: 16,
+    },
     errorText: {
         color: colors.danger,
         fontSize: 12,
         marginHorizontal: 16,
         marginTop: 10,
+        textAlign: "center",
+    },
+    errorRetryButton: {
+        backgroundColor: colors.accent,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        minWidth: 132,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
     },
     detailSheet: {
         width: "100%",
