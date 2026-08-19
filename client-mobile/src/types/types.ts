@@ -40,14 +40,14 @@ export type RootStackParamList = {
     BarcodeScannerScreen: {
         // Both optional: launched from a meal context (SelectMealScreen) the meal is
         // known; launched from the Home quick action neither is known, so the scanner
-        // asks for the meal after a successful scan and defaults the date to today.
+        // asks which meal before opening the camera and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;
     MealScanScreen: {
-        // Same optional contract as the barcode scanner: a meal context skips the
-        // meal picker after a scan; the Home quick action passes neither, so the
-        // screen asks which meal and defaults the date to today.
+        // Same optional contract as the barcode scanner: a meal context opens
+        // straight into the camera; the Home quick action passes neither, so the
+        // screen asks which meal first and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;

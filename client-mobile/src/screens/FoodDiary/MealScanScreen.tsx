@@ -53,6 +53,7 @@ import {
     EXPO_GO_PERMISSION_MESSAGE,
     isExpoGo,
 } from "../../utils/runtimeEnvironment";
+import { useBottomSafeInset } from "../../utils/safeArea";
 import { getUsageResetLabel } from "../../utils/usageReset";
 import {
     formatScanNutrient,
@@ -180,6 +181,11 @@ const hasFood = (result: MealScanResult) =>
 const MEAL_SCAN_ACCURACY_NOTE =
     "AI meal scans are roughly 80% accurate. Edit anything that looks off before adding it.";
 
+// Clears the docked action bar so the last card is never trapped under it.
+const RESULT_SCROLL_BOTTOM_PADDING = 132;
+
+const AI_HINT_MAX_LENGTH = 500;
+
 const MAX_SCAN_IMAGE_WIDTH = 1024;
 const SCAN_IMAGE_COMPRESSION = 0.6;
 
@@ -222,6 +228,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const { mealType, diaryDate } = route.params ?? {};
     const resolvedDate = diaryDate ?? getTodayKey();
     const isFocused = useIsFocused();
+    // Android draws this screen edge to edge, so anything docked at the bottom
+    // sits under the system navigation bar unless it carries the inset itself.
+    const bottomInset = useBottomSafeInset();
     const token = useAuthStore((state) => state.accessToken);
     const [permission, requestPermission] = useCameraPermissions();
     const [isRequestingCamera, setRequestingCamera] = useState(false);
@@ -245,8 +254,11 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [scanningImageUri, setScanningImageUri] = useState<string | null>(null);
     const [aiHint, setAiHint] = useState("");
     // Meal is known up-front when launched from a meal context; otherwise the user
-    // picks it on the result sheet before logging.
+    // picks it before the camera opens. It used to be asked at the bottom of the
+    // result panel, below a long scroll, so the Done button sat disabled with the
+    // reason off screen.
     const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
+    const [isMealPickerOpen, setMealPickerOpen] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
     // Closed on arrival: the four headline tiles answer the common question,
     // and thirteen more rows above the meal picker would push the primary
@@ -254,6 +266,8 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [isNutrientBreakdownOpen, setNutrientBreakdownOpen] = useState(false);
     const [addError, setAddError] = useState<string | null>(null);
 
+    // Retaking a photo keeps the chosen meal: it was answered before the camera
+    // ever opened, and asking again on every retry would be a dead end.
     const resetScanner = useCallback(() => {
         lockRef.current = false;
         setIsWorking(false);
@@ -264,10 +278,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
         setUsage(null);
         setPendingScanImage(null);
         setAiHint("");
-        setSelectedMeal(mealType ?? null);
         setIsAdding(false);
         setAddError(null);
-    }, [mealType]);
+    }, []);
 
     // Sends a base64 image to the AI scan endpoint and holds the parsed result.
     const runScan = useCallback(
@@ -452,12 +465,68 @@ export default function MealScanScreen({ navigation, route }: Props) {
         </View>
     );
 
+    const renderMealOptions = (onSelect: (meal: MealType) => void) => (
+        <View style={styles.mealGrid}>
+            {MEAL_OPTIONS.map((meal) => {
+                const isSelected = selectedMeal === meal.key;
+
+                return (
+                    <TouchableOpacity
+                        key={meal.key}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        style={[
+                            styles.mealButton,
+                            isSelected && styles.mealButtonSelected,
+                        ]}
+                        activeOpacity={0.88}
+                        onPress={() => onSelect(meal.key)}
+                    >
+                        <Text
+                            style={[
+                                styles.mealButtonText,
+                                isSelected && styles.mealButtonTextSelected,
+                            ]}
+                        >
+                            {meal.label}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
+        </View>
+    );
+
+    // Asked before the camera so the scan has somewhere to go the moment it
+    // lands. Only reachable when the screen was opened without a meal context
+    // (the Home quick action); everywhere else the meal arrives in the route.
+    if (!selectedMeal) {
+        return (
+            <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+                <StatusBar barStyle="light-content" />
+                {renderHeader("Scan meal")}
+                <View style={styles.centerContent}>
+                    <View style={styles.iconBadge}>
+                        <Camera color={colors.accent} size={30} />
+                    </View>
+                    <Text style={styles.stateTitle}>Which meal is this?</Text>
+                    <Text style={styles.stateText}>
+                        Pick the meal first and the scan goes straight into your
+                        diary once it is done.
+                    </Text>
+                    <View style={styles.mealChooserGrid}>
+                        {renderMealOptions(setSelectedMeal)}
+                    </View>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     if (result) {
         const resultHasFood = hasFood(result);
         const foodItems = getFoodItems(result);
         const healthScore = getHealthScore(result.totals);
         const healthProgress = `${healthScore * 10}%` as DimensionValue;
-        const resultMealLabel = getMealLabel(selectedMeal ?? mealType);
+        const resultMealLabel = getMealLabel(selectedMeal);
         const macroTiles = [
             {
                 key: "calories",
@@ -494,11 +563,17 @@ export default function MealScanScreen({ navigation, route }: Props) {
         ];
 
         return (
-            <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
+            // The action bar is docked with `position: absolute`, so it sits
+            // outside the safe area padding -- it carries the inset itself and
+            // the container keeps only the top edge.
+            <SafeAreaView style={styles.resultContainer} edges={["top"]}>
                 <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
-                    contentContainerStyle={styles.resultScrollContent}
+                    contentContainerStyle={[
+                        styles.resultScrollContent,
+                        { paddingBottom: RESULT_SCROLL_BOTTOM_PADDING + bottomInset },
+                    ]}
                     showsVerticalScrollIndicator={false}
                 >
                     <View style={styles.resultHero}>
@@ -540,6 +615,22 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                     {getMealResultTitle(result)}
                                 </Text>
                             </View>
+
+                            {/* Only when the meal was picked here rather than
+                                handed over by the route -- changing it stays a
+                                tap away, at the top instead of below the fold. */}
+                            {!mealType ? (
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Change meal, currently ${resultMealLabel}`}
+                                    style={styles.mealChangeChip}
+                                    activeOpacity={0.88}
+                                    onPress={() => setMealPickerOpen(true)}
+                                >
+                                    <Pencil color={colors.accent} size={13} strokeWidth={2.2} />
+                                    <Text style={styles.mealChangeChipText}>Change</Text>
+                                </TouchableOpacity>
+                            ) : null}
                         </View>
 
                         {usage ? (
@@ -667,37 +758,6 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                     <Text style={styles.resultNotes}>{result.notes}</Text>
                                 ) : null}
 
-                                {!mealType ? (
-                                    <>
-                                        <Text style={styles.mealPrompt}>Add to which meal?</Text>
-                                        <View style={styles.mealGrid}>
-                                            {MEAL_OPTIONS.map((meal) => {
-                                                const isSelected = selectedMeal === meal.key;
-                                                return (
-                                                    <TouchableOpacity
-                                                        key={meal.key}
-                                                        style={[
-                                                            styles.mealButton,
-                                                            isSelected && styles.mealButtonSelected,
-                                                        ]}
-                                                        activeOpacity={0.88}
-                                                        onPress={() => setSelectedMeal(meal.key)}
-                                                    >
-                                                        <Text
-                                                            style={[
-                                                                styles.mealButtonText,
-                                                                isSelected && styles.mealButtonTextSelected,
-                                                            ]}
-                                                        >
-                                                            {meal.label}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                );
-                                            })}
-                                        </View>
-                                    </>
-                                ) : null}
-
                                 {addError ? <Text style={styles.addErrorText}>{addError}</Text> : null}
                             </>
                         ) : (
@@ -713,7 +773,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </View>
                 </ScrollView>
 
-                <View style={styles.resultActionBar}>
+                <View style={[styles.resultActionBar, { paddingBottom: bottomInset }]}>
                     <TouchableOpacity
                         style={styles.resultFixButton}
                         activeOpacity={0.88}
@@ -725,21 +785,41 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     <TouchableOpacity
                         style={[
                             styles.resultDoneButton,
-                            (!resultHasFood || !selectedMeal || isAdding) && styles.disabledButton,
+                            (!resultHasFood || isAdding) && styles.disabledButton,
                         ]}
                         activeOpacity={0.9}
-                        disabled={!resultHasFood || !selectedMeal || isAdding}
+                        disabled={!resultHasFood || isAdding}
                         onPress={() => void handleAddToDiary()}
                     >
                         {isAdding ? (
                             <ActivityIndicator color={colors.background} />
                         ) : (
                             <Text style={styles.resultDoneButtonText}>
-                                {selectedMeal ? "Done" : "Choose meal"}
+                                Add to {resultMealLabel.toLowerCase()}
                             </Text>
                         )}
                     </TouchableOpacity>
                 </View>
+
+                <SequencedBottomSheetModal
+                    visible={isMealPickerOpen}
+                    onClose={() => setMealPickerOpen(false)}
+                    sheetStyle={styles.sheet}
+                    containerStyle={styles.sheetContainer}
+                    backdropColor={colors.overlay}
+                >
+                    {(closeSheet) => (
+                        <>
+                            <View style={styles.sheetHandle} />
+                            <Text style={styles.sheetEyebrow}>Diary</Text>
+                            <Text style={styles.sheetTitle}>Add to which meal?</Text>
+                            {renderMealOptions((meal) => {
+                                setSelectedMeal(meal);
+                                closeSheet();
+                            })}
+                        </>
+                    )}
+                </SequencedBottomSheetModal>
             </SafeAreaView>
         );
     }
@@ -852,12 +932,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         ) : null}
                         <ActivityIndicator color={colors.accent} size="large" />
                         <Text style={styles.statusOverlayText}>{workingLabel}</Text>
-                        {scanningImageUri ? (
-                            <Text style={styles.statusOverlaySubtext}>
-                                Reading the plate for portions, ingredients and
-                                nutrients. This usually takes a few seconds.
-                            </Text>
-                        ) : null}
+                        {/* The spinner and its label already say a scan is
+                            running. The one thing worth the room is the caveat
+                            on the numbers it is about to show. */}
                         {scanningImageUri ? (
                             <Text style={styles.statusOverlaySubtext}>
                                 {MEAL_SCAN_ACCURACY_NOTE}
@@ -883,7 +960,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
             </View>
 
             {!isWorking && !errorMessage ? (
-                <View style={styles.capturePanel}>
+                <View style={[styles.capturePanel, { paddingBottom: bottomInset }]}>
                     <View style={styles.controls}>
                         <TouchableOpacity
                             style={styles.libraryButton}
@@ -908,7 +985,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </View>
                 </View>
             ) : (
-                <View style={styles.footer}>
+                <View style={[styles.footer, { paddingBottom: bottomInset }]}>
                     <Text style={styles.footerText}>
                         {isWorking
                             ? "Hold steady…"
@@ -928,8 +1005,29 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 {() => (
                     <>
                         <View style={styles.sheetHandle} />
-                        <Text style={styles.sheetEyebrow}>Optional context</Text>
-                        <Text style={styles.sheetTitle}>Add a note for AI?</Text>
+
+                        {/* The photo itself: the sheet opens over a frozen black
+                            preview, so without it there is nothing on screen
+                            showing which shot the note is about. */}
+                        <View style={styles.hintHeader}>
+                            {pendingScanImage ? (
+                                <Image
+                                    source={{ uri: pendingScanImage.uri }}
+                                    style={styles.hintThumb}
+                                    resizeMode="cover"
+                                    accessibilityLabel="The photo about to be analysed"
+                                />
+                            ) : null}
+                            <View style={styles.hintHeaderCopy}>
+                                <Text style={styles.sheetEyebrow}>Optional context</Text>
+                                <Text style={styles.sheetTitle}>Add a note for AI?</Text>
+                                <Text style={styles.hintHelperText}>
+                                    Portions, hidden ingredients, how it was cooked -
+                                    anything the photo cannot show.
+                                </Text>
+                            </View>
+                        </View>
+
                         <TextInput
                             value={aiHint}
                             onChangeText={setAiHint}
@@ -937,11 +1035,18 @@ export default function MealScanScreen({ navigation, route }: Props) {
                             placeholderTextColor={colors.textMuted}
                             style={styles.aiHintInput}
                             multiline
-                            maxLength={500}
+                            maxLength={AI_HINT_MAX_LENGTH}
                             textAlignVertical="top"
                         />
+                        {/* Always rendered: appearing on the first keystroke
+                            would shove the buttons down mid-thought. */}
+                        <Text style={styles.hintCounter}>
+                            {aiHint.length}/{AI_HINT_MAX_LENGTH}
+                        </Text>
+
                         <View style={styles.hintActionRow}>
                             <TouchableOpacity
+                                accessibilityRole="button"
                                 style={styles.hintSkipButton}
                                 activeOpacity={0.88}
                                 onPress={() => void handleRunPendingScan(false)}
@@ -949,10 +1054,12 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                 <Text style={styles.hintSkipButtonText}>Skip</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
+                                accessibilityRole="button"
                                 style={[styles.primaryButton, styles.hintPrimaryButton]}
                                 activeOpacity={0.88}
                                 onPress={() => void handleRunPendingScan(true)}
                             >
+                                <Sparkles color={colors.onAccent} size={16} strokeWidth={2.2} />
                                 <Text style={styles.primaryButtonText}>Analyse</Text>
                             </TouchableOpacity>
                         </View>
@@ -977,7 +1084,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.background,
     },
     resultScrollContent: {
-        paddingBottom: 132,
+        paddingBottom: RESULT_SCROLL_BOTTOM_PADDING,
     },
     resultHero: {
         height: 338,
@@ -1534,6 +1641,8 @@ const styles = createThemedStyles((colors) => ({
         textAlign: "center",
     },
     sheetContainer: {
+        // The sheet's margin from the screen edge. The modal adds the safe area
+        // on top of this, so the navigation bar never eats into it.
         padding: spacing.lg,
     },
     sheet: {
@@ -1560,12 +1669,53 @@ const styles = createThemedStyles((colors) => ({
     sheetTitle: {
         ...type.heading,
         color: colors.text,
-        marginBottom: spacing.xs,
     },
-    mealPrompt: {
-        ...type.label,
+    hintHeader: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: spacing.md,
+    },
+    hintThumb: {
+        width: 66,
+        height: 66,
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceMuted,
+    },
+    hintHeaderCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    hintHelperText: {
+        ...type.caption,
         color: colors.textMuted,
+        marginTop: spacing.xs,
+        lineHeight: 17,
+    },
+    hintCounter: {
+        ...type.caption,
+        color: colors.textMuted,
+        alignSelf: "flex-end",
+    },
+    mealChooserGrid: {
+        alignSelf: "stretch",
         marginTop: spacing.sm,
+    },
+    mealChangeChip: {
+        minHeight: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+    mealChangeChipText: {
+        ...type.label,
+        color: colors.accent,
     },
     mealGrid: {
         flexDirection: "row",

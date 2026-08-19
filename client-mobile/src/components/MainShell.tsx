@@ -300,14 +300,14 @@ export default function MainShell() {
     }, [navigation]);
 
     const handleOpenBarcodeScan = useCallback(() => {
-        // No meal context from Home: the scanner asks which meal after a successful
-        // scan and defaults the diary date to today.
+        // No meal context from Home: the scanner asks which meal before opening the
+        // camera and defaults the diary date to today.
         navigation.navigate("BarcodeScannerScreen", {});
     }, [navigation]);
 
     const handleOpenMealScan = useCallback(() => {
-        // Like the barcode scanner from Home: no meal context, so the screen asks
-        // which meal after a successful scan and defaults the diary date to today.
+        // No meal context from Home: the screen asks which meal before opening the
+        // camera and defaults the diary date to today.
         navigation.navigate("MealScanScreen", {});
     }, [navigation]);
 
