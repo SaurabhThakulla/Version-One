@@ -217,6 +217,38 @@ const subtractDaysFromDateKey = (dateKey: string, days: number) => {
     return formatDateKey(date);
 };
 
+/**
+ * Muscle name to one of the six groups, read from the muscle table itself.
+ *
+ * `CHILD_PARENT_BY_LABEL` only knows the muscles that existed when it was
+ * written, and the label path has nothing but a name to go on -- a snapshot
+ * records the exercise's own target muscle, not the muscle row behind it. Every
+ * muscle added since (Hip Flexors, Adductors, Abductors) therefore reached no
+ * group at all: the work still counted toward the total and then appeared on
+ * none of the six spokes, so a session made of those exercises was missing from
+ * the web while the history went on listing it in full.
+ */
+const getParentLabelByMuscleName = async () => {
+    const rows = await db
+        .select({
+            name: muscleGroups.name,
+            slug: muscleGroups.slug,
+            parentSlug: muscleGroups.parentSlug,
+        })
+        .from(muscleGroups);
+
+    return new Map(
+        rows.flatMap(({ name, slug, parentSlug }) => {
+            const label = parentSlug
+                ? PARENT_MUSCLE_LABEL_BY_SLUG[parentSlug]
+                : PARENT_MUSCLE_LABEL_BY_SLUG[slug];
+            const muscleName = name?.trim();
+
+            return label && muscleName ? [[muscleName, label] as const] : [];
+        })
+    );
+};
+
 const addMetricValue = (
     counts: Map<string, number>,
     label: string | null | undefined,
@@ -416,9 +448,10 @@ const getPlannedExerciseWeight = (
 };
 
 const buildPublicExerciseDetailMetrics = async (userId: string) => {
-    const [splits, catalogExercises] = await Promise.all([
+    const [splits, catalogExercises, parentLabelByMuscleName] = await Promise.all([
         getWorkoutSplitDetails(userId),
         getCatalogExercisesWithTargets(),
+        getParentLabelByMuscleName(),
     ]);
     const parentCounts = new Map<string, number>();
     const childCounts = new Map<string, number>();
@@ -458,7 +491,12 @@ const buildPublicExerciseDetailMetrics = async (userId: string) => {
                 addMetricValue(parentCounts, targetLabel, exerciseWeight);
             } else {
                 addMetricValue(childCounts, targetLabel, exerciseWeight);
-                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], exerciseWeight);
+                addMetricValue(
+                    parentCounts,
+                    CHILD_PARENT_BY_LABEL[targetLabel]
+                        ?? parentLabelByMuscleName.get(targetLabel),
+                    exerciseWeight
+                );
             }
             totalWeight += exerciseWeight;
         });
@@ -510,7 +548,8 @@ type MuscleWeightRow = {
 };
 
 const buildExerciseDetailMetricsFromMuscleWeights = (
-    rows: MuscleWeightRow[]
+    rows: MuscleWeightRow[],
+    parentLabelByMuscleName: Map<string, string>
 ): ProfileDetailMetrics => {
     const parentCounts = new Map<string, number>();
     const childCounts = new Map<string, number>();
@@ -540,7 +579,12 @@ const buildExerciseDetailMetricsFromMuscleWeights = (
             addMetricValue(parentCounts, row.muscleName, weight);
         } else {
             addMetricValue(childCounts, row.muscleName, weight);
-            addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[row.muscleName], weight);
+            addMetricValue(
+                parentCounts,
+                CHILD_PARENT_BY_LABEL[row.muscleName]
+                    ?? parentLabelByMuscleName.get(row.muscleName),
+                weight
+            );
         }
 
         totalWeight += weight;
@@ -639,7 +683,7 @@ const buildExerciseDetailsByTimeframe = async (
     // does client-side. The two are split in SQL, so one workout can never be
     // counted through both readings, and a fully attributed history still pays
     // for none of the snapshots.
-    const [impacts, unattributedSessions, catalogExercises] = await Promise.all([
+    const [impacts, unattributedSessions, catalogExercises, parentLabelByMuscleName] = await Promise.all([
         db
             .select({
                 finishedAt: workoutSessions.finishedAt,
@@ -682,6 +726,7 @@ const buildExerciseDetailsByTimeframe = async (
                 )
             )),
         getCatalogExercisesWithTargets(),
+        getParentLabelByMuscleName(),
     ]);
 
     const catalogById = new Map(
@@ -707,7 +752,10 @@ const buildExerciseDetailsByTimeframe = async (
     return Object.fromEntries(
         DETAIL_TIMEFRAME_KEYS.map((timeframe) => {
             if (timeframe === "lifetime") {
-                return [timeframe, buildExerciseDetailMetricsFromMuscleWeights(rows)];
+                return [
+                    timeframe,
+                    buildExerciseDetailMetricsFromMuscleWeights(rows, parentLabelByMuscleName),
+                ];
             }
 
             const startDate = parseDateKey(
@@ -720,7 +768,10 @@ const buildExerciseDetailsByTimeframe = async (
                 row.finishedAt && row.finishedAt >= startDate
             );
 
-            return [timeframe, buildExerciseDetailMetricsFromMuscleWeights(timeframeRows)];
+            return [
+                timeframe,
+                buildExerciseDetailMetricsFromMuscleWeights(timeframeRows, parentLabelByMuscleName),
+            ];
         })
     ) as Record<DetailTimeframeKey, ProfileDetailMetrics>;
 };

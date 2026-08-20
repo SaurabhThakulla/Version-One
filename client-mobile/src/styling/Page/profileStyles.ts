@@ -401,6 +401,16 @@ export const styles = createThemedStyles((colors) => ({
         textAlign: "center",
     },
 
+    /** Says why the workout web is at rest, under a web that is still drawn. */
+    radarEmptyCaption: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
+        marginTop: 8,
+        paddingHorizontal: 24,
+    },
+
     detailDateSelector: {
         minHeight: 50,
         flexDirection: "row",

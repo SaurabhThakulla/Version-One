@@ -618,6 +618,37 @@ function getPlannedExerciseWeight(
     return reps > 0 ? reps : Math.max(sets.length, 1);
 }
 
+/**
+ * Muscle name to one of the six groups, learned from the catalogue itself.
+ *
+ * `CHILD_PARENT_BY_LABEL` only knows the muscles that existed when it was
+ * written, and the label path has nothing but a name to go on -- a snapshot
+ * records the exercise's own target muscle, not the muscle row behind it. Every
+ * muscle added to the catalogue since (Hip Flexors, Adductors, Abductors)
+ * therefore reached no group at all: the work still counted toward the total and
+ * then appeared on none of the six spokes, so a session made of those exercises
+ * was missing from the web while the history went on listing it in full.
+ */
+function buildParentLabelByMuscleName(catalogExercises: WorkoutCatalogExercise[]) {
+    const parentByName = new Map<string, string>();
+
+    catalogExercises.forEach((exercise) => {
+        exercise.targets.forEach((target) => {
+            const muscle = target.muscleGroup;
+            const muscleName = muscle.name?.trim();
+            const parentLabel = muscle.parentSlug
+                ? PARENT_MUSCLE_LABEL_BY_SLUG[muscle.parentSlug]
+                : PARENT_MUSCLE_LABEL_BY_SLUG[muscle.slug];
+
+            if (muscleName && parentLabel) {
+                parentByName.set(muscleName, parentLabel);
+            }
+        });
+    });
+
+    return parentByName;
+}
+
 /** One exercise's contribution to the breakdown: which muscles it works, and
  *  how much of it there was. The same shape whether it was planned or done. */
 type MuscleWeightEntry = {
@@ -647,6 +678,7 @@ function buildMuscleDetailMetrics(
     const childCounts = new Map<string, number>();
     const parentByChild = new Map<string, string>();
     const catalogById = new Map(catalogExercises.map((exercise) => [exercise.id, exercise]));
+    const parentLabelByMuscleName = buildParentLabelByMuscleName(catalogExercises);
     let totalWeight = 0;
 
     const addChild = (childLabel: string | null | undefined, parentLabel: string | undefined, weight: number) => {
@@ -696,7 +728,8 @@ function buildMuscleDetailMetrics(
         if (PARENT_MUSCLE_LABELS.includes(targetLabel)) {
             addMetricValue(parentCounts, targetLabel, exerciseWeight);
         } else {
-            const parentLabel = CHILD_PARENT_BY_LABEL[targetLabel];
+            const parentLabel = CHILD_PARENT_BY_LABEL[targetLabel]
+                ?? parentLabelByMuscleName.get(targetLabel);
             addChild(targetLabel, parentLabel, exerciseWeight);
             addMetricValue(parentCounts, parentLabel, exerciseWeight);
         }
@@ -949,10 +982,6 @@ export function DetailChartCard({
     const hasWorkoutTargets = graphMetrics.some(
         (metric) => getWorkoutMetricTarget(metric) !== null
     );
-    // A planned split with nothing recorded yet is still worth drawing: the
-    // dashed target ring is the whole point of the card before you train. Only
-    // fall back to the empty state when there is neither a plan nor a session.
-    const hasWorkoutWeb = hasGraphData || hasWorkoutTargets;
     const workoutRadarPoints = graphMetrics.map((metric, index) => {
         const value = clampPercent(metric.value);
         const target = getWorkoutMetricTarget(metric);
@@ -1297,7 +1326,12 @@ export function DetailChartCard({
                             accessible
                             accessibilityLabel="Workout focus radar compared with planned split targets"
                         >
-                            {hasWorkoutWeb ? (
+                            {/* Always drawn, even with neither a plan nor a
+                                session behind it: the web at rest is the answer
+                                to "what has this person trained" for someone who
+                                has trained nothing, and a card that swaps itself
+                                out for a sentence reads as missing rather than
+                                empty. */}
                             <Svg width={size} height={size}>
                                 {RADAR_RING_RATIOS.map((ring) => {
                                     const points = graphMetrics
@@ -1444,15 +1478,13 @@ export function DetailChartCard({
                                 })}
                                 <Circle cx={center} cy={center} r={4} fill={tint} />
                             </Svg>
-                            ) : (
-                                <View style={styles.radarEmpty}>
-                                    <Ionicons name="barbell-outline" size={22} color={colors.textMuted} />
-                                    <Text style={styles.radarEmptyText}>
-                                        No sessions logged in {selectedTimeframe.toLowerCase()}. Finish a workout, or pick a longer timeframe.
-                                    </Text>
-                                </View>
-                            )}
                         </View>
+
+                        {hasGraphData || hasWorkoutTargets ? null : (
+                            <Text style={styles.radarEmptyCaption}>
+                                No sessions logged in {selectedTimeframe.toLowerCase()}. Finish a workout, or pick a longer timeframe.
+                            </Text>
+                        )}
 
                         <View style={styles.workoutRadarLegend}>
                             <View style={styles.workoutRadarLegendItem}>
