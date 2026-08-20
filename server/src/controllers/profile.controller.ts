@@ -8,7 +8,7 @@ import {
 } from "../db/workout.schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, notExists, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
@@ -36,6 +36,8 @@ import {
     getCatalogExercisesWithTargets,
     getWorkoutSplitDetails,
     toNumber as toWorkoutNumber,
+    type SnapshotExercise,
+    type WorkoutSnapshot,
 } from "./workout/workout.service.js";
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
@@ -497,38 +499,48 @@ const getWorkoutImpactWeight = (impact: {
     return toWorkoutNumber(impact.sets);
 };
 
-const buildExerciseDetailMetricsFromImpacts = (
-    impacts: Array<{
-        muscleName: string;
-        muscleSlug: string;
-        parentSlug: string | null;
-        sets: string | number;
-        reps: string | number;
-        volume: string | number;
-    }>
+/** One muscle's share of one exercise's work, however that work was sourced. */
+type MuscleWeightRow = {
+    muscleName: string;
+    /** Absent when the row carries a plain display label rather than a
+     *  catalogued muscle group — a planned exercise's own target muscle. */
+    muscleSlug: string | null;
+    parentSlug: string | null;
+    weight: number;
+};
+
+const buildExerciseDetailMetricsFromMuscleWeights = (
+    rows: MuscleWeightRow[]
 ): ProfileDetailMetrics => {
     const parentCounts = new Map<string, number>();
     const childCounts = new Map<string, number>();
     let totalWeight = 0;
 
-    impacts.forEach((impact) => {
-        const weight = getWorkoutImpactWeight(impact);
+    rows.forEach((row) => {
+        const weight = row.weight;
         if (weight <= 0) {
             return;
         }
 
-        const parentLabel = impact.parentSlug
-            ? PARENT_MUSCLE_LABEL_BY_SLUG[impact.parentSlug]
-            : PARENT_MUSCLE_LABEL_BY_SLUG[impact.muscleSlug];
+        const parentLabel = row.parentSlug
+            ? PARENT_MUSCLE_LABEL_BY_SLUG[row.parentSlug]
+            : row.muscleSlug
+                ? PARENT_MUSCLE_LABEL_BY_SLUG[row.muscleSlug]
+                : undefined;
 
         if (parentLabel) {
             addMetricValue(parentCounts, parentLabel, weight);
-            if (impact.parentSlug) {
-                addMetricValue(childCounts, impact.muscleName, weight);
+            if (row.parentSlug) {
+                addMetricValue(childCounts, row.muscleName, weight);
             }
+        } else if (PARENT_MUSCLE_LABELS.includes(row.muscleName)) {
+            // A label with no slug behind it names a whole group as often as a
+            // single head, and "Back" filed as a sub-muscle reaches neither the
+            // web's Back spoke nor any of its children.
+            addMetricValue(parentCounts, row.muscleName, weight);
         } else {
-            addMetricValue(childCounts, impact.muscleName, weight);
-            addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[impact.muscleName], weight);
+            addMetricValue(childCounts, row.muscleName, weight);
+            addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[row.muscleName], weight);
         }
 
         totalWeight += weight;
@@ -551,6 +563,65 @@ const buildExerciseDetailMetricsFromImpacts = (
     };
 };
 
+type CatalogExerciseWithTargets = Awaited<
+    ReturnType<typeof getCatalogExercisesWithTargets>
+>[number];
+
+/** Volume actually lifted in a snapshot's exercise, falling back to reps and
+ *  then set count so a bodyweight or cardio entry still counts as work done. */
+const getRecordedExerciseWeight = (sets: SnapshotExercise["sets"]) => {
+    const completed = sets.filter((set) => set.completed !== false);
+    const volume = completed.reduce(
+        (sum, set) => sum + Math.max(set.reps, 0) * Math.max(set.weight, 0),
+        0
+    );
+    if (volume > 0) {
+        return volume;
+    }
+
+    const reps = completed.reduce((sum, set) => sum + Math.max(set.reps, 0), 0);
+    return reps > 0 ? reps : completed.length;
+};
+
+/** The same attribution the impacts carry, read off a finished session's own
+ *  snapshot: catalogue targets when the exercise is linked to one, and the
+ *  exercise's own target muscle when it is not. */
+const getSnapshotMuscleWeights = (
+    snapshot: WorkoutSnapshot | null,
+    catalogById: Map<string, CatalogExerciseWithTargets>
+): MuscleWeightRow[] =>
+    (snapshot?.exercises ?? []).flatMap((exercise): MuscleWeightRow[] => {
+        const exerciseWeight = getRecordedExerciseWeight(exercise.sets ?? []);
+        if (exerciseWeight <= 0) {
+            return [];
+        }
+
+        const catalogExercise = exercise.exerciseCatalogId
+            ? catalogById.get(exercise.exerciseCatalogId)
+            : undefined;
+
+        if (catalogExercise?.targets.length) {
+            return catalogExercise.targets.map((target) => ({
+                muscleName: target.muscleGroup.name,
+                muscleSlug: target.muscleGroup.slug,
+                parentSlug: target.muscleGroup.parentSlug,
+                weight: exerciseWeight * (target.percentage / 100),
+            }));
+        }
+
+        const targetLabel = exercise.targetMuscle?.trim();
+        if (!targetLabel) {
+            return [];
+        }
+
+        return [{
+            muscleName: targetLabel,
+            muscleSlug: null,
+            parentSlug: null,
+            weight: exerciseWeight,
+        }];
+    });
+
 const buildExerciseDetailsByTimeframe = async (
     userId: string,
     endDateKey: string = getTodayKey()
@@ -558,29 +629,85 @@ const buildExerciseDetailsByTimeframe = async (
     const endDate = parseDateKey(endDateKey);
     endDate.setUTCHours(23, 59, 59, 999);
 
-    const impacts = await db
-        .select({
-            finishedAt: workoutSessions.finishedAt,
-            muscleName: muscleGroups.name,
-            muscleSlug: muscleGroups.slug,
-            parentSlug: muscleGroups.parentSlug,
-            sets: workoutMuscleImpacts.sets,
-            reps: workoutMuscleImpacts.reps,
-            volume: workoutMuscleImpacts.volume,
-        })
-        .from(workoutMuscleImpacts)
-        .innerJoin(workoutSessions, eq(workoutMuscleImpacts.sessionId, workoutSessions.id))
-        .innerJoin(muscleGroups, eq(workoutMuscleImpacts.muscleGroupId, muscleGroups.id))
-        .where(and(
-            eq(workoutMuscleImpacts.userId, userId),
-            eq(workoutSessions.status, "completed"),
-            lte(workoutSessions.finishedAt, endDate)
-        ));
+    // Impact rows are the server's own attribution and stay the preferred
+    // reading, but a session only produces them when its exercises were linked
+    // to the catalogue and that entry named its muscles. Everything else — a
+    // workout logged against a plain exercise, one whose catalogue entry has no
+    // muscle targets — wrote none, and the card then had nothing to draw over a
+    // history full of finished workouts. Those sessions are attributed from
+    // their own snapshot instead, which is what the owner's profile already
+    // does client-side. The two are split in SQL, so one workout can never be
+    // counted through both readings, and a fully attributed history still pays
+    // for none of the snapshots.
+    const [impacts, unattributedSessions, catalogExercises] = await Promise.all([
+        db
+            .select({
+                finishedAt: workoutSessions.finishedAt,
+                muscleName: muscleGroups.name,
+                muscleSlug: muscleGroups.slug,
+                parentSlug: muscleGroups.parentSlug,
+                sets: workoutMuscleImpacts.sets,
+                reps: workoutMuscleImpacts.reps,
+                volume: workoutMuscleImpacts.volume,
+            })
+            .from(workoutMuscleImpacts)
+            .innerJoin(workoutSessions, eq(workoutMuscleImpacts.sessionId, workoutSessions.id))
+            .innerJoin(muscleGroups, eq(workoutMuscleImpacts.muscleGroupId, muscleGroups.id))
+            .where(and(
+                eq(workoutMuscleImpacts.userId, userId),
+                eq(workoutSessions.status, "completed"),
+                lte(workoutSessions.finishedAt, endDate)
+            )),
+        db
+            .select({
+                finishedAt: workoutSessions.finishedAt,
+                snapshot: workoutSessions.snapshot,
+            })
+            .from(workoutSessions)
+            .where(and(
+                eq(workoutSessions.userId, userId),
+                eq(workoutSessions.status, "completed"),
+                lte(workoutSessions.finishedAt, endDate),
+                // Matched on the same two columns the impacts query selects by,
+                // so the two halves are exactly complementary and no session
+                // can fall between them.
+                notExists(
+                    db
+                        .select({ impact: sql`1` })
+                        .from(workoutMuscleImpacts)
+                        .where(and(
+                            eq(workoutMuscleImpacts.sessionId, workoutSessions.id),
+                            eq(workoutMuscleImpacts.userId, userId)
+                        ))
+                )
+            )),
+        getCatalogExercisesWithTargets(),
+    ]);
+
+    const catalogById = new Map(
+        catalogExercises.map((exercise) => [exercise.id, exercise])
+    );
+
+    const rows: Array<MuscleWeightRow & { finishedAt: Date | null }> = [
+        ...impacts.map((impact) => ({
+            finishedAt: impact.finishedAt,
+            muscleName: impact.muscleName,
+            muscleSlug: impact.muscleSlug,
+            parentSlug: impact.parentSlug,
+            weight: getWorkoutImpactWeight(impact),
+        })),
+        ...unattributedSessions.flatMap((session) =>
+            getSnapshotMuscleWeights(
+                session.snapshot as WorkoutSnapshot | null,
+                catalogById
+            ).map((row) => ({ ...row, finishedAt: session.finishedAt }))
+        ),
+    ];
 
     return Object.fromEntries(
         DETAIL_TIMEFRAME_KEYS.map((timeframe) => {
             if (timeframe === "lifetime") {
-                return [timeframe, buildExerciseDetailMetricsFromImpacts(impacts)];
+                return [timeframe, buildExerciseDetailMetricsFromMuscleWeights(rows)];
             }
 
             const startDate = parseDateKey(
@@ -589,11 +716,11 @@ const buildExerciseDetailsByTimeframe = async (
                     RANGED_DETAIL_TIMEFRAME_DAY_COUNTS[timeframe] - 1
                 )
             );
-            const timeframeImpacts = impacts.filter((impact) =>
-                impact.finishedAt && impact.finishedAt >= startDate
+            const timeframeRows = rows.filter((row) =>
+                row.finishedAt && row.finishedAt >= startDate
             );
 
-            return [timeframe, buildExerciseDetailMetricsFromImpacts(timeframeImpacts)];
+            return [timeframe, buildExerciseDetailMetricsFromMuscleWeights(timeframeRows)];
         })
     ) as Record<DetailTimeframeKey, ProfileDetailMetrics>;
 };

@@ -246,10 +246,18 @@ export const buildWorkoutSnapshot = (
         });
     });
 
+    // An empty workout's description is the marker that keeps its split out of
+    // the saved list, not a category, so it must not become the caption the
+    // breakdown prints over the session.
+    const description = split?.description?.trim();
+    const category = description === TEMPORARY_WORKOUT_DESCRIPTION
+        ? "Workout"
+        : description || "Workout Split";
+
     return {
         splitId: session.splitId,
         title: split?.title ?? "Workout Session",
-        category: split?.description?.trim() || "Workout Split",
+        category,
         exercises,
         totalSets: totals.totalSets,
         totalReps: totals.totalReps,
