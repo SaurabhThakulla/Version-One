@@ -142,10 +142,12 @@ export default function AddExerciseScreen() {
     const route = useRoute<any>();
     const params = route.params as RouteParams;
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id);
     const catalogQuery = useWorkoutCatalogQuery();
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const updateExerciseMutation = useUpdateWorkoutExerciseMutation();
+    const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const updateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.updateWorkoutDraft);
     const [search, setSearch] = useState("");
     const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
@@ -179,7 +181,16 @@ export default function AddExerciseScreen() {
     useRefreshOnFocus(splitQuery, Boolean(token && params.splitId));
 
     const catalogExercises = catalogQuery.data?.exercises ?? [];
-    const split = splitQuery.data?.split ?? null;
+    // The split behind "start empty workout" is a scratch plan the split list
+    // never hands back, so a fetch for it can come home with nothing while the
+    // workout it belongs to is still running. The draft has held that split
+    // since the workout started; without falling back to it, "Add" had nothing
+    // to add to and did nothing at all -- silently, with the catalog still on
+    // screen and the exercises still selected.
+    const draftSplit = activeDraft && activeDraft.userId === userId && activeDraft.splitId === params.splitId
+        ? activeDraft.split
+        : null;
+    const split = splitQuery.data?.split ?? draftSplit;
     const isReplaceMode = Boolean(params.replaceExerciseId);
     const exerciseBeingReplaced = useMemo(() => {
         if (!params.replaceExerciseId) {
@@ -236,7 +247,7 @@ export default function AddExerciseScreen() {
     }, [filteredExercises.length]);
 
     const selectedExercises = catalogExercises.filter((exercise) => selectedIds[exercise.id]);
-    const loading = catalogQuery.isLoading || splitQuery.isLoading;
+    const loading = catalogQuery.isLoading || (splitQuery.isLoading && !split);
     const selectedCount = selectedExercises.length;
     const detailInstruction = detailExercise ? getExerciseInstruction(detailExercise) : null;
     const detailTargets = detailExercise
@@ -264,7 +275,14 @@ export default function AddExerciseScreen() {
     };
 
     const handleAddSelected = async () => {
-        if (!split || selectedExercises.length === 0 || isAdding) {
+        if (selectedExercises.length === 0 || isAdding) {
+            return;
+        }
+
+        // Say so rather than doing nothing: a tap that produces no exercise and
+        // no reason reads as a broken button.
+        if (!split) {
+            setToastMsg("Could not load this split. Go back and open it again.");
             return;
         }
 
@@ -508,7 +526,7 @@ export default function AddExerciseScreen() {
 
             {loading ? (
                 <ActivityIndicator color={colors.accent} style={styles.loader} />
-            ) : catalogQuery.isError || splitQuery.isError ? (
+            ) : catalogQuery.isError || (splitQuery.isError && !split) ? (
                 <Text style={styles.errorText}>Failed to load exercises</Text>
             ) : (
                 <FlatList

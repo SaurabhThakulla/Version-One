@@ -50,6 +50,8 @@ import {
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 import {
     enqueueWorkoutCompletion,
+    getCompletedWorkoutsCacheKey,
+    getPendingSessionId,
     requestOfflineWorkoutSync,
 } from "../../db/offlineWorkout";
 import { getLocalDateKey } from "../../utils/date";
@@ -524,13 +526,28 @@ export default function WorkoutLogScreen() {
     // that away -- an empty workout was losing its own split three seconds in.
     // The error is only worth showing when there is nothing left behind it.
     const handleFailedLoad = useCallback(function (message: string) {
+        // The running workout's draft is the better answer than either the
+        // error or the split already on screen: it is the newest copy of the
+        // plan, so an exercise added while the server had nothing to say about
+        // this split still shows up here.
+        const draft = activeDraftRef.current;
+        const draftSplit = !isReadOnly && draft && draft.userId === userId && draft.splitId === params.splitId
+            ? draft.split
+            : null;
+
+        if (draftSplit) {
+            applySplit(draftSplit, { preserveLocalDrafts: true });
+            setError(null);
+            return;
+        }
+
         if (splitRef.current) {
             return;
         }
 
         applySplit(null);
         setError(message);
-    }, [applySplit]);
+    }, [applySplit, isReadOnly, params.splitId, userId]);
 
     const refetchSplit = useCallback(async function () {
         const result = await splitQuery.refetch();
@@ -588,6 +605,38 @@ export default function WorkoutLogScreen() {
         });
         setError(null);
     }, [activeDraft, activeDraftMatchesScreen, setActiveWorkout]);
+
+    // The exercise picker writes what it added into the draft and comes
+    // straight back, so the draft can hold a plan this screen has never
+    // rendered. The refetch it triggers does not deliver it either: an empty
+    // workout's split comes back as nothing at all, and a response identical to
+    // the last one is the same object, which re-runs no effect that reads it.
+    // Taking the draft on focus is what makes an added exercise appear at all.
+    useEffect(() => {
+        const unsubscribe = navigation.addListener("focus", () => {
+            if (isReadOnly || !userId) {
+                return;
+            }
+
+            // Read through the store rather than the render's copy: this fires
+            // outside React's own update, after the picker changed the draft.
+            const draft = useActiveWorkoutDraftStore.getState().draft;
+            if (!draft || draft.userId !== userId || draft.splitId !== params.splitId) {
+                return;
+            }
+
+            // Snapshots are saved by reference, so the draft only differs from
+            // what is on screen when something else has moved it on.
+            if (!draft.split || draft.split === splitRef.current) {
+                return;
+            }
+
+            applySplit(draft.split, { preserveLocalDrafts: true });
+            setError(null);
+        });
+
+        return unsubscribe;
+    }, [applySplit, isReadOnly, navigation, params.splitId, userId]);
 
     const saveDraftSnapshot = useCallback(async (persistImmediately = false) => {
         const currentSplit = splitRef.current;
@@ -1262,7 +1311,7 @@ export default function WorkoutLogScreen() {
                     0
                 );
                 const localSession: CompletedWorkoutSession = {
-                    id: `offline_${clientMutationId}`,
+                    id: getPendingSessionId(clientMutationId),
                     splitId: split.id,
                     userId,
                     status: "completed",
@@ -1275,7 +1324,12 @@ export default function WorkoutLogScreen() {
                     snapshot: {
                         splitId: split.id,
                         title: split.title,
-                        category: split.description || "Workout",
+                        // An empty workout's description is the marker that
+                        // keeps its split out of the saved list, not a category
+                        // -- the breakdown was captioning the session with it.
+                        category: !split.description || split.description === TEMPORARY_WORKOUT_DESCRIPTION
+                            ? "Workout"
+                            : split.description,
                         exercises,
                         totalSets: allSets.length,
                         totalReps: allSets.reduce((sum, set) => sum + set.reps, 0),
@@ -1288,7 +1342,7 @@ export default function WorkoutLogScreen() {
                     totalDistanceKm,
                     totalCardioMinutes,
                 };
-                const historyKey = `aura_completed_workouts_${userId}`;
+                const historyKey = getCompletedWorkoutsCacheKey(userId);
                 const cached = await AsyncStorage.getItem(historyKey);
                 const sessions = cached
                     ? JSON.parse(cached) as CompletedWorkoutSession[]
@@ -1640,7 +1694,12 @@ export default function WorkoutLogScreen() {
 
                     {split?.exercises.map((exercise) => {
                         const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
-                        
+                        const exerciseDrafts = getExerciseDrafts(exercise.id);
+                        // Outside a session there is nothing to check off, so the
+                        // tick column goes away entirely -- it only comes back for
+                        // the save button a new set's row needs.
+                        const showCheckColumn = !isReadOnly || exerciseDrafts.length > 0;
+
                         return (
                             <View key={exercise.id} style={styles.exerciseCard}>
                                 <View style={styles.exerciseTopRow}>
@@ -1721,9 +1780,11 @@ export default function WorkoutLogScreen() {
                                 <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "KM" : "WEIGHT"}</Text>
                                 <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "TIME" : "REPS"}</Text>
                                 {canEditSplit && <View style={styles.setDeleteWrap} />}
-                                <View style={styles.setCheckWrap}>
-                                    <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
-                                </View>
+                                {showCheckColumn && (
+                                    <View style={styles.setCheckWrap}>
+                                        {!isReadOnly && <Text style={styles.setHeaderCheck}>OK</Text>}
+                                    </View>
+                                )}
                             </View>
 
                             {exercise.sets.map((set, index) => {
@@ -1802,31 +1863,27 @@ export default function WorkoutLogScreen() {
                                                 </TouchableOpacity>
                                             </View>
                                         )}
-                                        <View style={styles.setCheckWrap}>
-                                            {isReadOnly ? (
-                                                <Ionicons
-                                                    name={completedSetIds.has(set.id) ? "checkmark-circle" : "ellipse-outline"}
-                                                    size={22}
-                                                    color={completedSetIds.has(set.id) ? colors.accent : colors.textTertiary}
-                                                />
-                                            ) : (
-                                                <TouchableOpacity
-                                                    activeOpacity={0.86}
-                                                    style={[
-                                                        styles.checkCircle,
-                                                        checkedSets[set.id] && styles.checkCircleChecked,
-                                                    ]}
-                                                    onPress={() => toggleSetChecked(set)}
-                                                >
-                                                    <Ionicons name="checkmark" size={16} color={colors.text} />
-                                                </TouchableOpacity>
-                                            )}
-                                        </View>
+                                        {showCheckColumn && (
+                                            <View style={styles.setCheckWrap}>
+                                                {!isReadOnly && (
+                                                    <TouchableOpacity
+                                                        activeOpacity={0.86}
+                                                        style={[
+                                                            styles.checkCircle,
+                                                            checkedSets[set.id] && styles.checkCircleChecked,
+                                                        ]}
+                                                        onPress={() => toggleSetChecked(set)}
+                                                    >
+                                                        <Ionicons name="checkmark" size={16} color={colors.text} />
+                                                    </TouchableOpacity>
+                                                )}
+                                            </View>
+                                        )}
                                     </View>
                                 );
                             })}
 
-                            {canEditSplit && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
+                            {canEditSplit && exerciseDrafts.map((draft, draftIndex) => {
                                 const cardio = isCardioExercise(exercise);
                                 const setNumber = exercise.sets.length + draftIndex + 1;
                                 const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
