@@ -12,6 +12,9 @@ export const queryKeys = {
         },
     },
     profile: ["profile", "detail-timeframes-v3"] as const,
+    offlineQueue: function (userId?: string | null) {
+        return ["offline-queue", userId ?? "anonymous"] as const;
+    },
     leaderboard: ["leaderboard", "v1"] as const,
     shop: ["shop", "hardened-v4"] as const,
     membershipCatalogue: ["shop", "membership-catalogue"] as const,

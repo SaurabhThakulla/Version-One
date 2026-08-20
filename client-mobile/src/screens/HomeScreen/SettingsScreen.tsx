@@ -49,6 +49,7 @@ import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
+import OfflineModeSettingsSection from '../../components/OfflineModeSettingsSection';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -411,6 +412,14 @@ export default function SettingsScreen() {
         "blocked accounts",
         "unblock"
     );
+    const showOfflineModeSetting = matchesSettingsSearch(
+        "offline mode",
+        "offline",
+        "sync",
+        "waiting to upload",
+        "pending uploads",
+        "connection"
+    );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
         "account ownership and control",
@@ -423,6 +432,7 @@ export default function SettingsScreen() {
         showDarkModeSetting,
         showAuraReminderSetting,
         showPrivateAccountSetting,
+        showOfflineModeSetting,
         showLogoutSetting,
         showDeleteAccountSetting,
     ].some(Boolean);
@@ -669,6 +679,8 @@ export default function SettingsScreen() {
                             </TouchableOpacity>
                         </>
                     ) : null}
+
+                    {showOfflineModeSetting ? <OfflineModeSettingsSection /> : null}
 
                     {showLogoutSetting ? (
                         <>

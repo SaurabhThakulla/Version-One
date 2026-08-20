@@ -1,0 +1,118 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { getUnsyncedFoodLogs } from "../../db/offlineFood";
+import {
+    getCachedCompletedWorkouts,
+    getPendingSessionId,
+    getUnsyncedWorkoutCompletions,
+    type OfflineWorkoutCompletionPayload,
+} from "../../db/offlineWorkout";
+import { useAuthStore } from "../../store/authStore";
+import { queryKeys } from "./queryKeys";
+
+/** One thing the device has saved that the server has not accepted yet. */
+export type PendingSyncItem = {
+    id: string;
+    kind: "workout" | "meal";
+    title: string;
+    detail: string;
+};
+
+/** How often the list re-reads itself while something is still waiting, so it
+ *  empties as uploads land instead of going stale behind the user. */
+const QUEUE_POLL_MS = 4000;
+
+function formatDay(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+
+    return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+function formatMealType(mealType: string) {
+    return mealType.charAt(0).toUpperCase() + mealType.slice(1).toLowerCase();
+}
+
+function readSnapshotName(nutrientsSnapshot: string) {
+    try {
+        const parsed = JSON.parse(nutrientsSnapshot) as { name?: string };
+        return parsed.name?.trim() || null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function readCompletionPayload(payloadJson: string) {
+    try {
+        return JSON.parse(payloadJson) as OfflineWorkoutCompletionPayload;
+    } catch (error) {
+        return null;
+    }
+}
+
+async function buildPendingSyncItems(userId: string): Promise<PendingSyncItem[]> {
+    const [workoutCompletions, foodLogs] = await Promise.all([
+        getUnsyncedWorkoutCompletions(userId),
+        getUnsyncedFoodLogs(userId),
+    ]);
+
+    if (workoutCompletions.length === 0 && foodLogs.length === 0) {
+        return [];
+    }
+
+    // The queue row knows which split was trained but not what it was called,
+    // and an empty workout's split is gone from the saved list anyway. The
+    // finished workout itself is sitting in the history cache under the id of
+    // the upload that is holding it, which is where its name still lives.
+    const cachedSessions = workoutCompletions.length > 0
+        ? await getCachedCompletedWorkouts(userId)
+        : [];
+    const titleBySessionId = new Map(
+        cachedSessions.map((session) => [session.id, session.snapshot?.title])
+    );
+
+    const workoutItems = workoutCompletions.map((completion): PendingSyncItem => {
+        const payload = readCompletionPayload(completion.payloadJson);
+        const title = titleBySessionId.get(getPendingSessionId(completion.clientMutationId));
+        const duration = payload ? `${payload.durationMinutes} min` : null;
+        const day = payload ? formatDay(payload.startedAt) : formatDay(completion.createdAt);
+
+        return {
+            id: completion.clientMutationId,
+            kind: "workout",
+            title: title?.trim() || "Workout",
+            detail: [duration, day].filter(Boolean).join(" • "),
+        };
+    });
+
+    const mealItems = foodLogs.map((log): PendingSyncItem => ({
+        id: log.clientMutationId,
+        kind: "meal",
+        title: readSnapshotName(log.nutrientsSnapshot) || "Meal",
+        detail: [formatMealType(log.mealType), formatDay(log.diaryDate)].join(" • "),
+    }));
+
+    // Grouped by kind, oldest first within each — both queues are read in that
+    // order, and a workout is the bigger thing to have gone missing.
+    return [...workoutItems, ...mealItems];
+}
+
+export function useOfflineQueueQuery(enabled = true) {
+    const userId = useAuthStore((state) => state.user?.id);
+
+    // Spelled out because `refetchInterval` reads the query's own data, which
+    // TypeScript will not infer and resolve in the same breath.
+    return useQuery<PendingSyncItem[]>({
+        queryKey: queryKeys.offlineQueue(userId),
+        enabled: Boolean(enabled && userId),
+        // Local reads only, so nothing here is ever worth serving stale.
+        staleTime: 0,
+        refetchInterval: (query) => (query.state.data?.length ? QUEUE_POLL_MS : false),
+        queryFn: function () {
+            if (!userId) throw new Error("Missing user");
+            return buildPendingSyncItems(userId);
+        },
+    });
+}
