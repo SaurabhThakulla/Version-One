@@ -43,6 +43,7 @@ import type {
     WorkoutCatalogExercise,
     WorkoutSplit,
 } from "../../api/workout";
+import { isPendingSessionId } from "../../db/offlineWorkout";
 import { useProfileQuery } from "../../hooks/queries/useProfileQuery";
 import { useLeaderboardQuery } from "../../hooks/queries/useLeaderboardQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries/useFoodDiaryQuery";
@@ -2005,12 +2006,18 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     // to the history whenever the server has no recorded volume to show.
     const workoutSessions = workoutHistoryQuery.data?.sessions ?? [];
     const catalogExercises = workoutCatalogQuery.data?.exercises ?? [];
-    const serverExerciseDetail = hasRecordedMetrics(profile?.exerciseDetail)
+    // A workout still waiting to upload is not in the server's numbers, and
+    // those are preferred the moment they hold anything at all — so finishing a
+    // workout left this card showing the one before it. While an upload is
+    // pending the history is the fuller account of the two, and it goes back to
+    // the server's own attribution as soon as the queue drains.
+    const hasPendingSessions = workoutSessions.some((session) => isPendingSessionId(session.id));
+    const serverExerciseDetail = !hasPendingSessions && hasRecordedMetrics(profile?.exerciseDetail)
         ? profile?.exerciseDetail
         : undefined;
     const serverTimeframeMetrics = mapDetailsByTimeframe(profile?.exerciseDetailsByTimeframe);
-    const hasServerTimeframeMetrics = Object.values(serverTimeframeMetrics ?? {})
-        .some(hasRecordedMetrics);
+    const hasServerTimeframeMetrics = !hasPendingSessions
+        && Object.values(serverTimeframeMetrics ?? {}).some(hasRecordedMetrics);
 
     const exerciseDetail = applyExerciseTargets(
         serverExerciseDetail

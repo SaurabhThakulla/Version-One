@@ -10,6 +10,9 @@ import {
     getWorkoutSplits,
 } from "../../api/workout";
 import {
+    getCompletedWorkoutsCacheKey,
+    getPendingSessionId,
+    getUnsyncedWorkoutCompletions,
     getWorkoutCatalogCache,
     getWorkoutSplitCache,
     getWorkoutSplitsCache,
@@ -113,14 +116,15 @@ export function useWorkoutHistoryQuery(enabled = true) {
         staleTime: WORKOUT_STALE_TIME,
         queryFn: async function () {
             if (!token || !userId) throw new Error("Missing auth token");
-            const cacheKey = `aura_completed_workouts_${userId}`;
+            const cacheKey = getCompletedWorkoutsCacheKey(userId);
             try {
                 if (isOffline()) {
                     throw new Error("Offline");
                 }
                 const response = await getCompletedWorkoutHistory(token);
-                await writeJsonCacheIfChanged(cacheKey, response.sessions);
-                return response;
+                const sessions = await keepPendingSessions(userId, cacheKey, response.sessions);
+                await writeJsonCacheIfChanged(cacheKey, sessions);
+                return { ...response, sessions };
             } catch (error) {
                 const raw = await AsyncStorage.getItem(cacheKey);
                 if (!raw) throw error;
@@ -158,6 +162,37 @@ export function useWorkoutCatalogQuery(enabled = true) {
             }
         },
     });
+}
+
+/**
+ * A workout is finished locally and uploaded afterwards, so the server's
+ * history is missing every completion still sitting in the sync queue. Writing
+ * that list straight over the cache is what made a just-finished workout
+ * disappear from the breakdown a moment after it was saved — the local copy was
+ * the only copy. Keep it until its upload is marked synced, at which point the
+ * server returns the real session and this one drops out on its own.
+ */
+async function keepPendingSessions(
+    userId: string,
+    cacheKey: string,
+    serverSessions: CompletedWorkoutSession[]
+) {
+    try {
+        const pending = await getUnsyncedWorkoutCompletions(userId);
+        if (pending.length === 0) {
+            return serverSessions;
+        }
+
+        const pendingIds = new Set(pending.map((row) => getPendingSessionId(row.clientMutationId)));
+        const raw = await AsyncStorage.getItem(cacheKey);
+        const cached = raw ? JSON.parse(raw) as CompletedWorkoutSession[] : [];
+        const stillPending = cached.filter((session) => pendingIds.has(session.id));
+
+        return stillPending.length > 0 ? [...stillPending, ...serverSessions] : serverSessions;
+    } catch (error) {
+        // A local bookkeeping failure is no reason to drop the server's answer.
+        return serverSessions;
+    }
 }
 
 /** Skips the disk write when the payload is byte-for-byte what is already

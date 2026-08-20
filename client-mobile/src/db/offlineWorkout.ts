@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type {
+    CompletedWorkoutSession,
     WorkoutCatalogExercise,
     WorkoutSet,
     WorkoutSplit,
@@ -43,6 +44,32 @@ export type OfflineWorkoutCompletionRow = {
 
 const splitsKey = (userId: string) => `${SPLITS_CACHE_PREFIX}:${userId}`;
 const catalogKey = (userId: string) => `${CATALOG_CACHE_PREFIX}:${userId}`;
+
+/**
+ * A workout is finished on the device and uploaded afterwards, so it needs an
+ * id of its own until the server issues the real one. Naming it after the
+ * upload is what lets a reader tell the two apart — and match a session on
+ * screen back to the queue entry that is still holding it.
+ */
+const PENDING_SESSION_ID_PREFIX = "offline_";
+
+export function getPendingSessionId(clientMutationId: string) {
+    return `${PENDING_SESSION_ID_PREFIX}${clientMutationId}`;
+}
+
+export function isPendingSessionId(sessionId: string) {
+    return sessionId.startsWith(PENDING_SESSION_ID_PREFIX);
+}
+
+/** Finished workouts as last seen — the server's, plus any still queued. */
+export function getCompletedWorkoutsCacheKey(userId: string) {
+    return `aura_completed_workouts_${userId}`;
+}
+
+export async function getCachedCompletedWorkouts(userId: string) {
+    const raw = await AsyncStorage.getItem(getCompletedWorkoutsCacheKey(userId));
+    return raw ? JSON.parse(raw) as CompletedWorkoutSession[] : [];
+}
 
 export async function saveWorkoutSplitsCache(userId: string, splits: WorkoutSplit[]) {
     await AsyncStorage.setItem(splitsKey(userId), JSON.stringify(splits));
@@ -154,13 +181,52 @@ export async function markWorkoutCompletionSynced(clientMutationId: string) {
     });
 }
 
+/**
+ * Ask whoever runs the uploads to run them now.
+ *
+ * Reports whether anyone was there to hear it. The worker is mounted with the
+ * app shell rather than by the screens that queue work, so it can be absent —
+ * and a "Sync now" that hands its request to nobody must not look like one that
+ * ran and found nothing.
+ */
 export function requestOfflineWorkoutSync() {
     syncListeners.forEach((listener) => listener());
+    return syncListeners.size > 0;
 }
 
 export function subscribeOfflineWorkoutSync(listener: () => void) {
     syncListeners.add(listener);
     return () => {
         syncListeners.delete(listener);
+    };
+}
+
+/**
+ * Whether an upload run is in progress, shared rather than owned by the worker.
+ *
+ * The run is started from one place and watched from another: asking for a sync
+ * is fire-and-forget, so a screen with a "Sync now" button has no return value
+ * to wait on and nothing to show for the tap. This is what it watches instead.
+ */
+let offlineSyncRunning = false;
+const syncRunListeners = new Set<(isRunning: boolean) => void>();
+
+export function isOfflineSyncRunning() {
+    return offlineSyncRunning;
+}
+
+export function setOfflineSyncRunning(isRunning: boolean) {
+    if (offlineSyncRunning === isRunning) {
+        return;
+    }
+
+    offlineSyncRunning = isRunning;
+    syncRunListeners.forEach((listener) => listener(isRunning));
+}
+
+export function subscribeOfflineSyncRunning(listener: (isRunning: boolean) => void) {
+    syncRunListeners.add(listener);
+    return () => {
+        syncRunListeners.delete(listener);
     };
 }
