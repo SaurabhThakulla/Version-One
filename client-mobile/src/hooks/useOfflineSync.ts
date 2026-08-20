@@ -9,9 +9,11 @@ import {
     FoodDiaryNutrients,
 } from "../api/foodDiary";
 import {
+    createWorkoutSplit,
     finishWorkoutSession,
     startWorkoutSession,
     updateWorkoutSet,
+    TEMPORARY_WORKOUT_DESCRIPTION,
 } from "../api/workout";
 import {
     FoodLogLocalRow,
@@ -37,6 +39,12 @@ type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
 };
 
+const UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const isUuid = (val?: string | null): val is string =>
+    Boolean(val && UUID_PATTERN.test(val));
+
 export type OfflineSyncOutcome = {
     /** Items the server accepted in this run. */
     syncedCount: number;
@@ -56,20 +64,60 @@ type OfflineSyncOptions = {
 };
 
 const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload => {
-    const nutrientsSnapshot = JSON.parse(row.nutrientsSnapshot) as FoodLogSnapshot;
+    let nutrientsSnapshot: FoodLogSnapshot = {
+        macro: {
+            calories: Math.max(0, row.calories),
+            protein: Math.max(0, row.protein),
+            carbs: Math.max(0, row.carbs),
+            fat: Math.max(0, row.fat),
+        },
+        micro: {},
+    };
+
+    try {
+        const parsed = JSON.parse(row.nutrientsSnapshot) as FoodLogSnapshot;
+        if (parsed && typeof parsed === "object") {
+            nutrientsSnapshot = {
+                name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : undefined,
+                macro: {
+                    calories: Math.max(0, Number(parsed.macro?.calories ?? row.calories)),
+                    protein: Math.max(0, Number(parsed.macro?.protein ?? row.protein)),
+                    carbs: Math.max(0, Number(parsed.macro?.carbs ?? row.carbs)),
+                    fat: Math.max(0, Number(parsed.macro?.fat ?? row.fat)),
+                    ...(parsed.macro?.fiber !== undefined ? { fiber: Math.max(0, Number(parsed.macro.fiber)) } : {}),
+                    ...(parsed.macro?.sugar !== undefined ? { sugar: Math.max(0, Number(parsed.macro.sugar)) } : {}),
+                    ...(parsed.macro?.saturatedFat !== undefined ? { saturatedFat: Math.max(0, Number(parsed.macro.saturatedFat)) } : {}),
+                    ...(parsed.macro?.transFat !== undefined ? { transFat: Math.max(0, Number(parsed.macro.transFat)) } : {}),
+                },
+                micro: {
+                    ...(parsed.micro?.cholesterol !== undefined ? { cholesterol: Math.max(0, Number(parsed.micro.cholesterol)) } : {}),
+                    ...(parsed.micro?.sodium !== undefined ? { sodium: Math.max(0, Number(parsed.micro.sodium)) } : {}),
+                    ...(parsed.micro?.potassium !== undefined ? { potassium: Math.max(0, Number(parsed.micro.potassium)) } : {}),
+                    ...(parsed.micro?.calcium !== undefined ? { calcium: Math.max(0, Number(parsed.micro.calcium)) } : {}),
+                    ...(parsed.micro?.iron !== undefined ? { iron: Math.max(0, Number(parsed.micro.iron)) } : {}),
+                    ...(parsed.micro?.vitaminA !== undefined ? { vitaminA: Math.max(0, Number(parsed.micro.vitaminA)) } : {}),
+                    ...(parsed.micro?.vitaminC !== undefined ? { vitaminC: Math.max(0, Number(parsed.micro.vitaminC)) } : {}),
+                    ...(parsed.micro?.vitaminD !== undefined ? { vitaminD: Math.max(0, Number(parsed.micro.vitaminD)) } : {}),
+                    ...(parsed.micro?.vitaminB12 !== undefined ? { vitaminB12: Math.max(0, Number(parsed.micro.vitaminB12)) } : {}),
+                },
+            };
+        }
+    } catch {
+        // Fallback already assigned
+    }
 
     return {
-        ...(row.foodId ? { foodId: row.foodId } : {}),
+        ...(isUuid(row.foodId) ? { foodId: row.foodId } : {}),
         mealType: row.mealType,
         diaryDate: row.diaryDate,
-        quantity: row.quantity,
+        quantity: Math.max(0.01, row.quantity),
         unit: row.unit,
-        ...(row.servingOptionId ? { servingOptionId: row.servingOptionId } : {}),
-        ...(row.calculatedGrams ? { calculatedGrams: row.calculatedGrams } : {}),
-        calories: row.calories,
-        protein: row.protein,
-        carbs: row.carbs,
-        fat: row.fat,
+        ...(isUuid(row.servingOptionId) ? { servingOptionId: row.servingOptionId } : {}),
+        ...(row.calculatedGrams && row.calculatedGrams > 0 ? { calculatedGrams: row.calculatedGrams } : {}),
+        calories: Math.max(0, row.calories),
+        protein: Math.max(0, row.protein),
+        carbs: Math.max(0, row.carbs),
+        fat: Math.max(0, row.fat),
         nutrientsSnapshot,
         clientMutationId: row.clientMutationId,
     };
@@ -128,8 +176,19 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         queryKey: queryKeys.foodDiary.nutritionSummary(log.diaryDate),
                     });
                     syncedCount += 1;
-                } catch (error) {
+                } catch (error: any) {
                     console.warn("Food diary offline sync failed:", error);
+                    const status = error?.response?.status;
+                    // If network error, stop syncing loop to retry when connection restores
+                    if (!error.response || error.code === "ERR_NETWORK" || error.code === "ECONNABORTED") {
+                        break;
+                    }
+                    // If permanent client error (e.g. 400, 404, 422), mark synced/discard so it doesn't block the queue
+                    if (status && status >= 400 && status < 500 && status !== 429) {
+                        console.error(`Discarding invalid food log ${log.clientMutationId} due to client error ${status}:`, error);
+                        await markFoodLogSynced(log.clientMutationId, null);
+                        continue;
+                    }
                     break;
                 }
             }
@@ -142,34 +201,97 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     let sessionId = completion.serverSessionId ?? payload.sessionId;
 
                     if (!sessionId) {
-                        const started = await startWorkoutSession(token, completion.splitId);
-                        sessionId = started.session.id;
-                        await saveWorkoutCompletionSessionId(
-                            completion.clientMutationId,
-                            sessionId
-                        );
+                        if (isUuid(completion.splitId)) {
+                            try {
+                                const started = await startWorkoutSession(token, completion.splitId);
+                                sessionId = started.session.id;
+                                await saveWorkoutCompletionSessionId(
+                                    completion.clientMutationId,
+                                    sessionId
+                                );
+                            } catch (startError) {
+                                console.warn("Failed to start workout session on split, attempting temporary split fallback:", startError);
+                            }
+                        }
+
+                        // If splitId was invalid, deleted, or start failed, fallback to creating a temporary split
+                        if (!sessionId) {
+                            try {
+                                const tempSplit = await createWorkoutSplit(token, {
+                                    title: "Workout",
+                                    description: TEMPORARY_WORKOUT_DESCRIPTION,
+                                });
+                                const tempSplitId = tempSplit.split?.id ?? tempSplit.splitId;
+                                if (tempSplitId) {
+                                    const started = await startWorkoutSession(token, tempSplitId);
+                                    sessionId = started.session.id;
+                                    await saveWorkoutCompletionSessionId(
+                                        completion.clientMutationId,
+                                        sessionId
+                                    );
+                                }
+                            } catch (tempSplitError) {
+                                console.warn("Failed to create temporary split during sync:", tempSplitError);
+                            }
+                        }
                     }
 
-                    for (const setUpdate of payload.setUpdates) {
-                        await updateWorkoutSet(token, setUpdate.id, {
-                            reps: setUpdate.reps,
-                            weight: setUpdate.weight,
-                            distanceKm: setUpdate.distanceKm,
-                            durationMinutes: setUpdate.durationMinutes,
+                    if (!sessionId) {
+                        throw new Error("Could not initialize workout session for sync");
+                    }
+
+                    // Best-effort set updates on the split; failure is non-fatal
+                    for (const setUpdate of (payload.setUpdates ?? [])) {
+                        if (isUuid(setUpdate.id)) {
+                            try {
+                                await updateWorkoutSet(token, setUpdate.id, {
+                                    reps: setUpdate.reps,
+                                    weight: setUpdate.weight,
+                                    distanceKm: setUpdate.distanceKm,
+                                    durationMinutes: setUpdate.durationMinutes,
+                                });
+                            } catch (setError) {
+                                console.warn("Could not update set on split during offline sync (non-fatal):", setError);
+                            }
+                        }
+                    }
+
+                    const validCompletedSetIds = (payload.completedSetIds ?? []).filter(isUuid);
+
+                    try {
+                        const response = await finishWorkoutSession(token, sessionId, {
+                            clientMutationId: completion.clientMutationId,
+                            durationMinutes: payload.durationMinutes,
+                            localDate: payload.localDate,
+                            completedSetIds: validCompletedSetIds,
                         });
+                        await markWorkoutCompletionSynced(completion.clientMutationId);
+                        applyXpRewardToProfileCache(queryClient, response.xpReward);
+                        syncedCount += 1;
+                    } catch (finishErr: any) {
+                        const status = finishErr?.response?.status;
+                        // If already completed or conflict (409) or mutation claimed, treat as synced
+                        if (status === 409) {
+                            console.warn("Workout session already completed/inactive on server, marking as synced:", finishErr);
+                            await markWorkoutCompletionSynced(completion.clientMutationId);
+                            syncedCount += 1;
+                        } else {
+                            throw finishErr;
+                        }
                     }
-
-                    const response = await finishWorkoutSession(token, sessionId, {
-                        clientMutationId: completion.clientMutationId,
-                        durationMinutes: payload.durationMinutes,
-                        localDate: payload.localDate,
-                        completedSetIds: payload.completedSetIds,
-                    });
-                    await markWorkoutCompletionSynced(completion.clientMutationId);
-                    applyXpRewardToProfileCache(queryClient, response.xpReward);
-                    syncedCount += 1;
-                } catch (error) {
+                } catch (error: any) {
                     console.warn("Workout offline sync failed:", error);
+                    const status = error?.response?.status;
+                    // If network error, stop syncing loop
+                    if (!error.response || error.code === "ERR_NETWORK" || error.code === "ECONNABORTED") {
+                        break;
+                    }
+                    // If permanent client error (e.g. 400, 404, 422), mark synced so it doesn't block the queue forever
+                    if (status && status >= 400 && status < 500 && status !== 429) {
+                        console.error(`Discarding invalid workout completion ${completion.clientMutationId} due to client error ${status}:`, error);
+                        await markWorkoutCompletionSynced(completion.clientMutationId);
+                        continue;
+                    }
                     break;
                 }
             }
