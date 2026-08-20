@@ -28,6 +28,7 @@ import {
     getUnsyncedWorkoutCompletions,
     markWorkoutCompletionSynced,
     saveWorkoutCompletionSessionId,
+    setOfflineSyncRunning,
     subscribeOfflineWorkoutSync,
     type OfflineWorkoutCompletionPayload,
 } from "../db/offlineWorkout";
@@ -36,9 +37,22 @@ type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
 };
 
+export type OfflineSyncOutcome = {
+    /** Items the server accepted in this run. */
+    syncedCount: number;
+    /** Items still queued, because an upload failed and the rest wait behind it. */
+    remainingCount: number;
+};
+
 type OfflineSyncOptions = {
     onSyncStart?: (pendingCount: number) => void;
-    onSyncComplete?: (syncedCount: number) => void;
+    /**
+     * How the run ended, reported whether or not it worked. A failed upload
+     * used to report nothing at all, so a screen that had announced "Syncing…"
+     * was left saying it indefinitely, with no way to tell a slow sync from one
+     * that had already given up.
+     */
+    onSyncSettled?: (outcome: OfflineSyncOutcome) => void;
 };
 
 const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload => {
@@ -62,7 +76,7 @@ const parseFoodLogPayload = (row: FoodLogLocalRow): AddFoodDiaryCanonicalPayload
 };
 
 export function useOfflineSync(options: OfflineSyncOptions = {}) {
-    const { onSyncComplete, onSyncStart } = options;
+    const { onSyncSettled, onSyncStart } = options;
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
@@ -77,18 +91,27 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
 
         isSyncingRef.current = true;
         setIsSyncing(true);
+        setOfflineSyncRunning(true);
+
+        // Counted as each upload is accepted rather than assumed from the queue
+        // length: a run that stops halfway did sync everything before the item
+        // it stopped on, and saying so is the difference between "3 synced" and
+        // "1 synced, 2 still waiting".
+        let syncedCount = 0;
+        let pendingCount = 0;
+        let announced = false;
 
         try {
             const foodLogs = await getUnsyncedFoodLogs(userId);
             const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
-            const pendingCount = foodLogs.length + workoutCompletions.length;
+            pendingCount = foodLogs.length + workoutCompletions.length;
 
             if (pendingCount === 0) {
                 return;
             }
 
             onSyncStart?.(pendingCount);
-            let hasSyncFailure = false;
+            announced = true;
 
             for (const log of foodLogs) {
                 try {
@@ -104,9 +127,9 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     void queryClient.invalidateQueries({
                         queryKey: queryKeys.foodDiary.nutritionSummary(log.diaryDate),
                     });
+                    syncedCount += 1;
                 } catch (error) {
                     console.warn("Food diary offline sync failed:", error);
-                    hasSyncFailure = true;
                     break;
                 }
             }
@@ -144,9 +167,9 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     });
                     await markWorkoutCompletionSynced(completion.clientMutationId);
                     applyXpRewardToProfileCache(queryClient, response.xpReward);
+                    syncedCount += 1;
                 } catch (error) {
                     console.warn("Workout offline sync failed:", error);
-                    hasSyncFailure = true;
                     break;
                 }
             }
@@ -156,15 +179,29 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });
-
-            if (!hasSyncFailure) {
-                onSyncComplete?.(pendingCount);
-            }
         } finally {
             isSyncingRef.current = false;
             setIsSyncing(false);
+            setOfflineSyncRunning(false);
+
+            // The list of what is still waiting is read from the device, so no
+            // amount of server invalidation touches it: without this, Settings
+            // went on naming items this run had just uploaded. In `finally`
+            // because a run that stopped halfway still emptied part of the
+            // queue, and the remainder is exactly what should be left standing.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.offlineQueue(userId) });
+
+            // In `finally` so that anything thrown on the way — reading the
+            // queue, the invalidations — still answers the "Syncing…" it opened
+            // with, instead of leaving it standing.
+            if (announced) {
+                onSyncSettled?.({
+                    syncedCount,
+                    remainingCount: Math.max(pendingCount - syncedCount, 0),
+                });
+            }
         }
-    }, [isOnline, onSyncComplete, onSyncStart, queryClient, token, userId]);
+    }, [isOnline, onSyncSettled, onSyncStart, queryClient, token, userId]);
 
     useEffect(() => {
         let isMounted = true;

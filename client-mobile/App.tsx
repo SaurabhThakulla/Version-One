@@ -46,7 +46,7 @@ import {
   type AuraReminderAction,
 } from "./src/services/notifications/auraReminderNotification";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
-import { useOfflineSync } from "./src/hooks/useOfflineSync";
+import { useOfflineSync, type OfflineSyncOutcome } from "./src/hooks/useOfflineSync";
 import { RootStackParamList } from "./src/types/types";
 import { syncAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
@@ -69,12 +69,12 @@ import { getLocalOnboardingPlan } from './src/store/onboardingPlanStore';
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 type OfflineSyncBridgeProps = {
-  onSyncComplete: (syncedCount: number) => void;
+  onSyncSettled: (outcome: OfflineSyncOutcome) => void;
   onSyncStart: (pendingCount: number) => void;
 };
 
-function OfflineSyncBridge({ onSyncComplete, onSyncStart }: OfflineSyncBridgeProps) {
-  useOfflineSync({ onSyncComplete, onSyncStart });
+function OfflineSyncBridge({ onSyncSettled, onSyncStart }: OfflineSyncBridgeProps) {
+  useOfflineSync({ onSyncSettled, onSyncStart });
   return null;
 }
 
@@ -167,11 +167,25 @@ function AppContent() {
     );
   }, []);
 
-  const handleOfflineSyncComplete = useCallback((syncedCount: number) => {
+  const handleOfflineSyncSettled = useCallback(({ syncedCount, remainingCount }: OfflineSyncOutcome) => {
+    if (remainingCount === 0) {
+      setStatusMsg(
+        syncedCount === 1
+          ? "1 offline task synced."
+          : `${syncedCount} offline tasks synced.`
+      );
+      return;
+    }
+
+    // Nothing is lost when an upload fails — it stays queued and goes out on
+    // the next attempt — but saying so is the only way to tell that apart from
+    // a sync that is still running.
     setStatusMsg(
-      syncedCount === 1
-        ? "1 offline task synced."
-        : `${syncedCount} offline tasks synced.`
+      syncedCount > 0
+        ? `${syncedCount} synced, ${remainingCount} still waiting. Will retry.`
+        : remainingCount === 1
+          ? "1 offline task could not sync. Will retry."
+          : `${remainingCount} offline tasks could not sync. Will retry.`
     );
   }, []);
 
@@ -434,7 +448,7 @@ function AppContent() {
         <SubscriptionAccessBridge />
         {serverAuthorized ? (
           <OfflineSyncBridge
-            onSyncComplete={handleOfflineSyncComplete}
+            onSyncSettled={handleOfflineSyncSettled}
             onSyncStart={handleOfflineSyncStart}
           />
         ) : null}
