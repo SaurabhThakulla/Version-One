@@ -41,6 +41,7 @@ import {
     MealScanUsage,
     scanMeal,
 } from "../../api/mealScan";
+import { parseAiServing } from "../../api/textFoodScan";
 import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
@@ -426,12 +427,19 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
         try {
             for (const item of foodItems) {
+                // The scan's own estimate of how much is on the plate ("350 g",
+                // "1 cup"), as a serving the diary can show and rescale. Without
+                // it every scanned item was stored at the server's legacy 100 g
+                // default, so the entry read "100 g" under a name that said 350.
+                const serving = parseAiServing(item.quantity);
                 await addMealMutation.mutateAsync({
-                    name: item.quantity ? `${item.name} (${item.quantity})` : item.name,
+                    name: item.name,
                     calories: round(item.calories),
                     proteinGrams: round(item.protein),
                     carbsGrams: round(item.carbs),
                     fatGrams: round(item.fat),
+                    quantity: serving.quantity,
+                    unit: serving.unit,
                     // Everything else the scan estimated - fiber, sugar and the
                     // micronutrients - travels with the entry too.
                     ...toDiaryNutrients(item),
