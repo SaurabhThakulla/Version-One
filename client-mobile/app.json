@@ -8,13 +8,7 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#050B17",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "scheme": "aurax",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#050B17"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.aurax.fit",
@@ -33,7 +27,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#050B17"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "ACTIVITY_RECOGNITION",
@@ -59,6 +52,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#050B17"
+        }
+      ],
       "expo-secure-store",
       "expo-sqlite",
       "expo-web-browser",

@@ -365,7 +365,10 @@ module.exports = ({ config }) => {
                 ...options,
                 ios: {
                     ...(options.ios ?? {}),
-                    deploymentTarget: '15.1',
+                    // SDK 57's floor. React Native 0.86 will not configure a
+                    // project below this, so it is a hard requirement rather
+                    // than a preference.
+                    deploymentTarget: '16.4',
                 },
             },
         ];
