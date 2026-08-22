@@ -44,6 +44,7 @@ client-mobile/
 | `posts.md` | Community posts, feed scoring, voting, post ownership |
 | `hydration.md` | Water intake, goals, daily hydration row lifecycle |
 | `workouts.md` | Muscles, catalog, splits, sets, sessions, summaries |
+| `offline-workouts.md` | Offline workout execution, local DB, media cache, sync queue |
 | `food-database.md` | Food records, nutrients, serving options |
 | `food-search.md` | Local search, Open Food Facts import, add-selected flow |
 | `barcode.md` | Barcode scanner and packaged-food lookup |

@@ -6,10 +6,16 @@ Workout features cover muscle reference data, exercise catalog, user workout
 splits, planned exercises/sets, active sessions, completed history, muscle
 impact summaries, and profile summaries.
 
+The mobile app runs workouts from a local copy of this data rather than from
+these endpoints directly. How that copy is kept current, and how a workout
+finished with no connection reaches the server, is in
+[`offline-workouts.md`](offline-workouts.md).
+
 ## Route Groups
 
 - `/workouts/muscles`
 - `/workouts/exercises/catalog`
+- `/workouts/exercises/catalog/version`
 - `/workouts/exercises/catalog/:exerciseId/muscle-targets`
 - `/workouts/splits`
 - `/workouts/splits/:splitId/exercises`
