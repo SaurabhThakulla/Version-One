@@ -995,14 +995,39 @@
         },
 
         // -- Workouts - Catalog ----------
+        "/workouts/exercises/catalog/version": {
+            get: {
+                tags: ["Workouts - Catalog"],
+                summary: "Current catalog fingerprint",
+                description:
+                    "Lets the mobile app decide whether its offline copy of the catalog is current without downloading it. `version` changes when any exercise is edited (newest `updated_at`) or when one is added or removed (row count). Compare `itemCount` against the number of rows held locally: holding more than the server reports means something was deleted, which a changed-since fetch cannot reveal, and the client answers that with a full refetch.",
+                responses: {
+                    200: {
+                        description: "Catalog version",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, version: { type: "string" }, itemCount: { type: "integer" }, updatedAt: { type: "string", format: "date-time", nullable: true } } } } },
+                    },
+                },
+            },
+        },
         "/workouts/exercises/catalog": {
             get: {
                 tags: ["Workouts - Catalog"],
                 summary: "List all catalog exercises with muscle targets",
+                description:
+                    "Without `since`, returns the whole catalog. With `since`, returns only exercises edited after that moment, for incremental refresh of the mobile app's offline copy. Editing an exercise's muscle targets touches its `updated_at`, so retargeting is picked up too. Deletions are not expressible either way -- use the returned `itemCount`.",
+                parameters: [
+                    {
+                        name: "since",
+                        in: "query",
+                        required: false,
+                        schema: { type: "string", format: "date-time" },
+                        description: "Return only exercises updated after this timestamp (the `syncedThrough` of a previous response).",
+                    },
+                ],
                 responses: {
                     200: {
                         description: "Exercise catalog",
-                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercises: { type: "array", items: { $ref: "#/components/schemas/CatalogExercise" } } } } } },
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercises: { type: "array", items: { $ref: "#/components/schemas/CatalogExercise" } }, version: { type: "string" }, itemCount: { type: "integer" }, incremental: { type: "boolean" }, syncedThrough: { type: "string", format: "date-time", nullable: true } } } } },
                     },
                 },
             },
@@ -1433,6 +1458,8 @@
             post: {
                 tags: ["Workouts - Sessions"],
                 summary: "Start a new workout session",
+                description:
+                    "`startedAt` is for a workout that was finished offline and is only reaching the server now: the activity date, streak and daily summary are all derived from the session's start, so without it an offline workout is filed on the day it happened to sync. It is clamped server-side -- never later than now, never more than 14 days back -- so a wrong or manipulated device clock cannot backfill rewards. `clientMutationId` makes the call safe to repeat: a retry after a crash between starting and finishing returns the session already opened (200, `replayed: true`) instead of creating a second one.",
                 requestBody: {
                     required: true,
                     content: {
@@ -1443,12 +1470,17 @@
                                 properties: {
                                     splitId: { type: "string", format: "uuid" },
                                     notes: { type: "string" },
+                                    startedAt: { type: "string", format: "date-time", description: "When the workout actually began. Clamped to now and to 14 days back." },
+                                    clientMutationId: { type: "string", minLength: 1, maxLength: 200, description: "Idempotency key; a repeat returns the session already started." },
                                 },
                             },
                         },
                     },
                 },
-                responses: { 201: { description: "Session started", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" } } } } } } },
+                responses: {
+                    201: { description: "Session started", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" }, replayed: { type: "boolean" } } } } } },
+                    200: { description: "Session had already been started by this clientMutationId", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" }, replayed: { type: "boolean" } } } } } },
+                },
             },
         },
         "/workouts/sessions/{sessionId}": {
@@ -1498,6 +1530,8 @@
             post: {
                 tags: ["Workouts - Sessions"],
                 summary: "Finish a session - saves sets, computes muscle impacts and daily summaries",
+                description:
+                    "`clientMutationId` makes this safe to replay: an upload that already succeeded returns the stored session (200, `replayed: true`) rather than recording the workout twice. Send `exercises` for a workout finished offline -- it is what the user actually performed, and it is preferred over `completedSetIds`, which asks the server to read the reps back off the plan and so describes the wrong workout if the split was edited while the upload waited. A `workoutExerciseId` or `exerciseCatalogId` that no longer resolves is unlinked rather than rejected, so a plan changed in the meantime cannot discard the session.",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
