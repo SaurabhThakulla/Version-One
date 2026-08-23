@@ -589,6 +589,13 @@
       "when": 1788185973305,
       "tag": "0083_activity_start_charges",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1788186973305,
+      "tag": "0084_exercise_catalog_updated_at_idx",
+      "breakpoints": true
     }
   ]
 }

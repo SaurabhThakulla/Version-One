@@ -60,6 +60,9 @@ export const exerciseCatalog = pgTable( "exercise_catalog",{
     (table) => [
         uniqueIndex("exercise_catalog_slug_unique").on(table.slug),
         index("exercise_catalog_name_idx").on(table.name),
+        // Serves the mobile app's incremental catalog sync, which asks for
+        // everything edited since the version it already holds.
+        index("exercise_catalog_updated_at_idx").on(table.updatedAt),
     ]
 );
 
