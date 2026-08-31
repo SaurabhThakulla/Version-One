@@ -43,6 +43,8 @@ import {
 } from "../../api/mealScan";
 import { parseAiServing } from "../../api/textFoodScan";
 import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
@@ -266,6 +268,14 @@ export default function MealScanScreen({ navigation, route }: Props) {
     // action off screen.
     const [isNutrientBreakdownOpen, setNutrientBreakdownOpen] = useState(false);
     const [addError, setAddError] = useState<string | null>(null);
+    // Running out of scans offers a coin unlock rather than a dead end.
+    const usageUnlock = useUsageUnlock("meal_scan");
+    const lastScanRef = useRef<{
+        base64: string;
+        mimeType: string;
+        imageUri: string;
+        userHint?: string;
+    } | null>(null);
 
     // Retaking a photo keeps the chosen meal: it was answered before the camera
     // ever opened, and asking again on every retry would be a dead end.
@@ -298,6 +308,10 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setIsWorking(true);
             setErrorMessage(null);
 
+            // Held so the coin unlock can retry this exact scan, hint and all,
+            // instead of making the user take the photo again.
+            lastScanRef.current = { base64, mimeType, imageUri, ...(userHint ? { userHint } : {}) };
+
             try {
                 const trimmedHint = userHint?.trim() ?? "";
                 const response = await scanMeal(token, {
@@ -309,15 +323,35 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 setResult(response.data.result);
                 setUsage(response.data.usage);
             } catch (error) {
-                setErrorMessage(getErrorMessage(error));
+                // The daily cap is not a failure to report -- it is an offer to
+                // spend coins for one more scan.
+                if (!(await usageUnlock.handleLimitError(error))) {
+                    setErrorMessage(getErrorMessage(error));
+                }
             } finally {
                 lockRef.current = false;
                 setIsWorking(false);
                 setScanningImageUri(null);
             }
         },
-        [token]
+        [token, usageUnlock]
     );
+
+    const handleUnlockScan = useCallback(async () => {
+        if (!(await usageUnlock.unlock())) {
+            return;
+        }
+
+        const pending = lastScanRef.current;
+        if (pending) {
+            await runScan(
+                pending.base64,
+                pending.mimeType,
+                pending.imageUri,
+                pending.userHint
+            );
+        }
+    }, [runScan, usageUnlock]);
 
     const holdPreparedImageForHint = useCallback((base64: string, mimeType: string, uri: string) => {
         setAiHint("");
@@ -1074,6 +1108,17 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     </>
                 )}
             </SequencedBottomSheetModal>
+
+            <UnlockWithCoinsSheet
+                visible={usageUnlock.isSheetVisible}
+                feature="meal_scan"
+                credits={usageUnlock.credits}
+                coinBalance={usageUnlock.coinBalance}
+                isPurchasing={usageUnlock.isPurchasing}
+                error={usageUnlock.error}
+                onClose={usageUnlock.closeSheet}
+                onUnlock={() => void handleUnlockScan()}
+            />
         </SafeAreaView>
     );
 }

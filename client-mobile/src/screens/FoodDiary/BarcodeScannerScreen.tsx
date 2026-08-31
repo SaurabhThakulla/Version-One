@@ -38,6 +38,8 @@ import {
     getFoodDiaryFoodByBarcode,
 } from "../../api/foodDiary";
 import { useAddSelectedFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
@@ -134,6 +136,9 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const [isMealPickerOpen, setMealPickerOpen] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
     const [addError, setAddError] = useState<string | null>(null);
+    // Running out of barcode lookups offers a coin unlock rather than a dead end.
+    const usageUnlock = useUsageUnlock("barcode_scan");
+    const lastBarcodeRef = useRef<string | null>(null);
 
     // Scanning again keeps the chosen meal: it was answered before the camera
     // ever opened, and asking again on every retry would be a dead end.
@@ -231,6 +236,15 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     result = { kind: "notFound", barcode };
                 } else {
                     setIsLooking(false);
+
+                    // The daily cap offers a coin unlock instead of an error.
+                    // The barcode is kept so the unlock can look it up rather
+                    // than asking the user to line the product up again.
+                    if (await usageUnlock.handleLimitError(error)) {
+                        lastBarcodeRef.current = barcode;
+                        return;
+                    }
+
                     setErrorMessage(getErrorMessage(error));
                     return;
                 }
@@ -242,8 +256,24 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
             setIsLooking(false);
             setPendingResult(result);
         },
-        [token]
+        [token, usageUnlock]
     );
+
+    const handleUnlockScan = useCallback(async () => {
+        if (!(await usageUnlock.unlock())) {
+            return;
+        }
+
+        const barcode = lastBarcodeRef.current;
+        if (!barcode) {
+            return;
+        }
+
+        // handleBarcodeScanned refuses while the lock is held, and the failed
+        // lookup left it held so the camera would stop re-firing.
+        lockRef.current = false;
+        await handleBarcodeScanned({ data: barcode } as BarcodeScanningResult);
+    }, [handleBarcodeScanned, usageUnlock]);
 
     const renderHeader = (title: string) => (
         <View style={styles.header}>
@@ -633,6 +663,21 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 </Text>
             </View>
 
+            <UnlockWithCoinsSheet
+                visible={usageUnlock.isSheetVisible}
+                feature="barcode_scan"
+                credits={usageUnlock.credits}
+                coinBalance={usageUnlock.coinBalance}
+                isPurchasing={usageUnlock.isPurchasing}
+                error={usageUnlock.error}
+                onClose={() => {
+                    // Closing without buying leaves the camera able to fire
+                    // again, so a second attempt does not need a screen reset.
+                    lockRef.current = false;
+                    usageUnlock.closeSheet();
+                }}
+                onUnlock={() => void handleUnlockScan()}
+            />
         </SafeAreaView>
     );
 }

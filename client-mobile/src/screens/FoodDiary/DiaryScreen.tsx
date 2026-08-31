@@ -69,6 +69,8 @@ import {
     useUpdateFoodDiaryMealMutation,
 } from "../../hooks/mutations/useFoodDiaryMutation";
 import { parseAiServing, scanFoodText, getTextFoodScanUsage, type TextFoodScanUsage } from "../../api/textFoodScan";
+import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
 import { getResetLabel, getUsageResetLabel } from "../../utils/usageReset";
 import { toDiaryNutrients } from "../../utils/scanNutrients";
 import {
@@ -357,6 +359,11 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const [foodDescription, setFoodDescription] = useState("");
     const [isSubmittingDescription, setIsSubmittingDescription] = useState(false);
     const [descriptionScanUsage, setDescriptionScanUsage] = useState<TextFoodScanUsage | null>(null);
+    // Running out of text scans offers a coin unlock rather than a dead end.
+    const textScanUnlock = useUsageUnlock("text_scan");
+    // The submission the unlock should retry, held because the sheet closes the
+    // composer's own context behind it.
+    const pendingDescriptionRef = useRef<{ description: string; mealType: MealType } | null>(null);
     const [placeholderIndex, setPlaceholderIndex] = useState(0);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [scrollViewHeight, setScrollViewHeight] = useState(0);
@@ -366,7 +373,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
         Partial<Record<MealType, { y: number; height: number }>>
     >({});
     const composerInputRefs = useRef<Partial<Record<MealType, TextInput | null>>>({});
-    const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    // `NodeJS.Timeout` is not in scope here: the client does not include node
+    // types, so the global NodeJS namespace React Native declares has no
+    // Timeout member. This is the same handle, named from the function itself.
+    const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(() =>
         parseDateKey(getLocalDateKey())
     );
@@ -647,7 +657,13 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     // Sends the typed description to the AI text-scan endpoint, then logs each
     // estimated item into the composing meal. AI estimates are logged as manual
     // entries (no food_id) - the same path the "add food manually" flow uses.
-    const handleSubmitDescription = async (mealType: MealType) => {
+    const handleSubmitDescription = async (
+        mealType: MealType,
+        // Set by the retry after a coin unlock: the usage snapshot below is
+        // still the pre-unlock one at that point (React has not re-rendered),
+        // so honouring it would bounce straight back to the sheet.
+        options?: { ignoreLocalUsage?: boolean }
+    ) => {
         const description = foodDescription.trim();
         if (!description || !token || isSubmittingDescription) {
             return;
@@ -657,8 +673,16 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
         Keyboard.dismiss();
         composerInputRefs.current[mealType]?.blur();
 
-        if (descriptionScanUsage && descriptionScanUsage.remaining <= 0) {
-            setToastMsg(`No scans left today - ${getResetLabel(descriptionScanUsage.resetAt)}`);
+        pendingDescriptionRef.current = { description, mealType };
+
+        // Out of free scans: offer to spend coins for one more rather than
+        // simply refusing until midnight.
+        if (
+            !options?.ignoreLocalUsage &&
+            descriptionScanUsage &&
+            descriptionScanUsage.remaining <= 0
+        ) {
+            textScanUnlock.openSheet();
             return;
         }
 
@@ -701,10 +725,36 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
             setToastMsg(items.length === 1 ? "Added 1 item." : `Added ${items.length} items.`);
             closeDescribeFood();
         } catch (error) {
-            setToastMsg(getDescriptionScanErrorMessage(error));
+            // The daily cap opens the coin sheet; anything else is a real error.
+            if (!(await textScanUnlock.handleLimitError(error))) {
+                setToastMsg(getDescriptionScanErrorMessage(error));
+            }
         } finally {
             setIsSubmittingDescription(false);
             Keyboard.dismiss();
+        }
+    };
+
+    const handleUnlockDescriptionScan = async () => {
+        if (!(await textScanUnlock.unlock())) {
+            return;
+        }
+
+        // The unlock raised today's limit, so the local usage snapshot that
+        // blocked the submit above is now stale.
+        setDescriptionScanUsage((current) =>
+            current
+                ? {
+                    ...current,
+                    limit: current.limit + 1,
+                    remaining: current.remaining + 1,
+                }
+                : current
+        );
+
+        const pending = pendingDescriptionRef.current;
+        if (pending) {
+            await handleSubmitDescription(pending.mealType, { ignoreLocalUsage: true });
         }
     };
 
@@ -1340,15 +1390,11 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             activeOpacity={0.82}
                                             style={[
                                                 styles.composerSendBtn,
-                                                (!foodDescription.trim()
-                                                    || isSubmittingDescription
-                                                    || descriptionScanUsage?.remaining === 0)
+                                                (!foodDescription.trim() || isSubmittingDescription)
                                                     && styles.composerSendBtnDisabled,
                                             ]}
                                             disabled={
-                                                !foodDescription.trim()
-                                                || isSubmittingDescription
-                                                || descriptionScanUsage?.remaining === 0
+                                                !foodDescription.trim() || isSubmittingDescription
                                             }
                                             onPress={() => void handleSubmitDescription(section.type)}
                                         >
@@ -1436,7 +1482,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         <Text style={styles.composerUsageHint}>
                                             {descriptionScanUsage.remaining > 0
                                                 ? getUsageResetLabel(descriptionScanUsage, "description")
-                                                : `No entry left today - use Scan meal, Scan barcode or Manual above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
+                                                : `No entry left today - send to unlock one more with coins, use Scan meal, Scan barcode or Manual above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
                                         </Text>
                                     ) : null}
                                 </Animated.View>
@@ -2119,6 +2165,17 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                     </View>
                 </View>
             </Modal>
+
+            <UnlockWithCoinsSheet
+                visible={textScanUnlock.isSheetVisible}
+                feature="text_scan"
+                credits={textScanUnlock.credits}
+                coinBalance={textScanUnlock.coinBalance}
+                isPurchasing={textScanUnlock.isPurchasing}
+                error={textScanUnlock.error}
+                onClose={textScanUnlock.closeSheet}
+                onUnlock={() => void handleUnlockDescriptionScan()}
+            />
         </SafeAreaView>
     );
 };
