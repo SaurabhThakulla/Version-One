@@ -19,6 +19,7 @@
         { name: "Workouts - Splits", description: "User workout splits, exercises and planned sets" },
         { name: "Workouts - Sessions", description: "Active and completed workout sessions" },
         { name: "Workouts - Summaries", description: "Aggregate workout stats" },
+        { name: "Activities", description: "GPS runs and rides: upload, history, splits and personal bests" },
         { name: "Food", description: "Food database management" },
         { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
         { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
@@ -42,6 +43,15 @@
                 properties: {
                     success: { type: "boolean", example: true },
                     message: { type: "string" },
+                },
+            },
+            ActivityCoordinate: {
+                type: "object",
+                nullable: true,
+                required: ["latitude", "longitude"],
+                properties: {
+                    latitude: { type: "number", minimum: -90, maximum: 90 },
+                    longitude: { type: "number", minimum: -180, maximum: 180 },
                 },
             },
             ErrorResponse: {
@@ -1277,6 +1287,148 @@
                 responses: { 200: { description: "Completed session history" } },
             },
         },
+        "/activities": {
+            get: {
+                tags: ["Activities"],
+                summary: "List completed runs and rides, newest first",
+                parameters: [
+                    {
+                        name: "type",
+                        in: "query",
+                        schema: { type: "string", enum: ["run", "ride"] },
+                    },
+                    {
+                        name: "limit",
+                        in: "query",
+                        schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+                    },
+                    {
+                        name: "offset",
+                        in: "query",
+                        schema: { type: "integer", minimum: 0, default: 0 },
+                    },
+                ],
+                responses: { 200: { description: "Activity history with per-kilometre splits" } },
+            },
+            post: {
+                tags: ["Activities"],
+                summary: "Upload a finished run or ride",
+                description:
+                    "Called once when the user finishes. `clientMutationId` is unique per user: a retried upload returns the activity that was already stored (200 with `replayed: true`) instead of creating a duplicate. Average speed and pace are recomputed on the server from `distanceMeters` and `movingSeconds`.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: [
+                                    "clientMutationId",
+                                    "type",
+                                    "startedAt",
+                                    "endedAt",
+                                    "elapsedSeconds",
+                                    "movingSeconds",
+                                    "distanceMeters",
+                                ],
+                                properties: {
+                                    clientMutationId: { type: "string", minLength: 8, maxLength: 120 },
+                                    type: { type: "string", enum: ["run", "ride"] },
+                                    title: { type: "string", maxLength: 80 },
+                                    startedAt: { type: "string", format: "date-time" },
+                                    endedAt: { type: "string", format: "date-time" },
+                                    elapsedSeconds: { type: "integer", minimum: 0 },
+                                    movingSeconds: { type: "integer", minimum: 0 },
+                                    distanceMeters: { type: "number", minimum: 0 },
+                                    calories: { type: "number", minimum: 0 },
+                                    maxSpeed: { type: "number", minimum: 0, description: "Metres per second" },
+                                    elevationGainMeters: { type: "number", nullable: true },
+                                    elevationLossMeters: { type: "number", nullable: true },
+                                    startCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
+                                    endCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
+                                    routePolyline: {
+                                        type: "string",
+                                        description: "Encoded polyline (Google algorithm, precision 5) of the simplified route",
+                                    },
+                                    routePointCount: { type: "integer", minimum: 0 },
+                                    sampleCount: { type: "integer", minimum: 0 },
+                                    bounds: {
+                                        type: "object",
+                                        nullable: true,
+                                        properties: {
+                                            minLatitude: { type: "number" },
+                                            minLongitude: { type: "number" },
+                                            maxLatitude: { type: "number" },
+                                            maxLongitude: { type: "number" },
+                                        },
+                                    },
+                                    splits: {
+                                        type: "array",
+                                        maxItems: 500,
+                                        items: {
+                                            type: "object",
+                                            required: ["splitIndex", "distanceMeters", "movingSeconds"],
+                                            properties: {
+                                                splitIndex: { type: "integer", minimum: 1 },
+                                                distanceMeters: { type: "number", minimum: 0 },
+                                                movingSeconds: { type: "integer", minimum: 0 },
+                                                elevationGainMeters: { type: "number", nullable: true },
+                                            },
+                                        },
+                                    },
+                                    metadata: { type: "object", additionalProperties: true, nullable: true },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Activity saved, with any achievements it earned" },
+                    200: { description: "Upload replayed; the stored activity is returned" },
+                    400: { description: "Invalid or implausible activity payload" },
+                },
+            },
+        },
+        "/activities/summary": {
+            get: {
+                tags: ["Activities"],
+                summary: "Lifetime totals and personal bests per activity type",
+                responses: { 200: { description: "Run and ride summaries" } },
+            },
+        },
+        "/activities/{activityId}": {
+            get: {
+                tags: ["Activities"],
+                summary: "Fetch one activity with its route and splits",
+                parameters: [
+                    {
+                        name: "activityId",
+                        in: "path",
+                        required: true,
+                        schema: { type: "string", format: "uuid" },
+                    },
+                ],
+                responses: {
+                    200: { description: "Activity detail" },
+                    404: { description: "Activity not found" },
+                },
+            },
+            delete: {
+                tags: ["Activities"],
+                summary: "Delete an activity and its splits",
+                parameters: [
+                    {
+                        name: "activityId",
+                        in: "path",
+                        required: true,
+                        schema: { type: "string", format: "uuid" },
+                    },
+                ],
+                responses: {
+                    200: { description: "Activity deleted" },
+                    404: { description: "Activity not found" },
+                },
+            },
+        },
         "/workouts/sessions/start": {
             post: {
                 tags: ["Workouts - Sessions"],
@@ -1782,6 +1934,7 @@
                 responses: {
                     200: { description: "Food found" },
                     404: { description: "Not found - client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                    429: { description: "Daily barcode limit reached - client can offer a coin unlock. Distinguished from a rate-limit 429 by the presence of resetAt.", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, limit: { type: "integer" }, resetAt: { type: "string", format: "date-time" }, feature: { type: "string" }, coinPrice: { type: "integer" } } } } } },
                 },
             },
         },
@@ -1861,6 +2014,30 @@
                 responses: {
                     200: { description: "Meal scan history" },
                     403: { description: "Premium or admin role required" },
+                },
+            },
+        },
+        "/food/usage-credits": {
+            get: {
+                tags: ["Usage Credits"],
+                summary: "Today's allowance for every daily-capped food-logging feature",
+                description: "Returns the coin balance plus, per feature (meal_scan, text_scan, barcode_scan), how many uses have been spent, the limit including anything bought with coins, what one more use costs, and whether the user can afford it.",
+                responses: { 200: { description: "Usage credits" } },
+            },
+        },
+        "/food/usage-credits/unlock": {
+            post: {
+                tags: ["Usage Credits"],
+                summary: "Buy one more use of a capped feature with coins",
+                description: "Debits the wallet and raises today's limit for that feature by one. 10 coins for meal_scan, 5 for text_scan and barcode_scan. The idempotency key makes a retried request return the original purchase rather than buying a second unlock.",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["feature", "idempotencyKey"], properties: { feature: { type: "string", enum: ["meal_scan", "text_scan", "barcode_scan"] }, idempotencyKey: { type: "string", minLength: 8, maxLength: 128 } } } } },
+                },
+                responses: {
+                    200: { description: "Unlock purchased, with refreshed usage credits" },
+                    400: { description: "Unknown feature" },
+                    409: { description: "Not enough coins, or the idempotency key was used for another action" },
                 },
             },
         },

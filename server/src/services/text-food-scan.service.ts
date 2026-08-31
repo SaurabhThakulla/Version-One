@@ -3,6 +3,7 @@ import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { aiTextScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
+import { countUnlocks } from "./usage-credits.service.js";
 import {
     extractJson,
     parsedResultSchema,
@@ -69,7 +70,7 @@ const getConfiguredPositiveInt = (value: string | undefined, fallback: number) =
     return Number.isInteger(configured) && configured > 0 ? configured : fallback;
 };
 
-const getDailyLimit = (role: UserRole) =>
+export const getTextScanBaseLimit = (role: UserRole) =>
     role === "freemium"
         ? getConfiguredPositiveInt(
             process.env.FOOD_TEXT_SCAN_FREEMIUM_DAILY_LIMIT,
@@ -160,8 +161,12 @@ export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsag
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-    const limit = getDailyLimit(user?.role ?? "freemium");
     const window = getUsageWindow();
+    const dayKey = window.start.toISOString().slice(0, 10);
+    // Extra uses bought with coins are part of today's allowance.
+    const limit =
+        getTextScanBaseLimit(user?.role ?? "freemium") +
+        (await countUnlocks(db, userId, "text_scan", dayKey));
     const [row] = await db
         .select({ value: count() })
         .from(aiTextScans)
@@ -198,7 +203,11 @@ export const scanFoodDescription = async (
             .from(users)
             .where(eq(users.id, userId))
             .limit(1);
-        const limit = getDailyLimit(user?.role ?? "freemium");
+        // Counted inside the same transaction as the usage below, so two
+        // concurrent requests cannot both spend the same single unlock.
+        const limit =
+            getTextScanBaseLimit(user?.role ?? "freemium") +
+            (await countUnlocks(tx, userId, "text_scan", dayKey));
 
         const [row] = await tx
             .select({ value: count() })

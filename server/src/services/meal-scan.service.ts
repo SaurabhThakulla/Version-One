@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
 import { logWarning } from "../utils/logger.js";
+import { countUnlocks } from "./usage-credits.service.js";
 
 // Meal scanning is capped per UTC calendar day, flat for every role -- no
 // ad-earning involved (that was removed when Starter became the free tier
@@ -305,25 +306,31 @@ type ScanAllowance = {
     canEarnWithAd: boolean;
 };
 
-const resolveScanAllowance = async (
-    _executor: typeof db,
-    _userId: string,
-    role: UserRole,
-    _dayKey: string
-): Promise<ScanAllowance> => {
+export const getMealScanBaseLimit = (role: UserRole) =>
     // Starter (freemium) is a flat 1/day now, same shape as the text food scan
     // limit, not an ad-earned allowance -- Starter is the free tier every
     // account gets automatically (see PAYWALL_ENABLED), and its limits are
     // meant to be predictable rather than something to unlock. Premium/admin
     // keep the larger flat daily allowance.
-    const limit = getConfiguredPositiveInt(
+    getConfiguredPositiveInt(
         role !== "freemium"
             ? process.env.MEAL_SCAN_DAILY_LIMIT
             : process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
         role !== "freemium" ? DEFAULT_DAILY_SCAN_LIMIT : DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT
     );
 
-    return { limit, canEarnWithAd: false };
+const resolveScanAllowance = async (
+    executor: typeof db,
+    userId: string,
+    role: UserRole,
+    dayKey: string
+): Promise<ScanAllowance> => {
+    // Extra uses bought with coins raise the day's limit rather than being
+    // marked consumed: a failed scan does not count towards `used`, so an
+    // unlock bought for a scan that then failed stays spendable today.
+    const unlocks = await countUnlocks(executor, userId, "meal_scan", dayKey);
+
+    return { limit: getMealScanBaseLimit(role) + unlocks, canEarnWithAd: false };
 };
 
 const getAiTimeout = () => {

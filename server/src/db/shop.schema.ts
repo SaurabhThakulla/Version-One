@@ -24,6 +24,9 @@ export const coinTransactionType = pgEnum("coin_transaction_type", [
     "coin_purchase",
     "refund",
     "admin_adjustment",
+    // Buying one extra use of a daily-capped feature once the day's free
+    // allowance is spent. See usage-credits.service.ts.
+    "scan_unlock",
 ]);
 
 export const membershipOrderStatus = pgEnum("membership_order_status", [
