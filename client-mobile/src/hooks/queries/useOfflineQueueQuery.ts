@@ -7,13 +7,15 @@ import {
     getUnsyncedWorkoutCompletions,
     type OfflineWorkoutCompletionPayload,
 } from "../../db/offlineWorkout";
+import { getPendingActivities } from "../../db/offlineActivity";
+import { formatDistanceKm } from "../../services/activity/activityMath";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "./queryKeys";
 
 /** One thing the device has saved that the server has not accepted yet. */
 export type PendingSyncItem = {
     id: string;
-    kind: "workout" | "meal";
+    kind: "workout" | "meal" | "activity";
     title: string;
     detail: string;
 };
@@ -53,12 +55,17 @@ function readCompletionPayload(payloadJson: string) {
 }
 
 async function buildPendingSyncItems(userId: string): Promise<PendingSyncItem[]> {
-    const [workoutCompletions, foodLogs] = await Promise.all([
+    const [workoutCompletions, foodLogs, activities] = await Promise.all([
         getUnsyncedWorkoutCompletions(userId),
         getUnsyncedFoodLogs(userId),
+        getPendingActivities(userId),
     ]);
 
-    if (workoutCompletions.length === 0 && foodLogs.length === 0) {
+    if (
+        workoutCompletions.length === 0 &&
+        foodLogs.length === 0 &&
+        activities.length === 0
+    ) {
         return [];
     }
 
@@ -94,9 +101,20 @@ async function buildPendingSyncItems(userId: string): Promise<PendingSyncItem[]>
         detail: [formatMealType(log.mealType), formatDay(log.diaryDate)].join(" • "),
     }));
 
-    // Grouped by kind, oldest first within each — both queues are read in that
-    // order, and a workout is the bigger thing to have gone missing.
-    return [...workoutItems, ...mealItems];
+    const activityItems = activities.map((activity): PendingSyncItem => ({
+        id: activity.id,
+        kind: "activity",
+        title: activity.type === "run" ? "Run" : "Ride",
+        detail: [
+            `${formatDistanceKm(activity.distanceMeters)} km`,
+            formatDay(activity.startedAt),
+        ].join(" • "),
+    }));
+
+    // Grouped by kind, oldest first within each — the queues are read in that
+    // order, and a workout or a recorded route is the bigger thing to have gone
+    // missing than a single meal.
+    return [...workoutItems, ...activityItems, ...mealItems];
 }
 
 export function useOfflineQueueQuery(enabled = true) {

@@ -1,7 +1,12 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    // Lets a module that is exercised by the `.mjs` unit tests import its
+    // dependencies with an explicit `.ts` extension, which Node's ESM resolver
+    // requires. Safe here because Metro does the transpiling and tsc only ever
+    // typechecks.
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",

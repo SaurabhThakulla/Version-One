@@ -295,8 +295,8 @@ export default function MainShell() {
         handleTabPress("Shop");
     }, [handleTabPress]);
 
-    const handleOpenSteps = useCallback(() => {
-        navigation.navigate("StepCounterScreen");
+    const handleOpenActivity = useCallback(() => {
+        navigation.navigate("ActivityScreen");
     }, [navigation]);
 
     const handleOpenBarcodeScan = useCallback(() => {
@@ -366,7 +366,7 @@ export default function MainShell() {
                 onClose={() => setQuickActionsVisible(false)}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenSteps={handleOpenSteps}
+                onOpenActivity={handleOpenActivity}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}

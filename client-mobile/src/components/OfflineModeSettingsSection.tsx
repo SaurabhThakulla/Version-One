@@ -104,7 +104,13 @@ export default function OfflineModeSettingsSection() {
                 <View key={`${item.kind}-${item.id}`} style={styles.settingsAction}>
                     <View style={styles.settingsActionIcon}>
                         <Ionicons
-                            name={item.kind === "workout" ? "barbell-outline" : "restaurant-outline"}
+                            name={
+                                item.kind === "workout"
+                                    ? "barbell-outline"
+                                    : item.kind === "activity"
+                                        ? "map-outline"
+                                        : "restaurant-outline"
+                            }
                             size={20}
                             color={colors.textSecondary}
                         />

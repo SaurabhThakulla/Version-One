@@ -34,6 +34,11 @@ import {
     subscribeOfflineWorkoutSync,
     type OfflineWorkoutCompletionPayload,
 } from "../db/offlineWorkout";
+import { createActivity, type CreateActivityPayload } from "../api/activity";
+import {
+    getUnsyncedActivityUploads,
+    markActivityUploadSynced,
+} from "../db/offlineActivity";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -152,7 +157,9 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
         try {
             const foodLogs = await getUnsyncedFoodLogs(userId);
             const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
-            pendingCount = foodLogs.length + workoutCompletions.length;
+            const activityUploads = await getUnsyncedActivityUploads(userId);
+            pendingCount =
+                foodLogs.length + workoutCompletions.length + activityUploads.length;
 
             if (pendingCount === 0) {
                 return;
@@ -296,8 +303,49 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                 }
             }
 
+            for (const upload of activityUploads) {
+                try {
+                    const payload = JSON.parse(
+                        upload.payloadJson
+                    ) as CreateActivityPayload;
+                    const response = await createActivity(token, payload);
+                    // A replayed upload answers 200 with the activity already
+                    // stored, so both outcomes mean the same thing here: it is
+                    // on the server and can leave the queue.
+                    await markActivityUploadSynced(
+                        upload.clientMutationId,
+                        response.activity?.id ?? null
+                    );
+                    syncedCount += 1;
+                } catch (error: any) {
+                    console.warn("Activity offline sync failed:", error);
+                    const status = error?.response?.status;
+
+                    if (
+                        !error.response ||
+                        error.code === "ERR_NETWORK" ||
+                        error.code === "ECONNABORTED"
+                    ) {
+                        break;
+                    }
+
+                    // A rejected payload will be rejected identically forever.
+                    // Retrying it would block every activity queued behind it.
+                    if (status && status >= 400 && status < 500 && status !== 429) {
+                        console.error(
+                            `Discarding invalid activity upload ${upload.clientMutationId} due to client error ${status}:`,
+                            error
+                        );
+                        await markActivityUploadSynced(upload.clientMutationId, null);
+                        continue;
+                    }
+                    break;
+                }
+            }
+
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.activities.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });
