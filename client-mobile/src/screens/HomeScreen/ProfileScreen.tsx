@@ -94,6 +94,13 @@ import {
 
 export type { ProfileMetric };
 import type { FollowKind } from "../../api/follows";
+import ShareSheet from "../../components/share/ShareSheet";
+import {
+    buildDietSharePayload,
+    buildExerciseSharePayload,
+} from "../../components/share/sharePayloads";
+import type { SharePayload } from "../../components/share/shareTypes";
+import { calculateStreakStatus } from "../../utils/workoutStats";
 
 
 type DetailTimeframe = "Last week" | "Last month" | "Last 3 months" | "Last year" | "Lifetime";
@@ -114,6 +121,12 @@ type DetailChartCardProps = {
     onUpgradePress?: () => void;
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     hideDetailsButton?: boolean;
+    /**
+     * Opens the share sheet for this card. Omitted when there is nothing to
+     * share yet, which is why the button is conditional rather than disabled --
+     * a share button that does nothing is worse than no share button.
+     */
+    onSharePress?: () => void;
 };
 
 type ProfileScreenProps = {
@@ -912,6 +925,7 @@ export function DetailChartCard({
     onUpgradePress,
     showOnlyExpandedMetricsWhenExpanded = false,
     hideDetailsButton = false,
+    onSharePress,
 }: DetailChartCardProps) {
     const insets = useSafeAreaInsets();
     const [availableWidth, setAvailableWidth] = useState(0);
@@ -1047,6 +1061,22 @@ export function DetailChartCard({
                     <View style={[styles.detailBadge, { borderColor: tint }]}>
                         <Text style={[styles.detailBadgeText, { color: tint }]}>Live</Text>
                     </View>
+                    {onSharePress ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`Share ${title}`}
+                            accessibilityHint="Opens share options so you can choose what to include."
+                            activeOpacity={0.82}
+                            style={styles.collapseCardButton}
+                            onPress={onSharePress}
+                        >
+                            <Ionicons
+                                name="share-social-outline"
+                                size={16}
+                                color={colors.text}
+                            />
+                        </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityState={{ expanded: !isCardCollapsed }}
@@ -1807,6 +1837,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
     const [isAuraTimeframePickerOpen, setIsAuraTimeframePickerOpen] = useState(false);
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
+    const [activeSharePayload, setActiveSharePayload] = useState<SharePayload | null>(null);
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
@@ -2069,6 +2100,37 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
+    // Sharing is opt-in twice over: the card's share button opens the sheet, and
+    // the sheet only puts on the card what the user ticks. Nothing here is sent
+    // anywhere until they choose a target in the OS share sheet.
+    const dietSharePayload = buildDietSharePayload({
+        summary: nutritionSummaryQuery.data,
+        meals: foodDiaryQuery.data?.meals ?? [],
+        dateKey: todayDate,
+    });
+
+    const exerciseSharePayload = (() => {
+        // Last seven days, matching the free timeframe the card opens on, so the
+        // shared numbers are the ones the user was just looking at.
+        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const recentSessions = workoutSessions.filter((session) => {
+            // A session with an unparseable date cannot be placed in the window,
+            // so it is left out rather than counted at the epoch.
+            const completedAt = getWorkoutCompletedAt(session);
+            return completedAt !== null && completedAt.getTime() >= cutoff;
+        });
+        const topMuscle = (exerciseDetail?.metrics ?? [])
+            .slice()
+            .sort((left, right) => right.value - left.value)[0]?.label ?? null;
+
+        return buildExerciseSharePayload({
+            sessions: recentSessions,
+            periodLabel: "Last 7 days",
+            streakDays: calculateStreakStatus(workoutSessions).streak || null,
+            topMuscle,
+        });
+    })();
+
     const handleUpgradePress = () => {
         if (onTabPress) {
             onTabPress("Shop");
@@ -2268,6 +2330,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
+                    {...(exerciseSharePayload
+                        ? {
+                            onSharePress: () =>
+                                setActiveSharePayload(exerciseSharePayload),
+                        }
+                        : {})}
                 />
 
                 <DetailChartCard
@@ -2283,6 +2351,12 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
+                    {...(dietSharePayload
+                        ? {
+                            onSharePress: () =>
+                                setActiveSharePayload(dietSharePayload),
+                        }
+                        : {})}
                 />
 
                 <View style={styles.chartCard}>
@@ -2334,6 +2408,14 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 </View>
 
             </SmoothScrollView>
+
+            <ShareSheet
+                visible={activeSharePayload !== null}
+                onClose={() => setActiveSharePayload(null)}
+                payload={activeSharePayload}
+                onShared={() => setToastMsg("Shared from Aurax")}
+                onError={setToastMsg}
+            />
 
             {profile ? (
                 <FollowListModal

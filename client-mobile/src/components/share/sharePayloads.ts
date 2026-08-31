@@ -1,0 +1,447 @@
+import type { Activity } from "../../api/activity";
+import type { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
+import type { CompletedWorkoutSession } from "../../api/workout";
+import {
+    decodePolyline,
+    formatDistanceKm,
+    formatDurationCompact,
+    formatPaceFromSeconds,
+    formatSpeedKph,
+    type GeoPoint,
+} from "../../services/activity/activityMath";
+import {
+    ACTIVITY_TEMPLATES,
+    DIET_TEMPLATES,
+    EXERCISE_TEMPLATES,
+    WORKOUT_TEMPLATES,
+} from "./shareTemplates";
+import type { SharePayload, ShareField } from "./shareTypes";
+
+/**
+ * Turns app data into share payloads.
+ *
+ * Every field is read from something the app actually recorded. Where a number
+ * is not available -- no goal set, no personal record, no elevation from the
+ * device -- the field is left out of the payload entirely rather than shown as
+ * a zero, because a zero on a share card reads as a measurement.
+ */
+
+const MEAL_TYPES: Array<FoodDiaryMeal["mealType"]> = [
+    "breakfast",
+    "lunch",
+    "dinner",
+    "snack",
+];
+
+const formatDate = (value: string | Date) =>
+    new Date(value).toLocaleDateString(undefined, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+    });
+
+const round = (value: number) => Math.round(value);
+
+/**
+ * Percentage of the day's targets that were met, averaged across calories and
+ * the three macros, each capped at 100.
+ *
+ * Deliberately a plain average of goal completion rather than a proprietary
+ * "score": it can be explained in one sentence, and it cannot flatter a day
+ * that went over on everything.
+ */
+export function getNutritionGoalCompletion(
+    summary: NutritionSummaryResponse
+): number | null {
+    const pairs: Array<[number, number]> = [
+        [summary.caloriesConsumed, summary.calorieGoal],
+        [summary.proteinGrams, summary.proteinGoal],
+        [summary.carbsGrams, summary.carbsGoal],
+        [summary.fatGrams, summary.fatGoal],
+    ];
+
+    const scored = pairs.filter(([, goal]) => goal > 0);
+    if (scored.length === 0) {
+        return null;
+    }
+
+    const total = scored.reduce(
+        (sum, [actual, goal]) => sum + Math.min(100, (actual / goal) * 100),
+        0
+    );
+
+    return Math.round(total / scored.length);
+}
+
+export function buildDietSharePayload(input: {
+    summary: NutritionSummaryResponse | undefined;
+    meals: FoodDiaryMeal[];
+    dateKey: string;
+}): SharePayload | null {
+    const { summary, meals, dateKey } = input;
+
+    if (!summary) {
+        return null;
+    }
+
+    const mealsLogged = MEAL_TYPES.filter((mealType) =>
+        meals.some((meal) => meal.mealType === mealType)
+    ).length;
+    const caloriesRemaining =
+        summary.calorieGoal > 0
+            ? Math.max(0, summary.calorieGoal - summary.caloriesConsumed)
+            : null;
+    const goalCompletion = getNutritionGoalCompletion(summary);
+
+    const fields: ShareField[] = [
+        {
+            id: "calories",
+            label: "Calories",
+            value: round(summary.caloriesConsumed).toLocaleString(),
+            unit: "kcal",
+            emphasis: true,
+        },
+        {
+            id: "protein",
+            label: "Protein",
+            value: String(round(summary.proteinGrams)),
+            unit: "g",
+        },
+        {
+            id: "carbs",
+            label: "Carbs",
+            value: String(round(summary.carbsGrams)),
+            unit: "g",
+        },
+        {
+            id: "fat",
+            label: "Fat",
+            value: String(round(summary.fatGrams)),
+            unit: "g",
+        },
+        {
+            id: "meals",
+            label: "Meals logged",
+            value: `${mealsLogged}/${MEAL_TYPES.length}`,
+        },
+    ];
+
+    if (caloriesRemaining !== null) {
+        fields.push({
+            id: "calories_remaining",
+            label: "Calories left",
+            value: round(caloriesRemaining).toLocaleString(),
+            unit: "kcal",
+        });
+    }
+
+    if (goalCompletion !== null) {
+        fields.push({
+            id: "nutrition_score",
+            label: "Goals met",
+            value: String(goalCompletion),
+            unit: "%",
+        });
+    }
+
+    // The calorie goal reveals the user's target intake, which people commonly
+    // treat as private. Off by default; sharing it has to be chosen.
+    if (summary.calorieGoal > 0) {
+        fields.push({
+            id: "calorie_goal",
+            label: "Daily calorie goal",
+            value: round(summary.calorieGoal).toLocaleString(),
+            unit: "kcal",
+            sensitive: true,
+        });
+    }
+
+    return {
+        kind: "diet",
+        title: "Today's nutrition",
+        subtitle: formatDate(dateKey),
+        fields,
+        defaultFieldIds: ["calories", "protein", "carbs", "fat"],
+        templates: DIET_TEMPLATES,
+        shareText: `My Aurax nutrition for ${formatDate(dateKey)}`,
+    };
+}
+
+export type ExerciseShareInput = {
+    /** Completed sessions inside the period being shared. */
+    sessions: CompletedWorkoutSession[];
+    periodLabel: string;
+    streakDays: number | null;
+    topMuscle: string | null;
+};
+
+export function buildExerciseSharePayload(
+    input: ExerciseShareInput
+): SharePayload | null {
+    const { sessions, periodLabel, streakDays, topMuscle } = input;
+
+    if (sessions.length === 0) {
+        return null;
+    }
+
+    const totalVolume = sessions.reduce(
+        (sum, session) => sum + session.totalVolume,
+        0
+    );
+    const totalMinutes = sessions.reduce(
+        (sum, session) => sum + session.durationMinutes,
+        0
+    );
+    const totalCalories = sessions.reduce(
+        (sum, session) => sum + session.caloriesBurned,
+        0
+    );
+    const totalSets = sessions.reduce(
+        (sum, session) => sum + (session.snapshot?.totalSets ?? 0),
+        0
+    );
+    const totalReps = sessions.reduce(
+        (sum, session) => sum + (session.snapshot?.totalReps ?? 0),
+        0
+    );
+
+    const fields: ShareField[] = [
+        {
+            id: "sessions",
+            label: "Workouts",
+            value: String(sessions.length),
+            emphasis: true,
+        },
+        {
+            id: "volume",
+            label: "Volume",
+            value: formatCompactNumber(totalVolume),
+            unit: "kg",
+        },
+        {
+            id: "duration",
+            label: "Time trained",
+            value: formatDurationCompact(totalMinutes * 60),
+        },
+    ];
+
+    if (totalSets > 0) {
+        fields.push({ id: "sets", label: "Sets", value: String(totalSets) });
+    }
+    if (totalReps > 0) {
+        fields.push({ id: "reps", label: "Reps", value: String(totalReps) });
+    }
+    if (totalCalories > 0) {
+        fields.push({
+            id: "calories",
+            label: "Calories",
+            value: round(totalCalories).toLocaleString(),
+            unit: "kcal",
+        });
+    }
+    if (topMuscle) {
+        fields.push({ id: "focus", label: "Main focus", value: topMuscle });
+    }
+    if (streakDays !== null && streakDays > 0) {
+        fields.push({
+            id: "streak",
+            label: "Streak",
+            value: String(streakDays),
+            unit: streakDays === 1 ? "day" : "days",
+        });
+    }
+
+    return {
+        kind: "exercise",
+        title: "Training summary",
+        subtitle: periodLabel,
+        fields,
+        defaultFieldIds: ["sessions", "volume", "duration", "sets"],
+        templates: EXERCISE_TEMPLATES,
+        streakLine: streakDays !== null ? String(streakDays) : null,
+        shareText: `My Aurax training: ${periodLabel}`,
+    };
+}
+
+export type WorkoutShareInput = {
+    session: CompletedWorkoutSession;
+    streakDays: number | null;
+    /** Best set of the session, e.g. "Bench Press · 60 kg × 8". */
+    recordLine: string | null;
+};
+
+export function buildWorkoutSharePayload(
+    input: WorkoutShareInput
+): SharePayload | null {
+    const { session, streakDays, recordLine } = input;
+    const snapshot = session.snapshot;
+
+    if (!snapshot) {
+        return null;
+    }
+
+    const fields: ShareField[] = [
+        {
+            id: "duration",
+            label: "Duration",
+            value: formatDurationCompact(session.durationMinutes * 60),
+            emphasis: true,
+        },
+        {
+            id: "volume",
+            label: "Volume",
+            value: formatCompactNumber(session.totalVolume),
+            unit: "kg",
+        },
+        {
+            id: "exercises",
+            label: "Exercises",
+            value: String(snapshot.exercises.length),
+        },
+        { id: "sets", label: "Sets", value: String(snapshot.totalSets) },
+        { id: "reps", label: "Reps", value: String(snapshot.totalReps) },
+    ];
+
+    if (session.caloriesBurned > 0) {
+        fields.push({
+            id: "calories",
+            label: "Calories",
+            value: round(session.caloriesBurned).toLocaleString(),
+            unit: "kcal",
+        });
+    }
+
+    if (recordLine) {
+        fields.push({ id: "record", label: "Best set", value: recordLine });
+    }
+
+    if (streakDays !== null && streakDays > 0) {
+        fields.push({
+            id: "streak",
+            label: "Streak",
+            value: String(streakDays),
+            unit: streakDays === 1 ? "day" : "days",
+        });
+    }
+
+    const completedAt = session.finishedAt ?? session.startedAt;
+
+    return {
+        kind: "workout",
+        title: snapshot.title || "Workout",
+        subtitle: formatDate(completedAt),
+        fields,
+        defaultFieldIds: ["duration", "volume", "exercises", "sets"],
+        templates: WORKOUT_TEMPLATES,
+        recordLine,
+        streakLine: streakDays !== null ? String(streakDays) : null,
+        shareText: `${snapshot.title || "Workout"} — logged on Aurax`,
+    };
+}
+
+export function buildActivitySharePayload(input: {
+    activity: Activity;
+    /** Overrides the decoded polyline, e.g. the full-resolution live route. */
+    segments?: GeoPoint[][];
+}): SharePayload {
+    const { activity } = input;
+    const isRun = activity.type === "run";
+    const segments =
+        input.segments ??
+        (activity.routePolyline
+            ? [decodePolyline(activity.routePolyline)]
+            : []);
+
+    const tempo = isRun
+        ? formatPaceFromSeconds(activity.averagePaceSecondsPerKm)
+        : activity.averageSpeed > 0
+            ? formatSpeedKph(activity.averageSpeed)
+            : null;
+
+    const fields: ShareField[] = [
+        {
+            id: "distance",
+            label: "Distance",
+            value: formatDistanceKm(activity.distanceMeters),
+            unit: "km",
+            emphasis: true,
+        },
+        {
+            id: "duration",
+            label: "Moving time",
+            value: formatDurationCompact(activity.movingSeconds),
+        },
+    ];
+
+    if (tempo) {
+        fields.push({
+            id: "tempo",
+            label: isRun ? "Avg pace" : "Avg speed",
+            value: tempo,
+            unit: isRun ? "/km" : "km/h",
+        });
+    }
+
+    if (activity.calories > 0) {
+        fields.push({
+            id: "calories",
+            label: "Calories",
+            value: round(activity.calories).toLocaleString(),
+            unit: "kcal",
+        });
+    }
+
+    // Only offered when the device actually reported altitude.
+    if (activity.elevationGainMeters !== null && activity.elevationGainMeters > 0) {
+        fields.push({
+            id: "elevation",
+            label: "Elevation gain",
+            value: String(Math.round(activity.elevationGainMeters)),
+            unit: "m",
+        });
+    }
+
+    if (activity.maxSpeed > 0) {
+        fields.push({
+            id: "max_speed",
+            label: "Max speed",
+            value: formatSpeedKph(activity.maxSpeed),
+            unit: "km/h",
+        });
+    }
+
+    fields.push({
+        id: "activity_type",
+        label: "Activity",
+        value: isRun ? "Run" : "Ride",
+    });
+
+    // The route drawing itself has no labels or coordinates on it, but the
+    // start coordinate is a literal address. It is offered, never assumed.
+    if (activity.startCoordinate) {
+        fields.push({
+            id: "start_location",
+            label: "Start coordinates",
+            value: `${activity.startCoordinate.latitude.toFixed(3)}, ${activity.startCoordinate.longitude.toFixed(3)}`,
+            sensitive: true,
+        });
+    }
+
+    return {
+        kind: "activity",
+        title: activity.title || (isRun ? "Run" : "Ride"),
+        subtitle: formatDate(activity.startedAt),
+        fields,
+        defaultFieldIds: ["distance", "duration", "tempo", "calories"],
+        templates: ACTIVITY_TEMPLATES,
+        routeSegments: segments,
+        shareText: `${formatDistanceKm(activity.distanceMeters)} km ${isRun ? "run" : "ride"} on Aurax`,
+    };
+}
+
+function formatCompactNumber(value: number): string {
+    if (value >= 1000) {
+        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k`;
+    }
+    return String(Math.round(value));
+}

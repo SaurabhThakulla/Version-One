@@ -1358,8 +1358,12 @@ export default function WorkoutLogScreen() {
                 });
                 await clearWorkoutDraft(userId);
                 resetActiveWorkout();
-                navigation.replace("WorkoutBreakdownScreen", {
-                    completedSessionId: localSession.id,
+                // Straight to the celebration rather than the breakdown: the
+                // breakdown is an analytics screen and is still one tap away
+                // from here, but finishing a workout should land on the result,
+                // not on a chart of the last three months.
+                navigation.replace("WorkoutCompleteScreen", {
+                    sessionId: localSession.id,
                 });
                 setTimeout(requestOfflineWorkoutSync, 0);
             };
