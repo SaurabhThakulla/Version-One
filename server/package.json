@@ -20,7 +20,9 @@
     "sync:food-master-list": "node ./scripts/sync-food-master-list.mjs",
     "backfill:paddle-subscription-ids": "node ./scripts/backfill-paddle-subscription-ids.mjs",
     "drizzle": "drizzle-kit generate --config drizzle.config.ts",
-    "migrate": "drizzle-kit migrate --config drizzle.config.ts"
+    "migrate": "drizzle-kit migrate --config drizzle.config.ts",
+    "audit:rls": "node ./scripts/audit-rls.mjs",
+    "audit:rls:fix": "node ./scripts/audit-rls.mjs --fix"
   },
   "keywords": [],
   "author": "",
