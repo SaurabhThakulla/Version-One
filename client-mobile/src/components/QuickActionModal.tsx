@@ -33,7 +33,7 @@ type QuickActionModalProps = {
     onClose: () => void;
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
-    onOpenSteps: () => void;
+    onOpenActivity: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
@@ -79,7 +79,7 @@ export default function QuickActionModal({
     onClose,
     onOpenDiary,
     onOpenWorkout,
-    onOpenSteps,
+    onOpenActivity,
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
@@ -288,12 +288,12 @@ export default function QuickActionModal({
 
     const trackerActions: TrackerAction[] = [
         {
-            title: "Steps",
-            subtitle: `${stepProgressPercent}% of goal`,
+            title: "Activity",
+            subtitle: `Steps, Runs and Rides`,
             value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
             icon: "footsteps",
             color: colors.accent,
-            action: onOpenSteps,
+            action: onOpenActivity,
         },
         {
             title: "Daily Ranking",

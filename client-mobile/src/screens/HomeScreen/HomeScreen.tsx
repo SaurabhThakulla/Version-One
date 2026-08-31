@@ -379,7 +379,10 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     };
 
     const handleStepsPress = () => {
-        navigation.navigate("StepCounterScreen");
+        // The steps card now opens the Activity hub on its Steps mode, which is
+        // where the full step history still lives. Home keeps showing steps
+        // exactly as before -- only the destination grew.
+        navigation.navigate("ActivityScreen", { initialMode: "steps" });
     };
     const handleWorkoutPress = () => {
         onTabPress?.("Workout");

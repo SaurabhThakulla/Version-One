@@ -20,7 +20,12 @@
       "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress.",
+        "NSLocationWhenInUseUsageDescription": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
+        "UIBackgroundModes": [
+          "location"
+        ]
       }
     },
     "android": {
@@ -33,7 +38,12 @@
       "permissions": [
         "ACTIVITY_RECOGNITION",
         "android.permission.health.READ_STEPS",
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -78,7 +88,17 @@
           "motionPermission": "Aurax Fit uses motion data to count your steps and show daily activity progress."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
+          "locationAlwaysAndWhenInUsePermission": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
       "react-native-health-connect",
+      "@maplibre/maplibre-react-native",
       [
         "expo-build-properties",
         {

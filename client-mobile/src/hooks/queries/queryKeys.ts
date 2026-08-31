@@ -33,6 +33,17 @@ export const queryKeys = {
             ] as const;
         },
     },
+    activities: {
+        all: ["activities"] as const,
+        list: function (type?: "run" | "ride" | null) {
+            return ["activities", "list", type ?? "all"] as const;
+        },
+        detail: function (activityId?: string | null) {
+            return ["activities", "detail", activityId ?? "none"] as const;
+        },
+        summary: ["activities", "summary"] as const,
+        startGate: ["activities", "start-gate"] as const,
+    },
     workouts: {
         all: ["workouts"] as const,
         splits: ["workouts", "splits"] as const,

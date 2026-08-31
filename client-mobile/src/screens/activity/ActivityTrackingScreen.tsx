@@ -1,0 +1,791 @@
+import { Ionicons } from "@expo/vector-icons";
+import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import * as Haptics from "expo-haptics";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, BackHandler, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import RouteMap from "../../components/map/RouteMap";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
+import TopToast from "../../components/TopToast";
+import { useBottomSafeInset } from "../../utils/safeArea";
+import {
+    clearFinishedRecording,
+    discardRecording,
+    finishRecording,
+    getRenderableSegments,
+    pauseRecording,
+    restoreRecording,
+    resumeRecording,
+    startRecording,
+} from "../../services/activity/activityRecorder";
+import {
+    getLocationReadiness,
+    requestBackgroundLocation,
+    requestForegroundLocation,
+} from "../../services/activity/locationPermissions";
+import {
+    formatDistanceKm,
+    formatDuration,
+    formatPace,
+    formatSpeedKph,
+} from "../../services/activity/activityMath";
+import {
+    getElapsedSeconds,
+    isRecordingActive,
+    useActivityRecordingStore,
+} from "../../store/activityRecordingStore";
+import { useSaveActivityMutation } from "../../hooks/mutations/useActivityMutation";
+import { useAuthStore } from "../../store/authStore";
+import { useThemeStore } from "../../store/themeStore";
+import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
+import type { RootStackParamList } from "../../types/types";
+
+type NavigationProp = NativeStackNavigationProp<
+    RootStackParamList,
+    "ActivityTrackingScreen"
+>;
+
+const GPS_QUALITY_COPY = {
+    good: { label: "GPS strong", tone: "success" as const },
+    fair: { label: "GPS fair", tone: "warning" as const },
+    poor: { label: "GPS weak", tone: "danger" as const },
+    unknown: { label: "Finding GPS", tone: "muted" as const },
+};
+
+/**
+ * Live run and ride recording.
+ *
+ * Map first, numbers underneath, three large controls. Built to be read at
+ * arm's length in sunlight while moving, which is why the type is oversized and
+ * every touch target is well past the platform minimum.
+ */
+export default function ActivityTrackingScreen() {
+    useThemeStore((state) => state.scheme);
+    const navigation = useNavigation<NavigationProp>();
+    const route = useRoute<RouteProp<RootStackParamList, "ActivityTrackingScreen">>();
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    const saveActivity = useSaveActivityMutation();
+    const bottomInset = useBottomSafeInset();
+
+    const type = route.params.type;
+
+    const status = useActivityRecordingStore((state) => state.status);
+    const totals = useActivityRecordingStore((state) => state.totals);
+    const segments = useActivityRecordingStore((state) => state.segments);
+    const lastPoint = useActivityRecordingStore((state) => state.lastPoint);
+    const gpsQuality = useActivityRecordingStore((state) => state.gpsQuality);
+    const hasFix = useActivityRecordingStore((state) => state.hasFix);
+    const hasSignal = useActivityRecordingStore((state) => state.hasSignal);
+    const lastSeenPoint = useActivityRecordingStore((state) => state.lastSeenPoint);
+    const lastAccuracy = useActivityRecordingStore((state) => state.lastAccuracy);
+    const backgroundTracking = useActivityRecordingStore(
+        (state) => state.backgroundTracking
+    );
+    const startedAtMs = useActivityRecordingStore((state) => state.startedAtMs);
+    const pausedTotalMs = useActivityRecordingStore((state) => state.pausedTotalMs);
+    const pausedAtMs = useActivityRecordingStore((state) => state.pausedAtMs);
+
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    const [isStarting, setIsStarting] = useState(false);
+    const [isBusy, setIsBusy] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
+    const [confirmDiscard, setConfirmDiscard] = useState(false);
+    const startAttemptedRef = useRef(false);
+
+    const isActive = isRecordingActive(status);
+
+    /* -------------------- start / restore -------------------- */
+
+    useEffect(() => {
+        if (!userId || startAttemptedRef.current) {
+            return;
+        }
+        startAttemptedRef.current = true;
+
+        const begin = async () => {
+            // An activity may already be running: the user could have come back
+            // to this screen from the hub, or the app could have been relaunched
+            // mid-run. Never start a second one over the top of it.
+            const restored = await restoreRecording(userId).catch(() => null);
+            if (restored && isRecordingActive(restored.status)) {
+                return;
+            }
+
+            setIsStarting(true);
+            try {
+                let readiness = await getLocationReadiness();
+
+                if (readiness.status === "undetermined") {
+                    readiness = await requestForegroundLocation();
+                }
+
+                if (readiness.status !== "ready") {
+                    setToast(
+                        "Location is not available. Check permissions in the Activity screen."
+                    );
+                    navigation.goBack();
+                    return;
+                }
+
+                // Ask for background once foreground is granted. A refusal is
+                // fine: recording continues, just only while the app is open.
+                let allowBackground = readiness.background;
+                if (!allowBackground) {
+                    allowBackground =
+                        (await requestBackgroundLocation()) === "granted";
+                }
+
+                const result = await startRecording({
+                    userId,
+                    type,
+                    allowBackground,
+                });
+
+                if (!result.ok) {
+                    setToast("Could not start location updates. Please try again.");
+                    navigation.goBack();
+                    return;
+                }
+
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+                if (!result.backgroundTracking) {
+                    setToast(
+                        "Recording while the app is open. Allow location \"all the time\" to keep tracking with the screen off."
+                    );
+                }
+            } finally {
+                setIsStarting(false);
+            }
+        };
+
+        void begin();
+    }, [navigation, type, userId]);
+
+    /* -------------------- clock -------------------- */
+
+    useEffect(() => {
+        const tick = () =>
+            setElapsedSeconds(
+                getElapsedSeconds({ startedAtMs, pausedTotalMs, pausedAtMs, status })
+            );
+
+        tick();
+
+        if (status !== "recording") {
+            return;
+        }
+
+        const interval = setInterval(tick, 1000);
+        return () => clearInterval(interval);
+    }, [pausedAtMs, pausedTotalMs, startedAtMs, status]);
+
+    // Coming back from the background: the elapsed clock and the route have
+    // both moved on without this screen, so re-read them rather than animating
+    // up from a stale value.
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (nextState) => {
+            if (nextState !== "active" || !userId) {
+                return;
+            }
+
+            setElapsedSeconds(
+                getElapsedSeconds({ startedAtMs, pausedTotalMs, pausedAtMs, status })
+            );
+            void restoreRecording(userId).catch(() => undefined);
+        });
+
+        return () => subscription.remove();
+    }, [pausedAtMs, pausedTotalMs, startedAtMs, status, userId]);
+
+    /* -------------------- controls -------------------- */
+
+    const handlePause = useCallback(async () => {
+        if (isBusy) return;
+        setIsBusy(true);
+        try {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            await pauseRecording();
+        } finally {
+            setIsBusy(false);
+        }
+    }, [isBusy]);
+
+    const handleResume = useCallback(async () => {
+        if (isBusy) return;
+        setIsBusy(true);
+        try {
+            const readiness = await getLocationReadiness();
+            if (readiness.status !== "ready") {
+                setToast("Location is unavailable. Check your device settings.");
+                return;
+            }
+
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            const resumed = await resumeRecording({
+                allowBackground: readiness.background,
+            });
+
+            if (!resumed) {
+                setToast("Could not restart location updates.");
+            }
+        } finally {
+            setIsBusy(false);
+        }
+    }, [isBusy]);
+
+    const handleFinish = useCallback(async () => {
+        if (isBusy) return;
+        setIsBusy(true);
+
+        try {
+            const draft = await finishRecording();
+
+            if (!draft) {
+                setToast("Nothing was recorded for this activity.");
+                navigation.goBack();
+                return;
+            }
+
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+            const saved = await saveActivity.mutateAsync({
+                type: draft.type,
+                startedAt: draft.startedAt,
+                endedAt: draft.endedAt,
+                elapsedSeconds: draft.elapsedSeconds,
+                movingSeconds: draft.movingSeconds,
+                distanceMeters: draft.distanceMeters,
+                calories: draft.calories,
+                maxSpeed: draft.maxSpeed,
+                elevationGainMeters: draft.elevationGainMeters,
+                elevationLossMeters: draft.elevationLossMeters,
+                startCoordinate: draft.startCoordinate,
+                endCoordinate: draft.endCoordinate,
+                routePolyline: draft.routePolyline,
+                routePointCount: draft.routePointCount,
+                sampleCount: draft.sampleCount,
+                bounds: draft.bounds,
+                splits: draft.splits,
+                metadata: draft.metadata,
+            });
+
+            // Only now is the local recording safe to delete: the activity has
+            // been written to the upload queue, so nothing can lose it.
+            await clearFinishedRecording(draft.recordingId);
+
+            navigation.replace("ActivityCompleteScreen", {
+                activityId: saved.localActivityId,
+            });
+        } catch (error) {
+            setToast(
+                error instanceof Error
+                    ? error.message
+                    : "Could not save this activity."
+            );
+        } finally {
+            setIsBusy(false);
+        }
+    }, [isBusy, navigation, saveActivity]);
+
+    const handleDiscard = useCallback(async () => {
+        setConfirmDiscard(false);
+        await discardRecording();
+        navigation.goBack();
+    }, [navigation]);
+
+    // Android back must not silently abandon a run in progress.
+    useEffect(() => {
+        const subscription = BackHandler.addEventListener(
+            "hardwareBackPress",
+            () => {
+                if (!isActive) {
+                    return false;
+                }
+                setConfirmDiscard(true);
+                return true;
+            }
+        );
+
+        return () => subscription.remove();
+    }, [isActive]);
+
+    /* -------------------- derived display -------------------- */
+
+    const renderSegments = useMemo(
+        () => getRenderableSegments(segments),
+        [segments]
+    );
+
+    const distanceLabel = formatDistanceKm(totals.distanceMeters);
+    const tempo = useMemo(() => {
+        if (type === "run") {
+            const pace = formatPace(totals.distanceMeters, totals.movingSeconds);
+            return { value: pace ?? "—:—", unit: "/km", label: "Pace" };
+        }
+
+        const speed =
+            totals.movingSeconds > 0 && totals.distanceMeters > 0
+                ? formatSpeedKph(totals.distanceMeters / totals.movingSeconds)
+                : null;
+
+        return { value: speed ?? "—", unit: "km/h", label: "Speed" };
+    }, [totals.distanceMeters, totals.movingSeconds, type]);
+
+    const quality = GPS_QUALITY_COPY[gpsQuality];
+    const startPoint = segments[0]?.[0] ?? null;
+    const poorFixCount =
+        totals.rejected.poor_accuracy + totals.rejected.implausible_speed;
+
+    return (
+        <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+            <TopToast message={toast} onHide={() => setToast(null)} />
+
+            <View style={styles.header}>
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Discard this activity"
+                    style={styles.headerButton}
+                    onPress={() => setConfirmDiscard(true)}
+                >
+                    <Ionicons name="close" size={22} color={colors.text} />
+                </TouchableOpacity>
+
+                <View style={styles.headerCenter}>
+                    <Text style={styles.headerTitle}>
+                        {type === "run" ? "RUN" : "RIDE"}
+                    </Text>
+                    <View style={styles.statusRow}>
+                        <View
+                            style={[
+                                styles.statusDot,
+                                quality.tone === "success" && styles.statusDotSuccess,
+                                quality.tone === "warning" && styles.statusDotWarning,
+                                quality.tone === "danger" && styles.statusDotDanger,
+                            ]}
+                        />
+                        <Text style={styles.statusText}>{quality.label}</Text>
+                        {backgroundTracking ? (
+                            <Ionicons
+                                name="phone-portrait-outline"
+                                size={11}
+                                color={colors.textMuted}
+                            />
+                        ) : null}
+                    </View>
+                </View>
+
+                <View style={styles.headerButton} />
+            </View>
+
+            <View style={styles.mapWrap}>
+                <RouteMap
+                    segments={renderSegments}
+                    currentPoint={lastPoint ?? lastSeenPoint}
+                    startPoint={startPoint}
+                    interactive
+                    followCurrent
+                    height={0}
+                    style={styles.map}
+                />
+
+                {isStarting || (!hasFix && status === "recording") ? (
+                    <View style={styles.acquiringOverlay} pointerEvents="none">
+                        <ActivityIndicator size="small" color={colors.accent} />
+                        <Text style={styles.acquiringText}>
+                            {isStarting
+                                ? "Starting your activity…"
+                                : hasSignal
+                                    ? `Signal too weak to record${lastAccuracy ? ` (±${Math.round(lastAccuracy)} m)` : ""} — move into the open`
+                                    : "Waiting for a GPS fix"}
+                        </Text>
+                    </View>
+                ) : null}
+            </View>
+
+            <View style={styles.metrics}>
+                <View style={styles.primaryMetric}>
+                    <Text style={styles.primaryValue}>{distanceLabel}</Text>
+                    <Text style={styles.primaryUnit}>KM</Text>
+                </View>
+
+                <View style={styles.secondaryMetrics}>
+                    <View style={styles.secondaryMetric}>
+                        <Text style={styles.secondaryValue}>
+                            {formatDuration(elapsedSeconds)}
+                        </Text>
+                        <Text style={styles.secondaryLabel}>Time</Text>
+                    </View>
+                    <View style={styles.metricDivider} />
+                    <View style={styles.secondaryMetric}>
+                        <Text style={styles.secondaryValue}>{tempo.value}</Text>
+                        <Text style={styles.secondaryLabel}>
+                            {tempo.label} · {tempo.unit}
+                        </Text>
+                    </View>
+                    <View style={styles.metricDivider} />
+                    <View style={styles.secondaryMetric}>
+                        <Text style={styles.secondaryValue}>
+                            {Math.round(totals.movingSeconds / 60)}
+                        </Text>
+                        <Text style={styles.secondaryLabel}>Moving · min</Text>
+                    </View>
+                </View>
+
+                {poorFixCount > 5 ? (
+                    <Text style={styles.qualityWarning}>
+                        {poorFixCount} weak GPS readings were skipped to keep your
+                        route accurate.
+                    </Text>
+                ) : null}
+            </View>
+
+            {/* The app draws edge to edge, so a docked bar has to carry the
+                navigation bar inset itself or Android renders its own controls
+                straight over PAUSE and FINISH. */}
+            <View style={[styles.controls, { paddingBottom: bottomInset }]}>
+                {status === "paused" ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Resume activity"
+                        activeOpacity={0.88}
+                        disabled={isBusy}
+                        style={[styles.controlButton, styles.resumeButton]}
+                        onPress={() => void handleResume()}
+                    >
+                        <Ionicons name="play" size={24} color={colors.onAccent} />
+                        <Text style={styles.controlLabelPrimary}>RESUME</Text>
+                    </TouchableOpacity>
+                ) : (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Pause activity"
+                        activeOpacity={0.88}
+                        disabled={isBusy || !isActive}
+                        style={[styles.controlButton, styles.pauseButton]}
+                        onPress={() => void handlePause()}
+                    >
+                        <Ionicons name="pause" size={24} color={colors.text} />
+                        <Text style={styles.controlLabel}>PAUSE</Text>
+                    </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Finish activity"
+                    activeOpacity={0.88}
+                    disabled={isBusy}
+                    style={[styles.controlButton, styles.finishButton]}
+                    onPress={() => void handleFinish()}
+                >
+                    {isBusy ? (
+                        <ActivityIndicator size="small" color={colors.onAccent} />
+                    ) : (
+                        <>
+                            <Ionicons
+                                name="flag"
+                                size={22}
+                                color={colors.onAccent}
+                            />
+                            <Text style={styles.controlLabelPrimary}>FINISH</Text>
+                        </>
+                    )}
+                </TouchableOpacity>
+            </View>
+
+            <SequencedBottomSheetModal
+                visible={confirmDiscard}
+                onClose={() => setConfirmDiscard(false)}
+                sheetStyle={styles.confirmSheet}
+            >
+                {(close) => (
+                    <>
+                        <View style={styles.confirmHandle} />
+                        <Text style={styles.confirmTitle}>
+                            Discard this {type}?
+                        </Text>
+                        <Text style={styles.confirmBody}>
+                            {formatDistanceKm(totals.distanceMeters)} km and{" "}
+                            {formatDuration(elapsedSeconds)} will be deleted. This
+                            cannot be undone.
+                        </Text>
+
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.88}
+                            style={styles.confirmDiscardButton}
+                            onPress={() => void handleDiscard()}
+                        >
+                            <Text style={styles.confirmDiscardText}>
+                                Discard activity
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.88}
+                            style={styles.confirmKeepButton}
+                            onPress={close}
+                        >
+                            <Text style={styles.confirmKeepText}>
+                                Keep recording
+                            </Text>
+                        </TouchableOpacity>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
+        </SafeAreaView>
+    );
+}
+
+const styles = createThemedStyles((colors) => ({
+    root: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    header: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+    },
+    headerButton: {
+        width: 44,
+        height: 44,
+        borderRadius: radii.pill,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerCenter: {
+        alignItems: "center",
+    },
+    headerTitle: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 18,
+        letterSpacing: 3,
+    },
+    statusRow: {
+        marginTop: 2,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+    },
+    statusDot: {
+        width: 7,
+        height: 7,
+        borderRadius: radii.pill,
+        backgroundColor: colors.textMuted,
+    },
+    statusDotSuccess: {
+        backgroundColor: colors.success,
+    },
+    statusDotWarning: {
+        backgroundColor: colors.warning,
+    },
+    statusDotDanger: {
+        backgroundColor: colors.danger,
+    },
+    statusText: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+    mapWrap: {
+        flex: 1,
+        marginHorizontal: spacing.md,
+        borderRadius: radii.large,
+        overflow: "hidden",
+    },
+    map: {
+        flex: 1,
+        height: "100%",
+        borderRadius: radii.large,
+    },
+    acquiringOverlay: {
+        position: "absolute",
+        left: spacing.md,
+        right: spacing.md,
+        bottom: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        paddingVertical: spacing.sm,
+        borderRadius: radii.pill,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    acquiringText: {
+        color: colors.textSecondary,
+        fontFamily: fonts.label,
+        fontSize: 12,
+        textTransform: "none",
+        letterSpacing: 0,
+    },
+    metrics: {
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.lg,
+    },
+    primaryMetric: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        justifyContent: "center",
+        gap: spacing.sm,
+    },
+    primaryValue: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        // Big enough to read mid-stride without stopping, but it was 76/84,
+        // which pushed the controls into the navigation bar and left the map a
+        // letterbox. This still dominates the block; it no longer owns the
+        // screen.
+        fontSize: 56,
+        lineHeight: 62,
+    },
+    primaryUnit: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 16,
+        letterSpacing: 2,
+    },
+    secondaryMetrics: {
+        marginTop: spacing.md,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+    secondaryMetric: {
+        flex: 1,
+        alignItems: "center",
+    },
+    metricDivider: {
+        width: 1,
+        height: 34,
+        backgroundColor: colors.border,
+    },
+    secondaryValue: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        lineHeight: 27,
+    },
+    secondaryLabel: {
+        marginTop: 2,
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        letterSpacing: 0.8,
+        textTransform: "uppercase",
+    },
+    qualityWarning: {
+        marginTop: spacing.sm,
+        color: colors.warning,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        textAlign: "center",
+    },
+    controls: {
+        flexDirection: "row",
+        gap: spacing.md,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.lg,
+        // paddingBottom comes from useBottomSafeInset at the call site.
+    },
+    controlButton: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        // Very large: pressed while moving, often through a jacket sleeve.
+        minHeight: 66,
+        borderRadius: radii.large,
+        borderWidth: 1,
+    },
+    pauseButton: {
+        backgroundColor: colors.surface,
+        borderColor: colors.border,
+    },
+    resumeButton: {
+        backgroundColor: colors.success,
+        borderColor: colors.success,
+    },
+    finishButton: {
+        backgroundColor: colors.accent,
+        borderColor: colors.accent,
+    },
+    controlLabel: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 16,
+        letterSpacing: 1.6,
+    },
+    controlLabelPrimary: {
+        color: colors.onAccent,
+        fontFamily: fonts.display,
+        fontSize: 16,
+        letterSpacing: 1.6,
+    },
+    confirmSheet: {
+        backgroundColor: colors.card,
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.lg,
+    },
+    confirmHandle: {
+        alignSelf: "center",
+        width: 44,
+        height: 4,
+        borderRadius: radii.pill,
+        backgroundColor: colors.borderStrong,
+        marginBottom: spacing.lg,
+    },
+    confirmTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+    confirmBody: {
+        marginTop: spacing.sm,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 14,
+        lineHeight: 20,
+    },
+    confirmDiscardButton: {
+        marginTop: spacing.xl,
+        minHeight: 52,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.button,
+        backgroundColor: colors.danger,
+    },
+    confirmDiscardText: {
+        color: colors.onDanger,
+        fontFamily: fonts.button,
+        fontSize: 15,
+    },
+    confirmKeepButton: {
+        marginTop: spacing.sm,
+        minHeight: 52,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+    confirmKeepText: {
+        color: colors.text,
+        fontFamily: fonts.button,
+        fontSize: 15,
+    },
+}));

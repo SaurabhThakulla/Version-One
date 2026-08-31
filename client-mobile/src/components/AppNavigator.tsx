@@ -15,7 +15,12 @@ import NewPasswordScreen from "../screens/PublicScreens/NewPasswordScreen";
 import SubscriptionPaywallScreen from "../screens/PublicScreens/SubscriptionPaywallScreen";
 import SubscriptionAccessLoadingScreen from "../screens/PublicScreens/SubscriptionAccessLoadingScreen";
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
+import WorkoutCompleteScreen from "../screens/workout/WorkoutCompleteScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
+import ActivityScreen from "../screens/activity/ActivityScreen";
+import ActivityTrackingScreen from "../screens/activity/ActivityTrackingScreen";
+import ActivityCompleteScreen from "../screens/activity/ActivityCompleteScreen";
+import ActivityDetailScreen from "../screens/activity/ActivityDetailScreen";
 import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
 import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
@@ -61,7 +66,12 @@ const ThemeAwareNewPasswordScreen = withThemeRefresh(NewPasswordScreen);
 const ThemeAwareSubscriptionPaywallScreen = withThemeRefresh(SubscriptionPaywallScreen);
 const ThemeAwareSubscriptionAccessLoadingScreen = withThemeRefresh(SubscriptionAccessLoadingScreen);
 const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
+const ThemeAwareWorkoutCompleteScreen = withThemeRefresh(WorkoutCompleteScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
+const ThemeAwareActivityScreen = withThemeRefresh(ActivityScreen);
+const ThemeAwareActivityTrackingScreen = withThemeRefresh(ActivityTrackingScreen);
+const ThemeAwareActivityCompleteScreen = withThemeRefresh(ActivityCompleteScreen);
+const ThemeAwareActivityDetailScreen = withThemeRefresh(ActivityDetailScreen);
 const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
 const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
 const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
@@ -148,6 +158,13 @@ export default function AppNavigator({
                     <Stack.Screen name="EditProfileScreen" component={ThemeAwareEditProfileScreen} options={stackScreenOptions} />
                     <Stack.Screen name="RankingLeaderboard" component={ThemeAwareRankingLeaderboardScreen} />
                     <Stack.Screen name="WorkoutBreakdownScreen" component={ThemeAwareWorkoutBreakdownScreen} options={overlayStackScreenOptions} />
+                    {/* The celebration replaces the workout it came from, so a
+                        back gesture here would land on a finished session. */}
+                    <Stack.Screen
+                        name="WorkoutCompleteScreen"
+                        component={ThemeAwareWorkoutCompleteScreen}
+                        options={{ ...overlayStackScreenOptions, gestureEnabled: false }}
+                    />
                     <Stack.Screen name="WorkoutLogScreen" component={ThemeAwareWorkoutLogScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutExerciseSelectScreen" component={ThemeAwareAddExerciseScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="DiaryScreen" component={ThemeAwareDiaryScreen} options={foodStackScreenOptions} />
@@ -157,6 +174,21 @@ export default function AppNavigator({
                     <Stack.Screen name="CreateFoodScreen" component={ThemeAwareCreateFoodScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="CreateRecipeScreen" component={ThemeAwareCreateRecipeScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="StepCounterScreen" component={ThemeAwareStepCounterScreen} options={overlayStackScreenOptions} />
+                    <Stack.Screen name="ActivityScreen" component={ThemeAwareActivityScreen} options={overlayStackScreenOptions} />
+                    {/* Live tracking has no gesture-back and no header: a swipe
+                        must not be able to abandon a run in progress, so leaving
+                        goes through the screen's own discard confirmation. */}
+                    <Stack.Screen
+                        name="ActivityTrackingScreen"
+                        component={ThemeAwareActivityTrackingScreen}
+                        options={{ ...overlayStackScreenOptions, gestureEnabled: false }}
+                    />
+                    <Stack.Screen
+                        name="ActivityCompleteScreen"
+                        component={ThemeAwareActivityCompleteScreen}
+                        options={{ ...overlayStackScreenOptions, gestureEnabled: false }}
+                    />
+                    <Stack.Screen name="ActivityDetailScreen" component={ThemeAwareActivityDetailScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="UserProfile" component={ThemeAwareUserProfileScreen} />
                 </>
             ) : null}
