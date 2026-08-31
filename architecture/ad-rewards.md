@@ -38,6 +38,19 @@ in production.
 - Provider transaction ids are unique to prevent duplicate SSV credit.
 - Session data is signed and short-lived.
 
+## Unlocks Without Coins
+
+`useRewardedAd` owns the AdMob load / show / earn lifecycle and takes an
+*optional* reward session. Two callers use it:
+
+- `RewardedAdButton` (the shop) passes a session, because coins move
+  server-side and SSV is what lets the server trust the ad was watched.
+- The activity start gate does not. It unlocks a local action, so there is
+  nothing to credit and nothing worth cheating for; minting a signed session
+  that would never be verified would only add a way to fail. See
+  `activity.md`.
+
 ## Client
 
 - Mobile ad components under `client-mobile/src/components/ads`
+- `useRewardedAd` is the shared lifecycle; the components are presentation

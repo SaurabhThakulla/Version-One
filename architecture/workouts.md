@@ -58,9 +58,14 @@ impact summaries, and profile summaries.
   calculates totals, writes muscle impacts, and upserts daily summaries.
 - Completed history includes `sharedPostId` when a workout has already been
   published to the feed.
-- Completing a workout navigates to the breakdown screen with the session ID and
-  opens one share prompt. Dismissing it leaves a manual `Share to Feed` action in
-  the breakdown/history UI, while system sharing remains separate.
+- Completing a workout navigates to `WorkoutCompleteScreen` ("SESSION SEALED")
+  with the session ID. That screen reads the session from the history cache the
+  finish flow has already written, so it renders before any upload. It offers
+  Share, View breakdown and Done, and is never a dead end.
+- The breakdown screen and the completion screen compute streaks and personal
+  records from the same `utils/workoutStats.ts`, so they cannot disagree.
+- System sharing goes through the shared share sheet (see `sharing.md`); the
+  in-app `Share to Feed` action remains separate.
 - Feed workout metrics are recalculated on the server from completed sets and
   copied into the post; workout notes and unfinished sets are not shared.
 - Deleting a completed session reverses daily summary totals.
