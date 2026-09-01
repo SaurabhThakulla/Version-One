@@ -16,6 +16,8 @@ import {
 } from "../../utils/task-security.js";
 import {
     deriveSpeedAndPace,
+    ActivityStartChargeError,
+    chargeActivityStart,
     getActivityStartGate,
     getOwnedActivity,
     getSplitsForActivities,
@@ -162,12 +164,80 @@ activityRouter.get("/start-gate", async (req: Request, res: Response) => {
     } catch (error) {
         console.error("Failed to fetch activity start gate:", error);
         // A gate that cannot be read must not block starting a run: the worst
-        // case of failing open is a missed ad impression, and the worst case of
-        // failing closed is an app that will not record.
+        // case of failing open is a missed ad impression or an uncollected
+        // toll, and the worst case of failing closed is an app that will not
+        // record.
         return res.status(200).json({
             success: true,
             message: "Activity start gate unavailable",
-            data: { enabled: false, requiresAd: false },
+            data: {
+                enabled: false,
+                requiresAd: false,
+                coinCost: 0,
+                coinBalance: 0,
+                canAfford: true,
+            },
+        });
+    }
+});
+
+/**
+ * Takes the coin toll for one start of a run or a ride.
+ *
+ * Registered above "/:activityId" for the same reason as the gate: Express
+ * matches in order, and the param route would otherwise read "start-charge" as
+ * an activity id.
+ *
+ * Unlike the gate this one fails closed. A charge that cannot be recorded has
+ * to be refused -- the alternative is letting a start through that nobody was
+ * billed for, which is the same as having no toll at all.
+ */
+activityRouter.post("/start-charge", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const { activityType, idempotencyKey } = req.body ?? {};
+
+        if (activityType !== "run" && activityType !== "ride") {
+            return res.status(400).json({
+                success: false,
+                message: "activityType must be run or ride",
+            });
+        }
+
+        if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "idempotencyKey is required",
+            });
+        }
+
+        const charge = await chargeActivityStart(
+            userId,
+            activityType,
+            idempotencyKey
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Activity start charged",
+            data: {
+                charge,
+                gate: await getActivityStartGate(userId),
+            },
+        });
+    } catch (error) {
+        if (error instanceof ActivityStartChargeError) {
+            return res
+                .status(error.status)
+                .json({ success: false, message: error.message });
+        }
+
+        console.error("Failed to charge activity start:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Could not start this activity. Please try again.",
         });
     }
 });
