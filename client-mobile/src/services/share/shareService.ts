@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Share } from "react-native";
 import type Svg from "react-native-svg";
@@ -19,8 +20,12 @@ const EXPORT_SIZE = 1080;
 const SHARE_DIRECTORY_NAME = "aurax-share";
 
 export type ShareResult =
-    | { ok: true; medium: "image" | "text" }
+    | { ok: true; medium: "image" | "gif" | "text" }
     | { ok: false; reason: "cancelled" | "failed" };
+
+export type SaveResult =
+    | { ok: true }
+    | { ok: false; reason: "denied" | "failed" };
 
 function toDataUrlAsync(
     svg: Svg,
@@ -71,6 +76,66 @@ async function shareText(message: string): Promise<ShareResult> {
         return result.action === Share.dismissedAction
             ? { ok: false, reason: "cancelled" }
             : { ok: true, medium: "text" };
+    } catch {
+        return { ok: false, reason: "failed" };
+    }
+}
+
+/**
+ * Hands an already-written file to the OS share sheet.
+ *
+ * Split out from shareCard because the GIF export arrives as a file rather than
+ * as an SVG to rasterise, and everything after that point is identical.
+ */
+export async function shareFile(input: {
+    uri: string;
+    mimeType: string;
+    uti: string;
+    medium: "image" | "gif";
+    fallbackText: string;
+    dialogTitle?: string;
+}): Promise<ShareResult> {
+    try {
+        if (!(await Sharing.isAvailableAsync())) {
+            return shareText(input.fallbackText);
+        }
+
+        await Sharing.shareAsync(input.uri, {
+            mimeType: input.mimeType,
+            dialogTitle: input.dialogTitle ?? "Share your Aurax card",
+            UTI: input.uti,
+        });
+
+        return { ok: true, medium: input.medium };
+    } catch {
+        return shareText(input.fallbackText);
+    }
+}
+
+/**
+ * Saves an exported card to the device's photo library.
+ *
+ * Sharing and saving are different intents and the share sheet is a poor way to
+ * do the second: it puts "save to files" behind a grid of chat apps, and on iOS
+ * some targets re-encode a GIF into a still on the way through. Asking for the
+ * permission directly and writing to the library keeps the animation intact.
+ *
+ * Write-only permission where the platform offers it -- saving a card is no
+ * reason to be able to read someone's photos.
+ */
+export async function saveToLibrary(uri: string): Promise<SaveResult> {
+    try {
+        const existing = await MediaLibrary.getPermissionsAsync(true);
+        const permission = existing.granted
+            ? existing
+            : await MediaLibrary.requestPermissionsAsync(true);
+
+        if (!permission.granted) {
+            return { ok: false, reason: "denied" };
+        }
+
+        await MediaLibrary.saveToLibraryAsync(uri);
+        return { ok: true };
     } catch {
         return { ok: false, reason: "failed" };
     }
