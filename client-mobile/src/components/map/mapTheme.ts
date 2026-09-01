@@ -9,17 +9,23 @@
 /**
  * Vector style URLs.
  *
- * OpenFreeMap's `positron` and `dark` are the defaults: they need no account
- * and no API key, and positron's muted grey base is the reason a route drawn on
- * it reads the way Strava's does -- the map recedes and the line is the subject.
- * Every raster basemap this replaced was fighting the route for attention.
+ * `liberty` rather than `positron`: positron is a near-monochrome cartographic
+ * base, and while it does let the route line dominate, it reads as an atlas
+ * plate rather than as the street map people expect to navigate by. Liberty
+ * keeps the familiar OpenStreetMap colouring -- green parks, blue water, roads
+ * that look like roads -- which is what the raster basemap this replaced was
+ * showing.
+ *
+ * Both are overridable by env, so switching back is a config change rather than
+ * a release: set EXPO_PUBLIC_MAP_STYLE_URL to
+ * https://tiles.openfreemap.org/styles/positron to restore the muted base.
  *
  * Point these at a provider you have an agreement with before shipping serious
  * traffic; OpenFreeMap is donation-funded and offers no SLA.
  */
 export const MAP_STYLE_URL_LIGHT =
     process.env.EXPO_PUBLIC_MAP_STYLE_URL?.trim() ||
-    "https://tiles.openfreemap.org/styles/positron";
+    "https://tiles.openfreemap.org/styles/liberty";
 
 export const MAP_STYLE_URL_DARK =
     process.env.EXPO_PUBLIC_MAP_STYLE_URL_DARK?.trim() ||
