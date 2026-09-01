@@ -1,14 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
+import axios from "axios";
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import ActivityHistoryCard from "../../components/activity/ActivityHistoryCard";
 import ActivityStatTile from "../../components/activity/ActivityStatTile";
+import ActivityStartCostSheet from "../../components/activity/ActivityStartCostSheet";
 import RouteMap from "../../components/map/RouteMap";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
+import { useBottomSafeInset } from "../../utils/safeArea";
 import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import StepCounterScreen from "../HomeScreen/StepCounterScreen";
 import type { Activity, ActivityTypeSummary } from "../../api/activity";
@@ -16,7 +19,15 @@ import {
     useActivitiesQuery,
     useActivityStartGateQuery,
     useActivitySummaryQuery,
+    useChargeActivityStartMutation,
 } from "../../hooks/queries/useActivityQuery";
+import {
+    useClaimAdRewardMutation,
+    useCreateAdRewardSessionMutation,
+} from "../../hooks/mutations/useShopMutation";
+import { useShopQuery } from "../../hooks/queries/useShopQuery";
+import type { AdRewardVerificationMode } from "../../api/shop";
+import { OPEN_ACTIVITY_START_GATE } from "../../api/activity";
 import { useRewardedAd } from "../../components/ads/useRewardedAd";
 import TopToast from "../../components/TopToast";
 import {
@@ -67,8 +78,6 @@ const HISTORY_FILTERS: Array<{ key: HistoryFilter; label: string }> = [
 ];
 
 const HISTORY_PAGE_SIZE = 12;
-const MAP_HEIGHT = 260;
-
 /**
  * The Activity hub.
  *
@@ -80,6 +89,8 @@ export default function ActivityScreen() {
     useThemeStore((state) => state.scheme);
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<RouteProp<RootStackParamList, "ActivityScreen">>();
+    const insets = useSafeAreaInsets();
+    const bottomInset = useBottomSafeInset();
     const userId = useAuthStore((state) => state.user?.id ?? null);
 
     const [mode, setMode] = useState<ActivityMode>(
@@ -117,24 +128,8 @@ export default function ActivityScreen() {
     }, []);
 
     /**
-     * What the map shows on arrival: a remembered or OS-cached fix, no GPS.
-     *
-     * Opening the hub used to acquire a fresh high-accuracy fix every time,
-     * which spins the radio for several seconds and re-frames the map under the
-     * user for a position that had not meaningfully changed.
-     */
-    const loadCachedLocation = useCallback(async () => {
-        const session = ++locationSessionRef.current;
-        const cached = await getDisplayLocation();
-
-        if (session === locationSessionRef.current && cached) {
-            setLocation(cached);
-        }
-    }, []);
-
-    /**
-     * A fresh fix. Only ever from an explicit ask -- pull to refresh, or the
-     * map's recentre button.
+     * A fresh fix: an explicit ask -- pull to refresh, the map's recentre
+     * button -- or the arrival path below when there was no cached fix to show.
      */
     const refreshLocation = useCallback(async () => {
         const session = ++locationSessionRef.current;
@@ -150,6 +145,35 @@ export default function ActivityScreen() {
         }
         setIsLocating(false);
     }, []);
+
+    /**
+     * What the map shows on arrival: a remembered or OS-cached fix, no GPS.
+     *
+     * Opening the hub used to acquire a fresh high-accuracy fix every time,
+     * which spins the radio for several seconds and re-frames the map under the
+     * user for a position that had not meaningfully changed.
+     */
+    const loadCachedLocation = useCallback(async () => {
+        const session = ++locationSessionRef.current;
+        const cached = await getDisplayLocation();
+
+        if (session !== locationSessionRef.current) {
+            return;
+        }
+
+        if (cached) {
+            setLocation(cached);
+            return;
+        }
+
+        // Nothing remembered and nothing recent enough from the OS. That is the
+        // ordinary state on a fresh launch -- the process-level cache starts
+        // empty and getLastKnownPositionAsync only looks two minutes back -- so
+        // treating it as "no location" left the map blank until the user
+        // thought to tap recentre. Acquiring here costs the radio exactly once,
+        // and only when there was genuinely nothing to draw.
+        await refreshLocation();
+    }, [refreshLocation]);
 
     useFocusEffect(
         useCallback(() => {
@@ -289,7 +313,125 @@ export default function ActivityScreen() {
     // the ad takes over the screen, and the callback fires long after the tap.
     const pendingStartRef = useRef<"run" | "ride" | null>(null);
 
-    const requiresAd = startGateQuery.data?.requiresAd ?? false;
+    const gate = startGateQuery.data ?? OPEN_ACTIVITY_START_GATE;
+    const requiresAd = gate.requiresAd;
+    const coinCost = gate.coinCost;
+
+    /*
+     * The coin toll.
+     *
+     * Which activity the sheet is open for, rather than a boolean, because the
+     * sheet names the activity and has to keep naming the same one after the
+     * user goes off to watch an ad and comes back.
+     */
+    const [costSheetFor, setCostSheetFor] = useState<"run" | "ride" | null>(null);
+    const [chargeError, setChargeError] = useState<string | null>(null);
+    const [isCreditingAd, setIsCreditingAd] = useState(false);
+    const chargeMutation = useChargeActivityStartMutation();
+
+    // Only for what the ad button needs to say, and only once the sheet is up:
+    // the hub should not pull the whole shop on every visit to show a map.
+    const shopQuery = useShopQuery(costSheetFor !== null);
+    const createAdSessionMutation = useCreateAdRewardSessionMutation();
+    const claimAdRewardMutation = useClaimAdRewardMutation();
+
+    /**
+     * Pays the toll, then starts.
+     *
+     * In that order deliberately. Starting first and charging afterwards would
+     * mean either letting an unpayable run through or killing a run already in
+     * progress, and both are worse than one extra second before the map moves.
+     */
+    const payAndStart = useCallback(
+        async (type: "run" | "ride") => {
+            setChargeError(null);
+
+            try {
+                await chargeMutation.mutateAsync(type);
+                setCostSheetFor(null);
+                openTracking(type);
+            } catch (error) {
+                // A refusal and an unreachable server are not the same thing.
+                //
+                // "Not enough coins" is an answer, and the sheet stays up with
+                // the refreshed balance and both ways out still on it. No answer
+                // at all -- no signal at the trailhead, the API down -- is not,
+                // and recording is the one thing this app has to do without a
+                // network: the route is written to SQLite and the finished
+                // activity uploads from a queue whenever the signal returns.
+                //
+                // So an uncollected toll loses a few coins and a blocked start
+                // loses the run. The gate on the server fails open for exactly
+                // this reason, and so does this.
+                const unreachable =
+                    axios.isAxiosError(error) &&
+                    (!error.response || error.response.status >= 500);
+
+                if (unreachable) {
+                    setCostSheetFor(null);
+                    openTracking(type);
+                    return;
+                }
+
+                setChargeError(
+                    axios.isAxiosError<{ message?: string }>(error)
+                        ? error.response?.data?.message ??
+                              "Could not start this activity. Please try again."
+                        : "Could not start this activity. Please try again."
+                );
+                void startGateQuery.refetch();
+            }
+        },
+        [chargeMutation, openTracking, startGateQuery]
+    );
+
+    /**
+     * Turns a watched ad into coins, then waits for the wallet to show them.
+     *
+     * Both verification modes end at the same question -- has the balance moved
+     * -- so both are answered by re-reading the gate rather than by trusting the
+     * ad. Client mode has to ask for the credit first; server-side verification
+     * credits out of band and only needs waiting for.
+     */
+    const handleAdRewardEarned = useCallback(
+        async (mode: AdRewardVerificationMode) => {
+            setIsCreditingAd(true);
+            setChargeError(null);
+
+            try {
+                if (mode === "client") {
+                    await claimAdRewardMutation.mutateAsync(
+                        `activity-ad:${Date.now()}:${Math.random().toString(36).slice(2)}`
+                    );
+                }
+
+                // Backing off rather than hammering: SSV lands when AdMob's
+                // callback does, which is usually fast and occasionally not.
+                for (const delayMs of [600, 1200, 2400, 4000]) {
+                    await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+                    const refreshed = await startGateQuery.refetch();
+                    if (refreshed.data?.canAfford) {
+                        return;
+                    }
+                }
+
+                setChargeError(
+                    "Your coins have not arrived yet. Give it a moment and try again."
+                );
+            } catch (error) {
+                setChargeError(
+                    axios.isAxiosError<{ message?: string }>(error)
+                        ? error.response?.data?.message ??
+                              "Could not add your coins. Please try again."
+                        : "Could not add your coins. Please try again."
+                );
+            } finally {
+                setIsCreditingAd(false);
+            }
+        },
+        [claimAdRewardMutation, startGateQuery]
+    );
 
     const rewardedAd = useRewardedAd({
         // No reward session: nothing is credited server-side, so there is
@@ -305,6 +447,15 @@ export default function ActivityScreen() {
 
     const handleStart = useCallback(
         (type: "run" | "ride") => {
+            // The toll is shown before it is taken. One more tap, in exchange
+            // for never having coins disappear from a button that did not say
+            // it would spend them.
+            if (coinCost > 0) {
+                setChargeError(null);
+                setCostSheetFor(type);
+                return;
+            }
+
             if (!requiresAd) {
                 openTracking(type);
                 return;
@@ -321,7 +472,7 @@ export default function ActivityScreen() {
             pendingStartRef.current = type;
             rewardedAd.request();
         },
-        [openTracking, requiresAd, rewardedAd]
+        [coinCost, openTracking, requiresAd, rewardedAd]
     );
 
     const typeSummary: ActivityTypeSummary | null = gpsMode
@@ -334,310 +485,399 @@ export default function ActivityScreen() {
     // a button that cannot do what it says.
     const showAdGate = requiresAd && !rewardedAd.isBlocked;
 
-    return (
-        <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
-            {/* Ad load failures surface here rather than blocking the screen. */}
-            <TopToast message={adMessage} onHide={() => setAdMessage(null)} />
+    /*
+     * The chrome, built once and placed by whichever layout runs below.
+     *
+     * Steps mode hands the screen to another screen entirely and keeps the
+     * ordinary stacked layout; run and ride put the map behind everything and
+     * float the same controls on top of it. Sharing the markup is what stops
+     * the two drifting into different headers.
+     */
+    const header = (
+        <View style={styles.header} pointerEvents="box-none">
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                style={[styles.headerButton, gpsMode && styles.floatingControl]}
+                onPress={() => navigation.goBack()}
+            >
+                <Ionicons name="arrow-back" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={[styles.headerTitle, gpsMode && styles.floatingPill]}>
+                Activity
+            </Text>
+            <View style={styles.headerButton} />
+        </View>
+    );
 
-            <View style={styles.header}>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    style={styles.headerButton}
-                    onPress={() => navigation.goBack()}
-                >
-                    <Ionicons name="arrow-back" size={20} color={colors.text} />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Activity</Text>
-                <View style={styles.headerButton} />
-            </View>
+    const resumeBanner = isRecordingActive(recordingStatus) ? (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Return to the activity in progress"
+            activeOpacity={0.88}
+            style={styles.resumeBanner}
+            onPress={() =>
+                navigation.navigate("ActivityTrackingScreen", {
+                    type: recordingType,
+                })
+            }
+        >
+            <Ionicons name="radio-button-on" size={16} color={colors.onAccent} />
+            <Text style={styles.resumeText}>
+                {recordingStatus === "paused"
+                    ? `${recordingType === "run" ? "Run" : "Ride"} paused — tap to resume`
+                    : `Recording your ${recordingType} — tap to open`}
+            </Text>
+        </TouchableOpacity>
+    ) : null;
 
-            {isRecordingActive(recordingStatus) ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Return to the activity in progress"
-                    activeOpacity={0.88}
-                    style={styles.resumeBanner}
-                    onPress={() =>
-                        navigation.navigate("ActivityTrackingScreen", {
-                            type: recordingType,
-                        })
-                    }
-                >
-                    <Ionicons name="radio-button-on" size={16} color={colors.onAccent} />
-                    <Text style={styles.resumeText}>
-                        {recordingStatus === "paused"
-                            ? `${recordingType === "run" ? "Run" : "Ride"} paused — tap to resume`
-                            : `Recording your ${recordingType} — tap to open`}
-                    </Text>
-                </TouchableOpacity>
-            ) : null}
+    /* Pinned rather than scrolled away: in steps mode the content below belongs
+       to another screen entirely, and switching back must never require
+       scrolling to the top of it first. */
+    const modeSelector = (
+        <View style={styles.modeSelectorWrap} pointerEvents="box-none">
+            <View style={styles.modeSelector}>
+                {MODES.map((option) => {
+                    const isActive = option.key === mode;
 
-            {/* Pinned rather than scrolled away: in steps mode the content
-                below belongs to another screen entirely, and switching back
-                must never require scrolling to the top of it first. */}
-            <View style={styles.modeSelectorWrap}>
-                <View style={styles.modeSelector}>
-                    {MODES.map((option) => {
-                        const isActive = option.key === mode;
-
-                        return (
-                            <TouchableOpacity
-                                key={option.key}
-                                accessibilityRole="tab"
-                                accessibilityState={{ selected: isActive }}
-                                accessibilityLabel={option.label}
-                                activeOpacity={0.85}
-                                style={[
-                                    styles.modeOption,
-                                    isActive && styles.modeOptionActive,
-                                ]}
-                                onPress={() => setMode(option.key)}
-                            >
-                                <Ionicons
-                                    name={option.icon}
-                                    size={16}
-                                    color={isActive ? colors.onAccent : colors.textMuted}
-                                />
-                                <Text
-                                    style={[
-                                        styles.modeLabel,
-                                        isActive && styles.modeLabelActive,
-                                    ]}
-                                >
-                                    {option.label}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
-            </View>
-
-            {mode === "steps" ? (
-                /* The original step counter, whole: its own chart, ranges,
-                   calendar and goal editing, with only its header suppressed
-                   because this screen already draws one. */
-                <StepCounterScreen embedded />
-            ) : (
-                <SmoothScrollView
-                    contentContainerStyle={styles.content}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={activitiesQuery.isRefetching}
-                            onRefresh={handleRefresh}
-                            tintColor={colors.accent}
-                            colors={[colors.accent]}
-                        />
-                    }
-                >
-                    <View style={styles.mapCard}>
-                        <RouteMap
-                            segments={lastRouteSegments}
-                            currentPoint={currentPoint}
-                            interactive
-                            followCurrent
-                            height={MAP_HEIGHT}
-                            // Tapping recentre is the user asking to be found,
-                            // which is the one moment worth spending a GPS
-                            // acquisition on.
-                            onRecenter={() => void refreshLocation()}
-                        />
-
-                        {canStart ? (
-                            <View style={styles.gpsChip} pointerEvents="none">
-                                <Ionicons
-                                    name={location ? "location" : "location-outline"}
-                                    size={12}
-                                    color={location ? colors.success : colors.textMuted}
-                                />
-                                <Text style={styles.gpsChipText}>
-                                    {location
-                                        ? `±${Math.max(1, Math.round(location.accuracy ?? 0))} m`
-                                        : isLocating
-                                            ? "Locating…"
-                                            : "No fix yet"}
-                                </Text>
-                            </View>
-                        ) : null}
-
-                        {!canStart && readinessCopy ? (
-                            <View style={styles.mapCover}>
-                                <View style={styles.permissionIcon}>
-                                    <Ionicons
-                                        name="location-outline"
-                                        size={20}
-                                        color={colors.warning}
-                                    />
-                                </View>
-                                <Text style={styles.permissionTitle}>
-                                    {readinessCopy.title}
-                                </Text>
-                                <Text style={styles.permissionBody}>
-                                    {readinessCopy.body}
-                                </Text>
-                                {readinessCopy.actionLabel ? (
-                                    <TouchableOpacity
-                                        accessibilityRole="button"
-                                        activeOpacity={0.86}
-                                        disabled={isRequestingPermission}
-                                        style={styles.permissionButton}
-                                        onPress={() => void handlePermissionAction()}
-                                    >
-                                        <Text style={styles.permissionButtonText}>
-                                            {isRequestingPermission
-                                                ? "Please wait…"
-                                                : readinessCopy.actionLabel}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ) : null}
-                            </View>
-                        ) : null}
-                    </View>
-
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                            showAdGate
-                                ? `Watch an ad to start a ${mode}`
-                                : mode === "run"
-                                    ? "Start a run"
-                                    : "Start a ride"
-                        }
-                        activeOpacity={0.88}
-                        disabled={!canStart || rewardedAd.isShowing}
-                        style={[styles.startButton, !canStart && styles.startButtonDisabled]}
-                        onPress={() => handleStart(mode)}
-                    >
-                        {rewardedAd.isBusy ? (
-                            <ActivityIndicator size="small" color={colors.onAccent} />
-                        ) : (
+                    return (
+                        <TouchableOpacity
+                            key={option.key}
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: isActive }}
+                            accessibilityLabel={option.label}
+                            activeOpacity={0.85}
+                            style={[
+                                styles.modeOption,
+                                isActive && styles.modeOptionActive,
+                            ]}
+                            onPress={() => setMode(option.key)}
+                        >
                             <Ionicons
-                                name={
-                                    showAdGate
-                                        ? "play-circle"
-                                        : mode === "run"
-                                            ? "walk"
-                                            : "bicycle"
-                                }
-                                size={20}
-                                color={colors.onAccent}
+                                name={option.icon}
+                                size={16}
+                                color={isActive ? colors.onAccent : colors.textMuted}
                             />
-                        )}
-                        <Text style={styles.startButtonText}>
-                            {rewardedAd.isBusy
-                                ? "LOADING AD…"
-                                : showAdGate
-                                    ? `WATCH AD TO ${mode === "run" ? "RUN" : "RIDE"}`
-                                    : mode === "run"
-                                        ? "START RUN"
-                                        : "START RIDE"}
-                        </Text>
-                    </TouchableOpacity>
+                            <Text
+                                style={[
+                                    styles.modeLabel,
+                                    isActive && styles.modeLabelActive,
+                                ]}
+                            >
+                                {option.label}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+        </View>
+    );
 
-                    {showAdGate ? (
-                        <Text style={styles.adGateNote}>
-                            Free plan · one short ad unlocks this {mode}. Members
-                            start straight away.
-                        </Text>
-                    ) : null}
+    if (!gpsMode) {
+        return (
+            <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+                {/* Ad load failures surface here rather than blocking the screen. */}
+                <TopToast message={adMessage} onHide={() => setAdMessage(null)} />
+                {header}
+                {resumeBanner}
+                {modeSelector}
 
-                    <SummaryRow
-                        mode={mode}
-                        summary={typeSummary}
-                        isLoading={summaryQuery.isLoading}
+                {/* The original step counter, whole: its own chart, ranges,
+                    calendar and goal editing, with only its header suppressed
+                    because this screen already draws one. */}
+                <StepCounterScreen embedded />
+            </SafeAreaView>
+        );
+    }
+
+    return (
+        <View style={styles.root}>
+            <View style={[styles.systemBar, { height: insets.top }]} />
+
+            <View style={styles.body}>
+                {/* The map is the screen. Where you are is the reason to be
+                    here, so it gets the whole of it and everything else floats
+                    over. */}
+                <View style={styles.mapLayer}>
+                    <RouteMap
+                        segments={lastRouteSegments}
+                        currentPoint={currentPoint}
+                        interactive
+                        followCurrent
+                        height={0}
+                        style={styles.map}
+                        // Tapping recentre is the user asking to be found, which
+                        // is the one moment worth spending a GPS acquisition on.
+                        onRecenter={() => void refreshLocation()}
                     />
+                </View>
 
-                    <View style={styles.historyHeader}>
-                        <Text style={styles.sectionTitle}>Activity history</Text>
-                    </View>
+                {/* box-none throughout: the gaps between the floating controls
+                    belong to the map underneath, or it would be a map nobody
+                    can pan. */}
+                <View style={styles.overlay} pointerEvents="box-none">
+                    {header}
+                    {resumeBanner}
+                    {modeSelector}
 
-                    <View style={styles.filterRow}>
-                        {HISTORY_FILTERS.map((filter) => {
-                            const isActive = filter.key === historyFilter;
+                    <View style={styles.overlaySpacer} pointerEvents="none" />
 
-                            return (
-                                <TouchableOpacity
-                                    key={filter.key}
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected: isActive }}
-                                    activeOpacity={0.85}
-                                    style={[
-                                        styles.filterChip,
-                                        isActive && styles.filterChipActive,
-                                    ]}
-                                    onPress={() => setHistoryFilter(filter.key)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.filterLabel,
-                                            isActive && styles.filterLabelActive,
-                                        ]}
-                                    >
-                                        {filter.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-
-                    {activitiesQuery.isLoading ? (
-                        <SkeletonPulse style={styles.historyList}>
-                            <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                            <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                            <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                        </SkeletonPulse>
-                    ) : visibleEntries.length === 0 ? (
-                        <View style={styles.emptyCard}>
-                            <View style={styles.emptyIcon}>
-                                <Ionicons
-                                    name="map-outline"
-                                    size={28}
-                                    color={colors.accent}
-                                />
-                            </View>
-                            <Text style={styles.emptyTitle}>Nothing here yet</Text>
-                            <Text style={styles.emptyCopy}>
-                                Start a run or a ride and it will appear here with
-                                its route, distance and pace.
+                    {canStart ? (
+                        <View style={styles.gpsChip} pointerEvents="none">
+                            <Ionicons
+                                name={location ? "location" : "location-outline"}
+                                size={12}
+                                color={location ? colors.success : colors.textMuted}
+                            />
+                            <Text style={styles.gpsChipText}>
+                                {location
+                                    ? `±${Math.max(1, Math.round(location.accuracy ?? 0))} m`
+                                    : isLocating
+                                        ? "Locating…"
+                                        : "No fix yet"}
                             </Text>
                         </View>
-                    ) : (
-                        <>
-                            <View style={styles.historyList}>
-                                {visibleEntries.map((activity) => (
-                                    <ActivityHistoryCard
-                                        key={activity.id}
-                                        activity={activity}
-                                        onPress={() =>
-                                            navigation.navigate("ActivityDetailScreen", {
-                                                activityId: activity.id,
-                                            })
-                                        }
-                                    />
-                                ))}
-                            </View>
+                    ) : null}
 
-                            {visibleEntries.length < historyEntries.length ? (
+                    {!canStart && readinessCopy ? (
+                        <View style={styles.permissionCard}>
+                            <View style={styles.permissionIcon}>
+                                <Ionicons
+                                    name="location-outline"
+                                    size={20}
+                                    color={colors.warning}
+                                />
+                            </View>
+                            <Text style={styles.permissionTitle}>
+                                {readinessCopy.title}
+                            </Text>
+                            <Text style={styles.permissionBody}>
+                                {readinessCopy.body}
+                            </Text>
+                            {readinessCopy.actionLabel ? (
                                 <TouchableOpacity
                                     accessibilityRole="button"
-                                    activeOpacity={0.85}
-                                    style={styles.loadMoreButton}
-                                    onPress={() =>
-                                        setVisibleCount(
-                                            (current) => current + HISTORY_PAGE_SIZE
-                                        )
-                                    }
+                                    activeOpacity={0.86}
+                                    disabled={isRequestingPermission}
+                                    style={styles.permissionButton}
+                                    onPress={() => void handlePermissionAction()}
                                 >
-                                    <Text style={styles.loadMoreText}>
-                                        Show more
+                                    <Text style={styles.permissionButtonText}>
+                                        {isRequestingPermission
+                                            ? "Please wait…"
+                                            : readinessCopy.actionLabel}
                                     </Text>
                                 </TouchableOpacity>
                             ) : null}
-                        </>
-                    )}
-                </SmoothScrollView>
-            )}
-        </SafeAreaView>
+                        </View>
+                    ) : null}
+
+                    <View style={styles.sheet}>
+                        {/* Reads as something that could be pulled up, and is: the
+                            list below it scrolls inside the sheet while the map
+                            stays where the user left it. */}
+                        <View style={styles.sheetHandle} />
+
+                        <SmoothScrollView
+                            contentContainerStyle={styles.content}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={activitiesQuery.isRefetching}
+                                    onRefresh={handleRefresh}
+                                    tintColor={colors.accent}
+                                    colors={[colors.accent]}
+                                />
+                            }
+                        >
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                    showAdGate
+                                        ? `Watch an ad to start a ${mode}`
+                                        : mode === "run"
+                                            ? "Start a run"
+                                            : "Start a ride"
+                                }
+                                activeOpacity={0.88}
+                                disabled={!canStart || rewardedAd.isShowing}
+                                style={[styles.startButton, !canStart && styles.startButtonDisabled]}
+                                onPress={() => handleStart(mode)}
+                            >
+                                {rewardedAd.isBusy ? (
+                                    <ActivityIndicator size="small" color={colors.onAccent} />
+                                ) : (
+                                    <Ionicons
+                                        name={
+                                            showAdGate
+                                                ? "play-circle"
+                                                : mode === "run"
+                                                    ? "walk"
+                                                    : "bicycle"
+                                        }
+                                        size={20}
+                                        color={colors.onAccent}
+                                    />
+                                )}
+                                <Text style={styles.startButtonText}>
+                                    {rewardedAd.isBusy
+                                        ? "LOADING AD…"
+                                        : showAdGate
+                                            ? `WATCH AD TO ${mode === "run" ? "RUN" : "RIDE"}`
+                                            : coinCost > 0
+                                                ? `START ${mode === "run" ? "RUN" : "RIDE"} · ${coinCost} COINS`
+                                                : mode === "run"
+                                                    ? "START RUN"
+                                                    : "START RIDE"}
+                                </Text>
+                            </TouchableOpacity>
+
+                            {showAdGate ? (
+                                <Text style={styles.adGateNote}>
+                                    Free plan · one short ad unlocks this {mode}. Members
+                                    start straight away.
+                                </Text>
+                            ) : coinCost > 0 ? (
+                                <Text style={styles.adGateNote}>
+                                    Free plan · {coinCost} coins per {mode}, and you
+                                    have {gate.coinBalance}. A coin pass removes the
+                                    cost.
+                                </Text>
+                            ) : null}
+
+                            <SummaryRow
+                                mode={mode}
+                                summary={typeSummary}
+                                isLoading={summaryQuery.isLoading}
+                            />
+
+                            <View style={styles.historyHeader}>
+                                <Text style={styles.sectionTitle}>Activity history</Text>
+                            </View>
+
+                            <View style={styles.filterRow}>
+                                {HISTORY_FILTERS.map((filter) => {
+                                    const isActive = filter.key === historyFilter;
+
+                                    return (
+                                        <TouchableOpacity
+                                            key={filter.key}
+                                            accessibilityRole="button"
+                                            accessibilityState={{ selected: isActive }}
+                                            activeOpacity={0.85}
+                                            style={[
+                                                styles.filterChip,
+                                                isActive && styles.filterChipActive,
+                                            ]}
+                                            onPress={() => setHistoryFilter(filter.key)}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.filterLabel,
+                                                    isActive && styles.filterLabelActive,
+                                                ]}
+                                            >
+                                                {filter.label}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+
+                            {activitiesQuery.isLoading ? (
+                                <SkeletonPulse style={styles.historyList}>
+                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
+                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
+                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
+                                </SkeletonPulse>
+                            ) : visibleEntries.length === 0 ? (
+                                <View style={styles.emptyCard}>
+                                    <View style={styles.emptyIcon}>
+                                        <Ionicons
+                                            name="map-outline"
+                                            size={28}
+                                            color={colors.accent}
+                                        />
+                                    </View>
+                                    <Text style={styles.emptyTitle}>Nothing here yet</Text>
+                                    <Text style={styles.emptyCopy}>
+                                        Start a run or a ride and it will appear here with
+                                        its route, distance and pace.
+                                    </Text>
+                                </View>
+                            ) : (
+                                <>
+                                    <View style={styles.historyList}>
+                                        {visibleEntries.map((activity) => (
+                                            <ActivityHistoryCard
+                                                key={activity.id}
+                                                activity={activity}
+                                                onPress={() =>
+                                                    navigation.navigate("ActivityDetailScreen", {
+                                                        activityId: activity.id,
+                                                    })
+                                                }
+                                            />
+                                        ))}
+                                    </View>
+
+                                    {visibleEntries.length < historyEntries.length ? (
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            activeOpacity={0.85}
+                                            style={styles.loadMoreButton}
+                                            onPress={() =>
+                                                setVisibleCount(
+                                                    (current) => current + HISTORY_PAGE_SIZE
+                                                )
+                                            }
+                                        >
+                                            <Text style={styles.loadMoreText}>
+                                                Show more
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ) : null}
+                                </>
+                            )}
+                        </SmoothScrollView>
+                    </View>
+                </View>
+            </View>
+
+            <View style={[styles.systemBar, { height: bottomInset }]} />
+
+            {costSheetFor ? (
+                <ActivityStartCostSheet
+                    visible
+                    activityType={costSheetFor}
+                    coinCost={coinCost}
+                    coinBalance={gate.coinBalance}
+                    isCharging={chargeMutation.isPending}
+                    error={chargeError}
+                    adRewardCoins={shopQuery.data?.shop.adReward.rewardCoins ?? null}
+                    adRewardsLeftToday={
+                        shopQuery.data?.shop.adReward.remainingToday ?? null
+                    }
+                    isAdRewardPending={isCreditingAd}
+                    createRewardSession={() =>
+                        createAdSessionMutation.mutateAsync()
+                    }
+                    onRewardEarned={handleAdRewardEarned}
+                    onAdMessage={setAdMessage}
+                    onClose={() => setCostSheetFor(null)}
+                    onStart={() => void payAndStart(costSheetFor)}
+                    onOpenShop={() => {
+                        setCostSheetFor(null);
+                        // The shop is a tab, not a screen of its own, so this
+                        // asks the shell to open on it rather than pushing.
+                        navigation.navigate("Main", { initialTab: "Shop" });
+                    }}
+                />
+            ) : null}
+
+            {/* Ad load failures surface here rather than blocking the screen,
+                and over the floating chrome rather than under it. */}
+            <TopToast message={adMessage} onHide={() => setAdMessage(null)} />
+        </View>
     );
 }
 
@@ -715,6 +955,78 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 18,
     },
+    /**
+     * Solid ground behind the system bars.
+     *
+     * The map stops at them rather than running underneath. Edge to edge under a
+     * clock and a set of navigation buttons reads as a bug -- white-on-map text
+     * that is legible over parkland and invisible over a road, and a bottom
+     * control the home gesture takes half of. Two painted strips cost a few
+     * points of map and remove both problems.
+     */
+    systemBar: {
+        backgroundColor: colors.background,
+    },
+    body: {
+        flex: 1,
+    },
+    mapLayer: {
+        ...StyleSheet.absoluteFillObject,
+    },
+    map: {
+        flex: 1,
+        height: "100%",
+        // Edge to edge: a radius here would show the screen background through
+        // the corners of a map that is meant to be the screen.
+        borderRadius: 0,
+    },
+    overlay: {
+        ...StyleSheet.absoluteFillObject,
+    },
+    overlaySpacer: {
+        flex: 1,
+    },
+    /**
+     * What makes a control readable on top of a map.
+     *
+     * The map is dark but it is not a flat colour -- a label sitting on a pale
+     * road reads as a smudge without its own ground under it.
+     */
+    floatingControl: {
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    floatingPill: {
+        paddingHorizontal: spacing.md,
+        paddingVertical: 4,
+        overflow: "hidden",
+        borderRadius: radii.pill,
+        backgroundColor: colors.card,
+    },
+    /**
+     * The bottom sheet: start button, totals and history, over the map.
+     *
+     * Capped rather than sized to its content, because the history grows
+     * without limit and a sheet that ends up covering the map defeats the point
+     * of putting the map behind it. What is left scrolls inside.
+     */
+    sheet: {
+        maxHeight: "62%",
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        backgroundColor: colors.background,
+        borderTopWidth: 1,
+        borderColor: colors.border,
+    },
+    sheetHandle: {
+        alignSelf: "center",
+        width: 36,
+        height: 4,
+        marginTop: spacing.sm,
+        borderRadius: radii.pill,
+        backgroundColor: colors.border,
+    },
     resumeBanner: {
         marginHorizontal: spacing.lg,
         marginBottom: spacing.sm,
@@ -734,6 +1046,7 @@ const styles = createThemedStyles((colors) => ({
     },
     content: {
         paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
         paddingBottom: spacing.giant,
         gap: spacing.lg,
     },
@@ -772,14 +1085,10 @@ const styles = createThemedStyles((colors) => ({
     modeLabelActive: {
         color: colors.onAccent,
     },
-    mapCard: {
-        borderRadius: radii.card,
-        overflow: "hidden",
-    },
     gpsChip: {
-        position: "absolute",
-        left: spacing.sm,
-        bottom: spacing.sm,
+        alignSelf: "flex-start",
+        marginLeft: spacing.lg,
+        marginBottom: spacing.sm,
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
@@ -795,15 +1104,20 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.labelStrong,
         fontSize: 11,
     },
-    /* Covers the map rather than sitting above it: with no permission there is
-       no map to look at, so the space is spent explaining why. */
-    mapCover: {
-        ...StyleSheet.absoluteFillObject,
+    /* Floats over the map rather than covering it. Without permission the map
+       has nothing of yours on it, but it is still a map, and hiding it to
+       explain that leaves the screen emptier than it needs to be. */
+    permissionCard: {
+        marginHorizontal: spacing.lg,
+        marginBottom: spacing.sm,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: spacing.xl,
+        paddingVertical: spacing.lg,
         borderRadius: radii.card,
         backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     permissionIcon: {
         width: 44,

@@ -3,8 +3,16 @@ import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+    ActivityIndicator,
+    AppState,
+    BackHandler,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import RouteMap from "../../components/map/RouteMap";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
@@ -68,6 +76,7 @@ export default function ActivityTrackingScreen() {
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const saveActivity = useSaveActivityMutation();
     const bottomInset = useBottomSafeInset();
+    const insets = useSafeAreaInsets();
 
     const type = route.params.type;
 
@@ -369,161 +378,179 @@ export default function ActivityTrackingScreen() {
         totals.rejected.poor_accuracy + totals.rejected.implausible_speed;
 
     return (
-        <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+        <View style={styles.root}>
+            <View style={[styles.systemBar, { height: insets.top }]} />
+
+            <View style={styles.body}>
+                {/* The map is the screen, not a panel on it: while you are
+                    running, where you are is the content and everything else is
+                    chrome laid over it. */}
+                <View style={styles.mapLayer}>
+                    <RouteMap
+                        segments={renderSegments}
+                        currentPoint={lastPoint ?? lastSeenPoint}
+                        startPoint={startPoint}
+                        interactive
+                        followCurrent
+                        frameRouteToken={frameRouteToken}
+                        height={0}
+                        style={styles.map}
+                    />
+                </View>
+
+                {/* box-none throughout: every gap between the floating controls
+                    belongs to the map underneath, or a full-bleed map would be
+                    one you cannot actually touch. */}
+                <View style={styles.overlay} pointerEvents="box-none">
+                    <View style={styles.header} pointerEvents="box-none">
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Discard this activity"
+                            style={[styles.headerButton, styles.floatingControl]}
+                            onPress={() => setConfirmDiscard(true)}
+                        >
+                            <Ionicons name="close" size={22} color={colors.text} />
+                        </TouchableOpacity>
+
+                        <View style={[styles.headerCenter, styles.floatingPill]}>
+                            <View style={styles.statusRow}>
+                                <View
+                                    style={[
+                                        styles.statusDot,
+                                        quality.tone === "success" && styles.statusDotSuccess,
+                                        quality.tone === "warning" && styles.statusDotWarning,
+                                        quality.tone === "danger" && styles.statusDotDanger,
+                                    ]}
+                                />
+                                <Text style={styles.statusText}>{quality.label}</Text>
+                                {backgroundTracking ? (
+                                    <Ionicons
+                                        name="phone-portrait-outline"
+                                        size={11}
+                                        color={colors.textMuted}
+                                    />
+                                ) : null}
+                            </View>
+                        </View>
+
+                        <View style={styles.headerButton} />
+                    </View>
+
+                    {/* Pushes the panel to the bottom and leaves the middle of the
+                        map free to be panned. */}
+                    <View style={styles.overlaySpacer} pointerEvents="none" />
+
+                    {isStarting || (!hasFix && status === "recording") ? (
+                        <View style={styles.acquiringOverlay} pointerEvents="none">
+                            <ActivityIndicator size="small" color={colors.accent} />
+                            <Text style={styles.acquiringText}>
+                                {isStarting
+                                    ? "Starting your activity…"
+                                    : hasSignal
+                                        ? `Signal too weak to record${lastAccuracy ? ` (±${Math.round(lastAccuracy)} m)` : ""} — move into the open`
+                                        : "Waiting for a GPS fix"}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    <View style={styles.panel}>
+                        <View style={styles.metrics}>
+                            <View style={styles.primaryMetric}>
+                                <Text style={styles.primaryValue}>{distanceLabel}</Text>
+                                <Text style={styles.primaryUnit}>KM</Text>
+                            </View>
+
+                            <View style={styles.secondaryMetrics}>
+                                <View style={styles.secondaryMetric}>
+                                    <Text style={styles.secondaryValue}>
+                                        {formatDuration(elapsedSeconds)}
+                                    </Text>
+                                    <Text style={styles.secondaryLabel}>Time</Text>
+                                </View>
+                                <View style={styles.metricDivider} />
+                                <View style={styles.secondaryMetric}>
+                                    <Text style={styles.secondaryValue}>{tempo.value}</Text>
+                                    <Text style={styles.secondaryLabel}>
+                                        {tempo.label} · {tempo.unit}
+                                    </Text>
+                                </View>
+                                <View style={styles.metricDivider} />
+                                <View style={styles.secondaryMetric}>
+                                    <Text style={styles.secondaryValue}>
+                                        {Math.round(totals.movingSeconds / 60)}
+                                    </Text>
+                                    <Text style={styles.secondaryLabel}>Moving · min</Text>
+                                </View>
+                            </View>
+
+                            {poorFixCount > 5 ? (
+                                <Text style={styles.qualityWarning}>
+                                    {poorFixCount} weak GPS readings were skipped to keep your
+                                    route accurate.
+                                </Text>
+                            ) : null}
+                        </View>
+
+                        {/* The app draws edge to edge, so the panel carries the
+                            navigation bar inset itself or Android renders its own controls
+                            straight over PAUSE and FINISH. */}
+                        <View style={styles.controls}>
+                            {status === "paused" ? (
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Resume activity"
+                                    activeOpacity={0.88}
+                                    disabled={isBusy}
+                                    style={[styles.controlButton, styles.resumeButton]}
+                                    onPress={() => void handleResume()}
+                                >
+                                    <Ionicons name="play" size={24} color={colors.onAccent} />
+                                    <Text style={styles.controlLabelPrimary}>RESUME</Text>
+                                </TouchableOpacity>
+                            ) : (
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Pause activity"
+                                    activeOpacity={0.88}
+                                    disabled={isBusy || !isActive}
+                                    style={[styles.controlButton, styles.pauseButton]}
+                                    onPress={() => void handlePause()}
+                                >
+                                    <Ionicons name="pause" size={24} color={colors.text} />
+                                    <Text style={styles.controlLabel}>PAUSE</Text>
+                                </TouchableOpacity>
+                            )}
+
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Finish activity"
+                                activeOpacity={0.88}
+                                disabled={isBusy}
+                                style={[styles.controlButton, styles.finishButton]}
+                                onPress={() => void handleFinish()}
+                            >
+                                {isBusy ? (
+                                    <ActivityIndicator size="small" color={colors.onAccent} />
+                                ) : (
+                                    <>
+                                        <Ionicons
+                                            name="flag"
+                                            size={22}
+                                            color={colors.onAccent}
+                                        />
+                                        <Text style={styles.controlLabelPrimary}>FINISH</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </View>
+
+            <View style={[styles.systemBar, { height: bottomInset }]} />
+
+            {/* Over the floating chrome, not under it. */}
             <TopToast message={toast} onHide={() => setToast(null)} />
-
-            <View style={styles.header}>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Discard this activity"
-                    style={styles.headerButton}
-                    onPress={() => setConfirmDiscard(true)}
-                >
-                    <Ionicons name="close" size={22} color={colors.text} />
-                </TouchableOpacity>
-
-                <View style={styles.headerCenter}>
-                    <Text style={styles.headerTitle}>
-                        {type === "run" ? "RUN" : "RIDE"}
-                    </Text>
-                    <View style={styles.statusRow}>
-                        <View
-                            style={[
-                                styles.statusDot,
-                                quality.tone === "success" && styles.statusDotSuccess,
-                                quality.tone === "warning" && styles.statusDotWarning,
-                                quality.tone === "danger" && styles.statusDotDanger,
-                            ]}
-                        />
-                        <Text style={styles.statusText}>{quality.label}</Text>
-                        {backgroundTracking ? (
-                            <Ionicons
-                                name="phone-portrait-outline"
-                                size={11}
-                                color={colors.textMuted}
-                            />
-                        ) : null}
-                    </View>
-                </View>
-
-                <View style={styles.headerButton} />
-            </View>
-
-            <View style={styles.mapWrap}>
-                <RouteMap
-                    segments={renderSegments}
-                    currentPoint={lastPoint ?? lastSeenPoint}
-                    startPoint={startPoint}
-                    interactive
-                    followCurrent
-                    frameRouteToken={frameRouteToken}
-                    height={0}
-                    style={styles.map}
-                />
-
-                {isStarting || (!hasFix && status === "recording") ? (
-                    <View style={styles.acquiringOverlay} pointerEvents="none">
-                        <ActivityIndicator size="small" color={colors.accent} />
-                        <Text style={styles.acquiringText}>
-                            {isStarting
-                                ? "Starting your activity…"
-                                : hasSignal
-                                    ? `Signal too weak to record${lastAccuracy ? ` (±${Math.round(lastAccuracy)} m)` : ""} — move into the open`
-                                    : "Waiting for a GPS fix"}
-                        </Text>
-                    </View>
-                ) : null}
-            </View>
-
-            <View style={styles.metrics}>
-                <View style={styles.primaryMetric}>
-                    <Text style={styles.primaryValue}>{distanceLabel}</Text>
-                    <Text style={styles.primaryUnit}>KM</Text>
-                </View>
-
-                <View style={styles.secondaryMetrics}>
-                    <View style={styles.secondaryMetric}>
-                        <Text style={styles.secondaryValue}>
-                            {formatDuration(elapsedSeconds)}
-                        </Text>
-                        <Text style={styles.secondaryLabel}>Time</Text>
-                    </View>
-                    <View style={styles.metricDivider} />
-                    <View style={styles.secondaryMetric}>
-                        <Text style={styles.secondaryValue}>{tempo.value}</Text>
-                        <Text style={styles.secondaryLabel}>
-                            {tempo.label} · {tempo.unit}
-                        </Text>
-                    </View>
-                    <View style={styles.metricDivider} />
-                    <View style={styles.secondaryMetric}>
-                        <Text style={styles.secondaryValue}>
-                            {Math.round(totals.movingSeconds / 60)}
-                        </Text>
-                        <Text style={styles.secondaryLabel}>Moving · min</Text>
-                    </View>
-                </View>
-
-                {poorFixCount > 5 ? (
-                    <Text style={styles.qualityWarning}>
-                        {poorFixCount} weak GPS readings were skipped to keep your
-                        route accurate.
-                    </Text>
-                ) : null}
-            </View>
-
-            {/* The app draws edge to edge, so a docked bar has to carry the
-                navigation bar inset itself or Android renders its own controls
-                straight over PAUSE and FINISH. */}
-            <View style={[styles.controls, { paddingBottom: bottomInset }]}>
-                {status === "paused" ? (
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Resume activity"
-                        activeOpacity={0.88}
-                        disabled={isBusy}
-                        style={[styles.controlButton, styles.resumeButton]}
-                        onPress={() => void handleResume()}
-                    >
-                        <Ionicons name="play" size={24} color={colors.onAccent} />
-                        <Text style={styles.controlLabelPrimary}>RESUME</Text>
-                    </TouchableOpacity>
-                ) : (
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Pause activity"
-                        activeOpacity={0.88}
-                        disabled={isBusy || !isActive}
-                        style={[styles.controlButton, styles.pauseButton]}
-                        onPress={() => void handlePause()}
-                    >
-                        <Ionicons name="pause" size={24} color={colors.text} />
-                        <Text style={styles.controlLabel}>PAUSE</Text>
-                    </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Finish activity"
-                    activeOpacity={0.88}
-                    disabled={isBusy}
-                    style={[styles.controlButton, styles.finishButton]}
-                    onPress={() => void handleFinish()}
-                >
-                    {isBusy ? (
-                        <ActivityIndicator size="small" color={colors.onAccent} />
-                    ) : (
-                        <>
-                            <Ionicons
-                                name="flag"
-                                size={22}
-                                color={colors.onAccent}
-                            />
-                            <Text style={styles.controlLabelPrimary}>FINISH</Text>
-                        </>
-                    )}
-                </TouchableOpacity>
-            </View>
 
             <SequencedBottomSheetModal
                 visible={confirmDiscard}
@@ -566,7 +593,7 @@ export default function ActivityTrackingScreen() {
                     </>
                 )}
             </SequencedBottomSheetModal>
-        </SafeAreaView>
+        </View>
     );
 }
 
@@ -574,6 +601,30 @@ const styles = createThemedStyles((colors) => ({
     root: {
         flex: 1,
         backgroundColor: colors.background,
+    },
+    /**
+     * Solid ground behind the system bars.
+     *
+     * The map stops at them rather than running underneath. Edge to edge under a
+     * clock and a set of navigation buttons reads as a bug -- white-on-map text
+     * that is legible over parkland and invisible over a road, and a bottom
+     * control the home gesture takes half of. Two painted strips cost a few
+     * points of map and remove both problems.
+     */
+    systemBar: {
+        backgroundColor: colors.background,
+    },
+    body: {
+        flex: 1,
+    },
+    mapLayer: {
+        ...StyleSheet.absoluteFillObject,
+    },
+    overlay: {
+        ...StyleSheet.absoluteFillObject,
+    },
+    overlaySpacer: {
+        flex: 1,
     },
     header: {
         flexDirection: "row",
@@ -588,6 +639,25 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
+    },
+    /**
+     * What makes a control readable on top of a map.
+     *
+     * The map is dark but it is not a flat colour -- a control sitting on a pale
+     * road or a label reads as a smudge without its own ground under it.
+     */
+    floatingControl: {
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    floatingPill: {
+        paddingHorizontal: spacing.md,
+        paddingVertical: 6,
+        borderRadius: radii.pill,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     headerCenter: {
         alignItems: "center",
@@ -624,22 +694,16 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.labelStrong,
         fontSize: 11,
     },
-    mapWrap: {
-        flex: 1,
-        marginHorizontal: spacing.md,
-        borderRadius: radii.large,
-        overflow: "hidden",
-    },
     map: {
         flex: 1,
         height: "100%",
-        borderRadius: radii.large,
+        // Edge to edge: a radius here would show the screen background through
+        // the corners of a map that is meant to be the screen.
+        borderRadius: 0,
     },
     acquiringOverlay: {
-        position: "absolute",
-        left: spacing.md,
-        right: spacing.md,
-        bottom: spacing.md,
+        marginHorizontal: spacing.md,
+        marginBottom: spacing.sm,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -656,6 +720,21 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 12,
         textTransform: "none",
         letterSpacing: 0,
+    },
+    /**
+     * The bottom panel: distance, pace and the two controls, over the map.
+     *
+     * Opaque rather than translucent. Blur is the obvious choice and the wrong
+     * one here -- this is read at a glance, mid-stride, often in sunlight, and
+     * a moving map behind the numbers is exactly the thing that makes them slow
+     * to read.
+     */
+    panel: {
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        backgroundColor: colors.background,
+        borderTopWidth: 1,
+        borderColor: colors.border,
     },
     metrics: {
         paddingHorizontal: spacing.lg,
@@ -723,7 +802,9 @@ const styles = createThemedStyles((colors) => ({
         gap: spacing.md,
         paddingHorizontal: spacing.lg,
         paddingTop: spacing.lg,
-        // paddingBottom comes from useBottomSafeInset at the call site.
+        paddingBottom: spacing.lg,
+        // The navigation bar is cleared by the painted strip under the map, so
+        // this is ordinary breathing room and nothing more.
     },
     controlButton: {
         flex: 1,
