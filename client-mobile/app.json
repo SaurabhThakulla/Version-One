@@ -97,6 +97,14 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Aurax Fit saves the share cards you export to your photos.",
+          "savePhotosPermission": "Aurax Fit saves the share cards you export to your photos.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
       "react-native-health-connect",
       "@maplibre/maplibre-react-native",
       [

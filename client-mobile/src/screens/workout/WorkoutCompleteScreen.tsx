@@ -269,6 +269,13 @@ export default function WorkoutCompleteScreen() {
                 onClose={() => setIsShareOpen(false)}
                 payload={sharePayload}
                 onShared={() => setToast("Shared from Aurax")}
+                onSaved={(medium) =>
+                    setToast(
+                        medium === "gif"
+                            ? "GIF saved to your photos"
+                            : "Image saved to your photos"
+                    )
+                }
                 onError={setToast}
             />
         </>

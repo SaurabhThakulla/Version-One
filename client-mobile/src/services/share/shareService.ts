@@ -27,6 +27,13 @@ export type SaveResult =
     | { ok: true }
     | { ok: false; reason: "denied" | "failed" };
 
+export function rasteriseCard(
+    svg: Svg | null,
+    size: number
+): Promise<string | null> {
+    return svg ? toDataUrlAsync(svg, { width: size, height: size }) : Promise.resolve(null);
+}
+
 function toDataUrlAsync(
     svg: Svg,
     options: { width: number; height: number }
@@ -147,44 +154,32 @@ export async function saveToLibrary(uri: string): Promise<SaveResult> {
  * `fallbackText` is not a consolation prize -- some targets (SMS, plain email)
  * only take text, and a user who picks one should still get something useful.
  */
+/** Rasterises the card and writes it to the cache, returning the file. */
+export async function exportCardImage(svg: Svg | null): Promise<string | null> {
+    const base64 = await rasteriseCard(svg, EXPORT_SIZE);
+
+    return base64 ? writeCardToCache(base64) : null;
+}
+
 export async function shareCard(input: {
     svg: Svg | null;
     fallbackText: string;
     dialogTitle?: string;
 }): Promise<ShareResult> {
-    if (!input.svg) {
-        return shareText(input.fallbackText);
-    }
+    const uri = await exportCardImage(input.svg);
 
-    const base64 = await toDataUrlAsync(input.svg, {
-        width: EXPORT_SIZE,
-        height: EXPORT_SIZE,
-    });
-
-    if (!base64) {
-        return shareText(input.fallbackText);
-    }
-
-    const uri = await writeCardToCache(base64);
     if (!uri) {
         return shareText(input.fallbackText);
     }
 
-    try {
-        if (!(await Sharing.isAvailableAsync())) {
-            return shareText(input.fallbackText);
-        }
-
-        await Sharing.shareAsync(uri, {
-            mimeType: "image/png",
-            dialogTitle: input.dialogTitle ?? "Share your Aurax card",
-            UTI: "public.png",
-        });
-
-        return { ok: true, medium: "image" };
-    } catch {
-        return shareText(input.fallbackText);
-    }
+    return shareFile({
+        uri,
+        mimeType: "image/png",
+        uti: "public.png",
+        medium: "image",
+        fallbackText: input.fallbackText,
+        ...(input.dialogTitle ? { dialogTitle: input.dialogTitle } : {}),
+    });
 }
 
 /**
