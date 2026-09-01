@@ -57,7 +57,11 @@ export default function ShareSheet({
             return;
         }
 
-        setTemplateId(payload.templates[0]?.id ?? null);
+        const preferred = payload.defaultTemplateId
+            && payload.templates.some((option) => option.id === payload.defaultTemplateId)
+            ? payload.defaultTemplateId
+            : null;
+        setTemplateId(preferred ?? payload.templates[0]?.id ?? null);
         setSelectedFieldIds(
             payload.fields
                 .filter(
@@ -181,6 +185,7 @@ export default function ShareSheet({
                                     subtitle={payload.subtitle}
                                     fields={selectedFields}
                                     routeSegments={payload.routeSegments ?? []}
+                                    radar={payload.radar ?? null}
                                     recordLine={payload.recordLine ?? null}
                                     streakLine={payload.streakLine ?? null}
                                     handle={username}

@@ -24,35 +24,30 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
         kicker: "TODAY",
     },
     {
-        id: "my_aura",
-        name: "My Aura",
-        description: "One headline number, loud",
-        layout: "bold",
-        kicker: "MY AURA",
+        id: "web_graph",
+        name: "Web Graph",
+        description: "Just the web, transparent background",
+        layout: "radar",
+        kicker: "NUTRITION BALANCE",
+        transparent: true,
     },
 ];
 
 export const EXERCISE_TEMPLATES: ShareTemplate[] = [
-    {
-        id: "flex_the_stats",
-        name: "Flex the Stats",
-        description: "Every metric, evenly weighted",
-        layout: "grid",
-        kicker: "THE NUMBERS",
-    },
-    {
-        id: "share_progress",
-        name: "Share My Progress",
-        description: "Clean and understated",
-        layout: "minimal",
-        kicker: "PROGRESS",
-    },
     {
         id: "workout_flex",
         name: "Workout Flex",
         description: "Bold and energetic",
         layout: "bold",
         kicker: "WORKOUT FLEX",
+    },
+    {
+        id: "web_graph",
+        name: "Web Graph",
+        description: "Just the web, transparent background",
+        layout: "radar",
+        kicker: "MUSCLE FOCUS",
+        transparent: true,
     },
 ];
 
