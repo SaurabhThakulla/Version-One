@@ -88,6 +88,47 @@ export function boundsFromPoints(
     return { minLatitude, minLongitude, maxLatitude, maxLongitude };
 }
 
+/**
+ * How much ground a map shows before it has a route to frame.
+ *
+ * Three kilometres across, centred on where you are. Small enough that the
+ * streets around you are readable and large enough to contain the start of an
+ * ordinary run, which is the two things the first view has to do. A zoom level
+ * cannot promise either: the same number covers a different amount of ground at
+ * every latitude and on every screen size.
+ */
+export const INITIAL_VIEW_METRES = 3000;
+
+/** Metres per degree of latitude. Constant enough at this scale. */
+const METRES_PER_DEGREE = 111_320;
+
+/**
+ * A square of `metres` on a side, centred on `point`.
+ *
+ * The longitude span is divided by cos(latitude) because degrees of longitude
+ * converge towards the poles -- without it a box drawn in Kathmandu comes out
+ * noticeably wider than it is tall. The cosine is floored so a position near a
+ * pole produces an absurdly wide box rather than dividing by zero.
+ */
+export function boundsAround(
+    point: GeoPoint,
+    metres: number = INITIAL_VIEW_METRES
+): ActivityBounds {
+    const half = metres / 2;
+    const latitudeDelta = half / METRES_PER_DEGREE;
+    const longitudeDelta =
+        half /
+        (METRES_PER_DEGREE *
+            Math.max(0.01, Math.cos((point.latitude * Math.PI) / 180)));
+
+    return {
+        minLatitude: point.latitude - latitudeDelta,
+        maxLatitude: point.latitude + latitudeDelta,
+        minLongitude: point.longitude - longitudeDelta,
+        maxLongitude: point.longitude + longitudeDelta,
+    };
+}
+
 export function boundsCenter(bounds: ActivityBounds): GeoPoint {
     return {
         latitude: (bounds.minLatitude + bounds.maxLatitude) / 2,

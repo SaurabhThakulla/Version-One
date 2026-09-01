@@ -17,7 +17,7 @@ import {
     ROUTE_COLOR,
     ROUTE_WIDTH,
     START_MARKER_COLOR,
-    getMapStyleUrl,
+    getMapStyle,
     getRouteCasingColor,
     paceColor,
 } from "./mapTheme";
@@ -28,15 +28,36 @@ import {
     type PaceStop,
     type SplitMarker,
 } from "./routeGeometry";
-import { boundsFromPoints } from "./mapProjection";
+import {
+    INITIAL_VIEW_METRES,
+    boundsAround,
+    boundsFromPoints,
+} from "./mapProjection";
 import type { RouteMapProps } from "./RouteMapProps";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 
 /** How long the draw-on reveal takes. Long enough to watch, short enough to sit through. */
 const DRAW_DURATION_MS = 1500;
 
-/** Zoom used when there is a position but no route to frame. */
-const LOCATION_ZOOM = 15.5;
+/**
+ * What the camera shows when there is a position but no route to frame.
+ *
+ * A box of ground rather than a zoom level: the same zoom covers a different
+ * amount of the world at every latitude, and "three kilometres across" is the
+ * thing actually being promised. See boundsAround.
+ */
+const asFitBounds = (bounds: {
+    minLongitude: number;
+    minLatitude: number;
+    maxLongitude: number;
+    maxLatitude: number;
+}) =>
+    [
+        bounds.minLongitude,
+        bounds.minLatitude,
+        bounds.maxLongitude,
+        bounds.maxLatitude,
+    ] as [number, number, number, number];
 
 const NO_PACE_STOPS: PaceStop[] = [];
 const NO_SPLIT_MARKERS: SplitMarker[] = [];
@@ -224,6 +245,43 @@ export default function RouteMapNative({
     }, [currentPoint, followCurrent, userControlled]);
 
     /**
+     * The first view: a fixed box of ground around where you are.
+     *
+     * Every other camera move below only re-centres -- deliberately, so a GPS
+     * fix cannot yank the zoom out from under a user mid-pinch -- so without
+     * this the map keeps whatever it opened on until a route exists to fit.
+     *
+     * Following wins over fitting for this one move. On the hub and during a
+     * recording the question is "where am I", and framing last week's route
+     * because it happens to be loaded answers a question nobody asked.
+     */
+    const hasFramedRef = useRef(false);
+
+    useEffect(() => {
+        if (hasFramedRef.current || userControlled) {
+            return;
+        }
+
+        const bounds =
+            followCurrent && currentPoint
+                ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                : routeBounds ??
+                  (currentPoint
+                      ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                      : null);
+
+        if (!bounds) {
+            return;
+        }
+
+        hasFramedRef.current = true;
+        cameraRef.current?.fitBounds(asFitBounds(bounds), {
+            padding: FIT_PADDING,
+            duration: 0,
+        });
+    }, [currentPoint, followCurrent, routeBounds, userControlled]);
+
+    /**
      * Frames a finished route once its shape is known.
      *
      * Reads the full route rather than the part drawn so far, so the camera
@@ -298,11 +356,10 @@ export default function RouteMapNative({
         }
 
         if (followCurrent && currentPoint) {
-            camera.flyTo({
-                center: [currentPoint.longitude, currentPoint.latitude],
-                zoom: LOCATION_ZOOM,
-                duration: 600,
-            });
+            camera.fitBounds(
+                asFitBounds(boundsAround(currentPoint, INITIAL_VIEW_METRES)),
+                { padding: FIT_PADDING, duration: 600 }
+            );
             return;
         }
 
@@ -320,11 +377,10 @@ export default function RouteMapNative({
         }
 
         if (currentPoint) {
-            camera.flyTo({
-                center: [currentPoint.longitude, currentPoint.latitude],
-                zoom: LOCATION_ZOOM,
-                duration: 600,
-            });
+            camera.fitBounds(
+                asFitBounds(boundsAround(currentPoint, INITIAL_VIEW_METRES)),
+                { padding: FIT_PADDING, duration: 600 }
+            );
         }
     }, [currentPoint, followCurrent, onRecenter, routeBounds]);
 
@@ -343,15 +399,16 @@ export default function RouteMapNative({
 
         if (currentPoint) {
             return {
-                center: [currentPoint.longitude, currentPoint.latitude] as [
-                    number,
-                    number,
-                ],
-                zoom: LOCATION_ZOOM,
+                bounds: asFitBounds(
+                    boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                ),
+                padding: FIT_PADDING,
             };
         }
 
-        return { zoom: LOCATION_ZOOM };
+        // Nothing to frame yet. The effect above takes over the moment a
+        // position or a route arrives.
+        return { zoom: 2 };
         // Only the first value is used, so this deliberately does not track
         // later changes -- the camera effect above owns those.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -363,7 +420,7 @@ export default function RouteMapNative({
         <View style={[styles.container, { height }, style]}>
             <Map
                 style={StyleSheet.absoluteFill}
-                mapStyle={getMapStyleUrl()}
+                mapStyle={getMapStyle()}
                 // Rotation and pitch are off by default: a route read against
                 // north is easier to match to the world, and a tilted fitness
                 // map is decoration rather than information.

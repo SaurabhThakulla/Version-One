@@ -18,7 +18,11 @@ import type { RouteMapProps } from "./RouteMapProps";
 import type { GeoPoint } from "../../services/activity/activityMath";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
+import { ROUTE_CASING_COLOR, ROUTE_COLOR } from "./mapTheme";
+import { GROUND } from "./routeMapStyle";
 import {
+    INITIAL_VIEW_METRES,
+    boundsAround,
     boundsCenter,
     boundsFromPoints,
     clampZoom,
@@ -32,18 +36,30 @@ import {
 /**
  * Map tile source.
  *
- * Defaults to OpenStreetMap's public tile servers, which are fine for
- * development but are explicitly not for production traffic -- set
- * `EXPO_PUBLIC_MAP_TILE_URL` to a provider you have an agreement with before
- * shipping. The `{z}/{x}/{y}` placeholders are substituted per tile.
+ * OpenStreetMap, for the same reason the vector style is OSM-derived: the data
+ * has to be right. Swapping to a ready-made dark tile set was tried and
+ * abandoned -- CARTO now stamps "API KEY REQUIRED" across its keyless tiles, and
+ * Esri Dark Gray Canvas renders cleanly but draws from HERE/Garmin, whose road
+ * network outside the major western markets is thin enough to put a route down a
+ * street that is not there. A fallback that looks like the vector map but
+ * disagrees with it about where the roads are is worse than a plain one.
+ *
+ * So the tiles stay OSM and the dark theme is applied to them here, by
+ * DARK_TILE_FILTER below.
+ *
+ * Public OSM tiles are fine for development and explicitly not for production
+ * traffic -- set `EXPO_PUBLIC_MAP_TILE_URL` to a provider you have an agreement
+ * with before shipping. The `{z}/{x}/{y}` placeholders are substituted per tile
+ * by name, so a provider that orders them differently needs the template
+ * reordered, not the code.
  */
 const TILE_URL_TEMPLATE =
     process.env.EXPO_PUBLIC_MAP_TILE_URL?.trim() ||
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 /**
- * OSM's tile usage policy requires an identifying User-Agent. Kept here next to
- * the default URL so the two are changed together.
+ * Tile usage policies require an identifying User-Agent. Kept here next to the
+ * default URL so the two are changed together.
  */
 const TILE_HEADERS = {
     "User-Agent": "AuraxFit/1.0 (+https://aurax.fit)",
@@ -51,6 +67,49 @@ const TILE_HEADERS = {
 
 /** Consecutive tile failures after which the base layer is given up on. */
 const TILE_FAILURE_LIMIT = 6;
+
+/**
+ * How the light tiles are made to look like the vector map.
+ *
+ * OSM ships one tile set and it is drawn for a white page, so under the dark
+ * theme it arrives as a white slab in a black UI. Two steps fix that. Inverting
+ * a desaturated tile drops the near-white ground to near-black and lifts the ink
+ * -- road casings, building outlines, labels -- to pale grey. Screening that
+ * over GROUND then puts the vector style's teal back underneath it, so the
+ * fallback lands in the same family as the real map: teal ground, pale roads,
+ * orange route.
+ *
+ * A family resemblance, not a copy. A PNG does not say which pixels are
+ * parkland and which are a trail, so the greens and tans of routeMapStyle
+ * cannot be recovered here; only MapLibre draws those, and only in a real
+ * build. Dimming alone, which is what this did before, is not enough either --
+ * at any opacity that keeps the roads readable the tile is still a light map.
+ *
+ * Android only, because that is where React Native implements these: iOS
+ * supports `brightness` and `opacity` and nothing else, and blending wants
+ * Android 10+. Everywhere else falls back to a dim, which is duller but is not
+ * a white slab.
+ */
+const DARK_TILE_STYLE = Platform.select({
+    android: {
+        filter: [
+            { grayscale: 1 },
+            { invert: 1 },
+            { brightness: 0.9 },
+            { contrast: 1.2 },
+        ],
+        mixBlendMode: "screen" as const,
+    },
+    default: { filter: [{ brightness: 0.45 }] },
+});
+
+const tileLayerStyles = StyleSheet.create({
+    // The colour the tiles are screened onto, and what shows on its own while
+    // they load or once they have been given up on. Isolated so the blend above
+    // reaches this and stops, rather than picking up the card behind the map.
+    ground: { backgroundColor: GROUND, isolation: "isolate" },
+    tiles: DARK_TILE_STYLE,
+});
 
 export default function RouteMapRaster({
     segments,
@@ -98,20 +157,22 @@ export default function RouteMapRaster({
             return;
         }
 
-        if (followCurrent && currentPoint) {
-            setCenter(currentPoint);
+        // Following wins over fitting: on the hub and during a recording the
+        // question is "where am I", not "everywhere I have been".
+        const framing =
+            followCurrent && currentPoint
+                ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                : routeBounds ??
+                  (currentPoint
+                      ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                      : null);
+
+        if (!framing) {
             return;
         }
 
-        if (routeBounds) {
-            setCenter(boundsCenter(routeBounds));
-            setZoom(fitZoom(routeBounds, layout.width, layout.height, 32));
-            return;
-        }
-
-        if (currentPoint) {
-            setCenter(currentPoint);
-        }
+        setCenter(boundsCenter(framing));
+        setZoom(fitZoom(framing, layout.width, layout.height, 32));
     }, [
         currentPoint,
         followCurrent,
@@ -196,20 +257,24 @@ export default function RouteMapRaster({
         // Following the live position is a stronger intent than framing the
         // route: on a run, and on the hub map, "recentre" means "put me back
         // in the middle", not "zoom out to everywhere I have been".
-        if (followCurrent && currentPoint) {
-            setCenter(currentPoint);
+        if (!current) {
             return;
         }
 
-        if (routeBounds && current) {
-            setCenter(boundsCenter(routeBounds));
-            setZoom(fitZoom(routeBounds, current.width, current.height, 32));
+        const framing =
+            followCurrent && currentPoint
+                ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                : routeBounds ??
+                  (currentPoint
+                      ? boundsAround(currentPoint, INITIAL_VIEW_METRES)
+                      : null);
+
+        if (!framing) {
             return;
         }
 
-        if (currentPoint) {
-            setCenter(currentPoint);
-        }
+        setCenter(boundsCenter(framing));
+        setZoom(fitZoom(framing, current.width, current.height, 32));
     }, [currentPoint, followCurrent, onRecenter, routeBounds]);
 
     /**
@@ -327,32 +392,48 @@ export default function RouteMapRaster({
 
     const mapBody = (
         <Animated.View style={[StyleSheet.absoluteFill, transformStyle]}>
-            {tiles.map((tile) => (
-                <Image
-                    key={tile.key}
-                    source={{
-                        uri: TILE_URL_TEMPLATE.replace("{z}", String(tile.z))
-                            .replace("{x}", String(tile.x))
-                            .replace("{y}", String(tile.y)),
-                        headers: TILE_HEADERS,
-                    }}
-                    style={{
-                        position: "absolute",
-                        left: tile.left,
-                        top: tile.top,
-                        width: tile.size,
-                        height: tile.size,
-                        // Raster tiles are drawn for light backgrounds. Dimming
-                        // them under the dark theme keeps the route legible
-                        // without shipping a second tile set.
-                        opacity: scheme === "dark" ? 0.62 : 1,
-                    }}
-                    contentFit="cover"
-                    cachePolicy="disk"
-                    transition={120}
-                    onError={handleTileError}
-                />
-            ))}
+            {/* Two views, and both are load-bearing. The tiles are kept apart
+                from the route so the treatment lands on the basemap alone --
+                filtering the whole map would invert the route with it -- and the
+                ground sits outside the filtered layer, so the tiles have
+                something unfiltered to blend onto. */}
+            <View
+                style={[
+                    StyleSheet.absoluteFill,
+                    scheme === "dark" ? tileLayerStyles.ground : null,
+                ]}
+                pointerEvents="none"
+            >
+                <View
+                    style={[
+                        StyleSheet.absoluteFill,
+                        scheme === "dark" ? tileLayerStyles.tiles : null,
+                    ]}
+                >
+                    {tiles.map((tile) => (
+                        <Image
+                            key={tile.key}
+                            source={{
+                                uri: TILE_URL_TEMPLATE.replace("{z}", String(tile.z))
+                                    .replace("{x}", String(tile.x))
+                                    .replace("{y}", String(tile.y)),
+                                headers: TILE_HEADERS,
+                            }}
+                            style={{
+                                position: "absolute",
+                                left: tile.left,
+                                top: tile.top,
+                                width: tile.size,
+                                height: tile.size,
+                            }}
+                            contentFit="cover"
+                            cachePolicy="disk"
+                            transition={120}
+                            onError={handleTileError}
+                        />
+                    ))}
+                </View>
+            </View>
 
             {viewport ? (
                 <Svg
@@ -364,20 +445,22 @@ export default function RouteMapRaster({
                     {screenSegments.map((segment, index) => (
                         <React.Fragment key={`segment-${index}`}>
                             {/* A casing stroke under the route keeps it legible
-                                over busy map detail in both themes. */}
+                                over busy map detail in both themes. The colours
+                                are the vector map's, so a route looks the same
+                                whichever map drew it. */}
                             <Polyline
                                 points={segment}
                                 fill="none"
-                                stroke={colors.background}
+                                stroke={ROUTE_CASING_COLOR}
                                 strokeWidth={7}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                opacity={0.55}
+                                opacity={0.9}
                             />
                             <Polyline
                                 points={segment}
                                 fill="none"
-                                stroke={colors.accentSecondary}
+                                stroke={ROUTE_COLOR}
                                 strokeWidth={4}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"

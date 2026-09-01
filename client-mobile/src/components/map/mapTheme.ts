@@ -1,5 +1,9 @@
+import type { StyleSpecification } from "@maplibre/maplibre-react-native";
+
+import { ROUTE_MAP_STYLE } from "./routeMapStyle";
+
 /**
- * Basemap styles and route colours for the vector map.
+ * Basemap styles and route colours for the route maps.
  *
  * Kept out of the component so the two things that decide how the map *looks*
  * -- which basemap it draws and what the route is painted with -- sit together
@@ -7,25 +11,20 @@
  */
 
 /**
- * Vector style URL.
+ * The basemap.
  *
- * One style, not one per app theme: the dark streets-only base is the map the
- * app is designed around. It is nearly black with the road network drawn on top
- * and almost nothing else -- no landuse fills, no terrain, no clutter -- which
- * is what makes a route line legible on it. The light cartographic styles
- * (positron, liberty) carry parks, water and landuse colouring that read as an
- * atlas plate and fight the route for attention, so the basemap deliberately
- * does not follow the app theme.
+ * A style object rather than a hosted URL: the look is a dark teal ground with
+ * pale roads, green parkland and tan trails over it, and no free hosted style
+ * paints that. See routeMapStyle for why it is declared rather than recoloured.
  *
- * Overridable by env, so trying another base is a config change rather than a
- * release. Point it at a provider you have an agreement with before shipping
- * serious traffic; OpenFreeMap is donation-funded and offers no SLA.
+ * One basemap, not one per app theme. The route line is drawn for a dark
+ * ground, so a light basemap under it is not a variant, it is a different map.
+ *
+ * `EXPO_PUBLIC_MAP_STYLE_URL` still overrides with a hosted style URL, which is
+ * the escape hatch for pointing at a provider you have an agreement with.
  */
-export const MAP_STYLE_URL =
-    process.env.EXPO_PUBLIC_MAP_STYLE_URL?.trim() ||
-    "https://tiles.openfreemap.org/styles/dark";
-
-export const getMapStyleUrl = () => MAP_STYLE_URL;
+export const getMapStyle = (): string | StyleSpecification =>
+    process.env.EXPO_PUBLIC_MAP_STYLE_URL?.trim() || ROUTE_MAP_STYLE;
 
 /**
  * The route line.
