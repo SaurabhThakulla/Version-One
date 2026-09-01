@@ -18,6 +18,8 @@ export type PendingSyncItem = {
     kind: "workout" | "meal" | "activity";
     title: string;
     detail: string;
+    /** Failed upload attempts so far. Zero means it has not been tried yet. */
+    attemptCount?: number;
 };
 
 /** How often the list re-reads itself while something is still waiting, so it
@@ -91,6 +93,10 @@ async function buildPendingSyncItems(userId: string): Promise<PendingSyncItem[]>
             kind: "workout",
             title: title?.trim() || "Workout",
             detail: [duration, day].filter(Boolean).join(" • "),
+            // Surfaced so a queue that is stuck looks different from one that
+            // is merely waiting. An item retried several times is a signal
+            // worth showing rather than hiding behind "waiting to upload".
+            attemptCount: completion.attemptCount ?? 0,
         };
     });
 

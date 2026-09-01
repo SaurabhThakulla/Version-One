@@ -100,6 +100,23 @@ export type CompletedWorkoutSnapshot = {
     }>;
 };
 
+export type WorkoutFinishSet = {
+    setNumber: number;
+    reps?: number;
+    weight?: number;
+    distanceKm?: number;
+    durationMinutes?: number;
+    isCompleted?: boolean;
+};
+
+export type WorkoutFinishExercise = {
+    workoutExerciseId?: string | null;
+    exerciseCatalogId?: string | null;
+    nameSnapshot: string;
+    orderIndex?: number;
+    sets: WorkoutFinishSet[];
+};
+
 export type CompletedWorkoutSession = WorkoutSession & {
     snapshot: CompletedWorkoutSnapshot | null;
     totalVolume: number;
@@ -146,6 +163,20 @@ type WorkoutCatalogResponse = {
     success: boolean;
     message: string;
     exercises: WorkoutCatalogExercise[];
+    /** Fingerprint of the server's catalog at the time of the response. */
+    version?: string;
+    /** Rows the server holds, so a client can detect deletions it cannot see. */
+    itemCount?: number;
+    incremental?: boolean;
+    syncedThrough?: string | null;
+};
+
+export type WorkoutCatalogVersionResponse = {
+    success: boolean;
+    message: string;
+    version: string;
+    itemCount: number;
+    updatedAt: string | null;
 };
 
 export const getWorkoutSplits = async (token: string): Promise<WorkoutSplitsResponse> => {
@@ -177,8 +208,27 @@ export const createWorkoutSplit = async (
     return response.data;
 };
 
-export const getWorkoutCatalog = async (token: string): Promise<WorkoutCatalogResponse> => {
+export const getWorkoutCatalog = async (
+    token: string,
+    options: { since?: string | null } = {}
+): Promise<WorkoutCatalogResponse> => {
     const response = await api.get("/workouts/exercises/catalog", {
+        headers: { Authorization: `Bearer ${token}` },
+        ...(options.since ? { params: { since: options.since } } : {}),
+    });
+    return response.data;
+};
+
+/**
+ * The catalog's fingerprint, without the catalog.
+ *
+ * Asked on app start and on reconnect so an unchanged catalog costs one small
+ * response instead of every exercise the app already has on disk.
+ */
+export const getWorkoutCatalogVersion = async (
+    token: string
+): Promise<WorkoutCatalogVersionResponse> => {
+    const response = await api.get("/workouts/exercises/catalog/version", {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;
@@ -285,11 +335,22 @@ export const getCompletedWorkoutHistory = async (
 export const startWorkoutSession = async (
     token: string,
     splitId: string,
-    notes = ""
-): Promise<WorkoutSessionResponse> => {
+    notes = "",
+    options: { startedAt?: string; clientMutationId?: string } = {}
+): Promise<WorkoutSessionResponse & { replayed?: boolean }> => {
     const response = await api.post(
         "/workouts/sessions/start",
-        { splitId, notes },
+        {
+            splitId,
+            notes,
+            // Only sent for a workout that was finished offline: the server
+            // clamps it, and an online start has no reason to claim a time
+            // other than now.
+            ...(options.startedAt ? { startedAt: options.startedAt } : {}),
+            ...(options.clientMutationId
+                ? { clientMutationId: options.clientMutationId }
+                : {}),
+        },
         { headers: { Authorization: `Bearer ${token}` } }
     );
     return response.data;
@@ -304,6 +365,15 @@ export const finishWorkoutSession = async (
         notes?: string;
         localDate?: string;
         completedSetIds?: string[];
+        /**
+         * What was actually performed, set by set.
+         *
+         * Sent by an offline finish instead of relying on the server to read
+         * the plan back: by the time a queued workout uploads, the split it
+         * came from may have been edited or deleted, and the reps the user
+         * really did are only on the device.
+         */
+        exercises?: WorkoutFinishExercise[];
     } = {}
 ): Promise<WorkoutFinishResponse> => {
     const response = await api.post(

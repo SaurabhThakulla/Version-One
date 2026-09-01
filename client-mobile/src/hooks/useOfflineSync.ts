@@ -27,14 +27,21 @@ import { queryKeys } from "./queries/queryKeys";
 import { syncLoggedDatesMonthCache } from "../utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "../utils/xpReward";
 import {
-    getUnsyncedWorkoutCompletions,
+    clearWorkoutCompletionSessionId,
+    getDueWorkoutCompletions,
     markWorkoutCompletionSynced,
+    recordWorkoutCompletionAttempt,
     saveWorkoutCompletionSessionId,
     setOfflineSyncRunning,
     subscribeOfflineWorkoutSync,
     type OfflineWorkoutCompletionPayload,
 } from "../db/offlineWorkout";
 import { createActivity, type CreateActivityPayload } from "../api/activity";
+import {
+    classifyUploadFailure,
+    shouldDiscardUpload,
+} from "../services/sync/uploadFailure";
+import { pushWorkoutPlanEdits } from "../services/workout/planSync";
 import {
     getUnsyncedActivityUploads,
     markActivityUploadSynced,
@@ -153,10 +160,38 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
         let syncedCount = 0;
         let pendingCount = 0;
         let announced = false;
+        // Set when the server stops accepting this session at all. The three
+        // queues are uploaded in turn, and without this each one would spend a
+        // doomed request discovering the same thing.
+        let authFailed = false;
 
         try {
+            // Plan edits go first, and not only for tidiness. A workout finished
+            // on a split that was created offline is queued against that
+            // split's device id; pushing the plan first turns it into a real
+            // one, so the completion lands on the plan it was actually done on
+            // instead of a throwaway "Workout" split created to receive it.
+            try {
+                const planOutcome = await pushWorkoutPlanEdits(token, userId);
+                if (planOutcome.stoppedOnAuth) {
+                    authFailed = true;
+                }
+                if (planOutcome.pushedCount > 0) {
+                    void queryClient.invalidateQueries({
+                        queryKey: queryKeys.workouts.splits,
+                    });
+                }
+            } catch (error) {
+                // Never fatal to the run: the meals, workouts and activities
+                // below are unrelated to the plan and must still get their turn.
+                console.warn("Workout plan edit sync failed:", error);
+            }
+
             const foodLogs = await getUnsyncedFoodLogs(userId);
-            const workoutCompletions = await getUnsyncedWorkoutCompletions(userId);
+            // Only the completions whose backoff has elapsed. Anything still
+            // cooling off stays queued and is picked up by a later trigger --
+            // retrying it now is exactly what the backoff exists to stop.
+            const workoutCompletions = await getDueWorkoutCompletions(userId);
             const activityUploads = await getUnsyncedActivityUploads(userId);
             pendingCount =
                 foodLogs.length + workoutCompletions.length + activityUploads.length;
@@ -185,22 +220,31 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     syncedCount += 1;
                 } catch (error: any) {
                     console.warn("Food diary offline sync failed:", error);
-                    const status = error?.response?.status;
-                    // If network error, stop syncing loop to retry when connection restores
-                    if (!error.response || error.code === "ERR_NETWORK" || error.code === "ECONNABORTED") {
-                        break;
-                    }
-                    // If permanent client error (e.g. 400, 404, 422), mark synced/discard so it doesn't block the queue
-                    if (status && status >= 400 && status < 500 && status !== 429) {
-                        console.error(`Discarding invalid food log ${log.clientMutationId} due to client error ${status}:`, error);
+
+                    // Only a payload the server has specifically rejected is
+                    // dropped. Everything else -- an expired session, a lapsed
+                    // subscription, a server having a bad day -- stays queued.
+                    if (shouldDiscardUpload(error)) {
+                        console.error(
+                            `Discarding rejected food log ${log.clientMutationId}:`,
+                            error
+                        );
                         await markFoodLogSynced(log.clientMutationId, null);
                         continue;
+                    }
+
+                    if (classifyUploadFailure(error) === "auth") {
+                        authFailed = true;
                     }
                     break;
                 }
             }
 
             for (const completion of workoutCompletions) {
+                if (authFailed) {
+                    break;
+                }
+
                 try {
                     const payload = JSON.parse(
                         completion.payloadJson
@@ -210,7 +254,24 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     if (!sessionId) {
                         if (isUuid(completion.splitId)) {
                             try {
-                                const started = await startWorkoutSession(token, completion.splitId);
+                                // `startedAt` is what makes a workout done on
+                                // Monday and uploaded on Wednesday count for
+                                // Monday: the server derives the activity date,
+                                // the streak and the daily summary from the
+                                // session's start, and without this the start is
+                                // whenever the upload happened to run. The
+                                // mutation id makes the call safe to repeat, so
+                                // a crash between starting and finishing cannot
+                                // leave a second session behind.
+                                const started = await startWorkoutSession(
+                                    token,
+                                    completion.splitId,
+                                    "",
+                                    {
+                                        startedAt: payload.startedAt,
+                                        clientMutationId: completion.clientMutationId,
+                                    }
+                                );
                                 sessionId = started.session.id;
                                 await saveWorkoutCompletionSessionId(
                                     completion.clientMutationId,
@@ -230,7 +291,12 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                                 });
                                 const tempSplitId = tempSplit.split?.id ?? tempSplit.splitId;
                                 if (tempSplitId) {
-                                    const started = await startWorkoutSession(token, tempSplitId);
+                                    const started = await startWorkoutSession(
+                                        token,
+                                        tempSplitId,
+                                        "",
+                                        { startedAt: payload.startedAt }
+                                    );
                                     sessionId = started.session.id;
                                     await saveWorkoutCompletionSessionId(
                                         completion.clientMutationId,
@@ -271,39 +337,96 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                             durationMinutes: payload.durationMinutes,
                             localDate: payload.localDate,
                             completedSetIds: validCompletedSetIds,
+                            // Preferred over `completedSetIds` by the server
+                            // when present. The device recorded what was
+                            // actually lifted; the split it came from may since
+                            // have been edited or deleted, and reading the plan
+                            // back would then describe a different workout.
+                            ...(payload.exercises && payload.exercises.length > 0
+                                ? {
+                                    exercises: payload.exercises.map((exercise) => ({
+                                        workoutExerciseId: isUuid(exercise.workoutExerciseId)
+                                            ? exercise.workoutExerciseId
+                                            : null,
+                                        exerciseCatalogId: isUuid(exercise.exerciseCatalogId)
+                                            ? exercise.exerciseCatalogId
+                                            : null,
+                                        nameSnapshot: exercise.nameSnapshot,
+                                        orderIndex: exercise.orderIndex,
+                                        sets: exercise.sets,
+                                    })),
+                                }
+                                : {}),
                         });
                         await markWorkoutCompletionSynced(completion.clientMutationId);
                         applyXpRewardToProfileCache(queryClient, response.xpReward);
                         syncedCount += 1;
                     } catch (finishErr: any) {
                         const status = finishErr?.response?.status;
-                        // If already completed or conflict (409) or mutation claimed, treat as synced
-                        if (status === 409) {
-                            console.warn("Workout session already completed/inactive on server, marking as synced:", finishErr);
-                            await markWorkoutCompletionSynced(completion.clientMutationId);
-                            syncedCount += 1;
-                        } else {
-                            throw finishErr;
+
+                        // A 409 means the session is no longer active *and* this
+                        // upload was not what completed it -- the server answers
+                        // a genuine replay with 200 and `replayed: true`. So the
+                        // workout is not on the server, and the session it was
+                        // aiming at is gone, almost always because the
+                        // stale-session reaper closed it after six hours.
+                        //
+                        // This used to be marked synced, which threw the
+                        // workout away and reported it as uploaded. Forgetting
+                        // the dead session instead leaves the completion queued,
+                        // and the next attempt opens a fresh session for it.
+                        // 404 belongs here with 409: a session that has been
+                        // reaped and cleaned up answers "not found" rather than
+                        // "not active", and both mean the same thing -- this
+                        // workout needs a fresh session, not discarding.
+                        if (status === 409 || status === 404) {
+                            console.warn("Workout session is no longer usable; re-queueing for a fresh session:", finishErr);
+                            await clearWorkoutCompletionSessionId(completion.clientMutationId);
+                            await recordWorkoutCompletionAttempt(
+                                completion.clientMutationId,
+                                finishErr
+                            );
+                            continue;
                         }
+
+                        throw finishErr;
                     }
                 } catch (error: any) {
                     console.warn("Workout offline sync failed:", error);
-                    const status = error?.response?.status;
-                    // If network error, stop syncing loop
-                    if (!error.response || error.code === "ERR_NETWORK" || error.code === "ECONNABORTED") {
-                        break;
-                    }
-                    // If permanent client error (e.g. 400, 404, 422), mark synced so it doesn't block the queue forever
-                    if (status && status >= 400 && status < 500 && status !== 429) {
-                        console.error(`Discarding invalid workout completion ${completion.clientMutationId} due to client error ${status}:`, error);
+
+                    // Advances this item's backoff before deciding what to do
+                    // with it, so a failure that repeats is retried at widening
+                    // intervals rather than on every trigger.
+                    await recordWorkoutCompletionAttempt(
+                        completion.clientMutationId,
+                        error
+                    );
+
+                    // A workout exists nowhere but this device until it lands,
+                    // so it is dropped only for a payload the server has
+                    // actually rejected -- never for an expired token, a lapsed
+                    // subscription or a server that is down.
+                    if (shouldDiscardUpload(error)) {
+                        console.error(
+                            `Discarding rejected workout completion ${completion.clientMutationId}:`,
+                            error
+                        );
                         await markWorkoutCompletionSynced(completion.clientMutationId);
                         continue;
+                    }
+
+                    if (classifyUploadFailure(error) === "auth") {
+                        authFailed = true;
                     }
                     break;
                 }
             }
 
             for (const upload of activityUploads) {
+                if (authFailed) {
+                    break;
+                }
+
                 try {
                     const payload = JSON.parse(
                         upload.payloadJson
@@ -319,25 +442,23 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     syncedCount += 1;
                 } catch (error: any) {
                     console.warn("Activity offline sync failed:", error);
-                    const status = error?.response?.status;
 
-                    if (
-                        !error.response ||
-                        error.code === "ERR_NETWORK" ||
-                        error.code === "ECONNABORTED"
-                    ) {
-                        break;
-                    }
-
-                    // A rejected payload will be rejected identically forever.
-                    // Retrying it would block every activity queued behind it.
-                    if (status && status >= 400 && status < 500 && status !== 429) {
+                    // A rejected payload will be rejected identically forever,
+                    // and retrying it would block every activity queued behind
+                    // it. Everything else is temporary: a run recorded on a
+                    // Sunday and uploaded against an expired token used to be
+                    // destroyed here and reported as synced.
+                    if (shouldDiscardUpload(error)) {
                         console.error(
-                            `Discarding invalid activity upload ${upload.clientMutationId} due to client error ${status}:`,
+                            `Discarding rejected activity upload ${upload.clientMutationId}:`,
                             error
                         );
                         await markActivityUploadSynced(upload.clientMutationId, null);
                         continue;
+                    }
+
+                    if (classifyUploadFailure(error) === "auth") {
+                        authFailed = true;
                     }
                     break;
                 }
