@@ -49,6 +49,14 @@ export type ShareCardProps = {
     subtitle: string;
     fields: ShareField[];
     routeSegments?: GeoPoint[][];
+    /**
+     * How much of the route to draw, 0 to 1.
+     *
+     * Exists so the GIF export can render the same card at a series of progress
+     * values and get an animation out of it. Ordinary rendering leaves it at 1
+     * and pays nothing for the feature being there.
+     */
+    routeProgress?: number;
     radar?: ShareRadar | null;
     recordLine?: string | null;
     streakLine?: string | null;
@@ -143,6 +151,43 @@ function projectRoute(
     );
 }
 
+/**
+ * The first `progress` of a projected route, by point count.
+ *
+ * Counting points rather than distance, which is what the map's draw-on reveal
+ * does too: the animation only has to look like a line being drawn, and a route
+ * is already sampled densely enough that the two are indistinguishable.
+ *
+ * The whole route is projected first and only then trimmed, so the framing does
+ * not creep as the line grows -- trimming before projecting would refit the
+ * visible part to the box on every frame and slide the finished route around
+ * underneath it.
+ */
+function trimRoute(segments: string[], progress: number): string[] {
+    if (progress >= 1) {
+        return segments;
+    }
+
+    const parsed = segments.map((segment) => segment.split(" "));
+    const total = parsed.reduce((sum, segment) => sum + segment.length, 0);
+    let allowed = Math.max(2, Math.round(total * Math.max(0, progress)));
+    const trimmed: string[] = [];
+
+    for (const segment of parsed) {
+        if (allowed <= 0) {
+            break;
+        }
+
+        const take = Math.min(segment.length, allowed);
+        if (take > 1) {
+            trimmed.push(segment.slice(0, take).join(" "));
+        }
+        allowed -= take;
+    }
+
+    return trimmed;
+}
+
 const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
     {
         template,
@@ -150,6 +195,7 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
         subtitle,
         fields,
         routeSegments = [],
+        routeProgress = 1,
         radar = null,
         recordLine,
         streakLine,
@@ -168,12 +214,14 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
             return [];
         }
 
-        return projectRoute(
+        const projected = projectRoute(
             routeSegments,
             { x: 80, y: 240, width: CARD_SIZE - 160, height: 420 },
             40
         );
-    }, [routeSegments, template.layout]);
+
+        return trimRoute(projected, routeProgress);
+    }, [routeProgress, routeSegments, template.layout]);
 
     // A transparent template exports the drawing and nothing else: no card, no
     // wordmark, no footer. Painting any of that would defeat the point, since
