@@ -4,11 +4,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
     type CompletedWorkoutSession,
     getCompletedWorkoutHistory,
-    getWorkoutCatalog,
     getWorkoutSessions,
     getWorkoutSplit,
     getWorkoutSplits,
 } from "../../api/workout";
+import { syncExerciseCatalog } from "../../services/workout/workoutCatalogSync";
+import { countPendingPlanEdits } from "../../db/workoutPlanEdits";
 import {
     getCompletedWorkoutsCacheKey,
     getPendingSessionId,
@@ -16,7 +17,6 @@ import {
     getWorkoutCatalogCache,
     getWorkoutSplitCache,
     getWorkoutSplitsCache,
-    saveWorkoutCatalogCache,
     saveWorkoutSplitsCache,
 } from "../../db/offlineWorkout";
 import { useAuthStore } from "../../store/authStore";
@@ -44,6 +44,45 @@ const WORKOUT_STALE_TIME = 5 * 60 * 1000;
  */
 const isOffline = () => !onlineManager.isOnline();
 
+/**
+ * Pulls the server's plans down onto the device, when that is safe to do.
+ *
+ * The refresh is a whole-list replace -- the server's answer is the complete
+ * set, so a split deleted on another device has to disappear here -- which
+ * makes it destructive to anything the device has that the server has not seen
+ * yet. So it is skipped entirely while plan edits are queued: those edits *are*
+ * the newer copy, and overwriting them with the server's older one would erase
+ * an exercise the user added a moment ago in a gym with no signal.
+ *
+ * Nothing is thrown or reported. A refresh that cannot run leaves the local
+ * plan exactly as it was, which is the copy the screens read anyway.
+ */
+async function refreshSplitsFromServer(token: string, userId: string) {
+    if (isOffline()) {
+        return;
+    }
+
+    try {
+        if ((await countPendingPlanEdits(userId)) > 0) {
+            return;
+        }
+
+        const response = await getWorkoutSplits(token);
+        await saveWorkoutSplitsCache(userId, response.splits);
+    } catch (error) {
+        console.warn("Workout splits refresh failed:", error);
+    }
+}
+
+/**
+ * The user's plans, read from the device.
+ *
+ * Local-first in the strict sense: the rows on disk are what the screen
+ * renders, and the request above only refreshes them. That is what lets a plan
+ * be built, edited and used with no connection at all -- and what stops a
+ * just-added exercise from disappearing when a refetch lands a second later
+ * carrying the server's copy from before the edit.
+ */
 export function useWorkoutSplitsQuery() {
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
@@ -54,18 +93,11 @@ export function useWorkoutSplitsQuery() {
         staleTime: WORKOUT_STALE_TIME,
         queryFn: async function () {
             if (!token || !userId) throw new Error("Missing auth token");
-            try {
-                if (isOffline()) {
-                    throw new Error("Offline");
-                }
-                const response = await getWorkoutSplits(token);
-                await saveWorkoutSplitsCache(userId, response.splits);
-                return response;
-            } catch (error) {
-                const splits = await getWorkoutSplitsCache(userId);
-                if (splits.length === 0) throw error;
-                return { success: true, message: "Fetched cached workout splits", splits };
-            }
+
+            await refreshSplitsFromServer(token, userId);
+            const splits = await getWorkoutSplitsCache(userId);
+
+            return { success: true, message: "Fetched workout splits", splits };
         },
     });
 }
@@ -80,16 +112,14 @@ export function useWorkoutSplitQuery(splitId?: string | null) {
         staleTime: WORKOUT_STALE_TIME,
         queryFn: async function () {
             if (!token || !userId || !splitId) throw new Error("Missing workout split input");
-            try {
-                if (isOffline()) {
-                    throw new Error("Offline");
-                }
-                return await getWorkoutSplit(token, splitId);
-            } catch (error) {
-                const split = await getWorkoutSplitCache(userId, splitId);
-                if (!split) throw error;
-                return { success: true, message: "Fetched cached workout split", split };
+
+            await refreshSplitsFromServer(token, userId);
+            const split = await getWorkoutSplitCache(userId, splitId);
+            if (!split) {
+                throw new Error("Workout split not found");
             }
+
+            return { success: true, message: "Fetched workout split", split };
         },
     });
 }
@@ -148,18 +178,32 @@ export function useWorkoutCatalogQuery(enabled = true) {
         staleTime: CATALOG_STALE_TIME,
         queryFn: async function () {
             if (!token || !userId) throw new Error("Missing auth token");
-            try {
-                if (isOffline()) {
-                    throw new Error("Offline");
+
+            // Local first, always. The device holds the whole catalog, so the
+            // rows below are what the screen renders whether or not the sync
+            // above them managed to run -- which is what makes browsing work
+            // with no connection.
+            if (!isOffline()) {
+                try {
+                    // Compares versions before downloading anything, and asks
+                    // only for what changed. An unchanged catalog costs one
+                    // small response instead of two hundred exercises.
+                    await syncExerciseCatalog(token);
+                } catch (error) {
+                    console.warn("Exercise catalog refresh failed:", error);
                 }
-                const response = await getWorkoutCatalog(token);
-                await saveWorkoutCatalogCache(userId, response.exercises);
-                return response;
-            } catch (error) {
-                const exercises = await getWorkoutCatalogCache(userId);
-                if (exercises.length === 0) throw error;
-                return { success: true, message: "Fetched cached exercise catalogue", exercises };
             }
+
+            const exercises = await getWorkoutCatalogCache(userId);
+            if (exercises.length === 0) {
+                throw new Error("Exercise catalogue is not available offline yet");
+            }
+
+            return {
+                success: true,
+                message: "Fetched exercise catalogue",
+                exercises,
+            };
         },
     });
 }

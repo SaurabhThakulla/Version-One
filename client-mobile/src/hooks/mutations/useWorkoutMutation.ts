@@ -1,17 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
-    createWorkoutExercise,
-    createWorkoutSet,
-    createWorkoutSplit,
-    deleteWorkoutExercise,
-    deleteWorkoutSet,
-    deleteWorkoutSplit,
     finishWorkoutSession,
     startWorkoutSession,
-    updateWorkoutExercise,
-    updateWorkoutSet,
+    type WorkoutExercise,
+    type WorkoutSet,
+    type WorkoutSplit,
 } from "../../api/workout";
+import {
+    createExerciseLocal,
+    createSetLocal,
+    createSplitLocal,
+    deleteExerciseLocal,
+    deleteSetLocal,
+    deleteSplitLocal,
+    updateExerciseLocal,
+    updateSetLocal,
+} from "../../db/workoutPlanEdits";
+import { requestOfflineWorkoutSync } from "../../db/offlineWorkout";
 import { useAuthStore } from "../../store/authStore";
 import { getLocalDateKey } from "../../utils/date";
 import { applyXpRewardToProfileCache } from "../../utils/xpReward";
@@ -24,6 +30,43 @@ function requireToken(token: string | null) {
     }
 
     return token;
+}
+
+function requireUserId(userId: string | undefined | null) {
+    if (!userId) {
+        throw new Error("You need to be signed in to edit a workout.");
+    }
+
+    return userId;
+}
+
+/**
+ * Editing a plan is local work.
+ *
+ * Every hook below writes the device's own copy and returns -- there is no
+ * request in the path, so nothing to spin on, nothing to fail, and nothing to
+ * apologise for on a bad connection. What the server still has to be told is
+ * queued by `workoutPlanEdits` and replayed by the sync worker afterwards.
+ *
+ * The response shape is the API's, unchanged, so the screens that read
+ * `response.success` or `response.set` carry on reading them. They now always
+ * succeed, because writing a row on the device is not something that fails
+ * halfway through a set.
+ */
+function ok<T extends object>(message: string, body: T) {
+    return { success: true as const, message, ...body };
+}
+
+/**
+ * Asks the sync worker to push what was just queued.
+ *
+ * A request rather than a call: the worker is mounted with the app shell, so if
+ * it is listening the edit goes up now, and if it is not -- or there is no
+ * connection -- the queue is drained by the next trigger. Either way the caller
+ * does not wait for it.
+ */
+function pushInBackground() {
+    setTimeout(requestOfflineWorkoutSync, 0);
 }
 
 /**
@@ -48,33 +91,45 @@ function invalidateWorkoutData(
 }
 
 export function useCreateWorkoutSplitMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: { title: string; description?: string }) {
-            return createWorkoutSplit(requireToken(token), payload);
+        mutationFn: async function (payload: { title: string; description?: string }) {
+            const split = await createSplitLocal({
+                userId: requireUserId(userId),
+                title: payload.title,
+                description: payload.description,
+            });
+
+            return ok("Workout split created", {
+                split,
+                splitId: split.id,
+            });
         },
         onSuccess: function () {
             invalidateWorkoutData(queryClient);
+            pushInBackground();
         },
     });
 }
 
 export function useDeleteWorkoutSplitMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (splitId: string) {
-            return deleteWorkoutSplit(requireToken(token), splitId);
+        mutationFn: async function (splitId: string) {
+            await deleteSplitLocal(requireUserId(userId), splitId);
+            return ok("Workout split deleted", {});
         },
         onSuccess: function () {
             invalidateWorkoutData(queryClient);
+            pushInBackground();
         },
     });
 }
@@ -97,40 +152,55 @@ export function useStartWorkoutSessionMutation() {
 }
 
 export function useCreateWorkoutExerciseMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: {
+        mutationFn: async function (payload: {
             splitId: string;
             exerciseCatalogId?: string | null;
             title: string;
             targetMuscle?: string;
             orderIndex?: number;
         }) {
-            return createWorkoutExercise(requireToken(token), payload.splitId, {
+            const created = await createExerciseLocal({
+                userId: requireUserId(userId),
+                splitId: payload.splitId,
                 exerciseCatalogId: payload.exerciseCatalogId,
                 title: payload.title,
                 targetMuscle: payload.targetMuscle,
                 orderIndex: payload.orderIndex,
             });
+
+            const exercise: WorkoutExercise = {
+                id: created.id,
+                exerciseCatalogId: payload.exerciseCatalogId ?? null,
+                trackingType: "strength",
+                title: payload.title,
+                targetMuscle: payload.targetMuscle ?? "",
+                orderIndex: created.orderIndex,
+                sets: [],
+            };
+
+            return ok("Exercise added", { exercise, exerciseId: created.id });
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
 
 export function useUpdateWorkoutExerciseMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: {
+        mutationFn: async function (payload: {
             splitId: string;
             exerciseId: string;
             exerciseCatalogId?: string | null;
@@ -138,27 +208,32 @@ export function useUpdateWorkoutExerciseMutation() {
             targetMuscle?: string;
             orderIndex?: number;
         }) {
-            return updateWorkoutExercise(requireToken(token), payload.exerciseId, {
+            const exercise = await updateExerciseLocal({
+                userId: requireUserId(userId),
+                exerciseId: payload.exerciseId,
                 exerciseCatalogId: payload.exerciseCatalogId,
                 title: payload.title,
                 targetMuscle: payload.targetMuscle,
                 orderIndex: payload.orderIndex,
             });
+
+            return ok("Exercise updated", { exercise });
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
 
 export function useCreateWorkoutSetMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: {
+        mutationFn: async function (payload: {
             splitId: string;
             exerciseId: string;
             setNumber: number;
@@ -167,28 +242,43 @@ export function useCreateWorkoutSetMutation() {
             distanceKm?: number;
             durationMinutes?: number;
         }) {
-            return createWorkoutSet(requireToken(token), payload.exerciseId, {
+            const created = await createSetLocal({
+                userId: requireUserId(userId),
+                splitId: payload.splitId,
+                exerciseId: payload.exerciseId,
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
                 distanceKm: payload.distanceKm,
                 durationMinutes: payload.durationMinutes,
             });
+
+            const set: WorkoutSet = {
+                id: created.id,
+                setNumber: created.setNumber,
+                reps: created.reps,
+                weight: created.weight,
+                distanceKm: created.distanceKm,
+                durationMinutes: created.durationMinutes,
+            };
+
+            return ok("Set added", { set });
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
 
 export function useUpdateWorkoutSetMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: {
+        mutationFn: async function (payload: {
             splitId: string;
             setId: string;
             setNumber?: number;
@@ -197,48 +287,57 @@ export function useUpdateWorkoutSetMutation() {
             distanceKm?: number;
             durationMinutes?: number;
         }) {
-            return updateWorkoutSet(requireToken(token), payload.setId, {
+            await updateSetLocal({
+                userId: requireUserId(userId),
+                setId: payload.setId,
                 setNumber: payload.setNumber,
                 reps: payload.reps,
                 weight: payload.weight,
                 distanceKm: payload.distanceKm,
                 durationMinutes: payload.durationMinutes,
             });
+
+            return ok("Set updated", {});
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
 
 export function useDeleteWorkoutExerciseMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: { splitId: string; exerciseId: string }) {
-            return deleteWorkoutExercise(requireToken(token), payload.exerciseId);
+        mutationFn: async function (payload: { splitId: string; exerciseId: string }) {
+            await deleteExerciseLocal(requireUserId(userId), payload.exerciseId);
+            return ok("Exercise removed", {});
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
 
 export function useDeleteWorkoutSetMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
     });
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: function (payload: { splitId: string; setId: string }) {
-            return deleteWorkoutSet(requireToken(token), payload.setId);
+        mutationFn: async function (payload: { splitId: string; setId: string }) {
+            await deleteSetLocal(requireUserId(userId), payload.setId);
+            return ok("Set removed", {});
         },
         onSuccess: function (_response, payload) {
             invalidateWorkoutData(queryClient, payload.splitId);
+            pushInBackground();
         },
     });
 }
