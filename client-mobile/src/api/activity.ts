@@ -168,12 +168,28 @@ export const deleteActivity = async (
 };
 
 /**
- * Whether this account has to watch a rewarded ad before starting a run or
- * ride. Decided server-side so the gate can be switched off without a release.
+ * What this account has to do before starting a run or a ride.
+ *
+ * Decided server-side so the gate can be switched off without a release, and so
+ * the price is never something the client gets to decide. Two levers, never
+ * both at once: a coin toll per start, or the older "watch an ad first".
  */
 export type ActivityStartGate = {
     enabled: boolean;
     requiresAd: boolean;
+    /** Coins charged per start. Zero when this account is not charged. */
+    coinCost: number;
+    coinBalance: number;
+    canAfford: boolean;
+};
+
+/** The gate as it reads for an account nothing is being asked of. */
+export const OPEN_ACTIVITY_START_GATE: ActivityStartGate = {
+    enabled: false,
+    requiresAd: false,
+    coinCost: 0,
+    coinBalance: 0,
+    canAfford: true,
 };
 
 export type ActivityStartGateResponse = {
@@ -191,3 +207,43 @@ export const getActivityStartGate = async (
 
     return response.data;
 };
+
+export type ActivityStartCharge = {
+    chargeId: string;
+    coinsSpent: number;
+    coinBalance: number;
+};
+
+export type ActivityStartChargeResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        charge: ActivityStartCharge;
+        gate: ActivityStartGate;
+    };
+};
+
+/**
+ * Pays the coin toll for one start.
+ *
+ * `idempotencyKey` must be stable for one intended start and different for the
+ * next: the server returns the original charge for a repeated key rather than
+ * debiting twice, which is what makes a retry after a dropped response safe.
+ */
+export const chargeActivityStart = async (
+    token: string,
+    activityType: "run" | "ride",
+    idempotencyKey: string
+): Promise<ActivityStartChargeResponse> => {
+    const response = await api.post(
+        "/activities/start-charge",
+        { activityType, idempotencyKey },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data;
+};
+
+/** A fresh key per intended start. Long enough for the server's minimum. */
+export const createActivityStartKey = (activityType: "run" | "ride") =>
+    `activity-start-${activityType}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;

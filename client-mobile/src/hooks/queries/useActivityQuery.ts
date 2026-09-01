@@ -1,8 +1,16 @@
-import { onlineManager, useQuery } from "@tanstack/react-query";
+import {
+    onlineManager,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from "@tanstack/react-query";
 
 import {
     getActivities,
     getActivity,
+    OPEN_ACTIVITY_START_GATE,
+    chargeActivityStart,
+    createActivityStartKey,
     getActivityStartGate,
     getActivitySummary,
     type Activity,
@@ -203,10 +211,11 @@ export function useActivitySummaryQuery(enabled = true) {
 }
 
 /**
- * Whether starting a run or ride needs a rewarded ad first.
+ * What starting a run or ride costs this account: coins, an ad, or nothing.
  *
  * Fails open: a gate that cannot be read leaves activities startable. A missed
- * ad impression is a smaller problem than an app that will not record.
+ * ad impression or an uncollected toll is a smaller problem than an app that
+ * will not record.
  */
 export function useActivityStartGateQuery() {
     const token = useAuthStore((state) => state.accessToken);
@@ -222,8 +231,38 @@ export function useActivityStartGateQuery() {
                 const response = await getActivityStartGate(token);
                 return response.data;
             } catch {
-                return { enabled: false, requiresAd: false };
+                return OPEN_ACTIVITY_START_GATE;
             }
+        },
+    });
+}
+
+/**
+ * Pays the coin toll for one start.
+ *
+ * The gate is written into the cache from the response rather than invalidated,
+ * so the balance on screen is the one the server just charged against -- a
+ * refetch would race the tap that follows it.
+ */
+export function useChargeActivityStartMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (activityType: "run" | "ride") => {
+            if (!token) throw new Error("Missing auth token");
+
+            return chargeActivityStart(
+                token,
+                activityType,
+                createActivityStartKey(activityType)
+            );
+        },
+        onSuccess: (response) => {
+            queryClient.setQueryData(
+                queryKeys.activities.startGate,
+                response.data.gate
+            );
         },
     });
 }
