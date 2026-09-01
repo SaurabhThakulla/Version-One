@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+    check,
     pgTable,
     pgEnum,
     uuid,
@@ -13,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { users } from "./schema.js";
+import { coinTransactions } from "./shop.schema.js";
 
 /* -------------------- ENUMS -------------------- */
 
@@ -169,5 +172,53 @@ export const gpsActivitySplits = pgTable("gps_activity_splits", {
             table.splitIndex
         ),
         index("gps_activity_splits_user_idx").on(table.userId),
+    ]
+);
+
+/* -------------------- START CHARGES -------------------- */
+
+/**
+ * One paid start of a run or a ride.
+ *
+ * The free tier pays a small coin toll per activity. This table is the
+ * user-facing half of that debit: the matching `coin_transactions` row is the
+ * money, and this row is what it bought. They are written in one transaction,
+ * because a debit without a charge would take coins for nothing and a charge
+ * without a debit would be free.
+ *
+ * Rows are never deleted, and are not consumed either. A charge buys the act of
+ * starting, not a token to be redeemed later -- the client is already recording
+ * by the time the response lands, and refusing to record a run someone has begun
+ * because a receipt went missing would be the worst possible failure here.
+ *
+ * `activityId` is filled in when the activity is finally uploaded, which is what
+ * lets a charge be reconciled with the run it paid for. It stays null for a run
+ * that was started and then discarded; that is a real outcome, not an error.
+ */
+export const activityStartCharges = pgTable(
+    "activity_start_charges",
+    {
+        id: uuid("charge_id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .references(() => users.id, { onDelete: "cascade" })
+            .notNull(),
+        activityType: gpsActivityType("activity_type").notNull(),
+        coinsSpent: integer("coins_spent").notNull(),
+        transactionId: uuid("transaction_id")
+            .references(() => coinTransactions.id, { onDelete: "restrict" })
+            .notNull(),
+        activityId: uuid("activity_id").references(() => gpsActivities.id, {
+            onDelete: "set null",
+        }),
+        createdAt: timestamp("created_at", { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+    },
+    (table) => [
+        index("activity_start_charges_user_created_idx").on(
+            table.userId,
+            table.createdAt
+        ),
+        check("activity_start_charges_coins_positive", sql`${table.coinsSpent} > 0`),
     ]
 );

@@ -27,6 +27,9 @@ export const coinTransactionType = pgEnum("coin_transaction_type", [
     // Buying one extra use of a daily-capped feature once the day's free
     // allowance is spent. See usage-credits.service.ts.
     "scan_unlock",
+    // The per-activity toll a freemium account pays to start a run or a ride.
+    // See activity.service.ts.
+    "activity_start",
 ]);
 
 export const membershipOrderStatus = pgEnum("membership_order_status", [
