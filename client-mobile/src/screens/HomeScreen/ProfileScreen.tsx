@@ -1569,8 +1569,6 @@ export function DetailChartCard({
                         <View style={styles.metricGrid}>
                             {graphMetrics.map((metric, index) => {
                                 const value = clampPercent(metric.value);
-                                const target = getWorkoutMetricTarget(metric);
-                                const isOverTarget = target !== null && value > target;
                                 const isInspected = metric.label === inspectedLabel;
                                 const goalLabel = getWorkoutGoalLabel(metric);
                                 const bar = getWorkoutMetricBar(metric, highestWorkoutValue);
@@ -1583,7 +1581,6 @@ export function DetailChartCard({
                                         activeOpacity={0.82}
                                         style={[
                                             styles.metricPill,
-                                            isOverTarget && styles.workoutMetricPillOver,
                                             isInspected && styles.metricPillInspected,
                                         ]}
                                         onPress={() => setInspectedLabel(
@@ -1593,23 +1590,14 @@ export function DetailChartCard({
                                     >
                                         <View style={styles.workoutMetricHeader}>
                                             <Text
-                                                style={[
-                                                    styles.metricLabel,
-                                                    isOverTarget && styles.workoutMetricLabelOver,
-                                                ]}
+                                                style={styles.metricLabel}
                                             >
                                                 {metric.label}
                                             </Text>
-                                            {isOverTarget ? (
-                                                <Ionicons name="warning" size={13} color={colors.danger} />
-                                            ) : null}
                                         </View>
                                         <View style={styles.metricValueRow}>
                                             <Text
-                                                style={[
-                                                    styles.metricValue,
-                                                    isOverTarget && styles.workoutMetricValueOver,
-                                                ]}
+                                                style={styles.metricValue}
                                             >
                                                 {value}%
                                             </Text>
@@ -1617,10 +1605,7 @@ export function DetailChartCard({
                                         </View>
                                         {goalLabel ? (
                                             <Text
-                                                style={[
-                                                    styles.workoutMetricTarget,
-                                                    isOverTarget && styles.workoutMetricTargetOver,
-                                                ]}
+                                                style={styles.workoutMetricTarget}
                                             >
                                                 {goalLabel}
                                             </Text>
@@ -2107,6 +2092,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         summary: nutritionSummaryQuery.data,
         meals: foodDiaryQuery.data?.meals ?? [],
         dateKey: todayDate,
+        radar: {
+            visualization: "nutrition-radar",
+            metrics: dietDetail.metrics,
+        },
     });
 
     const exerciseSharePayload = (() => {
@@ -2128,6 +2117,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             periodLabel: "Last 7 days",
             streakDays: calculateStreakStatus(workoutSessions).streak || null,
             topMuscle,
+            radar: {
+                visualization: "workout-radar",
+                metrics: exerciseDetail?.metrics ?? [],
+            },
         });
     })();
 
@@ -2330,12 +2323,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
-                    {...(exerciseSharePayload
-                        ? {
-                            onSharePress: () =>
-                                setActiveSharePayload(exerciseSharePayload),
-                        }
-                        : {})}
+                    onSharePress={() => setActiveSharePayload(exerciseSharePayload)}
                 />
 
                 <DetailChartCard

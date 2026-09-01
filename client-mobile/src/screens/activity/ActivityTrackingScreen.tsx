@@ -92,6 +92,9 @@ export default function ActivityTrackingScreen() {
     const [isBusy, setIsBusy] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
+    // Bumped when a restore hands back a route the map has not drawn yet, so the
+    // camera frames the whole run instead of the metre the app reopened on.
+    const [frameRouteToken, setFrameRouteToken] = useState(0);
     const startAttemptedRef = useRef(false);
 
     const isActive = isRecordingActive(status);
@@ -108,8 +111,34 @@ export default function ActivityTrackingScreen() {
             // An activity may already be running: the user could have come back
             // to this screen from the hub, or the app could have been relaunched
             // mid-run. Never start a second one over the top of it.
-            const restored = await restoreRecording(userId).catch(() => null);
+            // A restore that *failed* is not the same as one that found nothing,
+            // and the two must not share a branch: starting an activity deletes
+            // whatever recording row already exists (createRecording keeps one
+            // per user), so letting a transient SQLite error fall through to
+            // startRecording destroys a ride that is still in progress.
+            let restored: Awaited<ReturnType<typeof restoreRecording>> = null;
+            let restoreFailed = false;
+            try {
+                restored = await restoreRecording(userId);
+            } catch {
+                restoreFailed = true;
+            }
+
             if (restored && isRecordingActive(restored.status)) {
+                // A relaunch mid-run rebuilds the route from SQLite in one go.
+                // `followCurrent` would otherwise keep the camera on the newest
+                // fix and leave that route off-screen.
+                if (restored.segments.some((segment) => segment.length > 1)) {
+                    setFrameRouteToken((token) => token + 1);
+                }
+                return;
+            }
+
+            if (restoreFailed) {
+                setToast(
+                    "Could not read your last activity. Reopen this screen to try again."
+                );
+                navigation.goBack();
                 return;
             }
 
@@ -387,6 +416,7 @@ export default function ActivityTrackingScreen() {
                     startPoint={startPoint}
                     interactive
                     followCurrent
+                    frameRouteToken={frameRouteToken}
                     height={0}
                     style={styles.map}
                 />

@@ -19,9 +19,12 @@ const QUERY_CACHE_STORAGE_KEY = "aurax-query-cache-v1";
 // alters a cached response shape can't hydrate stale data into updated components.
 const QUERY_CACHE_BUSTER = Constants.expoConfig?.version ?? "0.0.0";
 
+const OFFLINE_FIRST = "offlineFirst" as const;
+
 export const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
+            networkMode: OFFLINE_FIRST,
             staleTime: 30 * 1000,
             gcTime: 5 * 60 * 1000,
             retry: 1,
@@ -29,6 +32,7 @@ export const queryClient = new QueryClient({
             refetchOnWindowFocus: false,
         },
         mutations: {
+            networkMode: OFFLINE_FIRST,
             retry: 0,
         },
     },

@@ -33,7 +33,11 @@ import type { RootStackParamList } from "../../types/types";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import ShareSheet from "../../components/share/ShareSheet";
-import { buildWorkoutSharePayload } from "../../components/share/sharePayloads";
+import {
+    buildExerciseSharePayload,
+    buildWorkoutSharePayload,
+} from "../../components/share/sharePayloads";
+import type { SharePayload } from "../../components/share/shareTypes";
 import {
     calculateStreakStatus,
     findSessionPersonalRecords,
@@ -427,6 +431,9 @@ export default function WorkoutBreakdownScreen() {
     const [error, setError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
     const [isShareOpen, setIsShareOpen] = useState(false);
+    // The web-graph share is a second, differently-shaped payload, so the sheet
+    // is driven by whichever one was asked for rather than by a single flag.
+    const [webGraphPayload, setWebGraphPayload] = useState<SharePayload | null>(null);
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
     const loading = historyQuery.isLoading && sessions.length === 0;
     const refreshing = historyQuery.isRefetching;
@@ -558,6 +565,39 @@ export default function WorkoutBreakdownScreen() {
             consistency: Math.min(1, visibleSessions.length / goals[timeframe]),
         };
     }, [sessions, timeframe]);
+
+    /**
+     * The muscle-focus web for the timeframe on screen.
+     *
+     * Built from this screen own volume breakdown rather than the profile
+     * catalog-grouped one: the web should agree with the muscle list directly
+     * below it, and that list is what the user is looking at here. Axes are
+     * capped at the eight biggest by volume -- past that the labels collide and
+     * the long tail of one-set muscles drowns out the shape.
+     */
+    const webGraphSharePayload = useMemo(() => {
+        const top = analytics.muscles.slice(0, 8);
+        const totalVolume = top.reduce((sum, muscle) => sum + muscle.volume, 0);
+
+        if (top.length < 3 || totalVolume <= 0) {
+            return null;
+        }
+
+        return buildExerciseSharePayload({
+            sessions: analytics.visibleSessions,
+            periodLabel: timeframe,
+            streakDays: analytics.streak || null,
+            topMuscle: top[0]?.name ?? null,
+            defaultTemplateId: "web_graph",
+            radar: {
+                visualization: "workout-radar",
+                metrics: top.map((muscle) => ({
+                    label: muscle.name,
+                    value: (muscle.volume / totalVolume) * 100,
+                })),
+            },
+        });
+    }, [analytics, timeframe]);
 
     // Built for the most recent session in view. Sharing a summary of an
     // arbitrary timeframe would need a card of its own; the breakdown's share
