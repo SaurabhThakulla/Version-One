@@ -1027,14 +1027,6 @@ export function DetailChartCard({
         .map((point) => point.targetPoint ?? { x: center, y: center })
         .map((point) => `${point.x},${point.y}`)
         .join(" ");
-    const overTargetMetrics = graphMetrics.filter((metric) => {
-        const target = getWorkoutMetricTarget(metric);
-        return target !== null && clampPercent(metric.value) > target;
-    });
-    const overTargetNames = overTargetMetrics
-        .slice(0, 3)
-        .map((metric) => metric.label)
-        .join(", ");
     useEffect(() => {
         if (!canUseDetailTimeframe(accessTier, selectedTimeframe)) {
             setSelectedTimeframe(
@@ -1540,31 +1532,6 @@ export function DetailChartCard({
                             ) : null}
                         </View>
 
-                        {overTargetMetrics.length > 0 ? (
-                            <View
-                                style={styles.workoutWarning}
-                                accessible
-                                accessibilityRole="alert"
-                                accessibilityLabel={`${overTargetNames} above planned workout focus`}
-                            >
-                                <View style={styles.workoutWarningIcon}>
-                                    <Ionicons name="warning-outline" size={18} color={colors.danger} />
-                                </View>
-                                <View style={styles.workoutWarningCopy}>
-                                    <Text style={styles.workoutWarningTitle}>
-                                        Above workout target
-                                    </Text>
-                                    <Text style={styles.workoutWarningText}>
-                                        {overTargetNames}
-                                        {overTargetMetrics.length > 3
-                                            ? ` and ${overTargetMetrics.length - 3} more`
-                                            : ""}
-                                        {overTargetMetrics.length === 1 ? " is" : " are"} above the
-                                        planned focus. Review upcoming sessions to rebalance.
-                                    </Text>
-                                </View>
-                            </View>
-                        ) : null}
 
                         <View style={styles.metricGrid}>
                             {graphMetrics.map((metric, index) => {
@@ -2402,6 +2369,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 onClose={() => setActiveSharePayload(null)}
                 payload={activeSharePayload}
                 onShared={() => setToastMsg("Shared from Aurax")}
+                onSaved={(medium) =>
+                    setToastMsg(
+                        medium === "gif"
+                            ? "GIF saved to your photos"
+                            : "Image saved to your photos"
+                    )
+                }
                 onError={setToastMsg}
             />
 
