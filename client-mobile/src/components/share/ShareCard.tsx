@@ -5,6 +5,7 @@ import Svg, {
     G,
     Line,
     LinearGradient,
+    Polygon,
     Polyline,
     Rect,
     Stop,
@@ -14,7 +15,21 @@ import Svg, {
 import { project } from "../map/mapProjection";
 import { getColors } from "../../styling/theme";
 import type { GeoPoint } from "../../services/activity/activityMath";
-import type { ShareField, ShareTemplate } from "./shareTypes";
+import type { ShareField, ShareRadar, ShareTemplate } from "./shareTypes";
+import {
+    NUTRITION_GOAL_RING_RATIO,
+    RADAR_RING_RATIOS,
+    WORKOUT_TARGET_RING_RATIO,
+    clampPercent,
+    getChartLabelPlacement,
+    getChartLabelText,
+    getChartPoint,
+    getNutritionBalanceScore,
+    getNutritionVisualRatio,
+    getWorkoutMetricTarget,
+    getWorkoutRadarVisualRatio,
+    isOverNutritionLimit,
+} from "../../screens/HomeScreen/profileRadarGeometry";
 
 /**
  * The share card, drawn entirely in SVG.
@@ -34,6 +49,7 @@ export type ShareCardProps = {
     subtitle: string;
     fields: ShareField[];
     routeSegments?: GeoPoint[][];
+    radar?: ShareRadar | null;
     recordLine?: string | null;
     streakLine?: string | null;
     handle?: string | null;
@@ -53,6 +69,7 @@ type Palette = {
     muted: string;
     accent: string;
     accentSoft: string;
+    danger: string;
 };
 
 function getPalette(light: boolean): Palette {
@@ -70,6 +87,7 @@ function getPalette(light: boolean): Palette {
             muted: "#5B6472",
             accent: "#1D4ED8",
             accentSoft: "rgba(29, 78, 216, 0.10)",
+            danger: "#DC2626",
         };
     }
 
@@ -81,6 +99,7 @@ function getPalette(light: boolean): Palette {
         muted: "#9CA3AF",
         accent: dark.accentSecondary,
         accentSoft: "rgba(59, 130, 246, 0.16)",
+        danger: "#F87171",
     };
 }
 
@@ -131,6 +150,7 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
         subtitle,
         fields,
         routeSegments = [],
+        radar = null,
         recordLine,
         streakLine,
         handle,
@@ -155,6 +175,11 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
         );
     }, [routeSegments, template.layout]);
 
+    // A transparent template exports the drawing and nothing else: no card, no
+    // wordmark, no footer. Painting any of that would defeat the point, since
+    // the user is dropping this onto a photo or a story background of their own.
+    const chrome = !template.transparent;
+
     const headline = fields.find((field) => field.emphasis) ?? fields[0] ?? null;
     const supporting = fields.filter((field) => field !== headline);
 
@@ -173,70 +198,78 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                 </LinearGradient>
             </Defs>
 
-            <Rect
-                x={0}
-                y={0}
-                width={CARD_SIZE}
-                height={CARD_SIZE}
-                fill={palette.background}
-            />
-            <Rect
-                x={0}
-                y={0}
-                width={CARD_SIZE}
-                height={CARD_SIZE}
-                fill="url(#cardGlow)"
-            />
+            {chrome ? (
+                <>
+                    <Rect
+                        x={0}
+                        y={0}
+                        width={CARD_SIZE}
+                        height={CARD_SIZE}
+                        fill={palette.background}
+                    />
+                    <Rect
+                        x={0}
+                        y={0}
+                        width={CARD_SIZE}
+                        height={CARD_SIZE}
+                        fill="url(#cardGlow)"
+                    />
+                </>
+            ) : null}
 
-            {/* Header: wordmark and template kicker. */}
-            <SvgText
-                x={80}
-                y={116}
-                fill={palette.text}
-                fontSize={40}
-                fontFamily={FONT_BOLD}
-                letterSpacing={6}
-            >
-                AURAX
-            </SvgText>
-            <SvgText
-                x={CARD_SIZE - 80}
-                y={116}
-                fill={palette.accent}
-                fontSize={26}
-                fontFamily={FONT_SEMI}
-                letterSpacing={4}
-                textAnchor="end"
-            >
-                {template.kicker}
-            </SvgText>
-            <Line
-                x1={80}
-                y1={150}
-                x2={CARD_SIZE - 80}
-                y2={150}
-                stroke={palette.border}
-                strokeWidth={2}
-            />
+            {chrome ? (
+                <>
+                    {/* Header: wordmark and template kicker. */}
+                    <SvgText
+                        x={80}
+                        y={116}
+                        fill={palette.text}
+                        fontSize={40}
+                        fontFamily={FONT_BOLD}
+                        letterSpacing={6}
+                    >
+                        AURAX
+                    </SvgText>
+                    <SvgText
+                        x={CARD_SIZE - 80}
+                        y={116}
+                        fill={palette.accent}
+                        fontSize={26}
+                        fontFamily={FONT_SEMI}
+                        letterSpacing={4}
+                        textAnchor="end"
+                    >
+                        {template.kicker}
+                    </SvgText>
+                    <Line
+                        x1={80}
+                        y1={150}
+                        x2={CARD_SIZE - 80}
+                        y2={150}
+                        stroke={palette.border}
+                        strokeWidth={2}
+                    />
 
-            <SvgText
-                x={80}
-                y={218}
-                fill={palette.text}
-                fontSize={54}
-                fontFamily={FONT_BOLD}
-            >
-                {truncate(title, 26)}
-            </SvgText>
-            <SvgText
-                x={80}
-                y={266}
-                fill={palette.muted}
-                fontSize={28}
-                fontFamily={FONT_REGULAR}
-            >
-                {truncate(subtitle, 44)}
-            </SvgText>
+                    <SvgText
+                        x={80}
+                        y={218}
+                        fill={palette.text}
+                        fontSize={54}
+                        fontFamily={FONT_BOLD}
+                    >
+                        {truncate(title, 26)}
+                    </SvgText>
+                    <SvgText
+                        x={80}
+                        y={266}
+                        fill={palette.muted}
+                        fontSize={28}
+                        fontFamily={FONT_REGULAR}
+                    >
+                        {truncate(subtitle, 44)}
+                    </SvgText>
+                </>
+            ) : null}
 
             {template.layout === "bold" ? (
                 <BoldLayout
@@ -278,34 +311,42 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                 />
             ) : null}
 
-            <Line
-                x1={80}
-                y1={CARD_SIZE - 130}
-                x2={CARD_SIZE - 80}
-                y2={CARD_SIZE - 130}
-                stroke={palette.border}
-                strokeWidth={2}
-            />
-            <SvgText
-                x={80}
-                y={CARD_SIZE - 76}
-                fill={palette.muted}
-                fontSize={26}
-                fontFamily={FONT_REGULAR}
-            >
-                aurax.fit
-            </SvgText>
-            {handle ? (
-                <SvgText
-                    x={CARD_SIZE - 80}
-                    y={CARD_SIZE - 76}
-                    fill={palette.muted}
-                    fontSize={26}
-                    fontFamily={FONT_REGULAR}
-                    textAnchor="end"
-                >
-                    @{truncate(handle, 20)}
-                </SvgText>
+            {template.layout === "radar" ? (
+                <RadarLayout palette={palette} radar={radar} chrome={chrome} />
+            ) : null}
+
+            {chrome ? (
+                <>
+                    <Line
+                        x1={80}
+                        y1={CARD_SIZE - 130}
+                        x2={CARD_SIZE - 80}
+                        y2={CARD_SIZE - 130}
+                        stroke={palette.border}
+                        strokeWidth={2}
+                    />
+                    <SvgText
+                        x={80}
+                        y={CARD_SIZE - 76}
+                        fill={palette.muted}
+                        fontSize={26}
+                        fontFamily={FONT_REGULAR}
+                    >
+                        aurax.fit
+                    </SvgText>
+                    {handle ? (
+                        <SvgText
+                            x={CARD_SIZE - 80}
+                            y={CARD_SIZE - 76}
+                            fill={palette.muted}
+                            fontSize={26}
+                            fontFamily={FONT_REGULAR}
+                            textAnchor="end"
+                        >
+                            @{truncate(handle, 20)}
+                        </SvgText>
+                    ) : null}
+                </>
             ) : null}
         </Svg>
     );
@@ -736,6 +777,172 @@ function RouteLayout({
                     </SvgText>
                 </G>
             ))}
+        </G>
+    );
+}
+
+/**
+ * The detail web graph, drawn the way the profile screen draws it.
+ *
+ * Scoring and geometry come from profileRadarGeometry rather than being
+ * reimplemented here, so the shared web and the one the user was looking at
+ * when they tapped share cannot drift apart. Over-target axes keep their red:
+ * reading overshoot off the web is the whole point of the graph, and the web is
+ * the one place that signal was asked to stay.
+ */
+function RadarLayout({
+    palette,
+    radar,
+    chrome,
+}: {
+    palette: Palette;
+    radar: ShareRadar | null;
+    chrome: boolean;
+}) {
+    // Three axes is the least that reads as a web rather than a triangle of
+    // lines, and a graph nobody can interpret is not worth exporting.
+    if (!radar || radar.metrics.length < 3) {
+        return null;
+    }
+
+    const metrics = radar.metrics;
+    const total = metrics.length;
+    const center = CARD_SIZE / 2;
+    // Room for the labels, which sit outside the outermost ring. With the card
+    // chrome present the web also drops clear of the title block.
+    const radius = chrome ? 286 : 348;
+    const labelRadius = radius + 54;
+    const offsetY = chrome ? 96 : 0;
+    const isWorkout = radar.visualization === "workout-radar";
+    const goalRingRatio = isWorkout
+        ? WORKOUT_TARGET_RING_RATIO
+        : NUTRITION_GOAL_RING_RATIO;
+    // An all-zero web is drawn as an empty grid rather than a dot at the
+    // centre, which reads as a broken chart rather than an empty week.
+    const hasData = metrics.some((metric) => clampPercent(metric.value) > 0);
+    const highestValue = Math.max(
+        ...metrics.map((metric) => clampPercent(metric.value)),
+        0
+    );
+
+    const points = metrics.map((metric, index) => {
+        if (isWorkout) {
+            const value = clampPercent(metric.value);
+            const target = getWorkoutMetricTarget(metric);
+            const ratio = hasData
+                ? getWorkoutRadarVisualRatio(value, target, highestValue)
+                : 0;
+
+            return {
+                ...getChartPoint(index, total, radius * ratio, center),
+                isOver: target !== null && value > target,
+            };
+        }
+
+        const score = hasData ? getNutritionBalanceScore(metric) : 0;
+
+        return {
+            ...getChartPoint(index, total, radius * getNutritionVisualRatio(score), center),
+            isOver: isOverNutritionLimit(metric),
+        };
+    });
+
+    const toPolygon = (list: { x: number; y: number }[]) =>
+        list.map((point) => `${point.x},${point.y}`).join(" ");
+
+    const ringPoints = (ratio: number) =>
+        toPolygon(
+            metrics.map((_, index) =>
+                getChartPoint(index, total, radius * ratio, center)
+            )
+        );
+
+    return (
+        <G transform={`translate(0, ${offsetY})`}>
+            {RADAR_RING_RATIOS.map((ratio) => (
+                <Polygon
+                    key={`ring-${ratio}`}
+                    points={ringPoints(ratio)}
+                    fill="none"
+                    stroke={palette.border}
+                    strokeWidth={2}
+                />
+            ))}
+
+            {metrics.map((_, index) => {
+                const edge = getChartPoint(index, total, radius, center);
+                return (
+                    <Line
+                        key={`axis-${index}`}
+                        x1={center}
+                        y1={center}
+                        x2={edge.x}
+                        y2={edge.y}
+                        stroke={palette.border}
+                        strokeWidth={2}
+                    />
+                );
+            })}
+
+            {/* The goal ring, dashed so it reads as a target rather than data. */}
+            <Polygon
+                points={ringPoints(goalRingRatio)}
+                fill="none"
+                stroke={palette.accent}
+                strokeWidth={3}
+                strokeDasharray="14 12"
+                strokeOpacity={0.75}
+            />
+
+            {hasData ? (
+                <Polygon
+                    points={toPolygon(points)}
+                    fill={palette.accent}
+                    fillOpacity={0.28}
+                    stroke={palette.accent}
+                    strokeWidth={5}
+                    strokeLinejoin="round"
+                />
+            ) : null}
+
+            {hasData
+                ? points.map((point, index) => (
+                    <Circle
+                        key={`point-${index}`}
+                        cx={point.x}
+                        cy={point.y}
+                        r={point.isOver ? 12 : 9}
+                        fill={point.isOver ? palette.danger : palette.accent}
+                    />
+                ))
+                : null}
+
+            {metrics.map((metric, index) => {
+                const text = getChartLabelText(metric.label);
+                const label = getChartLabelPlacement(
+                    index,
+                    total,
+                    labelRadius,
+                    center,
+                    CARD_SIZE,
+                    text,
+                    30
+                );
+
+                return (
+                    <SvgText
+                        key={`label-${index}`}
+                        x={label.x}
+                        y={label.y}
+                        fill={points[index]?.isOver ? palette.danger : palette.text}
+                        fontSize={30}
+                        fontFamily={points[index]?.isOver ? FONT_BOLD : FONT_SEMI}
+                        textAnchor={label.textAnchor}
+                    >
+                        {text}
+                    </SvgText>
+                );
+            })}
         </G>
     );
 }

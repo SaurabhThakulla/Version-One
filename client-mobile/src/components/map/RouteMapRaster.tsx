@@ -59,6 +59,7 @@ export default function RouteMapRaster({
     endPoint = null,
     interactive = false,
     followCurrent = false,
+    frameRouteToken = 0,
     initialBounds = null,
     height = 260,
     hideTiles = false,
@@ -79,6 +80,7 @@ export default function RouteMapRaster({
     const translateY = useSharedValue(0);
     const gestureScale = useSharedValue(1);
     const viewportRef = useRef<Viewport | null>(null);
+    const framedTokenRef = useRef(frameRouteToken);
 
     const points = useMemo(() => segments.flat(), [segments]);
     const routeBounds = useMemo(
@@ -113,6 +115,39 @@ export default function RouteMapRaster({
     }, [
         currentPoint,
         followCurrent,
+        hasLayout,
+        layout.height,
+        layout.width,
+        routeBounds,
+        userControlled,
+    ]);
+
+    /**
+     * Frames the whole route once when the caller asks, even while following.
+     *
+     * Mirrors the vector map: a recording restored after the app was killed has
+     * to be framed deliberately, or `followCurrent` pins the view to the newest
+     * fix and hides everything recorded before the relaunch.
+     */
+    useEffect(() => {
+        if (frameRouteToken === framedTokenRef.current) {
+            return;
+        }
+
+        if (!hasLayout || !routeBounds) {
+            return;
+        }
+
+        framedTokenRef.current = frameRouteToken;
+
+        if (userControlled) {
+            return;
+        }
+
+        setCenter(boundsCenter(routeBounds));
+        setZoom(fitZoom(routeBounds, layout.width, layout.height, 32));
+    }, [
+        frameRouteToken,
         hasLayout,
         layout.height,
         layout.width,

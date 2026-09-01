@@ -15,7 +15,7 @@ import {
     EXERCISE_TEMPLATES,
     WORKOUT_TEMPLATES,
 } from "./shareTemplates";
-import type { SharePayload, ShareField } from "./shareTypes";
+import type { SharePayload, ShareField, ShareRadar } from "./shareTypes";
 
 /**
  * Turns app data into share payloads.
@@ -77,8 +77,10 @@ export function buildDietSharePayload(input: {
     summary: NutritionSummaryResponse | undefined;
     meals: FoodDiaryMeal[];
     dateKey: string;
+    /** The nutrition-balance web, for the graph templates. */
+    radar?: ShareRadar | null;
 }): SharePayload | null {
-    const { summary, meals, dateKey } = input;
+    const { summary, meals, dateKey, radar = null } = input;
 
     if (!summary) {
         return null;
@@ -163,6 +165,7 @@ export function buildDietSharePayload(input: {
         fields,
         defaultFieldIds: ["calories", "protein", "carbs", "fat"],
         templates: DIET_TEMPLATES,
+        radar,
         shareText: `My Aurax nutrition for ${formatDate(dateKey)}`,
     };
 }
@@ -173,16 +176,31 @@ export type ExerciseShareInput = {
     periodLabel: string;
     streakDays: number | null;
     topMuscle: string | null;
+    /** The muscle-focus web, for the graph templates. */
+    radar?: ShareRadar | null;
+    /** Template to open the sheet on, e.g. when entered from a graph button. */
+    defaultTemplateId?: string;
 };
 
+/**
+ * Always returns a payload, including for a period with no sessions.
+ *
+ * An empty week is still shareable -- the web graph is the point of the graph
+ * templates, and it draws whether or not anything was logged. Returning null
+ * here also took the share control off the card entirely, so the button
+ * appeared and vanished depending on how recently the user had trained.
+ */
 export function buildExerciseSharePayload(
     input: ExerciseShareInput
-): SharePayload | null {
-    const { sessions, periodLabel, streakDays, topMuscle } = input;
-
-    if (sessions.length === 0) {
-        return null;
-    }
+): SharePayload {
+    const {
+        sessions,
+        periodLabel,
+        streakDays,
+        topMuscle,
+        radar = null,
+        defaultTemplateId,
+    } = input;
 
     const totalVolume = sessions.reduce(
         (sum, session) => sum + session.totalVolume,
@@ -258,6 +276,8 @@ export function buildExerciseSharePayload(
         fields,
         defaultFieldIds: ["sessions", "volume", "duration", "sets"],
         templates: EXERCISE_TEMPLATES,
+        defaultTemplateId,
+        radar,
         streakLine: streakDays !== null ? String(streakDays) : null,
         shareText: `My Aurax training: ${periodLabel}`,
     };
