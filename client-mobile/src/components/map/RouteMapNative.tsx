@@ -30,7 +30,6 @@ import {
 } from "./routeGeometry";
 import { boundsFromPoints } from "./mapProjection";
 import type { RouteMapProps } from "./RouteMapProps";
-import { useThemeStore } from "../../store/themeStore";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 
 /** How long the draw-on reveal takes. Long enough to watch, short enough to sit through. */
@@ -96,6 +95,7 @@ export default function RouteMapNative({
     endPoint = null,
     interactive = false,
     followCurrent = false,
+    frameRouteToken = 0,
     initialBounds = null,
     height = 260,
     paceStops = NO_PACE_STOPS,
@@ -104,8 +104,8 @@ export default function RouteMapNative({
     onRecenter,
     style,
 }: RouteMapProps) {
-    const scheme = useThemeStore((state) => state.scheme);
     const cameraRef = useRef<CameraRef>(null);
+    const framedTokenRef = useRef(frameRouteToken);
 
     useEffect(configureAmbientCache, []);
 
@@ -247,6 +247,40 @@ export default function RouteMapNative({
     }, [followCurrent, routeBounds, userControlled]);
 
     /**
+     * Frames the whole route once when the caller asks, even while following.
+     *
+     * The effect above stands down under `followCurrent`, which is correct for
+     * a route growing under a moving camera but leaves a restored recording
+     * off-screen: the app is relaunched, the camera settles on the newest fix,
+     * and everything recorded before the relaunch sits outside the viewport.
+     * The token is consumed once the geometry exists, so a caller that bumps it
+     * before the route has loaded still gets its framing.
+     */
+    useEffect(() => {
+        if (frameRouteToken === framedTokenRef.current || !routeBounds) {
+            return;
+        }
+
+        framedTokenRef.current = frameRouteToken;
+
+        // Consumed either way: once the user owns the camera, a framing request
+        // that arrived earlier must not fire at them later.
+        if (userControlled) {
+            return;
+        }
+
+        cameraRef.current?.fitBounds(
+            [
+                routeBounds.minLongitude,
+                routeBounds.minLatitude,
+                routeBounds.maxLongitude,
+                routeBounds.maxLatitude,
+            ],
+            { padding: FIT_PADDING, duration: 600 }
+        );
+    }, [frameRouteToken, routeBounds, userControlled]);
+
+    /**
      * The recentre control, which unlike the effects above is an explicit ask
      * and so is allowed to set a zoom.
      *
@@ -323,13 +357,13 @@ export default function RouteMapNative({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const casingColor = getRouteCasingColor(scheme);
+    const casingColor = getRouteCasingColor();
 
     return (
         <View style={[styles.container, { height }, style]}>
             <Map
                 style={StyleSheet.absoluteFill}
-                mapStyle={getMapStyleUrl(scheme)}
+                mapStyle={getMapStyleUrl()}
                 // Rotation and pitch are off by default: a route read against
                 // north is easier to match to the world, and a tilted fitness
                 // map is decoration rather than information.

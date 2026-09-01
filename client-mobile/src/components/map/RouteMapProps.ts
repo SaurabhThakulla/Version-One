@@ -19,6 +19,16 @@ export type RouteMapProps = {
     interactive?: boolean;
     /** Keeps the newest point centred; ignored once the user pans. */
     followCurrent?: boolean;
+    /**
+     * Bump to ask the map to frame the whole route once.
+     *
+     * `followCurrent` otherwise suppresses route framing entirely, which is
+     * right while a run is being watched live but wrong for a route that
+     * arrived all at once -- a recording restored after the app was killed has
+     * already happened, and centring on the newest fix leaves every earlier
+     * kilometre off-screen. Ignored once the user has panned the map.
+     */
+    frameRouteToken?: number;
     /** Overrides the fitted framing, e.g. from a stored activity's bounds. */
     initialBounds?: ActivityBounds | null;
     height?: number;
