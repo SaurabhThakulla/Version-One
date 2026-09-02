@@ -2,13 +2,13 @@ import type { Activity } from "../../api/activity";
 import type { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession } from "../../api/workout";
 import {
-    decodePolyline,
     formatDistanceKm,
     formatDurationCompact,
     formatPaceFromSeconds,
     formatSpeedKph,
     type GeoPoint,
 } from "../../services/activity/activityMath";
+import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import {
     ACTIVITY_TEMPLATES,
     DIET_TEMPLATES,
@@ -366,11 +366,7 @@ export function buildActivitySharePayload(input: {
 }): SharePayload {
     const { activity } = input;
     const isRun = activity.type === "run";
-    const segments =
-        input.segments ??
-        (activity.routePolyline
-            ? [decodePolyline(activity.routePolyline)]
-            : []);
+    const segments = input.segments ?? getActivityRouteSegments(activity);
 
     const tempo = isRun
         ? formatPaceFromSeconds(activity.averagePaceSecondsPerKm)

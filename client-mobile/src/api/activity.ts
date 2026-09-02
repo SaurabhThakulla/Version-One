@@ -47,6 +47,12 @@ export type Activity = {
     activityDate: string;
     createdAt: string;
     splits: ActivitySplit[];
+    /**
+     * Recorder detail that has no column of its own. Carries
+     * `routeSegmentLengths`, which is how `routePolyline` is cut back into the
+     * segments it was recorded as.
+     */
+    metadata: Record<string, unknown> | null;
 };
 
 export type ActivityAchievement = {

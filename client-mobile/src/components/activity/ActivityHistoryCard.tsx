@@ -5,12 +5,12 @@ import { Text, TouchableOpacity, View } from "react-native";
 import RoutePreview from "../map/RoutePreview";
 import type { Activity } from "../../api/activity";
 import {
-    decodePolyline,
     formatDistanceKm,
     formatDurationCompact,
     formatPaceFromSeconds,
     formatSpeedKph,
 } from "../../services/activity/activityMath";
+import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import { isPendingActivityId } from "../../db/offlineActivity";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 
@@ -40,12 +40,10 @@ export default function ActivityHistoryCard({
     activity,
     onPress,
 }: ActivityHistoryCardProps) {
-    const routeSegments = useMemo(() => {
-        if (!activity.routePolyline) {
-            return [];
-        }
-        return [decodePolyline(activity.routePolyline)];
-    }, [activity.routePolyline]);
+    const routeSegments = useMemo(
+        () => getActivityRouteSegments(activity),
+        [activity]
+    );
 
     const isRun = activity.type === "run";
     const tempo = isRun

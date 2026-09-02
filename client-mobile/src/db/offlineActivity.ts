@@ -201,6 +201,9 @@ export function toPendingActivity(
         bounds: payload.bounds ?? null,
         activityDate: payload.startedAt.slice(0, 10),
         createdAt: row.createdAt,
+        // Kept on the pending copy too, so a route that has not reached the
+        // server yet still draws its recording gaps as gaps.
+        metadata: payload.metadata ?? null,
         splits: (payload.splits ?? []).map((split) => {
             const splitSpeed =
                 split.movingSeconds > 0 && split.distanceMeters > 0

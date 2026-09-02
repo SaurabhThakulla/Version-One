@@ -146,6 +146,9 @@ export const serializeActivity = (
         bounds,
         activityDate: activity.activityDate,
         createdAt: activity.createdAt.toISOString(),
+        // Returned so the client can cut `routePolyline` back into segments at
+        // its recording gaps; the encoded format cannot carry the breaks.
+        metadata: activity.metadata ?? null,
         splits: splits
             .slice()
             .sort((left, right) => left.splitIndex - right.splitIndex)
