@@ -48,6 +48,12 @@ export type ActivityRecordingState = {
     hasSignal: boolean;
     sampleCount: number;
     backgroundTracking: boolean;
+    /**
+     * True when no location update has arrived for long enough that tracking
+     * has almost certainly stopped -- the OS killed the background task, or
+     * battery saver restricted it. Cleared by the next fix of any quality.
+     */
+    trackingStalled: boolean;
     /** Set when recording had to stop for a reason the user should see. */
     error: string | null;
 };
@@ -75,6 +81,7 @@ export const createIdleRecordingState = (): ActivityRecordingState => ({
     hasSignal: false,
     sampleCount: 0,
     backgroundTracking: false,
+    trackingStalled: false,
     error: null,
 });
 

@@ -56,6 +56,33 @@ const MAX_PLAUSIBLE_SPEED: Record<ActivityType, number> = {
  */
 export const MAX_SEGMENT_GAP_SECONDS = 60;
 
+/**
+ * The softer form of the same rule, for a hole that is shorter than a minute
+ * but far too large to have been travelled between two fixes.
+ *
+ * Both halves are required. Time alone would break the segment every time a
+ * rider waits at a light with a 10 m distance filter; distance alone would
+ * break it on a fast descent. Together they only describe a case that cannot be
+ * a leg of the route: the recorder heard nothing for half a minute and the
+ * phone reappeared a quarter of a kilometre away.
+ */
+export const SOFT_GAP_SECONDS = 30;
+export const SOFT_GAP_DISTANCE_METERS = 250;
+
+/**
+ * Consecutive implausible fixes after which the jump is taken as a gap rather
+ * than as noise to be waited out.
+ *
+ * Rejecting an implausible fix holds the previous anchor, so the *next* fix is
+ * measured over a longer interval and the same displacement reads as a slower
+ * speed. Left alone, a real teleport is therefore rejected a few times and then
+ * accepted as an ordinary move -- which draws a straight line across the jump
+ * and credits every metre of it, exactly the outcome the ceiling exists to
+ * prevent. Three strikes is enough to tell a single bounced fix, which comes
+ * back on its own, from a position the device has genuinely lost.
+ */
+export const MAX_IMPLAUSIBLE_STREAK = 3;
+
 export type RejectionReason =
     | "invalid_coordinate"
     | "null_island"
@@ -77,6 +104,8 @@ export type RecordingState = {
     type: ActivityType;
     lastAccepted: RouteSample | null;
     totals: RecordingTotals;
+    /** Implausible fixes seen in a row since the last accepted one. */
+    implausibleStreak: number;
 };
 
 export type AcceptResult =
@@ -88,6 +117,7 @@ export function createRecordingState(type: ActivityType): RecordingState {
         type,
         lastAccepted: null,
         totals: createEmptyTotals(),
+        implausibleStreak: 0,
     };
 }
 
@@ -124,6 +154,27 @@ function reject(state: RecordingState, reason: RejectionReason): AcceptResult {
     };
 }
 
+/**
+ * Accepts a fix as the first point of a fresh segment.
+ *
+ * Used for every break: the anchor moves to the new position, the break is
+ * counted, and nothing about the distance between the two is credited, because
+ * the path between them was never observed.
+ */
+function startSegment(state: RecordingState, sample: RouteSample): AcceptResult {
+    return {
+        accepted: true,
+        sample,
+        startsNewSegment: true,
+        state: {
+            ...state,
+            lastAccepted: sample,
+            implausibleStreak: 0,
+            totals: { ...state.totals, gaps: state.totals.gaps + 1 },
+        },
+    };
+}
+
 export function isValidCoordinate(sample: {
     latitude: number;
     longitude: number;
@@ -139,10 +190,11 @@ export function isValidCoordinate(sample: {
 /**
  * Applies one GPS fix.
  *
- * `startsNewSegment` is true when the fix is the first of the activity or the
- * first after a gap too long to bridge. The map draws segments separately so a
- * break in recording appears as a break in the line rather than as a straight
- * shortcut the user never travelled.
+ * `startsNewSegment` is true when the fix is the first of the activity, the
+ * first after a gap too long to bridge, or the first after the device has
+ * clearly reported from somewhere it could not have travelled to. The map draws
+ * segments separately so a break in recording appears as a break in the line
+ * rather than as a straight shortcut the user never travelled.
  */
 export function acceptSample(
     state: RecordingState,
@@ -173,7 +225,7 @@ export function acceptSample(
             accepted: true,
             sample,
             startsNewSegment: true,
-            state: { ...state, lastAccepted: sample },
+            state: { ...state, lastAccepted: sample, implausibleStreak: 0 },
         };
     }
 
@@ -188,23 +240,28 @@ export function acceptSample(
     const distance = haversineMeters(previous, sample);
     const speed = distance / elapsedSeconds;
 
-    if (elapsedSeconds > MAX_SEGMENT_GAP_SECONDS) {
+    const isHardGap = elapsedSeconds > MAX_SEGMENT_GAP_SECONDS;
+    const isSoftGap =
+        elapsedSeconds > SOFT_GAP_SECONDS && distance > SOFT_GAP_DISTANCE_METERS;
+
+    if (isHardGap || isSoftGap) {
         // Too long to know what happened in between. Keep the fix as the start
         // of a fresh segment, but credit no distance across the gap.
-        return {
-            accepted: true,
-            sample,
-            startsNewSegment: true,
-            state: {
-                ...state,
-                lastAccepted: sample,
-                totals: { ...state.totals, gaps: state.totals.gaps + 1 },
-            },
-        };
+        return startSegment(state, sample);
     }
 
     if (speed > MAX_PLAUSIBLE_SPEED[state.type]) {
-        return reject(state, "implausible_speed");
+        const streak = state.implausibleStreak + 1;
+
+        if (streak >= MAX_IMPLAUSIBLE_STREAK) {
+            // Not a bounce that will come back: the device is reporting from
+            // somewhere else and has kept doing so. Re-anchor there and record
+            // the break, rather than holding an anchor the user left behind
+            // until the arithmetic makes the jump look survivable.
+            return startSegment(state, sample);
+        }
+
+        return reject({ ...state, implausibleStreak: streak }, "implausible_speed");
     }
 
     // Below the noise floor the phone has not moved; hold the previous anchor so
@@ -214,7 +271,7 @@ export function acceptSample(
             accepted: true,
             sample,
             startsNewSegment: false,
-            state,
+            state: { ...state, implausibleStreak: 0 },
         };
     }
 
@@ -227,6 +284,7 @@ export function acceptSample(
         state: {
             ...state,
             lastAccepted: sample,
+            implausibleStreak: 0,
             totals: {
                 ...state.totals,
                 distanceMeters: state.totals.distanceMeters + distance,

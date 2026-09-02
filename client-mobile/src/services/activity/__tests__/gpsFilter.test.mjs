@@ -4,6 +4,7 @@ import test from "node:test";
 import {
     MAX_SEGMENT_GAP_SECONDS,
     MAX_USABLE_ACCURACY_METERS,
+    SOFT_GAP_SECONDS,
     acceptSample,
     createRecordingState,
     getGpsQuality,
@@ -175,4 +176,86 @@ test("gps quality maps accuracy to something a user can act on", () => {
     assert.equal(getGpsQuality(20), "fair");
     assert.equal(getGpsQuality(40), "poor");
     assert.equal(getGpsQuality(null), "unknown");
+});
+
+test("a sustained teleport breaks the segment instead of being waited out", () => {
+    // A signal loss that puts the device ~800 m away. Each fix is implausible
+    // on its own, but holding the anchor makes the same jump read slower every
+    // second until it slips under the ceiling -- which is how a straight line
+    // across ground the rider never covered used to get credited as distance.
+    let state = acceptSample(createRecordingState("ride"), fix()).state;
+
+    const jumped = (secondsLater) =>
+        fix({ latitude: 51.5072, timestamp: BASE_TIME + secondsLater * 1000 });
+
+    const first = acceptSample(state, jumped(1));
+    assert.equal(first.accepted, false);
+    assert.equal(first.reason, "implausible_speed");
+
+    const second = acceptSample(first.state, jumped(2));
+    assert.equal(second.accepted, false);
+
+    const third = acceptSample(second.state, jumped(3));
+    assert.equal(third.accepted, true);
+    assert.equal(third.startsNewSegment, true);
+    assert.equal(third.state.totals.distanceMeters, 0);
+    assert.equal(third.state.totals.maxSpeed, 0);
+    assert.equal(third.state.totals.gaps, 1);
+});
+
+test("a single bounced fix is still absorbed rather than breaking the route", () => {
+    let state = acceptSample(createRecordingState("ride"), fix()).state;
+
+    const bounce = acceptSample(
+        state,
+        fix({ latitude: 51.5072, timestamp: BASE_TIME + 1000 })
+    );
+    assert.equal(bounce.accepted, false);
+
+    // The chip comes back where it was; the route carries on in one piece.
+    const recovered = acceptSample(
+        bounce.state,
+        fix({ latitude: 51.5001, timestamp: BASE_TIME + 2000 })
+    );
+    assert.equal(recovered.accepted, true);
+    assert.equal(recovered.startsNewSegment, false);
+    assert.equal(recovered.state.totals.gaps, 0);
+    assert.ok(recovered.state.totals.distanceMeters > 10);
+});
+
+test("a long quiet stretch that moved far is a gap, not a leg of the route", () => {
+    const state = acceptSample(createRecordingState("ride"), fix()).state;
+
+    // 40 s of silence and ~1.1 km further on: under the ride speed ceiling, so
+    // the old rule credited every metre of the straight line between them.
+    const afterHole = acceptSample(
+        state,
+        fix({
+            latitude: 51.51,
+            timestamp: BASE_TIME + (SOFT_GAP_SECONDS + 10) * 1000,
+        })
+    );
+
+    assert.equal(afterHole.accepted, true);
+    assert.equal(afterHole.startsNewSegment, true);
+    assert.equal(afterHole.state.totals.distanceMeters, 0);
+    assert.equal(afterHole.state.totals.gaps, 1);
+});
+
+test("waiting at a light is not mistaken for a gap", () => {
+    const state = acceptSample(createRecordingState("ride"), fix()).state;
+
+    // The same 40 s of silence, but the rider is 11 m away, not a kilometre.
+    const afterWait = acceptSample(
+        state,
+        fix({
+            latitude: 51.5001,
+            timestamp: BASE_TIME + (SOFT_GAP_SECONDS + 10) * 1000,
+        })
+    );
+
+    assert.equal(afterWait.accepted, true);
+    assert.equal(afterWait.startsNewSegment, false);
+    assert.equal(afterWait.state.totals.gaps, 0);
+    assert.ok(afterWait.state.totals.distanceMeters > 10);
 });

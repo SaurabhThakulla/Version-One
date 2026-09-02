@@ -76,6 +76,18 @@ let runtime: RecorderRuntime | null = null;
 let foregroundSubscription: Location.LocationSubscription | null = null;
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * When the recorder last heard anything from the OS, accepted or not.
+ *
+ * The one signal that separates "recording" from "registered a task that is no
+ * longer running". Android OEMs kill a foreground service under battery
+ * optimisation, and battery saver restricts background location to the
+ * foreground, and neither reports an error: the task simply stops delivering
+ * and the route stops growing while the screen still says it is recording.
+ */
+let lastFixAtMs = 0;
+let stallTimer: ReturnType<typeof setInterval> | null = null;
+
 /* -------------------- BACKGROUND TASK -------------------- */
 
 /**
@@ -183,6 +195,8 @@ async function ingestLocations(locations: Location.LocationObject[]): Promise<vo
     if (runtime.paused) {
         return;
     }
+
+    lastFixAtMs = Date.now();
 
     let accepted = false;
     // Tracked from every fix the OS hands over, not only the ones good enough
@@ -293,6 +307,10 @@ function publishSnapshot(
         hasFix: Boolean(lastPoint),
         hasSignal: Boolean(seenPoint) || store.hasSignal,
         sampleCount: runtime.nextSeq,
+        // Anything arriving at all clears the stall warning, including a fix
+        // too coarse to record: the pipeline is alive either way, and telling
+        // the user tracking has stopped while it has not is its own bug.
+        trackingStalled: false,
     });
 }
 
@@ -434,6 +452,57 @@ async function stopForegroundWatch(): Promise<void> {
     foregroundSubscription = null;
 }
 
+/**
+ * Silence longer than this, while recording, means location updates have
+ * stopped arriving.
+ *
+ * Generously above any normal quiet stretch: standing still with a 10 m
+ * distance filter produces no fixes at all, and a deferred background batch
+ * arrives every few seconds at most. Ninety seconds of nothing is not a rider
+ * waiting at a light, it is a subscription that is no longer running.
+ */
+const STALL_AFTER_MS = 90_000;
+const STALL_CHECK_INTERVAL_MS = 15_000;
+
+/**
+ * Watches for location updates drying up part-way through an activity.
+ *
+ * The start-up watchdog only covers the first few seconds, which misses the
+ * case that actually loses people their route: a background task that ran fine
+ * for twenty minutes and was then killed by the OS. Re-arming the foreground
+ * watch recovers the stretch the user is present for, and the flag lets the
+ * screen say so rather than drawing a straight line to wherever they end up.
+ */
+function startStallMonitor(): void {
+    stopStallMonitor();
+    lastFixAtMs = Date.now();
+
+    stallTimer = setInterval(() => {
+        if (!runtime || runtime.paused) {
+            return;
+        }
+
+        if (Date.now() - lastFixAtMs < STALL_AFTER_MS) {
+            return;
+        }
+
+        // Harmless when it is already running, and the filter drops the
+        // duplicate fixes if both sources come back at once.
+        if (!foregroundSubscription) {
+            void startForegroundWatch(runtime.type);
+        }
+
+        useActivityRecordingStore.getState().replace({ trackingStalled: true });
+    }, STALL_CHECK_INTERVAL_MS);
+}
+
+function stopStallMonitor(): void {
+    if (stallTimer) {
+        clearInterval(stallTimer);
+        stallTimer = null;
+    }
+}
+
 function startFlushTimer(): void {
     stopFlushTimer();
     // A backstop for the sparse case: standing still produces few accepted
@@ -512,6 +581,7 @@ export async function startRecording(input: {
     }
 
     startFlushTimer();
+    startStallMonitor();
 
     useActivityRecordingStore.getState().replace({
         status: "recording",
@@ -529,6 +599,7 @@ export async function startRecording(input: {
         hasFix: false,
         sampleCount: 0,
         backgroundTracking: backgroundStarted,
+        trackingStalled: false,
         error: null,
     });
 
@@ -560,8 +631,9 @@ export async function pauseRecording(): Promise<void> {
     await stopForegroundWatch();
     stopBackgroundWatchdog();
     stopFlushTimer();
+    stopStallMonitor();
 
-    state.replace({ status: "paused", pausedAtMs });
+    state.replace({ status: "paused", pausedAtMs, trackingStalled: false });
 }
 
 export async function resumeRecording(input: {
@@ -604,12 +676,14 @@ export async function resumeRecording(input: {
     await setRecordingStatus(runtime.recordingId, "recording", null, pausedTotalMs);
     await setBackgroundTracking(runtime.recordingId, backgroundStarted);
     startFlushTimer();
+    startStallMonitor();
 
     state.replace({
         status: "recording",
         pausedAtMs: null,
         pausedTotalMs,
         backgroundTracking: backgroundStarted,
+        trackingStalled: false,
     });
 
     return true;
@@ -694,11 +768,13 @@ export async function finishRecording(): Promise<FinishedActivityDraft | null> {
 
     const segments = buildSegments(samples);
     const flatPoints = segments.flat();
-    // The polyline is one line through the whole route. Segment breaks are not
-    // representable in the encoded format, so a route recorded across a gap is
-    // stored as its points and the gap is visible as the long straight run
-    // between them rather than being invented away.
-    const simplified = simplifyRouteToBudget(flatPoints);
+    // The encoded polyline cannot express a break, so the breaks travel beside
+    // it as point counts and the reader cuts the decoded line back apart. The
+    // alternative -- storing the route as one line and letting the gaps show as
+    // long straight runs -- draws the user a road they never rode, typically
+    // straight across ground that has no road on it at all.
+    const simplifiedSegments = simplifySegments(segments);
+    const simplified = simplifiedSegments.flat();
     const elevation = computeElevation(samples);
     const movingSeconds = Math.round(
         // Moving time can never exceed the wall clock the activity ran for.
@@ -738,6 +814,9 @@ export async function finishRecording(): Promise<FinishedActivityDraft | null> {
             backgroundTracking: recording.backgroundTracking,
             rejectedFixes: totals.rejected,
             recordingGaps: totals.gaps,
+            // How to cut `routePolyline` back into the segments it was built
+            // from. One entry per segment, summing to `routePointCount`.
+            routeSegmentLengths: simplifiedSegments.map((segment) => segment.length),
         },
         segments,
     };
@@ -764,6 +843,7 @@ export async function discardRecording(): Promise<void> {
 
 async function stopEverything(options: { keepRuntime?: boolean } = {}): Promise<void> {
     stopFlushTimer();
+    stopStallMonitor();
     stopBackgroundWatchdog();
     await stopForegroundWatch();
     await stopBackgroundUpdates();
@@ -817,6 +897,7 @@ export async function restoreRecording(
             await startForegroundWatch(recording.type);
         }
         startFlushTimer();
+        startStallMonitor();
     }
 
     const restored: Partial<ActivityRecordingState> = {
@@ -833,11 +914,48 @@ export async function restoreRecording(
         hasFix: Boolean(lastPoint),
         sampleCount,
         backgroundTracking: recording.backgroundTracking,
+        trackingStalled: false,
         error: null,
     };
 
     useActivityRecordingStore.getState().replace(restored);
     return useActivityRecordingStore.getState();
+}
+
+/**
+ * Total points a stored route may carry. Matches `simplifyRouteToBudget`'s own
+ * default, which this replaces for multi-segment routes.
+ */
+const STORED_ROUTE_POINT_BUDGET = 800;
+
+/**
+ * Simplifies each segment on its own, sharing the point budget between them.
+ *
+ * Simplifying the flattened route instead would let Douglas-Peucker move points
+ * across a break -- and a break is the one place in the route where the line
+ * between two points means nothing, so it is the one place the algorithm must
+ * not be allowed to reason about.
+ */
+function simplifySegments(segments: readonly GeoPoint[][]): GeoPoint[][] {
+    const total = segments.reduce((sum, segment) => sum + segment.length, 0);
+
+    if (total === 0) {
+        return [];
+    }
+
+    if (total <= STORED_ROUTE_POINT_BUDGET) {
+        return segments.map((segment) => [...segment]);
+    }
+
+    return segments.map((segment) =>
+        simplifyRouteToBudget(
+            segment,
+            Math.max(
+                2,
+                Math.round((segment.length / total) * STORED_ROUTE_POINT_BUDGET)
+            )
+        )
+    );
 }
 
 /** Simplified copy of the live route, cheap enough to re-render every second. */
