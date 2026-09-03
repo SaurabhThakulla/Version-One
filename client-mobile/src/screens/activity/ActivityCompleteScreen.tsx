@@ -19,12 +19,12 @@ import {
 } from "../../hooks/queries/useActivityQuery";
 import { resolveLocalAchievements } from "../../services/activity/activityAchievements";
 import {
-    decodePolyline,
     formatDistanceKm,
     formatPaceFromSeconds,
     formatSpeedKph,
     type GeoPoint,
 } from "../../services/activity/activityMath";
+import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import type { ActivitySplit } from "../../api/activity";
 import { createThemedStyles } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
@@ -64,12 +64,12 @@ export default function ActivityCompleteScreen() {
 
     const isRun = activity?.type === "run";
 
-    const routeSegments = useMemo(() => {
-        if (!activity?.routePolyline) {
-            return [];
-        }
-        return [decodePolyline(activity.routePolyline)];
-    }, [activity?.routePolyline]);
+    // Split at the recording gaps, so a run the OS interrupted shows the break
+    // instead of a straight line across whatever the phone missed.
+    const routeSegments = useMemo(
+        () => getActivityRouteSegments(activity),
+        [activity]
+    );
 
     const achievements = useMemo(
         () => (activity ? resolveLocalAchievements(activity, history) : []),
@@ -288,8 +288,12 @@ function RouteHero({
     startPoint: GeoPoint | null;
     endPoint: GeoPoint | null;
 }) {
+    // Flattened on purpose: the splits run along the whole route in order, so
+    // the pace colouring is indexed against every point, not just the first
+    // segment's. Reading `segments[0]` left every kilometre after a recording
+    // gap uncoloured.
     const paceStops = useMemo(
-        () => buildPaceStops(segments[0] ?? [], splits),
+        () => buildPaceStops(segments.flat(), splits),
         [segments, splits]
     );
 

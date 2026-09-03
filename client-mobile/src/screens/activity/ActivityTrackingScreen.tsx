@@ -92,6 +92,9 @@ export default function ActivityTrackingScreen() {
     const backgroundTracking = useActivityRecordingStore(
         (state) => state.backgroundTracking
     );
+    const trackingStalled = useActivityRecordingStore(
+        (state) => state.trackingStalled
+    );
     const startedAtMs = useActivityRecordingStore((state) => state.startedAtMs);
     const pausedTotalMs = useActivityRecordingStore((state) => state.pausedTotalMs);
     const pausedAtMs = useActivityRecordingStore((state) => state.pausedAtMs);
@@ -440,6 +443,25 @@ export default function ActivityTrackingScreen() {
                         map free to be panned. */}
                     <View style={styles.overlaySpacer} pointerEvents="none" />
 
+                    {/* A stall is the one failure the user can still do
+                        something about while it is happening -- reopening the
+                        app re-arms the foreground watch, and the missing
+                        stretch is lost for good once they finish. */}
+                    {trackingStalled && status === "recording" ? (
+                        <View style={styles.stalledBanner}>
+                            <Ionicons
+                                name="warning-outline"
+                                size={14}
+                                color={colors.warning}
+                            />
+                            <Text style={styles.stalledText}>
+                                Location updates stopped. Keep Aurax open, or allow
+                                location &quot;all the time&quot; and turn off battery
+                                optimisation for Aurax.
+                            </Text>
+                        </View>
+                    ) : null}
+
                     {isStarting || (!hasFix && status === "recording") ? (
                         <View style={styles.acquiringOverlay} pointerEvents="none">
                             <ActivityIndicator size="small" color={colors.accent} />
@@ -618,10 +640,10 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
     },
     mapLayer: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     overlaySpacer: {
         flex: 1,
@@ -700,6 +722,26 @@ const styles = createThemedStyles((colors) => ({
         // Edge to edge: a radius here would show the screen background through
         // the corners of a map that is meant to be the screen.
         borderRadius: 0,
+    },
+    stalledBanner: {
+        marginHorizontal: spacing.md,
+        marginBottom: spacing.sm,
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: spacing.sm,
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.card,
+        backgroundColor: colors.warningSoft,
+        borderWidth: 1,
+        borderColor: colors.warningBorder,
+    },
+    stalledText: {
+        flex: 1,
+        color: colors.text,
+        fontFamily: fonts.label,
+        fontSize: 12,
+        lineHeight: 17,
     },
     acquiringOverlay: {
         marginHorizontal: spacing.md,

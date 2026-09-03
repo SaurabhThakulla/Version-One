@@ -31,13 +31,13 @@ import { OPEN_ACTIVITY_START_GATE } from "../../api/activity";
 import { useRewardedAd } from "../../components/ads/useRewardedAd";
 import TopToast from "../../components/TopToast";
 import {
-    decodePolyline,
     formatDistanceKm,
     formatDurationCompact,
     formatPaceFromSeconds,
     formatSpeedKph,
     type GeoPoint,
 } from "../../services/activity/activityMath";
+import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import {
     getCurrentLocation,
     getDisplayLocation,
@@ -106,6 +106,17 @@ export default function ActivityScreen() {
     // Guards against a slow fix from an earlier request landing on top of a
     // newer one -- the precise call can take several seconds indoors.
     const locationSessionRef = useRef(0);
+
+    // The initial state above only runs on mount, so arriving here from the
+    // quick-action sheet while the hub is already in the stack would land on
+    // whichever tab was last open. Following the param covers that; it is keyed
+    // on the value, so it never fights a tab the user picked by hand.
+    const requestedMode = route.params?.initialMode;
+    useEffect(() => {
+        if (requestedMode) {
+            setMode(requestedMode);
+        }
+    }, [requestedMode]);
 
     const recordingStatus = useActivityRecordingStore((state) => state.status);
     const recordingType = useActivityRecordingStore((state) => state.type);
@@ -267,8 +278,7 @@ export default function ActivityScreen() {
             return [];
         }
 
-        const points = decodePolyline(latest.routePolyline);
-        return points.length > 1 ? [points] : [];
+        return getActivityRouteSegments(latest);
     }, [activities, gpsMode, mode]);
 
     /* -------------------- history -------------------- */
@@ -971,7 +981,7 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
     },
     mapLayer: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     map: {
         flex: 1,
@@ -981,7 +991,7 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: 0,
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     overlaySpacer: {
         flex: 1,

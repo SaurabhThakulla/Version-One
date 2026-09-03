@@ -21,13 +21,13 @@ import { isPendingActivityId } from "../../db/offlineActivity";
 import { useActivityQuery } from "../../hooks/queries/useActivityQuery";
 import { useDeleteActivityMutation } from "../../hooks/mutations/useActivityMutation";
 import {
-    decodePolyline,
     formatDistanceKm,
     formatDuration,
     formatDurationCompact,
     formatPaceFromSeconds,
     formatSpeedKph,
 } from "../../services/activity/activityMath";
+import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 import type { RootStackParamList } from "../../types/types";
@@ -63,24 +63,31 @@ export default function ActivityDetailScreen() {
     const isRun = activity?.type === "run";
     const isPending = isPendingActivityId(activityId);
 
-    const routeSegments = useMemo(() => {
-        if (!activity?.routePolyline) {
-            return [];
-        }
-        return [decodePolyline(activity.routePolyline)];
-    }, [activity?.routePolyline]);
+    // Split at the recording gaps rather than drawn as one line: the straight
+    // run between the last fix before a gap and the first one after it is not a
+    // route anyone travelled, and drawing it puts the user on roads that do not
+    // exist.
+    const routeSegments = useMemo(
+        () => getActivityRouteSegments(activity),
+        [activity]
+    );
 
-    const hasRoute = (routeSegments[0]?.length ?? 0) > 1;
+    // The splits were measured along the whole route in order, so the pace
+    // colouring and the numbered pins read it flattened -- the breaks matter to
+    // what is drawn, not to how far in a given kilometre falls.
+    const routePoints = useMemo(() => routeSegments.flat(), [routeSegments]);
+
+    const hasRoute = routePoints.length > 1;
 
     // Both read the stored polyline against the stored splits, so they agree
     // with the numbers in the splits table further down the screen.
     const paceStops = useMemo(
-        () => buildPaceStops(routeSegments[0] ?? [], activity?.splits ?? []),
-        [activity?.splits, routeSegments]
+        () => buildPaceStops(routePoints, activity?.splits ?? []),
+        [activity?.splits, routePoints]
     );
     const splitMarkers = useMemo(
-        () => buildSplitMarkers(routeSegments[0] ?? [], activity?.splits ?? []),
-        [activity?.splits, routeSegments]
+        () => buildSplitMarkers(routePoints, activity?.splits ?? []),
+        [activity?.splits, routePoints]
     );
 
     const sharePayload = useMemo(
