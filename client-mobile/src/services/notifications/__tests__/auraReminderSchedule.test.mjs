@@ -2,8 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    AURA_REMINDER_ALERT,
+    AURA_REMINDER_CHANNEL_ID,
     DAILY_AURA_REMINDERS,
     MINIMUM_DAILY_REMINDERS,
+    RETIRED_AURA_CHANNEL_IDS,
     RETIRED_AURA_NOTIFICATION_IDS,
     findOffAppReminderTerms,
 } from "../auraReminderSchedule.ts";
@@ -81,4 +84,27 @@ test("retired reminders are not also live ones", () => {
             `"${identifier}" is scheduled and cancelled at the same time`
         );
     });
+});
+
+test("reminders are audible", () => {
+    // All three of these were off at once: the Android channel had no sound and
+    // no vibration, and the content muted iOS on top of it. The reminders fired
+    // on time and in silence, which a user cannot tell apart from broken.
+    assert.equal(AURA_REMINDER_ALERT.channelSound, "default");
+    assert.equal(AURA_REMINDER_ALERT.enableVibrate, true);
+    assert.equal(AURA_REMINDER_ALERT.contentSound, true);
+});
+
+test("the active channel is not one of the retired ones", () => {
+    // Android channels are immutable, so corrected sound settings only reach an
+    // install that already has the old channel under a new id. Reusing a
+    // retired id would ship the fix and change nothing on real devices.
+    assert.ok(
+        !RETIRED_AURA_CHANNEL_IDS.includes(AURA_REMINDER_CHANNEL_ID),
+        `${AURA_REMINDER_CHANNEL_ID} is retired; bump the version`
+    );
+});
+
+test("the silent channel is retired so it stops being used", () => {
+    assert.ok(RETIRED_AURA_CHANNEL_IDS.includes("aura-reminders-v2"));
 });

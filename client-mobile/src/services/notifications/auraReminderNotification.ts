@@ -1,6 +1,16 @@
+// Imported from their own modules rather than from "expo-notifications".
+// The package index re-exports DevicePushTokenAutoRegistration.fx, which calls
+// addPushTokenListener at module scope -- and in Expo Go that throws outright,
+// taking the whole app down at load with "[runtime not ready]". Reaching past
+// the index keeps the push-registration side effect out of the graph entirely.
+// Named, not default: these modules export named functions from SDK 57 on.
+import { cancelScheduledNotificationAsync } from "expo-notifications/build/cancelScheduledNotificationAsync";
+import { deleteNotificationChannelAsync } from "expo-notifications/build/deleteNotificationChannelAsync";
+import { getAllScheduledNotificationsAsync } from "expo-notifications/build/getAllScheduledNotificationsAsync";
+import { scheduleNotificationAsync } from "expo-notifications/build/scheduleNotificationAsync";
+import { setNotificationCategoryAsync } from "expo-notifications/build/setNotificationCategoryAsync";
+import { setNotificationChannelAsync } from "expo-notifications/build/setNotificationChannelAsync";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import cancelScheduledNotificationAsync from "expo-notifications/build/cancelScheduledNotificationAsync";
-import getAllScheduledNotificationsAsync from "expo-notifications/build/getAllScheduledNotificationsAsync";
 import {
     getPermissionsAsync,
     requestPermissionsAsync,
@@ -27,14 +37,14 @@ import {
     DEFAULT_ACTION_IDENTIFIER,
     getLastNotificationResponse,
 } from "expo-notifications/build/NotificationsEmitter";
-import scheduleNotificationAsync from "expo-notifications/build/scheduleNotificationAsync";
-import setNotificationCategoryAsync from "expo-notifications/build/setNotificationCategoryAsync";
-import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
 import { Platform } from "react-native";
 import { colors } from "../../styling/theme";
 import {
     AURA_DAILY_RANDOM_NOTIFICATION_PREFIX,
+    AURA_REMINDER_ALERT,
+    AURA_REMINDER_CHANNEL_ID,
     DAILY_AURA_REMINDERS,
+    RETIRED_AURA_CHANNEL_IDS,
     RETIRED_AURA_NOTIFICATION_IDS,
 } from "./auraReminderSchedule";
 
@@ -42,7 +52,7 @@ export const AURA_REMINDER_STORAGE_KEY = "aura_reminder_enabled";
 
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
 const AURA_WEEKLY_INACTIVE_NOTIFICATION_ID = "aura-weekly-inactive-reminder";
-const AURA_REMINDER_CHANNEL_ID = "aura-reminders-v2";
+
 const AURA_REMINDER_CATEGORY_ID = "auraReminderActions";
 const VIEW_STEPS_ACTION_ID = "AURA_VIEW_STEPS";
 const ENABLED_STORAGE_VALUE = "true";
@@ -117,7 +127,8 @@ function getAuraReminderContent(isTest = false, copy?: { title: string; body: st
             isTest,
         },
         categoryIdentifier: AURA_REMINDER_CATEGORY_ID,
-        sound: false,
+        // Was `false`, which muted iOS regardless of the Android channel.
+        sound: AURA_REMINDER_ALERT.contentSound,
         priority: AndroidNotificationPriority.HIGH,
         color: colors.accent,
         autoDismiss: true,
@@ -229,9 +240,9 @@ setNotificationHandler({
     handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
-        // Android needs this to present a heads-up notification in foreground.
-        // The notification channel remains silent.
-        shouldPlaySound: Platform.OS === "android",
+        // Both platforms: a reminder arriving while the app is open should be as
+        // noticeable as one that arrives while it is closed.
+        shouldPlaySound: true,
         shouldSetBadge: false,
         priority: AndroidNotificationPriority.HIGH,
     }),
@@ -326,10 +337,24 @@ export async function createNotificationChannel(): Promise<void> {
             name: "Aurax Fit Reminders",
             description: "Periodic Aurax Fit progress check-in reminders.",
             importance: AndroidImportance.HIGH,
-            sound: null,
-            enableVibrate: false,
-            showBadge: false,
+            // A reminder nobody hears is a reminder that did not happen. These
+            // three were previously null/false/false, which left the whole set
+            // firing silently with no vibration and no badge -- indistinguishable
+            // from notifications being broken. The push channel has always been
+            // configured this way; only the reminders were muted.
+            sound: AURA_REMINDER_ALERT.channelSound,
+            enableVibrate: AURA_REMINDER_ALERT.enableVibrate,
+            showBadge: AURA_REMINDER_ALERT.showBadge,
         });
+
+        // Best effort: the muted channels are superseded, and leaving them
+        // behind shows the user two "Aurax Fit Reminders" entries in Android
+        // settings, one of which does nothing.
+        await Promise.allSettled(
+            RETIRED_AURA_CHANNEL_IDS.map((channelId) =>
+                deleteNotificationChannelAsync(channelId)
+            )
+        );
     } catch (error) {
         throw error;
     }

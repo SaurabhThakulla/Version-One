@@ -13,6 +13,38 @@
  * could not do anywhere on screen.
  */
 
+/**
+ * The Android channel the reminders are delivered on.
+ *
+ * Versioned because Android channels are immutable once created: importance,
+ * sound and vibration belong to the user from that point on, and
+ * `setNotificationChannelAsync` silently does nothing to an existing channel.
+ * Shipping corrected settings therefore means shipping a new id.
+ */
+export const AURA_REMINDER_CHANNEL_ID = "aura-reminders-v3";
+
+/** Superseded channels, deleted so Android settings stops listing them. */
+export const RETIRED_AURA_CHANNEL_IDS = [
+    "aura-reminders",
+    // Created silent: no sound, no vibration, no badge.
+    "aura-reminders-v2",
+] as const;
+
+/**
+ * How a reminder announces itself.
+ *
+ * Held here, and asserted, because all three of these were previously off at
+ * once -- the channel had no sound and no vibration, and the notification
+ * content muted iOS on top of that. The reminders fired correctly and on time,
+ * and nobody could tell, which is indistinguishable from them being broken.
+ */
+export const AURA_REMINDER_ALERT = {
+    channelSound: "default",
+    enableVibrate: true,
+    showBadge: true,
+    contentSound: true,
+} as const;
+
 export const AURA_DAILY_RESET_NOTIFICATION_ID = "aura-daily-reset-reminder";
 export const AURA_MORNING_NOTIFICATION_ID = "aura-morning-reminder";
 export const AURA_MIDDAY_NOTIFICATION_ID = "aura-midday-reminder";
