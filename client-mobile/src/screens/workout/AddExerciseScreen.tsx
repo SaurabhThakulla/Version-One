@@ -12,6 +12,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage, type ImageSource } from "expo-image";
+
+import ExerciseDemoImage from "../../components/workout/ExerciseDemoImage";
+import { cacheExerciseMedia } from "../../services/workout/exerciseMediaCache";
 import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
@@ -158,8 +161,21 @@ export default function AddExerciseScreen() {
     const [demoSource, setDemoSource] = useState<ImageSource | null>(null);
     const openExerciseDescription = useCallback((exercise: WorkoutCatalogExercise) => {
         if (exercise.workoutGif) {
+            // Remote first so an online view does not wait on a disk lookup,
+            // then the cached file if there is one -- which is what plays when
+            // the phone has no connection at all.
             setDemoSource({ uri: exercise.workoutGif, isAnimated: true });
             setDemoState("loading");
+
+            // Opening an exercise's detail is a real signal the user means to
+            // train it, so this is where an uncached demo is stored for offline
+            // use -- as opposed to the list rows, which would cache everything
+            // that scrolled past.
+            void cacheExerciseMedia(exercise.id, exercise.workoutGif).then((localUri) => {
+                if (localUri) {
+                    setDemoSource({ uri: localUri, isAnimated: true });
+                }
+            });
         } else {
             setDemoSource(null);
             setDemoState("unavailable");
@@ -570,11 +586,11 @@ export default function AddExerciseScreen() {
                                 >
                                     <View style={[styles.exerciseIcon, item.workoutGif ? { backgroundColor: 'transparent' } : null]}>
                                         {item.workoutGif ? (
-                                            <ExpoImage
-                                                source={{ uri: item.workoutGif, isAnimated: true }}
+                                            <ExerciseDemoImage
+                                                exerciseId={item.id}
+                                                remoteUrl={item.workoutGif}
                                                 style={{ width: "100%", height: "100%", borderRadius: 10 }}
                                                 contentFit="cover"
-                                                cachePolicy="memory-disk"
                                             />
                                         ) : (
                                             <Ionicons

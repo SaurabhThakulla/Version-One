@@ -1,16 +1,31 @@
-import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Modal } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import {
+    ActivityIndicator,
+    Animated,
+    Easing,
+    Modal,
+    Pressable,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import CreateActionCard from "../../components/ui/CreateActionCard";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { useAuthStore } from "../../store/authStore";
+import { useThemeStore } from "../../store/themeStore";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
-import { CompletedWorkoutSession, TEMPORARY_WORKOUT_DESCRIPTION, WorkoutSplit } from "../../api/workout";
+import {
+    CompletedWorkoutSession,
+    TEMPORARY_WORKOUT_DESCRIPTION,
+    WorkoutSplit,
+} from "../../api/workout";
 import {
     useWorkoutCatalogQuery,
     useWorkoutHistoryQuery,
@@ -24,18 +39,10 @@ import {
     useDeleteWorkoutSplitMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
+import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { colors } from "../../styling/theme";
 
-const SPLIT_DESCRIPTION_OPTIONS = [
-    "Chest",
-    "Back",
-    "Legs",
-    "Pull",
-    "Push",
-    "Upper",
-    "Lower",
-    "Custom",
-] as const;
+
 
 const SINGLE_LINE_TEXT_PROPS = {
     maxFontSizeMultiplier: 1.2,
@@ -165,26 +172,30 @@ const EMPTY_SESSIONS: CompletedWorkoutSession[] = [];
 
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
+    const scheme = useThemeStore((state) => state.scheme);
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
     const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
+    const { presentPaywall } = useRevenueCat();
+
     const splitsQuery = useWorkoutSplitsQuery();
     const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
     const historyQuery = useWorkoutHistoryQuery(Boolean(token));
+
     const createSplitMutation = useCreateWorkoutSplitMutation();
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const createSetMutation = useCreateWorkoutSetMutation();
     const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
-    // `?? []` builds a new array on every render, which defeated the memos
-    // below — all three recomputed over the whole history each pass.
+
     const splits = splitsQuery.data?.splits ?? EMPTY_SPLITS;
     const completedSessions = historyQuery.data?.success
         ? historyQuery.data.sessions
         : EMPTY_SESSIONS;
+
     const latestWorkoutMonth = useMemo(
         () => getLatestWorkoutMonth(completedSessions),
         [completedSessions]
@@ -195,30 +206,42 @@ export default function WorkoutScreen() {
     );
     const completedWorkoutDateKeys = useMemo(() => {
         const dateKeys = new Set<string>();
-
         completedSessions.forEach((session) => {
             const completedAt = getCompletedAt(session);
             if (!Number.isNaN(completedAt.getTime())) {
                 dateKeys.add(getDateKey(completedAt));
             }
         });
-
         return dateKeys;
     }, [completedSessions]);
+
     const [visibleWorkoutCalendarMonth, setVisibleWorkoutCalendarMonth] = useState(() => getMonthStart());
-    const loading = splitsQuery.isLoading || createSplitMutation.isPending;
+    const loading = splitsQuery.isLoading;
     const queryError = splitsQuery.isError ? "Failed to load workouts" : null;
     const [error, setError] = useState<string | null>(null);
+
+    // Modals & Sheets
+    const [dropdownVisible, setDropdownVisible] = useState(false);
     const [calendarVisible, setCalendarVisible] = useState(false);
+    const [newRoutineModalVisible, setNewRoutineModalVisible] = useState(false);
+    const [exploreModalVisible, setExploreModalVisible] = useState(false);
+    const [activeMenuSplit, setActiveMenuSplit] = useState<WorkoutSplit | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
-    const [splitMenuTarget, setSplitMenuTarget] = useState<WorkoutSplit | null>(null);
-    const [mutatingSplitId, setMutatingSplitId] = useState<string | null>(null);
-    const [activeTab, setActiveTab] = useState<"plans" | "templates" | "breakdown">("templates");
-    const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const [viewingTemplate, setViewingTemplate] = useState<WorkoutPlanTemplate | null>(null);
+    const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
+    const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(true);
+
+    // New Routine Form
+    const [newRoutineTitle, setNewRoutineTitle] = useState("");
+
+    // Refresh animation
+    const spinAnim = useRef(new Animated.Value(0)).current;
+    const [isRefreshing, setIsRefreshing] = useState(false);
+
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
+
     const savedSplits = useMemo(
         () => splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION),
         [splits]
@@ -226,6 +249,36 @@ export default function WorkoutScreen() {
 
     useRefreshOnFocus(splitsQuery, Boolean(token));
     useRefreshOnFocus(historyQuery, Boolean(token));
+
+    const handleRefresh = async () => {
+        if (isRefreshing) return;
+        setIsRefreshing(true);
+
+        Animated.timing(spinAnim, {
+            toValue: 1,
+            duration: 700,
+            easing: Easing.linear,
+            useNativeDriver: true,
+        }).start(() => {
+            spinAnim.setValue(0);
+            setIsRefreshing(false);
+        });
+
+        await Promise.all([splitsQuery.refetch(), historyQuery.refetch()]);
+    };
+
+    const spinInterpolate = spinAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ["0deg", "360deg"],
+    });
+
+    const handleOpenPro = async () => {
+        try {
+            await presentPaywall();
+        } catch {
+            navigation.navigate("SubscriptionPaywall");
+        }
+    };
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || createSplitMutation.isPending) {
@@ -301,22 +354,18 @@ export default function WorkoutScreen() {
             setPendingStartSplit(split);
             return;
         }
-
         await handleStartRoutine(split);
     };
 
     const handleDiscardAndStartRoutine = async () => {
         const split = pendingStartSplit;
-        if (!split) {
-            return;
-        }
+        if (!split) return;
 
         if (activeDraftForUser) {
             await clearWorkoutDraft(activeDraftForUser.userId);
         }
         resetActiveWorkout();
         setPendingStartSplit(null);
-
         await handleStartRoutine(split);
     };
 
@@ -329,16 +378,13 @@ export default function WorkoutScreen() {
     };
 
     const handleCreateSplit = async (title: string, description: string) => {
-        if (!token) {
-            return;
-        }
+        if (!token) return;
 
         const splitTitle = title.trim();
-        if (!splitTitle) {
-            return;
-        }
+        if (!splitTitle) return;
 
         try {
+            setError(null);
             const response = await createSplitMutation.mutateAsync({
                 title: splitTitle,
                 description: description.trim(),
@@ -351,6 +397,9 @@ export default function WorkoutScreen() {
 
             const createdSplitId = response.split?.id ?? response.splitId;
             const createdSplitTitle = response.split?.title ?? splitTitle;
+            setNewRoutineModalVisible(false);
+            setNewRoutineTitle("");
+
             if (createdSplitId) {
                 requestAnimationFrame(() => {
                     navigation.navigate("WorkoutExerciseSelectScreen", {
@@ -365,7 +414,7 @@ export default function WorkoutScreen() {
         }
     };
 
-    const handleAddTemplate = async (template: WorkoutPlanTemplate) => {
+    const handleAddTemplate = async (template: WorkoutPlanTemplate, autoStart = false) => {
         if (!token || installingTemplateId) return;
 
         try {
@@ -423,12 +472,18 @@ export default function WorkoutScreen() {
                 }
             }
 
-            setActiveTab("plans");
-            navigation.navigate("WorkoutLogScreen", {
-                splitId,
-                splitTitle: template.title,
-                mode: "view",
-            });
+            setExploreModalVisible(false);
+            setViewingTemplate(null);
+
+            if (autoStart && splitResponse.split) {
+                await requestStartRoutine(splitResponse.split);
+            } else {
+                navigation.navigate("WorkoutLogScreen", {
+                    splitId,
+                    splitTitle: template.title,
+                    mode: "view",
+                });
+            }
         } catch (templateError) {
             setError(templateError instanceof Error ? templateError.message : "Could not add workout plan");
         } finally {
@@ -437,15 +492,10 @@ export default function WorkoutScreen() {
     };
 
     const handleDeleteSplit = async () => {
-        if (!token || !pendingDeleteSplit) {
-            return;
-        }
-
+        if (!token || !pendingDeleteSplit) return;
         const splitToDelete = pendingDeleteSplit;
 
         try {
-            setMutatingSplitId(splitToDelete.id);
-
             const response = await deleteSplitMutation.mutateAsync(splitToDelete.id);
             if (response.success) {
                 if (activeWorkout.splitId === splitToDelete.id) {
@@ -461,22 +511,15 @@ export default function WorkoutScreen() {
         } catch (deleteError) {
             console.error("Failed to delete split:", deleteError);
             setError("Failed to delete split");
-        } finally {
-            setMutatingSplitId(null);
         }
     };
 
     const openAddExerciseForSplit = (split: WorkoutSplit) => {
-        setSplitMenuTarget(null);
+        setActiveMenuSplit(null);
         navigation.navigate("WorkoutExerciseSelectScreen", {
             splitId: split.id,
             splitTitle: split.title,
         });
-    };
-
-    const requestDeleteSplit = (split: WorkoutSplit) => {
-        setSplitMenuTarget(null);
-        setPendingDeleteSplit(split);
     };
 
     const openWorkoutCalendar = () => {
@@ -487,275 +530,515 @@ export default function WorkoutScreen() {
     };
 
     return (
-        // Rendered as the Workout tab inside MainShell, which already applies
-        // the top inset for TopNavbar and the bottom inset for the navbar.
-        // Claiming those edges here would pad the header a second time.
-        <SafeAreaView edges={["left", "right"]} style={styles.container}>
-            <View style={styles.backgroundGlowTop} />
-            <View style={styles.backgroundGlowLeft} />
-            <SmoothScrollView contentContainerStyle={styles.scrollContent}>
-                <View style={styles.sectionHeader}>
-                    <View style={styles.headerTitleRow}>
-                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.sectionTitle}>Workouts</Text>
-                    </View>
-                    <View style={styles.headerActions}>
-                        {completedWorkoutDayCount > 0 ? (
-                            <TouchableOpacity
-                                activeOpacity={0.86}
-                                accessibilityRole="button"
-                                accessibilityLabel="Open workout calendar"
-                                style={styles.headerCalendarButton}
-                                onPress={openWorkoutCalendar}
-                            >
-                                <Ionicons name="calendar-outline" size={16} color={colors.accent} />
-                            </TouchableOpacity>
-                        ) : null}
-                    </View>
-                </View>
-
-                <View style={styles.tabBar}>
-                    {(["plans", "templates", "breakdown"] as const).map((tab) => (
-                        <TouchableOpacity
-                            key={tab}
-                            style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
-                            onPress={() => {
-                                if (tab === "breakdown") {
-                                    navigation.navigate("WorkoutBreakdownScreen");
-                                    return;
-                                }
-                                setActiveTab(tab);
-                            }}
-                        >
-                            <Text {...SINGLE_LINE_TEXT_PROPS} style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-                                {tab === "plans" ? "My plans" : tab === "templates" ? "Templates" : "Breakdown"}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-                {activeTab === "plans" && <View style={styles.actionRow}>
-                    <CreateActionCard
-                        title="Add Split"
-                        description="Create a workout split (e.g., Push, Pull, Legs)."
-                        eyebrow="Workout Split"
-                        modalTitle="New plan"
-                        accentColor={colors.accent}
-                        submitText="Create"
-                        titleLabel="Split Name"
-                        titlePlaceholder="Enter split name"
-                        descriptionLabel="Split Type"
-                        descriptionPlaceholder="Select split type"
-                        descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
-                        onCreate={handleCreateSplit}
-                        renderTrigger={(openModal) => (
-                            <TouchableOpacity style={styles.outlineAction} onPress={openModal}>
-                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>New plan</Text>
-                            </TouchableOpacity>
-                        )}
-                    />
-                    <TouchableOpacity style={styles.outlineAction} onPress={() => void handleStartEmptyWorkout()} disabled={createSplitMutation.isPending}>
-                        <Ionicons name="options-outline" size={18} color={colors.text} />
-                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.outlineActionText}>{createSplitMutation.isPending ? "Starting..." : "Empty Workout"}</Text>
+        <SafeAreaView edges={["top", "left", "right"]} style={styles.container}>
+            <SmoothScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                {/* ── Top Header matching Screenshot 1 ── */}
+                <View style={styles.headerContainer}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => setDropdownVisible(true)}
+                        style={styles.headerTitleRow}
+                    >
+                        <Text style={styles.headerTitle}>Workout</Text>
+                        <Ionicons name="chevron-down" size={20} color="#8E8E93" />
                     </TouchableOpacity>
-                </View>}
-                {activeTab === "templates" ? (
-                    <View style={styles.templateList}>
-                        {WORKOUT_PLAN_TEMPLATES.map((template) => {
-                            const isInstalling = installingTemplateId === template.id;
-                            const totalSets = template.exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
 
-                            return (
-                                <TouchableOpacity key={template.id} style={styles.templateCard} activeOpacity={0.7} onPress={() => setViewingTemplate(template)}>
-                                    <View style={styles.templateHeader}>
-                                        <View style={styles.templateIcon}>
-                                            <Ionicons name="barbell-outline" size={22} color={colors.accent} />
-                                        </View>
-                                        <View style={styles.templateTitleWrap}>
-                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateTitle}>{template.title}</Text>
-                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateSubtitle}>{template.level} · {template.days}</Text>
-                                        </View>
-                                    </View>
-                                    <View style={styles.templateExerciseList}>
-                                        {template.exercises.slice(0, 3).map((exercise) => (
-                                            <Text key={`${template.id}-${exercise.title}`} style={styles.templateExercise}>
-                                                {exercise.title} | {exercise.sets} sets x {exercise.reps} reps
-                                            </Text>
-                                        ))}
-                                        {template.exercises.length > 3 && (
-                                            <Text style={[styles.templateExercise, { color: colors.accent, fontWeight: "600", marginTop: 4 }]}>
-                                                + {template.exercises.length - 3} more exercises
-                                            </Text>
-                                        )}
-                                    </View>
-                                    <View style={styles.templateFooter}>
-                                        <Text style={styles.templateMeta}>
-                                            {template.exercises.length} exercises · {totalSets} sets
-                                        </Text>
-                                        <View style={{ flexDirection: "row", gap: 8 }}>
-                                            <View style={[styles.templateAddButton, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 16 }]}>
-                                                <Text style={[styles.templateAddText, { color: colors.text }]}>View</Text>
-                                            </View>
-                                            <TouchableOpacity
-                                                style={[styles.templateAddButton, isInstalling && styles.rowPlayDisabled]}
-                                                disabled={Boolean(installingTemplateId)}
-                                                onPress={() => void handleAddTemplate(template)}
-                                            >
-                                                {isInstalling ? (
-                                                    <ActivityIndicator size="small" color={colors.onAccent} />
-                                                ) : (
-                                                    <>
-                                                        <Ionicons name="add" size={18} color={colors.onAccent} />
-                                                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.templateAddText}>Add plan</Text>
-                                                    </>
-                                                )}
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                </TouchableOpacity>
-                            );
-                        })}
+                    <View style={styles.headerRightActions}>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open workout calendar"
+                            style={styles.headerCalendarButton}
+                            onPress={openWorkoutCalendar}
+                        >
+                            <Ionicons name="calendar-outline" size={19} color={colors.text} />
+                        </TouchableOpacity>
                     </View>
-                ) : loading ? (
-                    <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
-                ) : error || queryError ? (
-                    <Text style={styles.errorText}>{error || queryError}</Text>
-                ) : splits.length === 0 ? (
-                    <View style={styles.emptyStateCard}>
-                        <View style={styles.emptyStateIconWrap}>
-                            <Ionicons name="barbell-outline" size={28} color={colors.accent} />
+                </View>
+
+                {/* ── Active Workout Alert Banner ── */}
+                {hasActiveWorkout ? (
+                    <TouchableOpacity
+                        activeOpacity={0.88}
+                        style={styles.activeWorkoutBanner}
+                        onPress={openActiveWorkout}
+                    >
+                        <View style={styles.activeWorkoutLeft}>
+                            <View style={styles.activeWorkoutPulseDot} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.activeWorkoutTitle} numberOfLines={1}>
+                                    {activeDraftForUser?.splitTitle ?? activeWorkout.splitTitle ?? "Workout in progress"}
+                                </Text>
+                                <Text style={styles.activeWorkoutSubtitle}>
+                                    Tap to resume active session
+                                </Text>
+                            </View>
                         </View>
-                        <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.emptyStateTitle}>No splits yet</Text>
-                        <Text maxFontSizeMultiplier={1.2} style={styles.emptyStateCopy}>
-                            Create your first split, then start stacking exercises and sets inside it.
-                        </Text>
-                        <CreateActionCard
-                            title="Add Split"
-                            description="Create a workout split (e.g., Push, Pull, Legs)."
-                            eyebrow="Workout Split"
-                            modalTitle="New plan"
-                            accentColor={colors.accent}
-                            submitText="Create"
-                            titleLabel="Split Name"
-                            titlePlaceholder="Enter split name"
-                            descriptionLabel="Split Type"
-                            descriptionPlaceholder="Select split type"
-                            descriptionOptions={SPLIT_DESCRIPTION_OPTIONS}
-                            onCreate={handleCreateSplit}
-                            renderTrigger={(openModal) => (
-                                <TouchableOpacity style={styles.emptyCreateButton} onPress={openModal}>
-                                    <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.emptyCreateButtonText}>Create your split</Text>
-                                </TouchableOpacity>
-                            )}
-                        />
-                    </View>
-                ) : (
-                    <View style={styles.routineList}>
-                        {savedSplits.map((split) => {
-                            const exerciseCount = split.exercises.length;
-                            const setCount = split.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
-                            const exerciseLabel = exerciseCount === 1 ? "exercise" : "exercises";
-                            const setLabel = setCount === 1 ? "set" : "sets";
-                            const isTemp = split.id.startsWith("temp-");
-                            const isMutating = mutatingSplitId === split.id;
+                        <View style={styles.activeWorkoutResumeBtn}>
+                            <Text style={styles.activeWorkoutResumeText}>Resume</Text>
+                            <Ionicons name="chevron-forward" size={14} color={colors.onAccent} />
+                        </View>
+                    </TouchableOpacity>
+                ) : null}
 
-                            return (
-                                <View key={split.id} style={styles.routineCardWrap}>
-                                    <View style={styles.routineRow}>
-                                        <TouchableOpacity
-                                            style={styles.routineRowMain}
-                                            activeOpacity={0.82}
-                                            disabled={isTemp || isMutating}
-                                            onPress={() => handleViewRoutine(split)}
-                                        >
-                                            <View style={styles.rowCopy}>
-                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.rowTitle}>{split.title}</Text>
-                                                <View style={styles.tagRow}>
-                                                    {(split.description || "Workout").split(/[,/]/).slice(0, 3).map((tag) => (
-                                                        <View key={`${split.id}-${tag}`} style={styles.tagChip}>
-                                                            <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.tagText}>{tag.trim().toUpperCase()}</Text>
-                                                        </View>
-                                                    ))}
-                                                </View>
-                                                <Text style={styles.rowMeta} numberOfLines={1}>
-                                                    {exerciseCount} {exerciseLabel}
-                                                    <Text style={styles.rowMetaDot}>  ·  </Text>
-                                                    {setCount} {setLabel}
-                                                </Text>
-                                            </View>
-                                        </TouchableOpacity>
+                {/* ── Start Empty Workout Button ── */}
+                <TouchableOpacity
+                    activeOpacity={0.8}
+                    style={styles.startEmptyCard}
+                    onPress={() => void handleStartEmptyWorkout()}
+                    disabled={createSplitMutation.isPending}
+                >
+                    {createSplitMutation.isPending ? (
+                        <ActivityIndicator size="small" color={colors.text} />
+                    ) : (
+                        <Ionicons name="add" size={22} color={colors.text} />
+                    )}
+                    <Text style={styles.startEmptyText}>
+                        {createSplitMutation.isPending ? "Starting Empty Workout..." : "Start Empty Workout"}
+                    </Text>
+                </TouchableOpacity>
 
-                                        <View style={styles.rowActions}>
-                                            <TouchableOpacity
-                                                activeOpacity={0.86}
-                                                style={[styles.rowPlay, (isTemp || isMutating) && styles.rowPlayDisabled]}
-                                                disabled={isTemp || isMutating}
-                                                onPress={async () => {
-                                                    await requestStartRoutine(split);
-                                                }}
-                                            >
-                                                <Ionicons name="play" size={20} color={colors.onAccent} />
-                                            </TouchableOpacity>
+                {/* ── Routines Section Header ── */}
+                <View style={styles.routinesSectionHeader}>
+                    <Text style={styles.routinesTitle}>Routines</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open workout breakdown"
+                        style={styles.routinesFolderBtn}
+                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                    >
+                        <Ionicons name="pie-chart-outline" size={22} color={colors.text} />
+                    </TouchableOpacity>
+                </View>
 
+                {/* ── Dual Buttons: New Routine & Explore ── */}
+                <View style={styles.dualActionRow}>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        style={styles.actionPill}
+                        onPress={() => setNewRoutineModalVisible(true)}
+                    >
+                        <Ionicons name="clipboard-outline" size={18} color={colors.text} />
+                        <Text style={styles.actionPillText}>New Routine</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        style={styles.actionPill}
+                        onPress={() => setExploreModalVisible(true)}
+                    >
+                        <Ionicons name="search-outline" size={18} color={colors.text} />
+                        <Text style={styles.actionPillText}>Explore</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* ── My Routines Accordion Header ── */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.accordionHeader}
+                    onPress={() => setIsRoutinesExpanded((prev) => !prev)}
+                >
+                    <Ionicons
+                        name={isRoutinesExpanded ? "chevron-down" : "chevron-forward"}
+                        size={15}
+                        color={colors.textMuted}
+                    />
+                    <Text style={styles.accordionTitle}>
+                        My Routines ({savedSplits.length})
+                    </Text>
+                </TouchableOpacity>
+
+                {/* ── Routines List ── */}
+                {isRoutinesExpanded && (
+                    <>
+                        {loading ? (
+                            <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
+                        ) : error || queryError ? (
+                            <Text style={styles.errorText}>{error || queryError}</Text>
+                        ) : savedSplits.length === 0 ? (
+                            <View style={styles.emptyRoutinesNotice}>
+                                <Text style={styles.emptyRoutinesText}>
+                                    No routines created yet.
+                                </Text>
+                            </View>
+                        ) : (
+                            <View style={styles.routineList}>
+                                {savedSplits.map((split) => {
+                                    const exercisesList = split.exercises.length > 0
+                                        ? split.exercises.map((e) => e.title).join(", ")
+                                        : "No exercises added yet";
+
+                                    return (
+                                        <View key={split.id} style={styles.routineCard}>
                                             <TouchableOpacity
                                                 activeOpacity={0.82}
-                                                onPress={() => setSplitMenuTarget((current) =>
-                                                    current?.id === split.id ? null : split
-                                                )}
-                                                style={styles.rowMore}
-                                                disabled={isMutating}
+                                                onPress={() => handleViewRoutine(split)}
                                             >
-                                                <Ionicons name="ellipsis-vertical" size={20} color={colors.textSecondary} />
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
+                                                <View style={styles.routineCardHeader}>
+                                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.routineCardTitle}>
+                                                        {split.title}
+                                                    </Text>
+                                                    <TouchableOpacity
+                                                        activeOpacity={0.7}
+                                                        style={styles.routineCardMoreBtn}
+                                                        onPress={() => setActiveMenuSplit(split)}
+                                                    >
+                                                        <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
+                                                    </TouchableOpacity>
+                                                </View>
 
-                                    {splitMenuTarget?.id === split.id && (
-                                        <View style={styles.inlineMenu}>
-                                            <TouchableOpacity
-                                                activeOpacity={0.86}
-                                                onPress={() => openAddExerciseForSplit(split)}
-                                                style={styles.inlineMenuItem}
-                                            >
-                                                <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={styles.inlineMenuText}>Add Exercises</Text>
-                                            </TouchableOpacity>
-                                            <TouchableOpacity
-                                                activeOpacity={0.86}
-                                                onPress={() => requestDeleteSplit(split)}
-                                                style={[styles.inlineMenuItem, styles.inlineMenuDangerItem]}
-                                            >
-                                                <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                                                <Text {...SINGLE_LINE_TEXT_PROPS} style={[styles.inlineMenuText, styles.inlineMenuDangerText]}>
-                                                    Delete Split
+                                                <Text
+                                                    style={styles.routineCardExercises}
+                                                    numberOfLines={2}
+                                                    ellipsizeMode="tail"
+                                                >
+                                                    {exercisesList}
                                                 </Text>
                                             </TouchableOpacity>
+
+                                            <TouchableOpacity
+                                                activeOpacity={0.85}
+                                                style={styles.startRoutineBtn}
+                                                onPress={() => void requestStartRoutine(split)}
+                                            >
+                                                <Text style={styles.startRoutineBtnText}>Start Routine</Text>
+                                            </TouchableOpacity>
                                         </View>
-                                    )}
-                                </View>
-                            );
-                        })}
-                    </View>
+                                    );
+                                })}
+                            </View>
+                        )}
+                    </>
                 )}
-                <AppCalendarModal
-                    visible={calendarVisible && completedWorkoutDayCount > 0}
-                    eyebrow="Workout history"
-                    visibleMonth={visibleWorkoutCalendarMonth}
-                    highlightedDateKeys={completedWorkoutDateKeys}
-                    onClose={() => setCalendarVisible(false)}
-                    onToday={() => setVisibleWorkoutCalendarMonth(getMonthStart())}
-                    onPreviousMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, -1))}
-                    onNextMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, 1))}
-                />
+
+                {/* ── Dropdown Popover Modal ── */}
+                <Modal
+                    visible={dropdownVisible}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setDropdownVisible(false)}
+                >
+                    <Pressable
+                        style={styles.dropdownOverlay}
+                        onPress={() => setDropdownVisible(false)}
+                    >
+                        <View style={styles.dropdownContent}>
+                            <TouchableOpacity
+                                style={[styles.dropdownItem, styles.dropdownItemActive]}
+                                onPress={() => setDropdownVisible(false)}
+                            >
+                                <Ionicons name="barbell-outline" size={18} color="#007AFF" />
+                                <Text style={[styles.dropdownItemText, styles.dropdownItemTextActive]}>
+                                    Routines
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.dropdownItem}
+                                onPress={() => {
+                                    setDropdownVisible(false);
+                                    openWorkoutCalendar();
+                                }}
+                            >
+                                <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
+                                <Text style={styles.dropdownItemText}>Workout Calendar</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.dropdownItem}
+                                onPress={() => {
+                                    setDropdownVisible(false);
+                                    navigation.navigate("WorkoutBreakdownScreen");
+                                }}
+                            >
+                                <Ionicons name="pie-chart-outline" size={18} color="#FFFFFF" />
+                                <Text style={styles.dropdownItemText}>Workout Breakdown</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </Pressable>
+                </Modal>
+
+                {/* ── Routine Options Bottom Sheet (3 Dots) ── */}
+                <Modal
+                    visible={!!activeMenuSplit}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setActiveMenuSplit(null)}
+                >
+                    <Pressable
+                        style={styles.sheetOverlay}
+                        onPress={() => setActiveMenuSplit(null)}
+                    >
+                        <View style={styles.sheetContent}>
+                            <View style={styles.sheetHeader}>
+                                <Text style={styles.sheetTitle} numberOfLines={1}>
+                                    {activeMenuSplit?.title}
+                                </Text>
+                                <TouchableOpacity onPress={() => setActiveMenuSplit(null)}>
+                                    <Ionicons name="close" size={22} color="#8E8E93" />
+                                </TouchableOpacity>
+                            </View>
+
+                            <TouchableOpacity
+                                style={styles.sheetItem}
+                                onPress={() => {
+                                    if (activeMenuSplit) openAddExerciseForSplit(activeMenuSplit);
+                                }}
+                            >
+                                <Ionicons name="add-circle-outline" size={20} color="#007AFF" />
+                                <Text style={styles.sheetItemText}>Add Exercises</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.sheetItem}
+                                onPress={() => {
+                                    if (activeMenuSplit) {
+                                        const target = activeMenuSplit;
+                                        setActiveMenuSplit(null);
+                                        handleViewRoutine(target);
+                                    }
+                                }}
+                            >
+                                <Ionicons name="eye-outline" size={20} color="#FFFFFF" />
+                                <Text style={styles.sheetItemText}>View Routine Details</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[styles.sheetItem, styles.sheetItemLast]}
+                                onPress={() => {
+                                    if (activeMenuSplit) {
+                                        const target = activeMenuSplit;
+                                        setActiveMenuSplit(null);
+                                        setPendingDeleteSplit(target);
+                                    }
+                                }}
+                            >
+                                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                                <Text style={styles.sheetItemDangerText}>Delete Routine</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </Pressable>
+                </Modal>
+
+                {/* ── New Routine Modal ── */}
+                <Modal
+                    visible={newRoutineModalVisible}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setNewRoutineModalVisible(false)}
+                >
+                    <View style={styles.sheetOverlay}>
+                        <View style={styles.sheetContent}>
+                            <View style={styles.sheetHeader}>
+                                <Text style={styles.sheetTitle}>New Routine</Text>
+                                <TouchableOpacity onPress={() => setNewRoutineModalVisible(false)}>
+                                    <Ionicons name="close" size={24} color="#8E8E93" />
+                                </TouchableOpacity>
+                            </View>
+
+                            <Text style={styles.inputLabel}>Routine Name</Text>
+                            <TextInput
+                                style={styles.modalInput}
+                                placeholder="e.g., Back and forearms, Chest Day..."
+                                placeholderTextColor="#71717A"
+                                value={newRoutineTitle}
+                                onChangeText={setNewRoutineTitle}
+                                returnKeyType="done"
+                                onSubmitEditing={() => {
+                                    if (newRoutineTitle.trim()) {
+                                        void handleCreateSplit(newRoutineTitle, "");
+                                    }
+                                }}
+                                autoFocus
+                            />
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.createModalButton,
+                                    (!newRoutineTitle.trim() || createSplitMutation.isPending) && styles.btnDisabled,
+                                ]}
+                                disabled={!newRoutineTitle.trim() || createSplitMutation.isPending}
+                                onPress={() => void handleCreateSplit(newRoutineTitle, "")}
+                            >
+                                {createSplitMutation.isPending ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.createModalButtonText}>Create Routine</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* ── Explore Routines Modal ── */}
+                <Modal
+                    visible={exploreModalVisible}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setExploreModalVisible(false)}
+                >
+                    <View style={styles.sheetOverlay}>
+                        <View style={[styles.sheetContent, { maxHeight: "85%" }]}>
+                            <View style={styles.sheetHeader}>
+                                <View>
+                                    <Text style={styles.sheetTitle}>Explore Routines</Text>
+                                    <Text style={{ color: "#8E8E93", fontSize: 13, marginTop: 2 }}>
+                                        Curated workout plans ready to perform
+                                    </Text>
+                                </View>
+                                <TouchableOpacity onPress={() => setExploreModalVisible(false)}>
+                                    <Ionicons name="close" size={24} color="#8E8E93" />
+                                </TouchableOpacity>
+                            </View>
+
+                            <SmoothScrollView showsVerticalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                {WORKOUT_PLAN_TEMPLATES.map((template) => {
+                                    const isInstalling = installingTemplateId === template.id;
+                                    const totalSets = template.exercises.reduce((acc, e) => acc + e.sets, 0);
+
+                                    return (
+                                        <View key={template.id} style={styles.exploreCard}>
+                                            <View style={styles.exploreCardHeader}>
+                                                <View style={styles.exploreCardIcon}>
+                                                    <Ionicons name="barbell-outline" size={20} color="#007AFF" />
+                                                </View>
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={styles.exploreCardTitle}>{template.title}</Text>
+                                                    <Text style={styles.exploreCardSubtitle}>
+                                                        {template.level} · {template.days}
+                                                    </Text>
+                                                </View>
+                                            </View>
+
+                                            <View style={styles.exploreExercisesList}>
+                                                {template.exercises.slice(0, 3).map((e, idx) => (
+                                                    <Text key={idx} style={styles.exploreExerciseRow}>
+                                                        {e.title} ({e.sets} sets × {e.reps} reps)
+                                                    </Text>
+                                                ))}
+                                                {template.exercises.length > 3 && (
+                                                    <Text style={{ color: "#007AFF", fontSize: 12, fontWeight: "600", marginTop: 2 }}>
+                                                        + {template.exercises.length - 3} more exercises
+                                                    </Text>
+                                                )}
+                                            </View>
+
+                                            <View style={styles.exploreFooter}>
+                                                <Text style={styles.exploreMeta}>
+                                                    {template.exercises.length} exercises · {totalSets} sets
+                                                </Text>
+                                                <View style={styles.exploreActions}>
+                                                    <TouchableOpacity
+                                                        style={styles.explorePreviewBtn}
+                                                        onPress={() => setViewingTemplate(template)}
+                                                    >
+                                                        <Text style={styles.explorePreviewBtnText}>Preview</Text>
+                                                    </TouchableOpacity>
+                                                    <TouchableOpacity
+                                                        style={styles.exploreAddBtn}
+                                                        disabled={Boolean(installingTemplateId)}
+                                                        onPress={() => void handleAddTemplate(template)}
+                                                    >
+                                                        {isInstalling ? (
+                                                            <ActivityIndicator size="small" color="#FFFFFF" />
+                                                        ) : (
+                                                            <>
+                                                                <Ionicons name="add" size={16} color="#FFFFFF" />
+                                                                <Text style={styles.exploreAddBtnText}>Add</Text>
+                                                            </>
+                                                        )}
+                                                    </TouchableOpacity>
+                                                </View>
+                                            </View>
+                                        </View>
+                                    );
+                                })}
+                            </SmoothScrollView>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* ── Template Details Modal (Preview) ── */}
+                <Modal
+                    visible={!!viewingTemplate}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setViewingTemplate(null)}
+                >
+                    <View style={styles.sheetOverlay}>
+                        <View style={[styles.sheetContent, { maxHeight: "80%" }]}>
+                            <View style={styles.sheetHeader}>
+                                <View>
+                                    <Text style={styles.sheetTitle}>{viewingTemplate?.title}</Text>
+                                    <Text style={{ color: "#8E8E93", fontSize: 13, marginTop: 2 }}>
+                                        {viewingTemplate?.level} · {viewingTemplate?.days}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity onPress={() => setViewingTemplate(null)}>
+                                    <Ionicons name="close" size={24} color="#8E8E93" />
+                                </TouchableOpacity>
+                            </View>
+
+                            <SmoothScrollView style={{ marginBottom: 16 }} showsVerticalScrollIndicator={false}>
+                                <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "600", marginBottom: 10 }}>
+                                    Exercises ({viewingTemplate?.exercises.length})
+                                </Text>
+                                {viewingTemplate?.exercises.map((exercise, idx) => (
+                                    <View
+                                        key={idx}
+                                        style={{
+                                            backgroundColor: "#121214",
+                                            borderWidth: 1,
+                                            borderColor: "#27272A",
+                                            padding: 14,
+                                            borderRadius: 12,
+                                            marginBottom: 8,
+                                        }}
+                                    >
+                                        <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "600", marginBottom: 3 }}>
+                                            {exercise.title}
+                                        </Text>
+                                        <Text style={{ color: "#8E8E93", fontSize: 13 }}>
+                                            {exercise.targetMuscle} · {exercise.sets} sets × {exercise.reps} reps
+                                        </Text>
+                                    </View>
+                                ))}
+                            </SmoothScrollView>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.createModalButton,
+                                    Boolean(installingTemplateId) && styles.btnDisabled,
+                                ]}
+                                disabled={Boolean(installingTemplateId)}
+                                onPress={() => {
+                                    if (viewingTemplate) void handleAddTemplate(viewingTemplate);
+                                }}
+                            >
+                                {installingTemplateId === viewingTemplate?.id ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.createModalButtonText}>Add to My Routines</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* ── Active Workout Conflict Modal ── */}
                 <Modal
                     visible={!!pendingStartSplit}
                     transparent
                     animationType="fade"
                     onRequestClose={() => setPendingStartSplit(null)}
                 >
-                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
-                        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                            <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Workout already active</Text>
-                            <Text maxFontSizeMultiplier={1.2} style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
+                    <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
+                        <View style={{ backgroundColor: "#1C1C1E", borderRadius: 18, borderWidth: 1, borderColor: "#2C2C2E", padding: 20 }}>
+                            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>
+                                Workout already active
+                            </Text>
+                            <Text style={{ color: "#8E8E93", fontSize: 14, marginBottom: 20, lineHeight: 20 }}>
                                 Continue "{activeDraftForUser?.splitTitle ?? activeWorkout.splitTitle ?? "your workout"}" or discard it before starting "{pendingStartSplit?.title}"?
                             </Text>
                             <View style={{ gap: 10 }}>
@@ -764,120 +1047,71 @@ export default function WorkoutScreen() {
                                         setPendingStartSplit(null);
                                         openActiveWorkout();
                                     }}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.accent, alignItems: "center" }}
+                                    style={{ paddingVertical: 13, borderRadius: 10, backgroundColor: "#007AFF", alignItems: "center" }}
                                 >
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onAccent, fontWeight: "700" }}>Continue Workout</Text>
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Continue Workout</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    onPress={() => {
-                                        void handleDiscardAndStartRoutine();
-                                    }}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center" }}
+                                    onPress={() => void handleDiscardAndStartRoutine()}
+                                    style={{ paddingVertical: 13, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center" }}
                                 >
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onDanger, fontWeight: "700" }}>Discard & Start</Text>
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Discard & Start</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={() => setPendingStartSplit(null)}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center" }}
+                                    style={{ paddingVertical: 13, borderRadius: 10, backgroundColor: "#27272A", alignItems: "center" }}
                                 >
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "600" }}>Cancel</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
                     </View>
                 </Modal>
+
+                {/* ── Delete Confirmation Modal ── */}
                 <Modal
                     visible={!!pendingDeleteSplit}
                     transparent
                     animationType="fade"
                     onRequestClose={() => setPendingDeleteSplit(null)}
                 >
-                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: 20 }}>
-                        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 18 }}>
-                            <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>Delete Split</Text>
-                            <Text maxFontSizeMultiplier={1.2} style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 18 }}>
-                                Delete "{pendingDeleteSplit?.title}"?
+                    <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
+                        <View style={{ backgroundColor: "#1C1C1E", borderRadius: 18, borderWidth: 1, borderColor: "#2C2C2E", padding: 20 }}>
+                            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700", marginBottom: 8 }}>
+                                Delete Routine
+                            </Text>
+                            <Text style={{ color: "#8E8E93", fontSize: 14, marginBottom: 20 }}>
+                                Are you sure you want to delete "{pendingDeleteSplit?.title}"?
                             </Text>
                             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                                 <TouchableOpacity
                                     onPress={() => setPendingDeleteSplit(null)}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card }}
+                                    style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: "#27272A" }}
                                 >
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.text, fontWeight: "600" }}>Cancel</Text>
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "600" }}>Cancel</Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    onPress={handleDeleteSplit}
-                                    style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
+                                    onPress={() => void handleDeleteSplit()}
+                                    style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                                 >
-                                    <Text {...SINGLE_LINE_TEXT_PROPS} style={{ color: colors.onDanger, fontWeight: "700" }}>Delete</Text>
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Delete</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
                     </View>
                 </Modal>
-                <Modal
-                    visible={!!viewingTemplate}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setViewingTemplate(null)}
-                >
-                    <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }}>
-                        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '80%' }}>
-                            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                                <View>
-                                    <Text style={{ color: colors.text, fontSize: 22, fontWeight: "700" }}>{viewingTemplate?.title}</Text>
-                                    <Text style={{ color: colors.textSecondary, fontSize: 14, marginTop: 4 }}>
-                                        {viewingTemplate?.level} · {viewingTemplate?.days}
-                                    </Text>
-                                </View>
-                                <TouchableOpacity onPress={() => setViewingTemplate(null)} style={{ padding: 4 }}>
-                                    <Ionicons name="close" size={24} color={colors.textSecondary} />
-                                </TouchableOpacity>
-                            </View>
-                            
-                            <SmoothScrollView style={{ marginBottom: 20 }} showsVerticalScrollIndicator={false}>
-                                {viewingTemplate?.description ? (
-                                    <Text style={{ color: colors.text, fontSize: 15, marginBottom: 20, lineHeight: 22 }}>
-                                        {viewingTemplate.description}
-                                    </Text>
-                                ) : null}
-                                <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600", marginBottom: 12 }}>
-                                    Exercises ({viewingTemplate?.exercises.length})
-                                </Text>
-                                {viewingTemplate?.exercises.map((exercise, idx) => (
-                                    <View key={idx} style={{ backgroundColor: colors.surface, padding: 16, borderRadius: 12, marginBottom: 8 }}>
-                                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600", marginBottom: 4 }}>
-                                            {exercise.title}
-                                        </Text>
-                                        <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-                                            {exercise.sets} sets x {exercise.reps} reps
-                                        </Text>
-                                    </View>
-                                ))}
-                            </SmoothScrollView>
 
-                            <TouchableOpacity
-                                style={{ backgroundColor: colors.accent, padding: 16, borderRadius: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
-                                disabled={Boolean(installingTemplateId)}
-                                onPress={() => {
-                                    if (viewingTemplate) {
-                                        void handleAddTemplate(viewingTemplate);
-                                        setViewingTemplate(null);
-                                    }
-                                }}
-                            >
-                                {installingTemplateId === viewingTemplate?.id ? (
-                                    <ActivityIndicator size="small" color={colors.onAccent} />
-                                ) : (
-                                    <>
-                                        <Ionicons name="add" size={20} color={colors.onAccent} />
-                                        <Text style={{ color: colors.onAccent, fontSize: 16, fontWeight: "700" }}>Add {viewingTemplate?.title}</Text>
-                                    </>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </Modal>
+                {/* ── Workout Calendar History Modal ── */}
+                <AppCalendarModal
+                    visible={calendarVisible}
+                    eyebrow="Workout history"
+                    visibleMonth={visibleWorkoutCalendarMonth}
+                    highlightedDateKeys={completedWorkoutDateKeys}
+                    onClose={() => setCalendarVisible(false)}
+                    onToday={() => setVisibleWorkoutCalendarMonth(getMonthStart())}
+                    onPreviousMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, -1))}
+                    onNextMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, 1))}
+                />
             </SmoothScrollView>
         </SafeAreaView>
     );
