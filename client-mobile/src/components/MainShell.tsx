@@ -140,7 +140,7 @@ const styles = createThemedStyles((colors) => ({
     },
     screenContainer: {
         flex: 1,
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: colors.background,
     },
     screenContainerInactive: {
@@ -299,6 +299,18 @@ export default function MainShell() {
         navigation.navigate("ActivityScreen");
     }, [navigation]);
 
+    // Into the hub with the mode already selected rather than straight into
+    // recording: starting a run costs coins or an ad, and the hub is where that
+    // is priced, where the GPS fix is acquired, and where a start can still be
+    // backed out of.
+    const handleOpenRun = useCallback(() => {
+        navigation.navigate("ActivityScreen", { initialMode: "run" });
+    }, [navigation]);
+
+    const handleOpenRide = useCallback(() => {
+        navigation.navigate("ActivityScreen", { initialMode: "ride" });
+    }, [navigation]);
+
     const handleOpenBarcodeScan = useCallback(() => {
         // No meal context from Home: the scanner asks which meal before opening the
         // camera and defaults the diary date to today.
@@ -317,12 +329,14 @@ export default function MainShell() {
 
     return (
         <View style={styles.container}>
-            <SafeAreaView
-                edges={["top", "left", "right"]}
-                style={styles.topNavbarShell}
-            >
-                <TopNavbar containerStyle={styles.topNavbarContent} />
-            </SafeAreaView>
+            {activeTab !== "Workout" ? (
+                <SafeAreaView
+                    edges={["top", "left", "right"]}
+                    style={styles.topNavbarShell}
+                >
+                    <TopNavbar containerStyle={styles.topNavbarContent} />
+                </SafeAreaView>
+            ) : null}
 
             <View style={styles.screenStack}>
                 {/* Screens stay mounted for state preservation
@@ -367,6 +381,8 @@ export default function MainShell() {
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
                 onOpenActivity={handleOpenActivity}
+                onOpenRun={handleOpenRun}
+                onOpenRide={handleOpenRide}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}

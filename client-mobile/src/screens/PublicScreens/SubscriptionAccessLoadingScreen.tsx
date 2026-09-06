@@ -1,26 +1,33 @@
 import { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Text, TouchableOpacity, View } from "react-native";
 
+import SplashScreen from "../../components/SplashScreen";
 import { refreshSubscriptionAccess } from "../../services/subscriptionAccess";
 import { useAuthStore } from "../../store/authStore";
-import {
-    colors,
-    createThemedStyles,
-    fonts,
-    spacing,
-} from "../../styling/theme";
+import { fonts, spacing } from "../../styling/theme";
 
 /**
- * How long to spin before admitting something is wrong. A verified member no
- * longer waits here at all -- the cached grant opens the app immediately -- so
- * reaching this point means either a first launch or a check with nothing to
- * fall back on, and a bare spinner with no way out is the worst thing to show.
+ * The access check, shown as nothing at all.
+ *
+ * This used to be a panel of its own -- a spinner, the words "Checking access",
+ * and a line about waiting for the server -- which turned an internal step into
+ * a screen the user had to read and get past. Opening the app is not a moment
+ * to explain bookkeeping. A verified member never reaches this state anyway,
+ * because the cached grant opens the app immediately; everyone else is here for
+ * a fraction of a second while a request completes.
+ *
+ * So it shows the launch splash, which is what was on screen a moment ago. The
+ * check finishes and the app opens, or it fails and the paywall takes over, and
+ * either way the user saw one continuous launch.
+ */
+
+/**
+ * How long before admitting something is wrong.
+ *
+ * A check that drags this long has almost certainly hit a dead connection on a
+ * first launch, with no cached grant to fall back on. A splash that never ends
+ * is worse than a sentence explaining why, so the escape hatch is kept -- just
+ * behind the delay, rather than in front of every launch.
  */
 const SLOW_CHECK_MS = 6_000;
 
@@ -46,17 +53,15 @@ export default function SubscriptionAccessLoadingScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.safe}>
-            <View style={styles.body}>
-                <ActivityIndicator size="large" color={colors.accent} />
-                <Text style={styles.title}>Checking access</Text>
-                <Text style={styles.copy}>
-                    {isSlow
-                        ? "This is taking longer than usual. You may be offline -- check your connection and try again."
-                        : "Aurax Fit will open after the server confirms your access."}
-                </Text>
+        <View style={styles.root}>
+            <SplashScreen />
 
-                {isSlow ? (
+            {isSlow ? (
+                <View style={styles.slowFooter} pointerEvents="box-none">
+                    <Text style={styles.copy}>
+                        This is taking longer than usual. Check your connection.
+                    </Text>
+
                     <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel="Check membership again"
@@ -69,46 +74,49 @@ export default function SubscriptionAccessLoadingScreen() {
                             {isRetrying ? "Checking..." : "Try again"}
                         </Text>
                     </TouchableOpacity>
-                ) : null}
-            </View>
-        </SafeAreaView>
+                </View>
+            ) : null}
+        </View>
     );
 }
 
-const styles = createThemedStyles((colors) => ({
-    safe: { flex: 1, backgroundColor: colors.background },
-    body: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: spacing.xxl,
-    },
-    title: {
-        fontFamily: fonts.heading,
-        fontSize: 20,
-        color: colors.text,
-        marginTop: spacing.lg,
+/**
+ * Fixed colours rather than theme tokens: this sits on the splash, which paints
+ * its own dark ground on both themes, so a themed colour here would be the one
+ * thing on screen that flips.
+ */
+const SPLASH_TEXT = "#8A94A6";
+const SPLASH_ACCENT = "#E2E8F5";
+
+const styles = {
+    root: { flex: 1 },
+    slowFooter: {
+        position: "absolute" as const,
+        left: 0,
+        right: 0,
+        bottom: spacing.xxl,
+        alignItems: "center" as const,
+        paddingHorizontal: spacing.xxl,
+        gap: spacing.md,
     },
     copy: {
         fontFamily: fonts.body,
-        fontSize: 14,
-        lineHeight: 21,
-        color: colors.textSecondary,
-        textAlign: "center",
-        marginTop: spacing.sm,
+        fontSize: 13,
+        lineHeight: 19,
+        color: SPLASH_TEXT,
+        textAlign: "center" as const,
     },
     retry: {
-        marginTop: spacing.lg,
         paddingVertical: spacing.sm,
         paddingHorizontal: spacing.xl,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: colors.accent,
+        borderColor: SPLASH_ACCENT,
     },
     retryBusy: { opacity: 0.58 },
     retryLabel: {
         fontFamily: fonts.body,
         fontSize: 14,
-        color: colors.accent,
+        color: SPLASH_ACCENT,
     },
-}));
+};

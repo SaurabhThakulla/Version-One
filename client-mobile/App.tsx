@@ -47,6 +47,8 @@ import {
 } from "./src/services/notifications/auraReminderNotification";
 import { queryKeys } from "./src/hooks/queries/queryKeys";
 import { useOfflineSync, type OfflineSyncOutcome } from "./src/hooks/useOfflineSync";
+import { useOfflineWorkoutData } from "./src/hooks/useOfflineWorkoutData";
+import { useAutoFinishWorkout } from "./src/hooks/useAutoFinishWorkout";
 import { RootStackParamList } from "./src/types/types";
 import { syncAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
@@ -75,6 +77,15 @@ type OfflineSyncBridgeProps = {
 
 function OfflineSyncBridge({ onSyncSettled, onSyncStart }: OfflineSyncBridgeProps) {
   useOfflineSync({ onSyncSettled, onSyncStart });
+  // Uploads and downloads are separate concerns on separate schedules: one
+  // empties the queue when a connection returns, the other stocks the device
+  // for the next time there isn't one. Mounted together because both belong to
+  // the app shell rather than to any screen.
+  useOfflineWorkoutData();
+  // A workout nobody finished is closed out after six hours, with the sets that
+  // were actually ticked. Mounted here rather than on the workout screen: the
+  // whole point is the case where the user never goes back to it.
+  useAutoFinishWorkout();
   return null;
 }
 

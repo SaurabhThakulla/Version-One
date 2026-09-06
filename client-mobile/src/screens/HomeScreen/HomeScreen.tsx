@@ -150,7 +150,7 @@ function CircularProgress({
                 trackColor={trackColor}
             />
 
-            <View style={StyleSheet.absoluteFillObject}>
+            <View style={StyleSheet.absoluteFill}>
                 <View style={styles.progressRingCenter}>
                     {children}
                 </View>
