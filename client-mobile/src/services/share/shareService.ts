@@ -1,5 +1,4 @@
 import { Directory, File, Paths } from "expo-file-system";
-import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Share } from "react-native";
 import type Svg from "react-native-svg";
@@ -130,8 +129,14 @@ export async function shareFile(input: {
  * Write-only permission where the platform offers it -- saving a card is no
  * reason to be able to read someone's photos.
  */
+type MediaLibraryModule = typeof import("expo-media-library");
+function loadMediaLibrary(): MediaLibraryModule {
+    return require("expo-media-library") as MediaLibraryModule;
+}
+
 export async function saveToLibrary(uri: string): Promise<SaveResult> {
     try {
+        const MediaLibrary = loadMediaLibrary();
         const existing = await MediaLibrary.getPermissionsAsync(true);
         const permission = existing.granted
             ? existing
