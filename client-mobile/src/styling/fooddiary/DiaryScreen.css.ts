@@ -179,7 +179,7 @@ export default createThemedStyles((colors) => {
     },
 
     circleCenter: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         justifyContent: "center",
         alignItems: "center",
         paddingTop: 2,
@@ -767,19 +767,12 @@ export default createThemedStyles((colors) => {
     },
 
     calendarCloseBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 14,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: diaryColors.actionBg,
-        borderWidth: 1,
-        borderColor: diaryColors.actionBorder,
-        shadowColor: diaryColors.actionText,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        elevation: 2,
+        backgroundColor: diaryColors.mutedBg,
     },
 
     calendarControls: {

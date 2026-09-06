@@ -1143,7 +1143,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
             <SmoothScrollView
                 contentContainerStyle={styles.scrollContent}
-                scrollRef={(node) => {
+                // Annotated because React 19's ref prop is a union, so the
+                // callback's parameter no longer infers from it. This screen
+                // only ever drives `scrollTo`, which is what ScrollToHandle is.
+                scrollRef={(node: ScrollToHandle | null) => {
                     scrollViewRef.current = node;
                 }}
                 onLayout={(event) => setScrollViewHeight(event.nativeEvent.layout.height)}
@@ -1693,7 +1696,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                 activeOpacity={0.78}
                                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                             >
-                                <X color={colors.accent} size={20} />
+                                <X color={colors.textSecondary} size={18} />
                             </TouchableOpacity>
                         </View>
 

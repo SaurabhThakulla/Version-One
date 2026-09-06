@@ -17,7 +17,7 @@ import {
 // Text-only nutrition estimation via Groq, for a typed description like
 // "1 roti wheat" rather than a photo. Deliberately separate from
 // meal-scan.service.ts: that module owns photo scanning. This has its own daily
-// quota (freemium 2 / premium 5), counted in the ai_text_scans table so it is
+// quota (freemium 2 / premium 10), counted in the ai_text_scans table so it is
 // independent of the photo-scan budget.
 //
 // Groq is used here specifically because none of the models available on a
@@ -32,7 +32,7 @@ const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_TIMEOUT_MS = 20000;
 
 // Daily caps, keyed by role. Freemium is deliberately low; premium/admin get more.
-const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 5;
+const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 10;
 const DEFAULT_TEXT_SCAN_FREEMIUM_DAILY_LIMIT = 2;
 
 type UserRole = typeof users.$inferSelect["role"];

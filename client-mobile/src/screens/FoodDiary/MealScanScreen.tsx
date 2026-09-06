@@ -1146,18 +1146,18 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "#050505",
     },
     resultHeroImage: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         width: "100%",
         height: "100%",
     },
     resultHeroFallback: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.surfaceMuted,
     },
     resultHeroShade: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(0, 0, 0, 0.22)",
     },
     resultFoodTag: {
@@ -1529,7 +1529,7 @@ const styles = createThemedStyles((colors) => ({
         position: "relative",
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -1544,7 +1544,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "rgba(0,0,0,0.06)",
     },
     statusOverlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: spacing.xxl,

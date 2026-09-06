@@ -705,13 +705,13 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "#050505",
     },
     resultHeroFallback: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "#101827",
     },
     resultHeroShade: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(0, 0, 0, 0.18)",
     },
     resultBarcodeChip: {
@@ -985,7 +985,7 @@ const styles = createThemedStyles((colors) => ({
         position: "relative",
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -1000,7 +1000,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "rgba(0,0,0,0.06)",
     },
     statusOverlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: spacing.xxl,
