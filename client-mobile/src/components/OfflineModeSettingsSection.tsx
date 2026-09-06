@@ -118,7 +118,18 @@ export default function OfflineModeSettingsSection() {
                     <View style={styles.settingsActionCopy}>
                         <Text style={styles.settingsActionTitle}>{item.title}</Text>
                         <Text style={styles.settingsActionSubtitle}>
-                            {item.detail ? `${item.detail} • Waiting to upload` : "Waiting to upload"}
+                            {[
+                                item.detail,
+                                // An item that has failed before is described as
+                                // retrying rather than waiting: "waiting" reads
+                                // as "not attempted yet", which stops being true
+                                // the first time an upload comes back an error.
+                                (item.attemptCount ?? 0) > 0
+                                    ? "Retrying"
+                                    : "Waiting to upload",
+                            ]
+                                .filter(Boolean)
+                                .join(" • ")}
                         </Text>
                     </View>
                     <Ionicons name="time-outline" size={18} color={colors.textMuted} />

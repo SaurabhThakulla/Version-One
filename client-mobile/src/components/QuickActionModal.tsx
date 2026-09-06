@@ -18,7 +18,10 @@ import {
 } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
+import type { ActivityTypeSummary } from "../api/activity";
+import { useActivitySummaryQuery } from "../hooks/queries/useActivityQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
+import { formatDistanceKm } from "../services/activity/activityMath";
 import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
@@ -34,6 +37,8 @@ type QuickActionModalProps = {
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
     onOpenActivity: () => void;
+    onOpenRun: () => void;
+    onOpenRide: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
@@ -74,12 +79,32 @@ const formatLiters = (milliliters: number) => {
 const formatScanCount = (count: number) =>
     `${count} scan${count === 1 ? "" : "s"} left`;
 
+/**
+ * What a run or ride row says under its title.
+ *
+ * Lifetime totals rather than the last one: the row is a way in to the tracker,
+ * and someone who has never recorded one needs to be told what it does, not
+ * shown an empty statistic.
+ */
+const formatActivityTotals = (
+    summary: ActivityTypeSummary | undefined,
+    noun: "run" | "ride"
+) => {
+    if (!summary || summary.count === 0) {
+        return `Track a ${noun} with GPS`;
+    }
+
+    return `${summary.count} ${noun}${summary.count === 1 ? "" : "s"} | ${formatDistanceKm(summary.totalDistanceMeters)} km total`;
+};
+
 export default function QuickActionModal({
     visible,
     onClose,
     onOpenDiary,
     onOpenWorkout,
     onOpenActivity,
+    onOpenRun,
+    onOpenRide,
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
@@ -91,6 +116,11 @@ export default function QuickActionModal({
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
+    // Only while the sheet is open: the modal is mounted with the shell, and an
+    // ungated query here would cost every session a request for a panel most
+    // opens never show. The Activity hub reads the same key, so a user who has
+    // been there already has the answer cached.
+    const activitySummaryQuery = useActivitySummaryQuery(visible);
     const mealScanUsageQuery = useQuery({
         queryKey: ["meal-scan", "usage", todayDate],
         enabled: Boolean(token),
@@ -228,6 +258,7 @@ export default function QuickActionModal({
         closeSheet(action);
     };
 
+    const activitySummary = activitySummaryQuery.data?.summary;
     const mealsToday = foodDiaryQuery.data?.meals ?? [];
     const nutritionSummary = nutritionSummaryQuery.data;
     const mealScanUsage = mealScanUsageQuery.data?.data;
@@ -302,6 +333,22 @@ export default function QuickActionModal({
             icon: "trophy",
             color: colors.accent,
             action: onOpenDailyRanking,
+        },
+        {
+            title: "Run",
+            subtitle: formatActivityTotals(activitySummary?.run, "run"),
+            value: "Start",
+            icon: "walk",
+            color: colors.accent,
+            action: onOpenRun,
+        },
+        {
+            title: "Ride",
+            subtitle: formatActivityTotals(activitySummary?.ride, "ride"),
+            value: "Start",
+            icon: "bicycle",
+            color: colors.accent,
+            action: onOpenRide,
         },
         {
             title: "Watch Ads",
