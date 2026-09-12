@@ -354,7 +354,14 @@ export default function RouteMapWeb(props: RouteMapProps) {
             ) : null}
 
             {interactive ? (
-                <View style={styles.controls}>
+                <View
+                    style={[
+                        styles.controls,
+                        props.controlsBottomOffset !== undefined
+                            ? { bottom: props.controlsBottomOffset }
+                            : null,
+                    ]}
+                >
                     <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={
@@ -416,7 +423,7 @@ const styles = createThemedStyles((colors) => ({
     },
     controls: {
         position: "absolute",
-        bottom: 96,
+        bottom: spacing.md,
         right: spacing.sm,
         gap: spacing.xs,
     },

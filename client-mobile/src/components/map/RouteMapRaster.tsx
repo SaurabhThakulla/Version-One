@@ -123,6 +123,7 @@ export default function RouteMapRaster({
     height = 260,
     hideTiles = false,
     onRecenter,
+    controlsBottomOffset,
     style,
 }: RouteMapProps) {
     const scheme = useThemeStore((state) => state.scheme);
@@ -575,32 +576,43 @@ export default function RouteMapRaster({
             ) : null}
 
             {interactive ? (
-                <View style={styles.controls}>
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Zoom in"
-                        style={styles.controlButton}
-                        onPress={() => stepZoom(1)}
+                <>
+                    <View style={styles.zoomControls}>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Zoom in"
+                            style={styles.controlButton}
+                            onPress={() => stepZoom(1)}
+                        >
+                            <Ionicons name="add" size={22} color={colors.text} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Zoom out"
+                            style={styles.controlButton}
+                            onPress={() => stepZoom(-1)}
+                        >
+                            <Ionicons name="remove" size={22} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
+                    <View
+                        style={[
+                            styles.locateControl,
+                            controlsBottomOffset !== undefined
+                                ? { bottom: controlsBottomOffset }
+                                : null,
+                        ]}
                     >
-                        <Ionicons name="add" size={22} color={colors.text} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Zoom out"
-                        style={styles.controlButton}
-                        onPress={() => stepZoom(-1)}
-                    >
-                        <Ionicons name="remove" size={22} color={colors.text} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Recentre on route"
-                        style={styles.controlButton}
-                        onPress={recenter}
-                    >
-                        <Ionicons name="locate" size={20} color={colors.text} />
-                    </TouchableOpacity>
-                </View>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Recentre on route"
+                            style={styles.controlButton}
+                            onPress={recenter}
+                        >
+                            <Ionicons name="locate" size={20} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
+                </>
             ) : null}
 
             {!tilesDisabled ? (
@@ -649,11 +661,16 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         overflow: "hidden",
     },
-    controls: {
+    zoomControls: {
         position: "absolute",
         right: spacing.sm,
-        bottom: 96,
+        top: spacing.sm,
         gap: spacing.sm,
+    },
+    locateControl: {
+        position: "absolute",
+        right: spacing.sm,
+        bottom: spacing.md,
     },
     controlButton: {
         // Deliberately large: this is read and tapped outdoors, often moving.
@@ -672,7 +689,7 @@ const styles = createThemedStyles((colors) => ({
     },
     attribution: {
         position: "absolute",
-        right: 6,
+        left: 6,
         bottom: 4,
         fontSize: 9,
         fontFamily: fonts.body,

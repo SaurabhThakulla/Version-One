@@ -51,5 +51,7 @@ export type RouteMapProps = {
     onRecenter?: () => void;
     /** Hides the base layer, leaving the route on a plain surface. */
     hideTiles?: boolean;
+    /** Offset in pixels from the bottom edge to anchor controls over bottom panels/sheets. */
+    controlsBottomOffset?: number;
     style?: object;
 };

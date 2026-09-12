@@ -123,6 +123,7 @@ export default function RouteMapNative({
     splitMarkers = NO_SPLIT_MARKERS,
     animateDraw = false,
     onRecenter,
+    controlsBottomOffset,
     style,
 }: RouteMapProps) {
     const cameraRef = useRef<CameraRef>(null);
@@ -547,7 +548,14 @@ export default function RouteMapNative({
             ) : null}
 
             {interactive ? (
-                <View style={styles.controls}>
+                <View
+                    style={[
+                        styles.controls,
+                        controlsBottomOffset !== undefined
+                            ? { bottom: controlsBottomOffset }
+                            : null,
+                    ]}
+                >
                     <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={
@@ -656,7 +664,7 @@ const styles = createThemedStyles((colors) => ({
     },
     controls: {
         position: "absolute",
-        bottom: 96,
+        bottom: spacing.md,
         right: spacing.sm,
         gap: spacing.xs,
     },

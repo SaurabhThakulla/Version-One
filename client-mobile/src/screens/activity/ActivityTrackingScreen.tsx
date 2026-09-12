@@ -103,6 +103,7 @@ export default function ActivityTrackingScreen() {
     const [isStarting, setIsStarting] = useState(false);
     const [isBusy, setIsBusy] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
+    const [panelHeight, setPanelHeight] = useState<number>(240);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
     // Bumped when a restore hands back a route the map has not drawn yet, so the
     // camera frames the whole run instead of the metre the app reopened on.
@@ -398,6 +399,7 @@ export default function ActivityTrackingScreen() {
                         frameRouteToken={frameRouteToken}
                         height={0}
                         style={styles.map}
+                        controlsBottomOffset={panelHeight > 0 ? panelHeight + spacing.sm : undefined}
                     />
                 </View>
 
@@ -475,7 +477,15 @@ export default function ActivityTrackingScreen() {
                         </View>
                     ) : null}
 
-                    <View style={styles.panel}>
+                    <View
+                        style={styles.panel}
+                        onLayout={(e) => {
+                            const h = e.nativeEvent.layout.height;
+                            if (h > 0 && Math.abs(h - panelHeight) > 1) {
+                                setPanelHeight(h);
+                            }
+                        }}
+                    >
                         <View style={styles.metrics}>
                             <View style={styles.primaryMetric}>
                                 <Text style={styles.primaryValue}>{distanceLabel}</Text>
