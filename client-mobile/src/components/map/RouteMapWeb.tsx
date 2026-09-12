@@ -416,7 +416,7 @@ const styles = createThemedStyles((colors) => ({
     },
     controls: {
         position: "absolute",
-        top: spacing.sm,
+        bottom: 96,
         right: spacing.sm,
         gap: spacing.xs,
     },

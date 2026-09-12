@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
+import { ensureCatalogSeeded } from "../db/exerciseCatalogLocal";
 import { clearLegacyWorkoutBlobCaches } from "../db/offlineWorkout";
 import { prepareOfflineWorkoutData } from "../services/workout/workoutCatalogSync";
 import { useAuthStore } from "../store/authStore";
@@ -85,6 +86,10 @@ export function useOfflineWorkoutData() {
         },
         [queryClient, token, userId]
     );
+
+    useEffect(() => {
+        void ensureCatalogSeeded();
+    }, []);
 
     // Signing in is the one trigger that must not be rate limited: a new
     // account has nothing on disk, and making it wait would leave the first

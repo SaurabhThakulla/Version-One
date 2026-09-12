@@ -350,7 +350,7 @@ export const isActivityAdGateEnabled = () =>
     process.env.ACTIVITY_AD_GATE_ENABLED?.trim().toLowerCase() === "true";
 
 export const isActivityCoinGateEnabled = () =>
-    process.env.ACTIVITY_COIN_GATE_ENABLED?.trim().toLowerCase() === "true";
+    process.env.ACTIVITY_COIN_GATE_ENABLED?.trim().toLowerCase() !== "false";
 
 /**
  * The toll, in coins.

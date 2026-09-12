@@ -1004,11 +1004,9 @@ export function DetailChartCard({
             target,
             highestWorkoutValue
         );
-        const targetRatio = target === null
+        const targetRatio = target === null || target <= 0
             ? null
-            : target > 0
-                ? WORKOUT_TARGET_RING_RATIO
-                : 0;
+            : WORKOUT_TARGET_RING_RATIO;
 
         return {
             ...getChartPoint(index, total, radius * visualRatio, center),
@@ -1023,8 +1021,13 @@ export function DetailChartCard({
     const workoutShapePoints = workoutRadarPoints
         .map((point) => `${point.x},${point.y}`)
         .join(" ");
-    const workoutTargetShapePoints = workoutRadarPoints
-        .map((point) => point.targetPoint ?? { x: center, y: center })
+    const workoutTargetShapePoints = graphMetrics
+        .map((_, index) => getChartPoint(
+            index,
+            total,
+            radius * WORKOUT_TARGET_RING_RATIO,
+            center
+        ))
         .map((point) => `${point.x},${point.y}`)
         .join(" ");
     useEffect(() => {

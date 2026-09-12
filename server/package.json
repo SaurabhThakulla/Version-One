@@ -22,7 +22,8 @@
     "drizzle": "drizzle-kit generate --config drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "audit:rls": "node ./scripts/audit-rls.mjs",
-    "audit:rls:fix": "node ./scripts/audit-rls.mjs --fix"
+    "audit:rls:fix": "node ./scripts/audit-rls.mjs --fix",
+    "export:catalog": "node ./scripts/export-catalog-bundle.mjs"
   },
   "keywords": [],
   "author": "",

@@ -3,7 +3,10 @@ import type {
     WorkoutCatalogTarget,
     WorkoutTrackingType,
 } from "../api/workout";
+import bundledCatalog from "../data/bundledCatalog.json";
 import { getSQLiteDb, nowIso } from "./sqlite";
+
+type SQLiteDb = Awaited<ReturnType<typeof getSQLiteDb>>;
 
 /**
  * The exercise catalog, on the device.
@@ -105,12 +108,13 @@ function toExercise(row: CatalogRow): WorkoutCatalogExercise {
  * correct operation for both, so there is no separate "apply delta" path to
  * keep in step with this one.
  */
-export async function upsertCatalogExercises(exercises: WorkoutCatalogExercise[]) {
+async function upsertCatalogExercisesWithDb(
+    db: SQLiteDb,
+    exercises: WorkoutCatalogExercise[]
+) {
     if (exercises.length === 0) {
         return;
     }
-
-    const db = await getSQLiteDb();
 
     await db.withTransactionAsync(async () => {
         for (const exercise of exercises) {
@@ -171,6 +175,11 @@ export async function upsertCatalogExercises(exercises: WorkoutCatalogExercise[]
     });
 }
 
+export async function upsertCatalogExercises(exercises: WorkoutCatalogExercise[]) {
+    const db = await getSQLiteDb();
+    await upsertCatalogExercisesWithDb(db, exercises);
+}
+
 /** Drops exercises the server no longer has. Ids come from a delta response. */
 export async function deleteCatalogExercises(exerciseIds: string[]) {
     if (exerciseIds.length === 0) {
@@ -201,7 +210,53 @@ export async function clearCatalog() {
     });
 }
 
-export async function getCatalogCount() {
+/* -------------------- BUNDLED SEED LOGIC -------------------- */
+
+let seedPromise: Promise<void> | null = null;
+
+export async function ensureCatalogSeeded(): Promise<void> {
+    if (!seedPromise) {
+        seedPromise = (async () => {
+            const db = await getSQLiteDb();
+            const row = await db.getFirstAsync<{ total: number }>(
+                "SELECT COUNT(*) AS total FROM exercise_catalog_local"
+            );
+            if (Number(row?.total ?? 0) > 0) {
+                return;
+            }
+
+            const payload = bundledCatalog as unknown as {
+                version: string | null;
+                syncedThrough: string | null;
+                itemCount: number;
+                exercises: WorkoutCatalogExercise[];
+            };
+
+            if (!payload.exercises || payload.exercises.length === 0) {
+                return;
+            }
+
+            await upsertCatalogExercisesWithDb(db, payload.exercises);
+            await saveCatalogSyncMetaWithDb(db, {
+                version: payload.version,
+                syncedThrough: payload.syncedThrough,
+                itemCount: payload.itemCount ?? payload.exercises.length,
+            });
+        })().catch((err) => {
+            console.warn("Failed to seed catalog from bundle:", err);
+            seedPromise = null;
+        });
+    }
+    return seedPromise;
+}
+
+export async function seedCatalogFromBundleIfEmpty(): Promise<boolean> {
+    await ensureCatalogSeeded();
+    return true;
+}
+
+export async function getCatalogCount(): Promise<number> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const row = await db.getFirstAsync<{ total: number }>(
         "SELECT COUNT(*) AS total FROM exercise_catalog_local"
@@ -212,6 +267,7 @@ export async function getCatalogCount() {
 /* -------------------- READ ACCESSORS -------------------- */
 
 export async function getAllExercises(): Promise<WorkoutCatalogExercise[]> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const rows = await db.getAllAsync<CatalogRow>(
         "SELECT * FROM exercise_catalog_local ORDER BY name ASC"
@@ -222,6 +278,7 @@ export async function getAllExercises(): Promise<WorkoutCatalogExercise[]> {
 export async function getExerciseById(
     exerciseId: string
 ): Promise<WorkoutCatalogExercise | null> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const row = await db.getFirstAsync<CatalogRow>(
         "SELECT * FROM exercise_catalog_local WHERE id = ?",
@@ -237,6 +294,7 @@ export async function getExercisesByIds(
         return [];
     }
 
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const placeholders = exerciseIds.map(() => "?").join(", ");
     const rows = await db.getAllAsync<CatalogRow>(
@@ -249,6 +307,7 @@ export async function getExercisesByIds(
 export async function getExerciseBySlug(
     slug: string
 ): Promise<WorkoutCatalogExercise | null> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const row = await db.getFirstAsync<CatalogRow>(
         "SELECT * FROM exercise_catalog_local WHERE slug = ?",
@@ -268,6 +327,7 @@ export async function searchExercises(
     query: string,
     limit = 50
 ): Promise<WorkoutCatalogExercise[]> {
+    await ensureCatalogSeeded();
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) {
         const db = await getSQLiteDb();
@@ -302,6 +362,7 @@ export async function searchExercises(
 export async function getExercisesByCategory(
     category: string
 ): Promise<WorkoutCatalogExercise[]> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const rows = await db.getAllAsync<CatalogRow>(
         `SELECT * FROM exercise_catalog_local
@@ -313,6 +374,7 @@ export async function getExercisesByCategory(
 }
 
 export async function getCategories(): Promise<string[]> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const rows = await db.getAllAsync<{ equipment: string }>(
         `SELECT DISTINCT equipment FROM exercise_catalog_local
@@ -330,6 +392,7 @@ export async function getCategories(): Promise<string[]> {
 export async function getExercisesByMuscle(
     muscleSlug: string
 ): Promise<WorkoutCatalogExercise[]> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const rows = await db.getAllAsync<CatalogRow>(
         `SELECT catalog.* FROM exercise_catalog_local AS catalog
@@ -348,6 +411,7 @@ export async function getExercisesByMuscle(
 export async function getCatalogSyncMeta(
     scope = CATALOG_SCOPE
 ): Promise<CatalogSyncMeta> {
+    await ensureCatalogSeeded();
     const db = await getSQLiteDb();
     const row = await db.getFirstAsync<CatalogSyncMeta>(
         `SELECT version, syncedThrough, itemCount, lastSyncedAt
@@ -365,15 +429,23 @@ export async function getCatalogSyncMeta(
     );
 }
 
-export async function saveCatalogSyncMeta(
+async function saveCatalogSyncMetaWithDb(
+    db: SQLiteDb,
     meta: { version: string | null; syncedThrough: string | null; itemCount: number },
     scope = CATALOG_SCOPE
 ) {
-    const db = await getSQLiteDb();
     await db.runAsync(
         `INSERT OR REPLACE INTO catalog_sync_meta (
             scope, version, syncedThrough, itemCount, lastSyncedAt
         ) VALUES (?, ?, ?, ?, ?)`,
         [scope, meta.version, meta.syncedThrough, meta.itemCount, nowIso()]
     );
+}
+
+export async function saveCatalogSyncMeta(
+    meta: { version: string | null; syncedThrough: string | null; itemCount: number },
+    scope = CATALOG_SCOPE
+) {
+    const db = await getSQLiteDb();
+    await saveCatalogSyncMetaWithDb(db, meta, scope);
 }

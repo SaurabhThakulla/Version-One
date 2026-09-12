@@ -229,6 +229,14 @@ export default function ActivityStartCostSheet({
 
 const styles = createThemedStyles((colors) => ({
     sheet: {
+        // SequencedBottomSheetModal provides the frame, but intentionally does
+        // not paint it. Without a surface here the map/content beneath shows
+        // through this cost decision sheet.
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        borderTopWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
         paddingHorizontal: spacing.lg,
         paddingBottom: spacing.lg,
     },

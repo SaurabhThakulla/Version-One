@@ -508,15 +508,24 @@ export default function ActivityScreen() {
             <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                style={[styles.headerButton, gpsMode && styles.floatingControl]}
+                style={styles.headerButton}
                 onPress={() => navigation.goBack()}
             >
                 <Ionicons name="arrow-back" size={20} color={colors.text} />
             </TouchableOpacity>
-            <Text style={[styles.headerTitle, gpsMode && styles.floatingPill]}>
-                Activity
-            </Text>
-            <View style={styles.headerButton} />
+            {gpsMode ? <View style={styles.headerButton} /> : (
+                <Text style={styles.headerTitle}>Activity</Text>
+            )}
+            {gpsMode ? (
+                <View
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel="Activity"
+                    style={styles.activityIcon}
+                >
+                    <Ionicons name="pulse" size={22} color={colors.onAccent} />
+                </View>
+            ) : <View style={styles.headerButton} />}
         </View>
     );
 
@@ -627,9 +636,6 @@ export default function ActivityScreen() {
                     can pan. */}
                 <View style={styles.overlay} pointerEvents="box-none">
                     {header}
-                    {resumeBanner}
-                    {modeSelector}
-
                     <View style={styles.overlaySpacer} pointerEvents="none" />
 
                     {canStart ? (
@@ -960,6 +966,14 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "center",
     },
+    activityIcon: {
+        width: 40,
+        height: 40,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radii.pill,
+        backgroundColor: colors.accent,
+    },
     headerTitle: {
         color: colors.text,
         fontFamily: fonts.heading,
@@ -1014,28 +1028,12 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         backgroundColor: colors.card,
     },
-    /**
-     * The bottom sheet: start button, totals and history, over the map.
-     *
-     * Capped rather than sized to its content, because the history grows
-     * without limit and a sheet that ends up covering the map defeats the point
-     * of putting the map behind it. What is left scrolls inside.
-     */
+    // The map is now the screen. This wrapper only anchors the start action.
     sheet: {
-        maxHeight: "62%",
-        borderTopLeftRadius: radii.large,
-        borderTopRightRadius: radii.large,
-        backgroundColor: colors.background,
-        borderTopWidth: 1,
-        borderColor: colors.border,
+        backgroundColor: "transparent",
     },
     sheetHandle: {
-        alignSelf: "center",
-        width: 36,
-        height: 4,
-        marginTop: spacing.sm,
-        borderRadius: radii.pill,
-        backgroundColor: colors.border,
+        display: "none",
     },
     resumeBanner: {
         marginHorizontal: spacing.lg,
@@ -1056,9 +1054,7 @@ const styles = createThemedStyles((colors) => ({
     },
     content: {
         paddingHorizontal: spacing.lg,
-        paddingTop: spacing.md,
-        paddingBottom: spacing.giant,
-        gap: spacing.lg,
+        paddingBottom: spacing.lg,
     },
     modeSelectorWrap: {
         paddingHorizontal: spacing.lg,
@@ -1096,6 +1092,7 @@ const styles = createThemedStyles((colors) => ({
         color: colors.onAccent,
     },
     gpsChip: {
+        display: "none",
         alignSelf: "flex-start",
         marginLeft: spacing.lg,
         marginBottom: spacing.sm,
@@ -1168,6 +1165,7 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
     },
     statRow: {
+        display: "none",
         flexDirection: "row",
         flexWrap: "wrap",
         gap: spacing.sm,
@@ -1192,6 +1190,7 @@ const styles = createThemedStyles((colors) => ({
         letterSpacing: 1.6,
     },
     adGateNote: {
+        display: "none",
         marginTop: -spacing.sm,
         color: colors.textMuted,
         fontFamily: fonts.body,
@@ -1200,6 +1199,7 @@ const styles = createThemedStyles((colors) => ({
         textAlign: "center",
     },
     historyHeader: {
+        display: "none",
         marginTop: spacing.sm,
     },
     sectionTitle: {
@@ -1208,6 +1208,7 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 17,
     },
     filterRow: {
+        display: "none",
         flexDirection: "row",
         flexWrap: "wrap",
         gap: spacing.sm,
@@ -1234,6 +1235,7 @@ const styles = createThemedStyles((colors) => ({
         color: colors.accentSecondary,
     },
     historyList: {
+        display: "none",
         gap: spacing.sm,
     },
     historySkeleton: {
@@ -1244,6 +1246,7 @@ const styles = createThemedStyles((colors) => ({
         height: 78,
     },
     loadMoreButton: {
+        display: "none",
         alignSelf: "center",
         paddingHorizontal: spacing.xxl,
         minHeight: 44,
@@ -1259,6 +1262,7 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 14,
     },
     emptyCard: {
+        display: "none",
         alignItems: "center",
         paddingVertical: spacing.xxxl,
         paddingHorizontal: spacing.lg,

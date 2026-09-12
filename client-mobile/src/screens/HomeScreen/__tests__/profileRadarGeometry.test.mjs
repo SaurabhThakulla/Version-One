@@ -562,3 +562,26 @@ test("empty history produces a degenerate web rather than NaN", () => {
     assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y), "no-axis web produced NaN");
     assert.ok(Math.abs(Math.hypot(point.x - 150, point.y - 150) - 50) < 1e-9);
 });
+
+test("workout target ring points form a complete ring at WORKOUT_TARGET_RING_RATIO", () => {
+    const metrics = [
+        { label: "Chest", value: 15, target: null },
+        { label: "Back", value: 0, target: 0 },
+        { label: "Shoulders", value: 20, target: 20 },
+        { label: "Arms", value: 5, target: null },
+        { label: "Legs", value: 0, target: 15 },
+        { label: "Core", value: 10, target: 10 },
+    ];
+    const center = 100;
+    const radius = 80;
+    const ringPoints = metrics.map((_, index) =>
+        getChartPoint(index, metrics.length, radius * WORKOUT_TARGET_RING_RATIO, center)
+    );
+
+    assert.equal(ringPoints.length, 6);
+    for (const p of ringPoints) {
+        const dist = Math.hypot(p.x - center, p.y - center);
+        assert.ok(Math.abs(dist - radius * WORKOUT_TARGET_RING_RATIO) < 1e-6);
+    }
+});
+
