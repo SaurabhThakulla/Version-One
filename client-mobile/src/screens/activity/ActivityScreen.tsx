@@ -3,22 +3,18 @@ import axios from "axios";
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Dimensions, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import ActivityHistoryCard from "../../components/activity/ActivityHistoryCard";
-import ActivityStatTile from "../../components/activity/ActivityStatTile";
 import ActivityStartCostSheet from "../../components/activity/ActivityStartCostSheet";
 import RouteMap from "../../components/map/RouteMap";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useBottomSafeInset } from "../../utils/safeArea";
-import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import StepCounterScreen from "../HomeScreen/StepCounterScreen";
-import type { Activity, ActivityTypeSummary } from "../../api/activity";
+import type { Activity } from "../../api/activity";
 import {
     useActivitiesQuery,
     useActivityStartGateQuery,
-    useActivitySummaryQuery,
     useChargeActivityStartMutation,
 } from "../../hooks/queries/useActivityQuery";
 import {
@@ -30,13 +26,7 @@ import type { AdRewardVerificationMode } from "../../api/shop";
 import { OPEN_ACTIVITY_START_GATE } from "../../api/activity";
 import { useRewardedAd } from "../../components/ads/useRewardedAd";
 import TopToast from "../../components/TopToast";
-import {
-    formatDistanceKm,
-    formatDurationCompact,
-    formatPaceFromSeconds,
-    formatSpeedKph,
-    type GeoPoint,
-} from "../../services/activity/activityMath";
+import type { GeoPoint } from "../../services/activity/activityMath";
 import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import {
     getCurrentLocation,
@@ -68,22 +58,12 @@ const MODES: Array<{ key: ActivityMode; label: string; icon: React.ComponentProp
     { key: "ride", label: "RIDE", icon: "bicycle" },
 ];
 
-/** Runs and rides only. Workouts have their own history and do not belong here. */
-type HistoryFilter = "all" | "run" | "ride";
 
-const HISTORY_FILTERS: Array<{ key: HistoryFilter; label: string }> = [
-    { key: "all", label: "All" },
-    { key: "run", label: "Runs" },
-    { key: "ride", label: "Rides" },
-];
-
-const HISTORY_PAGE_SIZE = 12;
 /**
  * The Activity hub.
  *
- * The three modes are navigation and nothing else: STEPS hands the whole screen
- * to the original step counter, and RUN and RIDE each get a live map of where
- * you are with the start button under it. Nothing is summarised twice.
+ * STEPS hands the whole screen to the step counter, while RUN and RIDE each get
+ * a live map with GPS recording controls and summary statistics.
  */
 export default function ActivityScreen() {
     useThemeStore((state) => state.scheme);
@@ -96,21 +76,19 @@ export default function ActivityScreen() {
     const [mode, setMode] = useState<ActivityMode>(
         route.params?.initialMode ?? "steps"
     );
-    const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
-    const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
     const [readiness, setReadiness] = useState<LocationReadiness | null>(null);
     const [isRequestingPermission, setIsRequestingPermission] = useState(false);
     const [location, setLocation] = useState<CurrentLocation | null>(null);
     const [isLocating, setIsLocating] = useState(false);
+    const [sheetHeight, setSheetHeight] = useState<number>(() =>
+        Math.round(Dimensions.get("window").height * 0.5)
+    );
 
     // Guards against a slow fix from an earlier request landing on top of a
     // newer one -- the precise call can take several seconds indoors.
     const locationSessionRef = useRef(0);
 
-    // The initial state above only runs on mount, so arriving here from the
-    // quick-action sheet while the hub is already in the stack would land on
-    // whichever tab was last open. Following the param covers that; it is keyed
-    // on the value, so it never fights a tab the user picked by hand.
+    // Following initialMode param when passed.
     const requestedMode = route.params?.initialMode;
     useEffect(() => {
         if (requestedMode) {
@@ -122,7 +100,6 @@ export default function ActivityScreen() {
     const recordingType = useActivityRecordingStore((state) => state.type);
 
     const activitiesQuery = useActivitiesQuery();
-    const summaryQuery = useActivitySummaryQuery();
     const startGateQuery = useActivityStartGateQuery();
 
     const activities = useMemo(
@@ -281,34 +258,13 @@ export default function ActivityScreen() {
         return getActivityRouteSegments(latest);
     }, [activities, gpsMode, mode]);
 
-    /* -------------------- history -------------------- */
 
-    const historyEntries: Activity[] = useMemo(
-        () =>
-            activities
-                .filter((activity) =>
-                    historyFilter === "all"
-                        ? activity.type === "run" || activity.type === "ride"
-                        : activity.type === historyFilter
-                )
-                .sort(
-                    (left, right) =>
-                        Date.parse(right.startedAt) - Date.parse(left.startedAt)
-                ),
-        [activities, historyFilter]
-    );
-
-    const visibleEntries = historyEntries.slice(0, visibleCount);
-
-    useEffect(() => {
-        setVisibleCount(HISTORY_PAGE_SIZE);
-    }, [historyFilter]);
 
     const handleRefresh = useCallback(() => {
         void activitiesQuery.refetch();
-        void summaryQuery.refetch();
+        void startGateQuery.refetch();
         void refreshLocation();
-    }, [activitiesQuery, refreshLocation, summaryQuery]);
+    }, [activitiesQuery, refreshLocation, startGateQuery]);
 
     const [adMessage, setAdMessage] = useState<string | null>(null);
 
@@ -485,9 +441,6 @@ export default function ActivityScreen() {
         [coinCost, openTracking, requiresAd, rewardedAd]
     );
 
-    const typeSummary: ActivityTypeSummary | null = gpsMode
-        ? summaryQuery.data?.summary[mode] ?? null
-        : null;
     const readinessCopy = readiness ? getReadinessCopy(readiness) : null;
     const canStart = readiness?.status === "ready";
     // Only advertise the gate once it is known to apply and an ad could
@@ -503,29 +456,33 @@ export default function ActivityScreen() {
      * float the same controls on top of it. Sharing the markup is what stops
      * the two drifting into different headers.
      */
+    const headerTitle = gpsMode ? (mode === "run" ? "Run" : "Ride") : "Activity";
+
     const header = (
         <View style={styles.header} pointerEvents="box-none">
             <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                style={styles.headerButton}
+                style={[styles.headerButton, gpsMode && styles.floatingControl]}
                 onPress={() => navigation.goBack()}
             >
                 <Ionicons name="arrow-back" size={20} color={colors.text} />
             </TouchableOpacity>
-            {gpsMode ? <View style={styles.headerButton} /> : (
-                <Text style={styles.headerTitle}>Activity</Text>
-            )}
+            <Text style={[styles.headerTitle, gpsMode && styles.floatingPill]}>
+                {headerTitle}
+            </Text>
             {gpsMode ? (
-                <View
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel="Activity"
-                    style={styles.activityIcon}
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Activity History"
+                    style={[styles.headerButton, styles.floatingControl]}
+                    onPress={() => navigation.navigate("ActivityHistoryScreen")}
                 >
-                    <Ionicons name="pulse" size={22} color={colors.onAccent} />
-                </View>
-            ) : <View style={styles.headerButton} />}
+                    <Ionicons name="pulse" size={20} color={colors.text} />
+                </TouchableOpacity>
+            ) : (
+                <View style={styles.headerButton} />
+            )}
         </View>
     );
 
@@ -625,6 +582,7 @@ export default function ActivityScreen() {
                         followCurrent
                         height={0}
                         style={styles.map}
+                        controlsBottomOffset={sheetHeight > 0 ? sheetHeight + spacing.sm : undefined}
                         // Tapping recentre is the user asking to be found, which
                         // is the one moment worth spending a GPS acquisition on.
                         onRecenter={() => void refreshLocation()}
@@ -636,6 +594,9 @@ export default function ActivityScreen() {
                     can pan. */}
                 <View style={styles.overlay} pointerEvents="box-none">
                     {header}
+                    {resumeBanner}
+                    {modeSelector}
+
                     <View style={styles.overlaySpacer} pointerEvents="none" />
 
                     {canStart ? (
@@ -688,7 +649,15 @@ export default function ActivityScreen() {
                         </View>
                     ) : null}
 
-                    <View style={styles.sheet}>
+                    <View
+                        style={styles.sheet}
+                        onLayout={(e) => {
+                            const h = e.nativeEvent.layout.height;
+                            if (h > 0 && Math.abs(h - sheetHeight) > 1) {
+                                setSheetHeight(h);
+                            }
+                        }}
+                    >
                         {/* Reads as something that could be pulled up, and is: the
                             list below it scrolls inside the sheet while the map
                             stays where the user left it. */}
@@ -759,101 +728,6 @@ export default function ActivityScreen() {
                                     cost.
                                 </Text>
                             ) : null}
-
-                            <SummaryRow
-                                mode={mode}
-                                summary={typeSummary}
-                                isLoading={summaryQuery.isLoading}
-                            />
-
-                            <View style={styles.historyHeader}>
-                                <Text style={styles.sectionTitle}>Activity history</Text>
-                            </View>
-
-                            <View style={styles.filterRow}>
-                                {HISTORY_FILTERS.map((filter) => {
-                                    const isActive = filter.key === historyFilter;
-
-                                    return (
-                                        <TouchableOpacity
-                                            key={filter.key}
-                                            accessibilityRole="button"
-                                            accessibilityState={{ selected: isActive }}
-                                            activeOpacity={0.85}
-                                            style={[
-                                                styles.filterChip,
-                                                isActive && styles.filterChipActive,
-                                            ]}
-                                            onPress={() => setHistoryFilter(filter.key)}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.filterLabel,
-                                                    isActive && styles.filterLabelActive,
-                                                ]}
-                                            >
-                                                {filter.label}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
-
-                            {activitiesQuery.isLoading ? (
-                                <SkeletonPulse style={styles.historyList}>
-                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                                    <SkeletonBlock style={styles.historySkeleton} radius={radii.card} />
-                                </SkeletonPulse>
-                            ) : visibleEntries.length === 0 ? (
-                                <View style={styles.emptyCard}>
-                                    <View style={styles.emptyIcon}>
-                                        <Ionicons
-                                            name="map-outline"
-                                            size={28}
-                                            color={colors.accent}
-                                        />
-                                    </View>
-                                    <Text style={styles.emptyTitle}>Nothing here yet</Text>
-                                    <Text style={styles.emptyCopy}>
-                                        Start a run or a ride and it will appear here with
-                                        its route, distance and pace.
-                                    </Text>
-                                </View>
-                            ) : (
-                                <>
-                                    <View style={styles.historyList}>
-                                        {visibleEntries.map((activity) => (
-                                            <ActivityHistoryCard
-                                                key={activity.id}
-                                                activity={activity}
-                                                onPress={() =>
-                                                    navigation.navigate("ActivityDetailScreen", {
-                                                        activityId: activity.id,
-                                                    })
-                                                }
-                                            />
-                                        ))}
-                                    </View>
-
-                                    {visibleEntries.length < historyEntries.length ? (
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            activeOpacity={0.85}
-                                            style={styles.loadMoreButton}
-                                            onPress={() =>
-                                                setVisibleCount(
-                                                    (current) => current + HISTORY_PAGE_SIZE
-                                                )
-                                            }
-                                        >
-                                            <Text style={styles.loadMoreText}>
-                                                Show more
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ) : null}
-                                </>
-                            )}
                         </SmoothScrollView>
                     </View>
                 </View>
@@ -897,55 +771,7 @@ export default function ActivityScreen() {
     );
 }
 
-/** Lifetime totals for the mode on screen. Hidden until there is one. */
-function SummaryRow({
-    mode,
-    summary,
-    isLoading,
-}: {
-    mode: "run" | "ride";
-    summary: ActivityTypeSummary | null;
-    isLoading: boolean;
-}) {
-    const isRun = mode === "run";
 
-    if (isLoading) {
-        return (
-            <SkeletonPulse style={styles.statRow}>
-                <SkeletonBlock style={styles.statSkeleton} radius={radii.card} />
-            </SkeletonPulse>
-        );
-    }
-
-    if (!summary || summary.count === 0) {
-        return null;
-    }
-
-    const best = isRun
-        ? formatPaceFromSeconds(summary.bestPaceSecondsPerKm)
-        : summary.bestAverageSpeed > 0
-            ? formatSpeedKph(summary.bestAverageSpeed)
-            : null;
-
-    return (
-        <View style={styles.statRow}>
-            <ActivityStatTile
-                label="Total"
-                value={formatDistanceKm(summary.totalDistanceMeters)}
-                unit="km"
-            />
-            <ActivityStatTile
-                label="Time"
-                value={formatDurationCompact(summary.totalMovingSeconds)}
-            />
-            <ActivityStatTile
-                label={isRun ? "Best pace" : "Best speed"}
-                value={best ?? "—"}
-                {...(best ? { unit: isRun ? "/km" : "km/h" } : {})}
-            />
-        </View>
-    );
-}
 
 const styles = createThemedStyles((colors) => ({
     root: {
@@ -965,14 +791,6 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         alignItems: "center",
         justifyContent: "center",
-    },
-    activityIcon: {
-        width: 40,
-        height: 40,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: radii.pill,
-        backgroundColor: colors.accent,
     },
     headerTitle: {
         color: colors.text,
@@ -1028,12 +846,28 @@ const styles = createThemedStyles((colors) => ({
         borderRadius: radii.pill,
         backgroundColor: colors.card,
     },
-    // The map is now the screen. This wrapper only anchors the start action.
+    /**
+     * The bottom sheet: start button, totals and history, over the map.
+     *
+     * Capped rather than sized to its content, because the history grows
+     * without limit and a sheet that ends up covering the map defeats the point
+     * of putting the map behind it. What is left scrolls inside.
+     */
     sheet: {
-        backgroundColor: "transparent",
+        maxHeight: "62%",
+        borderTopLeftRadius: radii.large,
+        borderTopRightRadius: radii.large,
+        backgroundColor: colors.background,
+        borderTopWidth: 1,
+        borderColor: colors.border,
     },
     sheetHandle: {
-        display: "none",
+        alignSelf: "center",
+        width: 36,
+        height: 4,
+        marginTop: spacing.sm,
+        borderRadius: radii.pill,
+        backgroundColor: colors.border,
     },
     resumeBanner: {
         marginHorizontal: spacing.lg,
@@ -1054,7 +888,9 @@ const styles = createThemedStyles((colors) => ({
     },
     content: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.xl,
+        gap: spacing.lg,
     },
     modeSelectorWrap: {
         paddingHorizontal: spacing.lg,
@@ -1092,7 +928,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.onAccent,
     },
     gpsChip: {
-        display: "none",
         alignSelf: "flex-start",
         marginLeft: spacing.lg,
         marginBottom: spacing.sm,
@@ -1164,12 +999,7 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.button,
         fontSize: 13,
     },
-    statRow: {
-        display: "none",
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.sm,
-    },
+
     startButton: {
         flexDirection: "row",
         alignItems: "center",
@@ -1190,108 +1020,11 @@ const styles = createThemedStyles((colors) => ({
         letterSpacing: 1.6,
     },
     adGateNote: {
-        display: "none",
         marginTop: -spacing.sm,
         color: colors.textMuted,
         fontFamily: fonts.body,
         fontSize: 12,
         lineHeight: 17,
         textAlign: "center",
-    },
-    historyHeader: {
-        display: "none",
-        marginTop: spacing.sm,
-    },
-    sectionTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 17,
-    },
-    filterRow: {
-        display: "none",
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: spacing.sm,
-    },
-    filterChip: {
-        paddingHorizontal: spacing.lg,
-        minHeight: 38,
-        justifyContent: "center",
-        borderRadius: radii.pill,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    filterChipActive: {
-        borderColor: colors.accent,
-        backgroundColor: colors.accentSoft,
-    },
-    filterLabel: {
-        color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
-        fontSize: 13,
-    },
-    filterLabelActive: {
-        color: colors.accentSecondary,
-    },
-    historyList: {
-        display: "none",
-        gap: spacing.sm,
-    },
-    historySkeleton: {
-        height: 92,
-    },
-    statSkeleton: {
-        flex: 1,
-        height: 78,
-    },
-    loadMoreButton: {
-        display: "none",
-        alignSelf: "center",
-        paddingHorizontal: spacing.xxl,
-        minHeight: 44,
-        justifyContent: "center",
-        borderRadius: radii.pill,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    loadMoreText: {
-        color: colors.text,
-        fontFamily: fonts.button,
-        fontSize: 14,
-    },
-    emptyCard: {
-        display: "none",
-        alignItems: "center",
-        paddingVertical: spacing.xxxl,
-        paddingHorizontal: spacing.lg,
-        borderRadius: radii.large,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.card,
-    },
-    emptyIcon: {
-        width: 60,
-        height: 60,
-        borderRadius: radii.pill,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        marginBottom: spacing.md,
-    },
-    emptyTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 17,
-    },
-    emptyCopy: {
-        marginTop: spacing.xs,
-        color: colors.textMuted,
-        fontFamily: fonts.body,
-        fontSize: 13,
-        lineHeight: 19,
-        textAlign: "center",
-        maxWidth: 300,
     },
 }));

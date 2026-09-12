@@ -18,6 +18,7 @@ import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutCompleteScreen from "../screens/workout/WorkoutCompleteScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import ActivityScreen from "../screens/activity/ActivityScreen";
+import ActivityHistoryScreen from "../screens/activity/ActivityHistoryScreen";
 import ActivityTrackingScreen from "../screens/activity/ActivityTrackingScreen";
 import ActivityCompleteScreen from "../screens/activity/ActivityCompleteScreen";
 import ActivityDetailScreen from "../screens/activity/ActivityDetailScreen";
@@ -69,6 +70,7 @@ const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen
 const ThemeAwareWorkoutCompleteScreen = withThemeRefresh(WorkoutCompleteScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
 const ThemeAwareActivityScreen = withThemeRefresh(ActivityScreen);
+const ThemeAwareActivityHistoryScreen = withThemeRefresh(ActivityHistoryScreen);
 const ThemeAwareActivityTrackingScreen = withThemeRefresh(ActivityTrackingScreen);
 const ThemeAwareActivityCompleteScreen = withThemeRefresh(ActivityCompleteScreen);
 const ThemeAwareActivityDetailScreen = withThemeRefresh(ActivityDetailScreen);
@@ -175,6 +177,7 @@ export default function AppNavigator({
                     <Stack.Screen name="CreateRecipeScreen" component={ThemeAwareCreateRecipeScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="StepCounterScreen" component={ThemeAwareStepCounterScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="ActivityScreen" component={ThemeAwareActivityScreen} options={overlayStackScreenOptions} />
+                    <Stack.Screen name="ActivityHistoryScreen" component={ThemeAwareActivityHistoryScreen} options={overlayStackScreenOptions} />
                     {/* Live tracking has no gesture-back and no header: a swipe
                         must not be able to abandon a run in progress, so leaving
                         goes through the screen's own discard confirmation. */}

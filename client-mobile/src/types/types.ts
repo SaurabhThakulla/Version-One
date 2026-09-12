@@ -57,6 +57,7 @@ export type RootStackParamList = {
     ActivityDetailScreen: {
         activityId: string;
     };
+    ActivityHistoryScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
