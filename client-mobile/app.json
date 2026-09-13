@@ -42,9 +42,13 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
-      "versionCode": 4,
+      "versionCode": 5,
       "package": "com.aurax.fit",
       "googleServicesFile": "./google-services.json"
     },
@@ -103,7 +107,8 @@
         {
           "photosPermission": "Aurax Fit saves the share cards you export to your photos.",
           "savePhotosPermission": "Aurax Fit saves the share cards you export to your photos.",
-          "isAccessMediaLocationEnabled": false
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
         }
       ],
       "react-native-health-connect",
