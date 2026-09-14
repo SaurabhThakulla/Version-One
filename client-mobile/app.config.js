@@ -177,6 +177,10 @@ const withHealthConnectManifest = (config) =>
         removeUsesPermission(manifest, "android.permission.READ_EXTERNAL_STORAGE");
         removeUsesPermission(manifest, "android.permission.WRITE_EXTERNAL_STORAGE");
         removeUsesPermission(manifest, "android.permission.SYSTEM_ALERT_WINDOW");
+        removeUsesPermission(manifest, "android.permission.READ_MEDIA_IMAGES");
+        removeUsesPermission(manifest, "android.permission.READ_MEDIA_VIDEO");
+        removeUsesPermission(manifest, "android.permission.READ_MEDIA_AUDIO");
+        removeUsesPermission(manifest, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED");
         removeUsesPermission(manifest, "android.permission.health.READ_DISTANCE");
         removeUsesPermission(manifest, "android.health.permission.READ_DISTANCE");
         removeUsesPermission(manifest, "android.permission.health.READ_ACTIVE_CALORIES_BURNED");
@@ -365,7 +369,10 @@ module.exports = ({ config }) => {
                 ...options,
                 ios: {
                     ...(options.ios ?? {}),
-                    deploymentTarget: '15.1',
+                    // SDK 57's floor. React Native 0.86 will not configure a
+                    // project below this, so it is a hard requirement rather
+                    // than a preference.
+                    deploymentTarget: '16.4',
                 },
             },
         ];

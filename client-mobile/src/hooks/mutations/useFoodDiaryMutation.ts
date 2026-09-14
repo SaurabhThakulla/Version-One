@@ -225,6 +225,9 @@ export function useSetCalorieGoalMutation() {
                         proteinGoal: response.proteinGoal,
                         carbsGoal: response.carbsGoal,
                         fatGoal: response.fatGoal,
+                        ...(response.nutrientTargets
+                            ? { nutrientTargets: response.nutrientTargets }
+                            : {}),
                     };
                 }
             );

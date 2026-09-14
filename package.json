@@ -18,7 +18,7 @@
         "client-mobile"
     ],
     "devDependencies": {
-        "@types/react": "~19.1.0",
+        "@types/react": "~19.2.0",
         "concurrently": "^8.2.2"
     },
     "overrides": {

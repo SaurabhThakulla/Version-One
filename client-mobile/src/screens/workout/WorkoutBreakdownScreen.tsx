@@ -6,7 +6,6 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import {
     Animated,
     RefreshControl,
-    Share,
     Text,
     TouchableOpacity,
     View,
@@ -33,6 +32,19 @@ import type { CreateActionImage } from "../../components/ui/CreateActionCard";
 import type { RootStackParamList } from "../../types/types";
 import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
+import ShareSheet from "../../components/share/ShareSheet";
+import {
+    buildExerciseSharePayload,
+    buildWorkoutSharePayload,
+} from "../../components/share/sharePayloads";
+import type { SharePayload } from "../../components/share/shareTypes";
+import {
+    calculateStreakStatus,
+    findSessionPersonalRecords,
+    formatRecordLine,
+    getBestSetLine,
+    getWorkoutCompletedAt,
+} from "../../utils/workoutStats";
 
 type Timeframe = "Today" | "Weekly" | "Monthly" | "Yearly";
 
@@ -50,9 +62,6 @@ type PersonalRecord = {
 
 const TIMEFRAMES: Timeframe[] = ["Today", "Weekly", "Monthly", "Yearly"];
 const CACHE_PREFIX = "aura_completed_workouts";
-const WORKOUT_FREE_DAYS_PER_WEEK = 2;
-const DAYS_PER_WEEK = 7;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const formatCompact = (value: number) => {
@@ -69,24 +78,12 @@ const formatDuration = (minutes: number) => {
     return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
 };
 
-const getCompletedAt = (session: CompletedWorkoutSession) =>
-    new Date(session.finishedAt ?? session.startedAt);
+const getCompletedAt = getWorkoutCompletedAt;
 
 const getStartOfDay = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-const getDayNumber = (date: Date) =>
-    Math.floor(getStartOfDay(date).getTime() / MS_PER_DAY);
-
-const getStartOfWeek = (date: Date) => {
-    const d = getStartOfDay(date);
-    const day = d.getDay();
-    const diff = (day + 6) % 7; // make Monday the first day
-    d.setDate(d.getDate() - diff);
-    return d;
-};
-
-const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
+const buildBuckets =(sessions: CompletedWorkoutSession[], timeframe: Timeframe): Bucket[] => {
     const now = new Date();
 
     if (timeframe === "Today") {
@@ -152,61 +149,6 @@ const buildBuckets = (sessions: CompletedWorkoutSession[], timeframe: Timeframe)
             }),
         };
     });
-};
-
-const calculateStreakStatus = (sessions: CompletedWorkoutSession[]) => {
-    // Workout streaks are daily, but up to two rest days preserve each 7-day streak window.
-    const workoutDays = Array.from(
-        new Set(
-            sessions.map((session) => getDayNumber(getCompletedAt(session)))
-        )
-    )
-        .sort((left, right) => right - left);
-
-    const latestWorkoutDay = workoutDays[0];
-
-    if (latestWorkoutDay === undefined) {
-        return { streak: 0, restDaysRemaining: 0 };
-    }
-
-    const today = getDayNumber(new Date());
-    const restDaysUsedSinceLatestWorkout = Math.max(0, today - latestWorkoutDay);
-
-    if (restDaysUsedSinceLatestWorkout > WORKOUT_FREE_DAYS_PER_WEEK) {
-        return { streak: 0, restDaysRemaining: 0 };
-    }
-
-    const workoutDaySet = new Set(workoutDays);
-    const earliestWorkoutDay = workoutDays[workoutDays.length - 1] as number;
-    let streakDays = 0;
-    let daysInWindow = 0;
-    let freeDaysUsed = 0;
-
-    for (let day = latestWorkoutDay; day >= earliestWorkoutDay; day -= 1) {
-        if (!workoutDaySet.has(day)) {
-            freeDaysUsed += 1;
-
-            if (freeDaysUsed > WORKOUT_FREE_DAYS_PER_WEEK) {
-                break;
-            }
-        }
-
-        streakDays += 1;
-        daysInWindow += 1;
-
-        if (daysInWindow === DAYS_PER_WEEK) {
-            daysInWindow = 0;
-            freeDaysUsed = 0;
-        }
-    }
-
-    return {
-        streak: streakDays,
-        restDaysRemaining: Math.max(
-            0,
-            WORKOUT_FREE_DAYS_PER_WEEK - restDaysUsedSinceLatestWorkout
-        ),
-    };
 };
 
 function ProgressRing({ progress, count }: { progress: number; count: number }) {
@@ -488,6 +430,10 @@ export default function WorkoutBreakdownScreen() {
     const [usingCache, setUsingCache] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
+    const [isShareOpen, setIsShareOpen] = useState(false);
+    // The web-graph share is a second, differently-shaped payload, so the sheet
+    // is driven by whichever one was asked for rather than by a single flag.
+    const [webGraphPayload, setWebGraphPayload] = useState<SharePayload | null>(null);
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
     const loading = historyQuery.isLoading && sessions.length === 0;
     const refreshing = historyQuery.isRefetching;
@@ -620,19 +566,56 @@ export default function WorkoutBreakdownScreen() {
         };
     }, [sessions, timeframe]);
 
-    const handleShare = useCallback(async () => {
-        const latest = analytics.latest;
-        const snapshot = latest?.snapshot;
-        if (!latest || !snapshot) return;
+    /**
+     * The muscle-focus web for the timeframe on screen.
+     *
+     * Built from this screen own volume breakdown rather than the profile
+     * catalog-grouped one: the web should agree with the muscle list directly
+     * below it, and that list is what the user is looking at here. Axes are
+     * capped at the eight biggest by volume -- past that the labels collide and
+     * the long tail of one-set muscles drowns out the shape.
+     */
+    const webGraphSharePayload = useMemo(() => {
+        const top = analytics.muscles.slice(0, 8);
+        const totalVolume = top.reduce((sum, muscle) => sum + muscle.volume, 0);
 
-        await Share.share({
-            message: [
-                `Aurax Fit workout: ${snapshot.title}`,
-                `${formatDuration(latest.durationMinutes)} | ${latest.caloriesBurned} kcal`,
-                `${formatCompact(latest.totalVolume)} kg total volume`,
-            ].join("\n"),
+        if (top.length < 3 || totalVolume <= 0) {
+            return null;
+        }
+
+        return buildExerciseSharePayload({
+            sessions: analytics.visibleSessions,
+            periodLabel: timeframe,
+            streakDays: analytics.streak || null,
+            topMuscle: top[0]?.name ?? null,
+            defaultTemplateId: "web_graph",
+            radar: {
+                visualization: "workout-radar",
+                metrics: top.map((muscle) => ({
+                    label: muscle.name,
+                    value: (muscle.volume / totalVolume) * 100,
+                })),
+            },
         });
-    }, [analytics.latest]);
+    }, [analytics, timeframe]);
+
+    // Built for the most recent session in view. Sharing a summary of an
+    // arbitrary timeframe would need a card of its own; the breakdown's share
+    // is about the workout the hero card is already showing.
+    const sharePayload = useMemo(() => {
+        const latest = analytics.latest;
+        if (!latest) return null;
+
+        const records = findSessionPersonalRecords(latest, sessions);
+
+        return buildWorkoutSharePayload({
+            session: latest,
+            streakDays: analytics.streak > 0 ? analytics.streak : null,
+            recordLine: records[0]
+                ? formatRecordLine(records[0])
+                : getBestSetLine(latest),
+        });
+    }, [analytics.latest, analytics.streak, sessions]);
 
     const handleSaveToHistory = useCallback(async () => {
         await AsyncStorage.setItem(cacheKey, JSON.stringify(sessions));
@@ -768,7 +751,14 @@ export default function WorkoutBreakdownScreen() {
                                 </View>
                             )}
                             <View style={styles.actionRow}>
-                                <TouchableOpacity style={styles.primaryAction} onPress={() => void handleShare()}>
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Share this workout"
+                                    accessibilityHint="Opens share styles so you can choose a look and what to include."
+                                    disabled={!sharePayload}
+                                    style={[styles.primaryAction, !sharePayload && { opacity: 0.5 }]}
+                                    onPress={() => setIsShareOpen(true)}
+                                >
                                     <Ionicons name="share-social-outline" size={16} color={colors.onAccent} />
                                     <Text style={styles.primaryActionText}>Share Workout</Text>
                                 </TouchableOpacity>
@@ -911,6 +901,21 @@ export default function WorkoutBreakdownScreen() {
                     </>
                 )}
             </SmoothScrollView>
+
+            <ShareSheet
+                visible={isShareOpen}
+                onClose={() => setIsShareOpen(false)}
+                payload={sharePayload}
+                onShared={() => setSavedMessage("Shared from Aurax")}
+                onSaved={(medium) =>
+                    setSavedMessage(
+                        medium === "gif"
+                            ? "GIF saved to your photos"
+                            : "Image saved to your photos"
+                    )
+                }
+                onError={setSavedMessage}
+            />
         </SafeAreaView>
     );
 }

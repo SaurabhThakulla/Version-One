@@ -5,6 +5,8 @@ import { useActiveWorkoutDraftStore } from "../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../store/workoutStore";
 import { stopAuraReminderNotification } from "./notifications/auraReminderNotification";
 import { isSubscriptionAccessCacheKey } from "./subscriptionAccessCache";
+import { discardRecording } from "./activity/activityRecorder";
+import { clearShareCache } from "./share/shareService";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "https://api.aurax.fit";
 const PUSH_TOKEN_KEY = "aura_expo_push_token";
@@ -24,6 +26,7 @@ function isUserStorageKey(key: string, userId: string) {
         key === `@aura/active-workout-draft/v1:${userId}` ||
         key === `@aura/workout-splits/v1:${userId}` ||
         key === `@aura/workout-catalog/v1:${userId}` ||
+        key === `@aura/activity-history/v1:${userId}` ||
         key === `aura_completed_workouts_${userId}` ||
         key === `aura_ads_interstitial_impressions_${userId}` ||
         key === `aura_ads_workout_completion_count_${userId}` ||
@@ -65,6 +68,11 @@ export async function cleanupLocalSession(input: {
     const cleanupTasks: Promise<unknown>[] = [
         unregisterPushToken(input.accessToken),
         stopAuraReminderNotification(),
+        // Signing out must also take down any location task still running, or
+        // the OS would keep waking the app to record a route for an account
+        // that is no longer signed in.
+        discardRecording(),
+        clearShareCache(),
     ];
 
     if (input.userId) {

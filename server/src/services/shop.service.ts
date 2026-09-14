@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import {
@@ -24,7 +24,6 @@ import {
 } from "./paddle-catalog.service.js";
 import { resolveMembershipPriceId } from "./paddle-pricing.utils.js";
 import {
-    cancelPaddleSubscription,
     createPaddleMembershipCheckout,
     getPublicCoinPacks,
     type PaddleMembershipPayment,
@@ -1005,82 +1004,11 @@ export const createMembershipOrder = async (
 };
 
 /**
- * The user's current auto-renewing Paddle subscription, if they have one.
- *
- * Reads the access period that runs longest into the future, because that is the
- * one still being renewed -- an older stacked period may carry a subscription id
- * that Paddle has already closed.
- */
-export const getActivePaddleSubscription = async (userId: string) => {
-    const now = new Date();
-
-    const [row] = await db
-        .select({
-            paddleSubscriptionId: userSubscriptions.paddleSubscriptionId,
-            planId: userSubscriptions.planId,
-            endsAt: userSubscriptions.endsAt,
-            autoRenew: userSubscriptions.autoRenew,
-        })
-        .from(userSubscriptions)
-        .where(
-            and(
-                eq(userSubscriptions.userId, userId),
-                eq(userSubscriptions.status, "active"),
-                gt(userSubscriptions.endsAt, now),
-                isNotNull(userSubscriptions.paddleSubscriptionId)
-            )
-        )
-        .orderBy(desc(userSubscriptions.endsAt))
-        .limit(1);
-
-    return row ?? null;
-};
-
-/**
- * Turns off auto-renewal for the caller's subscription.
- *
- * Access is deliberately untouched: the current period was paid for and runs to
- * its end. Paddle is the source of truth for billing, so it is cancelled there
- * first -- flipping the local flag without that would show "cancelled" in the app
- * while the customer kept getting charged.
- */
-export const cancelOwnPaddleSubscription = async (userId: string) => {
-    const subscription = await getActivePaddleSubscription(userId);
-
-    if (!subscription?.paddleSubscriptionId) {
-        throw new ShopServiceError(
-            "You do not have an auto-renewing subscription to cancel.",
-            404
-        );
-    }
-
-    if (!subscription.autoRenew) {
-        return {
-            alreadyCancelled: true,
-            accessEndsAt: subscription.endsAt,
-        };
-    }
-
-    await cancelPaddleSubscription(subscription.paddleSubscriptionId);
-
-    await db
-        .update(userSubscriptions)
-        .set({ autoRenew: false, updatedAt: new Date() })
-        .where(
-            eq(
-                userSubscriptions.paddleSubscriptionId,
-                subscription.paddleSubscriptionId
-            )
-        );
-
-    return {
-        alreadyCancelled: false,
-        accessEndsAt: subscription.endsAt,
-    };
-};
-
-/**
  * Records that a Paddle subscription stopped (or resumed) renewing.
+ *
+ * Passes are sold as one-time purchases now, so no new subscription can be
+ * created. This is kept for the ones sold before that change: their webhooks
+ * still arrive, and dropping the handler would leave those events unrecorded.
  *
  * Access is deliberately NOT revoked. Periods already paid for were credited as
  * fixed spans, so cancelling mid-period leaves the buyer with exactly what they
@@ -1155,9 +1083,36 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
                 .set({
                     amountMinor: input.amountMinor,
                     currency: input.currency,
+                    paddleSubscriptionId:
+                        order.paddleSubscriptionId ??
+                        input.paddleSubscriptionId ??
+                        null,
                     updatedAt: new Date(),
                 })
                 .where(eq(membershipOrders.id, order.id));
+
+            // The order was already credited by the other path -- usually the
+            // app's post-checkout sync, which reaches Paddle before the webhook
+            // does. If that path did not know the subscription id, the access
+            // period it wrote says nothing renews, and the buyer is left with no
+            // cancel button for a subscription that keeps billing. A webhook
+            // arriving later carries the id, so adopt it rather than discarding
+            // the whole event as a duplicate.
+            if (input.paddleSubscriptionId) {
+                await tx
+                    .update(userSubscriptions)
+                    .set({
+                        paddleSubscriptionId: input.paddleSubscriptionId,
+                        autoRenew: true,
+                        updatedAt: new Date(),
+                    })
+                    .where(
+                        and(
+                            eq(userSubscriptions.orderId, order.id),
+                            isNull(userSubscriptions.paddleSubscriptionId)
+                        )
+                    );
+            }
             return;
         }
 

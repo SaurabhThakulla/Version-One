@@ -53,17 +53,17 @@ const ANDROID_CTA_LABEL = "Continue to payment";
 
 const statusCopy: Record<string, string> = {
     billing_issue:
-        "Your store could not renew the subscription. Update the payment method, then retry.",
+        "Your store could not take the payment. Update the payment method, then retry.",
     grace_period:
         "Your payment needs attention, but access remains available through the grace period.",
     account_hold:
-        "Your subscription is on hold until the store resolves the payment issue.",
+        "Your pass is on hold until the store resolves the payment issue.",
     expired: "Your previous access has expired. Choose a plan to continue.",
     refunded: "This purchase was refunded, so access has ended.",
     revoked:
         "The store revoked this purchase. Choose a plan or contact support.",
     cancelled:
-        "Your previous subscription reached its expiry date. Choose a plan to continue.",
+        "Your previous pass reached its expiry date. Choose a plan to continue.",
 };
 
 // Starter is never purchased here -- it's the free tier every account gets
@@ -96,10 +96,14 @@ export default function SubscriptionPaywallScreen() {
         isInitializing: isRevenueCatInitializing,
         isPurchasing,
         isRestoring,
+        isPremium,
         isPresentingCustomerCenter,
         error: revenueCatError,
     } = useRevenueCat();
     const paddle = usePaddleMembershipCheckout();
+
+    const isUserPremium =
+        (Boolean(access?.authorized) && access?.tier === "premium") || isPremium;
 
     const tier: RevenueCatTier = "premium";
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
@@ -144,6 +148,7 @@ export default function SubscriptionPaywallScreen() {
             scrollToBottom(250);
         }
     }, [isCodeVisible]);
+
 
     const isInitializing = isAndroid
         ? paddle.isLoadingPlans
@@ -365,7 +370,7 @@ export default function SubscriptionPaywallScreen() {
                     return;
                 }
                 setMessage(
-                    `${nextAccess.tier === "premium" ? "Premium" : "Starter Pack"} access granted.`
+                    `${nextAccess.tier === "premium" ? "Gold Pass" : "Starter Pack"} access granted.`
                 );
             } else {
                 setMessage("The code did not grant active access.");
@@ -494,9 +499,14 @@ export default function SubscriptionPaywallScreen() {
                     showsVerticalScrollIndicator={false}
                 >
                 <Image source={logo} style={styles.logo} />
-                <Text style={styles.title}>Train for real this time.</Text>
+                <Text style={styles.title}>
+                    {isUserPremium ? "Extend your Gold Pass" : "Train for real this time."}
+                </Text>
                 <Text style={styles.subtitle}>
-                    {lifecycleMessage ?? "Unlock the full Aurax Fit experience."}
+                    {lifecycleMessage ??
+                        (isUserPremium
+                            ? "Add more time to your Aurax Fit Gold Pass. Paid once -- it never renews on its own."
+                            : "Unlock the full Aurax Fit experience.")}
                 </Text>
 
                 {TIER_COPY[tier].badge ? (
@@ -507,7 +517,11 @@ export default function SubscriptionPaywallScreen() {
                     </View>
                 ) : null}
                 <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
-                <Text style={styles.tierTagline}>{TIER_COPY[tier].tagline}</Text>
+                <Text style={styles.tierTagline}>
+                    {isUserPremium
+                        ? "Add more time to your Gold Pass benefits"
+                        : TIER_COPY[tier].tagline}
+                </Text>
 
                 <View style={styles.highlightList}>
                     {TIER_HIGHLIGHTS[tier].map((item) => (
@@ -560,26 +574,42 @@ export default function SubscriptionPaywallScreen() {
                         <ActivityIndicator color={colors.onAccent} />
                     ) : (
                         <Text style={styles.primaryText}>
-                            {isAndroid ? ANDROID_CTA_LABEL : TRIAL_CTA_LABEL}
+                            {isUserPremium
+                                ? "Extend your Gold Pass"
+                                : isAndroid
+                                  ? ANDROID_CTA_LABEL
+                                  : TRIAL_CTA_LABEL}
                         </Text>
                     )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Continue for free on the Starter Pack"
-                    disabled={isBusy || isContinuingFree}
-                    style={styles.linkButton}
-                    onPress={() => void continueFree()}
-                >
-                    {isContinuingFree ? (
-                        <ActivityIndicator color={colors.textSecondary} />
-                    ) : (
-                        <Text style={styles.footerLink}>
-                            Continue for free with Starter
-                        </Text>
-                    )}
-                </TouchableOpacity>
+                {!isUserPremium ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Continue for free on the Starter Pack"
+                        disabled={isBusy || isContinuingFree}
+                        style={styles.linkButton}
+                        onPress={() => void continueFree()}
+                    >
+                        {isContinuingFree ? (
+                            <ActivityIndicator color={colors.textSecondary} />
+                        ) : (
+                            <Text style={styles.footerLink}>
+                                Continue for free with Starter
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                ) : navigation.canGoBack() ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Close"
+                        disabled={isBusy}
+                        style={styles.linkButton}
+                        onPress={() => navigation.goBack()}
+                    >
+                        <Text style={styles.footerLink}>Close</Text>
+                    </TouchableOpacity>
+                ) : null}
 
                 {!isAndroid ? (
                     <TouchableOpacity

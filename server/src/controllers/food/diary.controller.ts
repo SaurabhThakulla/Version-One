@@ -33,7 +33,12 @@ import {
 import { servingUnits } from "./search-add.types.js";
 import { convertMassToGrams } from "./serving-options.js";
 import { getRequestDateKey } from "../../utils/task-security.js";
-import { GLOBAL_DAILY_NUTRIENT_TARGETS } from "../../constants/nutrition-targets.js";
+import {
+    GLOBAL_DAILY_NUTRIENT_TARGETS,
+    NUTRIENT_TARGET_KEYS,
+    resolveNutrientTargets,
+    type GlobalDailyNutrientTargetKey,
+} from "../../constants/nutrition-targets.js";
 
 export const diaryRouter = express.Router();
 
@@ -122,6 +127,13 @@ const legacyDiarySchema = z.object({
     saturatedFatGrams: z.number().min(0).optional(),
     transFatGrams: z.number().min(0).optional(),
     cholesterolMg: z.number().min(0).optional(),
+    potassiumMg: z.number().min(0).optional(),
+    calciumMg: z.number().min(0).optional(),
+    ironMg: z.number().min(0).optional(),
+    vitaminAMcg: z.number().min(0).optional(),
+    vitaminCMg: z.number().min(0).optional(),
+    vitaminDMcg: z.number().min(0).optional(),
+    vitaminB12Mcg: z.number().min(0).optional(),
     // The actual serving this entry represents. When omitted, the entry falls
     // back to the historical "100 g" default. The calories/macros above are
     // taken as the totals for this serving and are not rescaled.
@@ -244,9 +256,34 @@ const getLatestNutritionGoal = async (userId: string, date: string) => {
     return goal ?? null;
 };
 
+// Writes the extended nutrient targets onto a goal row. An omitted nutrient
+// carries forward whatever the user already had - the same way protein, carbs
+// and fat inherit - and an explicit null drops back to the app-wide default.
+const buildNutrientTargetColumns = (
+    overrides: Partial<Record<GlobalDailyNutrientTargetKey, number | null | undefined>> | undefined,
+    inheritedGoal: typeof userNutritionGoals.$inferSelect | null
+) => {
+    const columns: Partial<Record<GlobalDailyNutrientTargetKey, string | null>> = {};
+
+    NUTRIENT_TARGET_KEYS.forEach((key) => {
+        const override = overrides?.[key];
+
+        if (override !== undefined) {
+            columns[key] = override === null ? null : override.toString();
+            return;
+        }
+
+        const inherited = inheritedGoal?.[key];
+        columns[key] = inherited === null || inherited === undefined ? null : String(inherited);
+    });
+
+    return columns;
+};
+
 export const getNutritionSummaryPayload = async (userId: string, date = getTodayKey()) => {
     const meals = await getDiaryMeals(userId, date);
     const goal = await getLatestNutritionGoal(userId, date);
+    const nutrientTargets = resolveNutrientTargets(goal);
 
     return {
         success: true,
@@ -260,9 +297,13 @@ export const getNutritionSummaryPayload = async (userId: string, date = getToday
         proteinGoal: toNumber(goal?.protein),
         carbsGoal: toNumber(goal?.carbs),
         fatGoal: toNumber(goal?.fat),
-        saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
-        transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
-        cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+        saturatedFatGoal: nutrientTargets.saturatedFat,
+        transFatGoal: nutrientTargets.transFat,
+        cholesterolGoal: nutrientTargets.cholesterol,
+        // The targets in force for this user, and the defaults they fall back
+        // to - the goal sheet needs both to show a value as a placeholder
+        // rather than an edit.
+        nutrientTargets,
         globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
     };
 };
@@ -306,6 +347,13 @@ const parseDiaryPayload = (body: unknown) => {
             micro: {
                 ...(legacy.sodiumMg === undefined ? {} : { sodium: legacy.sodiumMg }),
                 ...(legacy.cholesterolMg === undefined ? {} : { cholesterol: legacy.cholesterolMg }),
+                ...(legacy.potassiumMg === undefined ? {} : { potassium: legacy.potassiumMg }),
+                ...(legacy.calciumMg === undefined ? {} : { calcium: legacy.calciumMg }),
+                ...(legacy.ironMg === undefined ? {} : { iron: legacy.ironMg }),
+                ...(legacy.vitaminAMcg === undefined ? {} : { vitaminA: legacy.vitaminAMcg }),
+                ...(legacy.vitaminCMg === undefined ? {} : { vitaminC: legacy.vitaminCMg }),
+                ...(legacy.vitaminDMcg === undefined ? {} : { vitaminD: legacy.vitaminDMcg }),
+                ...(legacy.vitaminB12Mcg === undefined ? {} : { vitaminB12: legacy.vitaminB12Mcg }),
             },
         },
     };
@@ -623,6 +671,7 @@ diaryRouter.get("/nutrition-goal", async (req: Request, res: Response) => {
             message: "Fetched nutrition goal",
             date,
             goal,
+            nutrientTargets: resolveNutrientTargets(goal),
             globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {
@@ -657,11 +706,7 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
             carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
             fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
-            fiber: null,
-            sugar: null,
-            saturatedFat: null,
-            transFat: null,
-            cholesterol: null,
+            ...buildNutrientTargetColumns(parsed.nutrientTargets, inheritedGoal),
             effectiveDate: parsed.effectiveDate,
             updatedAt: new Date(),
         };
@@ -677,6 +722,8 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
                 .values({ userId, ...values })
                 .returning();
 
+        const nutrientTargets = resolveNutrientTargets(goal);
+
         return res.status(200).json({
             success: true,
             message: "Nutrition goal saved",
@@ -685,9 +732,10 @@ diaryRouter.put("/nutrition-goal", async (req: Request, res: Response) => {
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
-            saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
-            transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
-            cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+            saturatedFatGoal: nutrientTargets.saturatedFat,
+            transFatGoal: nutrientTargets.transFat,
+            cholesterolGoal: nutrientTargets.cholesterol,
+            nutrientTargets,
             globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {
@@ -728,6 +776,11 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
                 .set({
                     calories,
                     ...macroUpdates,
+                    // This endpoint patches: nutrient targets are only touched
+                    // when the caller actually sent some.
+                    ...(parsed.nutrientTargets
+                        ? buildNutrientTargetColumns(parsed.nutrientTargets, existingGoal)
+                        : {}),
                     updatedAt: new Date(),
                 })
                 .where(eq(userNutritionGoals.id, existingGoal.id))
@@ -740,14 +793,11 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
                     protein: (parsed.protein ?? toNumber(inheritedGoal?.protein)).toString(),
                     carbs: (parsed.carbs ?? toNumber(inheritedGoal?.carbs)).toString(),
                     fat: (parsed.fat ?? toNumber(inheritedGoal?.fat)).toString(),
-                    fiber: null,
-                    sugar: null,
-                    saturatedFat: null,
-                    transFat: null,
-                    cholesterol: null,
+                    ...buildNutrientTargetColumns(parsed.nutrientTargets, inheritedGoal),
                     effectiveDate: parsed.effectiveDate,
                 })
                 .returning();
+        const nutrientTargets = resolveNutrientTargets(goal);
 
         return res.status(200).json({
             success: true,
@@ -756,9 +806,10 @@ diaryRouter.put("/nutrition-goal/calories", async (req: Request, res: Response) 
             proteinGoal: toNumber(goal?.protein),
             carbsGoal: toNumber(goal?.carbs),
             fatGoal: toNumber(goal?.fat),
-            saturatedFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat,
-            transFatGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat,
-            cholesterolGoal: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol,
+            saturatedFatGoal: nutrientTargets.saturatedFat,
+            transFatGoal: nutrientTargets.transFat,
+            cholesterolGoal: nutrientTargets.cholesterol,
+            nutrientTargets,
             globalNutrientTargets: GLOBAL_DAILY_NUTRIENT_TARGETS,
         });
     } catch (error) {

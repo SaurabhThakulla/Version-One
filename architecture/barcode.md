@@ -55,6 +55,14 @@ must be numeric and use one of the accepted lengths before lookup.
 9. If no food is found, the response includes `shouldCreateCustomFood: true`,
    and mobile can route to custom food creation with the scanned barcode filled.
 
+## Daily Limit
+
+Barcode lookups are capped per UTC day (`BARCODE_DAILY_LIMIT`,
+`BARCODE_FREEMIUM_DAILY_LIMIT`), well above ordinary logging. The lookup is
+reserved before it runs and released if no product resolves, so an invalid
+barcode or an Open Food Facts outage costs the user nothing. Running out offers
+one more lookup for 5 coins; see `usage-credits.md`.
+
 ## Error Rules
 
 - `400`: invalid barcode format.

@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { eq, inArray } from "drizzle-orm";
+import { count, eq, inArray, max } from "drizzle-orm";
 import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -25,17 +25,93 @@ type ExerciseParams = {
     exerciseId: string;
 };
 
+/**
+ * A cheap fingerprint of the catalog.
+ *
+ * The mobile app keeps its own copy of the catalog and needs to know whether
+ * that copy is current without downloading two hundred exercises to find out.
+ * Built from the newest `updated_at` and the row count: an edit moves the
+ * timestamp, and a deletion -- which leaves no timestamp behind at all -- moves
+ * the count. Either one changes the fingerprint.
+ */
+const buildCatalogVersion = (latestUpdatedAt: Date | null, total: number) =>
+    `${latestUpdatedAt ? latestUpdatedAt.getTime() : 0}-${total}`;
+
+const readCatalogState = async () => {
+    const [row] = await db
+        .select({
+            latestUpdatedAt: max(exerciseCatalog.updatedAt),
+            total: count(exerciseCatalog.id),
+        })
+        .from(exerciseCatalog);
+
+    const latestUpdatedAt = row?.latestUpdatedAt ?? null;
+    const total = Number(row?.total ?? 0);
+
+    return {
+        latestUpdatedAt,
+        total,
+        version: buildCatalogVersion(latestUpdatedAt, total),
+    };
+};
+
+/**
+ * Whether the device's catalog is current, and how big the real one is.
+ *
+ * Deliberately tiny: this is polled on app start and on reconnect, and the
+ * whole point is that the common answer -- nothing changed -- costs one row.
+ */
+workoutCatalogRouter.get("/exercises/catalog/version", async (req: Request, res: Response) => {
+    try {
+        const userId = getUserId(req, res);
+        if (!userId) return;
+
+        const state = await readCatalogState();
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched catalog version",
+            version: state.version,
+            itemCount: state.total,
+            updatedAt: state.latestUpdatedAt?.toISOString() ?? null,
+        });
+    } catch (error) {
+        console.error("Failed to fetch catalog version:", error);
+        return res.status(500).json({ success: false, message: "Failed to fetch catalog version" });
+    }
+});
+
 workoutCatalogRouter.get("/exercises/catalog", async (req: Request, res: Response) => {
     try {
         const userId = getUserId(req, res);
         if (!userId) return;
 
-        const exercises = await getCatalogExercisesWithTargets();
+        const sinceParam = typeof req.query.since === "string" ? req.query.since : null;
+        const since = sinceParam ? new Date(sinceParam) : null;
+        const isIncremental = Boolean(since && !Number.isNaN(since.getTime()));
+
+        const state = await readCatalogState();
+        const exercises = await getCatalogExercisesWithTargets(
+            undefined,
+            isIncremental ? since! : undefined
+        );
 
         return res.status(200).json({
             success: true,
-            message: "Fetched catalog exercises",
+            message: isIncremental
+                ? "Fetched catalog exercises changed since"
+                : "Fetched catalog exercises",
             exercises,
+            // Returned on both paths so the client can record what it now has
+            // without a second request. An incremental caller compares
+            // `itemCount` against its own row count: fewer rows locally than
+            // the server reports means something was deleted, which a
+            // changed-since query can never reveal on its own, and the client
+            // answers that by refetching in full.
+            version: state.version,
+            itemCount: state.total,
+            incremental: isIncremental,
+            syncedThrough: state.latestUpdatedAt?.toISOString() ?? null,
         });
     } catch (error) {
         console.error("Failed to fetch catalog exercises:", error);
@@ -255,6 +331,15 @@ workoutCatalogRouter.post("/exercises/catalog/:exerciseId/muscle-targets", requi
                     percentage: target.percentage,
                 }))
             );
+
+            // Targets live in their own table, but the mobile app tracks catalog
+            // freshness by the exercise's own `updated_at`. Without this touch a
+            // retargeted exercise looks unchanged to an incremental sync, and
+            // devices keep serving the old muscle breakdown indefinitely.
+            await tx
+                .update(exerciseCatalog)
+                .set({ updatedAt: new Date() })
+                .where(eq(exerciseCatalog.id, exerciseId));
         });
 
         const [exerciseWithTargets] = await getCatalogExercisesWithTargets(exerciseId);

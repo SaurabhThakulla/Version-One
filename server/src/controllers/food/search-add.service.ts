@@ -11,6 +11,11 @@ import { mapOpenFoodFactsProduct } from "./search-add.mapper.js";
 import { logWarning } from "../../utils/logger.js";
 import { syncUserDailyStreakInTransaction } from "../../services/user-streak.service.js";
 import {
+    releaseBarcodeLookup,
+    reserveBarcodeLookup,
+    settleBarcodeLookup,
+} from "../../services/usage-credits.service.js";
+import {
     convertMassToGrams,
     isMassUnit,
     normalizeServingOptions,
@@ -667,18 +672,39 @@ export const searchFoodOptions = async (userId: string, query: string) => {
 };
 
 export const lookupFoodByBarcode = async (userId: string, barcode: string) => {
-    const existingFood = await findAccessibleFoodByBarcode(userId, barcode);
+    // Takes the lookup off today's allowance first; a barcode that resolves to
+    // nothing is handed straight back below, so only a scan that actually found
+    // a product costs the user anything.
+    const { reservationId } = await reserveBarcodeLookup(userId, barcode);
+
+    const existingFood = await findAccessibleFoodByBarcode(userId, barcode).catch(
+        async (error) => {
+            await releaseBarcodeLookup(reservationId);
+            throw error;
+        }
+    );
+
     if (existingFood) {
+        await settleBarcodeLookup(reservationId, "local");
         return {
             source: "food_storage" as const,
             food: existingFood,
         };
     }
 
-    const openFood = await getOpenFoodFactsByBarcode(barcode);
+    const openFood = await getOpenFoodFactsByBarcode(barcode).catch(
+        async (error) => {
+            await releaseBarcodeLookup(reservationId);
+            throw error;
+        }
+    );
+
     if (!openFood) {
+        await releaseBarcodeLookup(reservationId);
         throw new FoodNotFoundError("Product not found. Please create custom food.");
     }
+
+    await settleBarcodeLookup(reservationId, "open_food_facts");
 
     return {
         source: "open_food_facts" as const,

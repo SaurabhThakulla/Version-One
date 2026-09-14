@@ -8,7 +8,7 @@ import {
 } from "../db/workout.schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, notExists, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
@@ -36,10 +36,14 @@ import {
     getCatalogExercisesWithTargets,
     getWorkoutSplitDetails,
     toNumber as toWorkoutNumber,
+    type SnapshotExercise,
+    type WorkoutSnapshot,
 } from "./workout/workout.service.js";
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
     GLOBAL_MACRO_TARGET_SHARES,
+    resolveNutrientTargets,
+    type GlobalDailyNutrientTargetKey,
 } from "../constants/nutrition-targets.js";
 
 export const ProfileRouter = express.Router();
@@ -161,26 +165,27 @@ const CHILD_PARENT_BY_LABEL: Record<string, string> = {
     Obliques: "Core",
 };
 
+// Targets come from the user's own goal row when they have set one, so the diet
+// breakdown scores against the same numbers the Meal Log shows.
 const EXPANDED_DIET_NUTRIENTS: Array<{
     label: string;
     group: NutrientGroup;
-    key: string;
-    target: number;
+    key: GlobalDailyNutrientTargetKey;
     scoring: "minimum" | "maximum";
 }> = [
-    { label: "Fiber", group: "macro", key: "fiber", target: GLOBAL_DAILY_NUTRIENT_TARGETS.fiber, scoring: "minimum" },
-    { label: "Sugar", group: "macro", key: "sugar", target: GLOBAL_DAILY_NUTRIENT_TARGETS.sugar, scoring: "maximum" },
-    { label: "Sat Fat", group: "macro", key: "saturatedFat", target: GLOBAL_DAILY_NUTRIENT_TARGETS.saturatedFat, scoring: "maximum" },
-    { label: "Trans Fat", group: "macro", key: "transFat", target: GLOBAL_DAILY_NUTRIENT_TARGETS.transFat, scoring: "maximum" },
-    { label: "Cholesterol", group: "micro", key: "cholesterol", target: GLOBAL_DAILY_NUTRIENT_TARGETS.cholesterol, scoring: "maximum" },
-    { label: "Sodium", group: "micro", key: "sodium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.sodium, scoring: "maximum" },
-    { label: "Potassium", group: "micro", key: "potassium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.potassium, scoring: "minimum" },
-    { label: "Calcium", group: "micro", key: "calcium", target: GLOBAL_DAILY_NUTRIENT_TARGETS.calcium, scoring: "minimum" },
-    { label: "Iron", group: "micro", key: "iron", target: GLOBAL_DAILY_NUTRIENT_TARGETS.iron, scoring: "minimum" },
-    { label: "Vitamin A", group: "micro", key: "vitaminA", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminA, scoring: "minimum" },
-    { label: "Vitamin C", group: "micro", key: "vitaminC", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminC, scoring: "minimum" },
-    { label: "Vitamin D", group: "micro", key: "vitaminD", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminD, scoring: "minimum" },
-    { label: "B12", group: "micro", key: "vitaminB12", target: GLOBAL_DAILY_NUTRIENT_TARGETS.vitaminB12, scoring: "minimum" },
+    { label: "Fiber", group: "macro", key: "fiber", scoring: "minimum" },
+    { label: "Sugar", group: "macro", key: "sugar", scoring: "maximum" },
+    { label: "Sat Fat", group: "macro", key: "saturatedFat", scoring: "maximum" },
+    { label: "Trans Fat", group: "macro", key: "transFat", scoring: "maximum" },
+    { label: "Cholesterol", group: "micro", key: "cholesterol", scoring: "maximum" },
+    { label: "Sodium", group: "micro", key: "sodium", scoring: "maximum" },
+    { label: "Potassium", group: "micro", key: "potassium", scoring: "minimum" },
+    { label: "Calcium", group: "micro", key: "calcium", scoring: "minimum" },
+    { label: "Iron", group: "micro", key: "iron", scoring: "minimum" },
+    { label: "Vitamin A", group: "micro", key: "vitaminA", scoring: "minimum" },
+    { label: "Vitamin C", group: "micro", key: "vitaminC", scoring: "minimum" },
+    { label: "Vitamin D", group: "micro", key: "vitaminD", scoring: "minimum" },
+    { label: "B12", group: "micro", key: "vitaminB12", scoring: "minimum" },
 ];
 
 const RANGED_DETAIL_TIMEFRAME_DAY_COUNTS: Record<Exclude<DetailTimeframeKey, "lifetime">, number> = {
@@ -210,6 +215,38 @@ const subtractDaysFromDateKey = (dateKey: string, days: number) => {
     const date = parseDateKey(dateKey);
     date.setUTCDate(date.getUTCDate() - days);
     return formatDateKey(date);
+};
+
+/**
+ * Muscle name to one of the six groups, read from the muscle table itself.
+ *
+ * `CHILD_PARENT_BY_LABEL` only knows the muscles that existed when it was
+ * written, and the label path has nothing but a name to go on -- a snapshot
+ * records the exercise's own target muscle, not the muscle row behind it. Every
+ * muscle added since (Hip Flexors, Adductors, Abductors) therefore reached no
+ * group at all: the work still counted toward the total and then appeared on
+ * none of the six spokes, so a session made of those exercises was missing from
+ * the web while the history went on listing it in full.
+ */
+const getParentLabelByMuscleName = async () => {
+    const rows = await db
+        .select({
+            name: muscleGroups.name,
+            slug: muscleGroups.slug,
+            parentSlug: muscleGroups.parentSlug,
+        })
+        .from(muscleGroups);
+
+    return new Map(
+        rows.flatMap(({ name, slug, parentSlug }) => {
+            const label = parentSlug
+                ? PARENT_MUSCLE_LABEL_BY_SLUG[parentSlug]
+                : PARENT_MUSCLE_LABEL_BY_SLUG[slug];
+            const muscleName = name?.trim();
+
+            return label && muscleName ? [[muscleName, label] as const] : [];
+        })
+    );
 };
 
 const addMetricValue = (
@@ -306,6 +343,7 @@ const buildDietDetailMetricsFromMeals = (
     const macroCalories = proteinCalories + carbsCalories + fatCalories;
     const calorieBase = Math.max(macroCalories, caloriesConsumed, 1);
     const macroTargetShares = getMacroTargetShares(goal);
+    const nutrientTargets = resolveNutrientTargets(goal);
 
     const expandedMetrics = EXPANDED_DIET_NUTRIENTS.map((nutrient) => ({
         label: nutrient.label,
@@ -319,7 +357,7 @@ const buildDietDetailMetricsFromMeals = (
                     ),
                 0
             ),
-            nutrient.target * Math.max(1, targetDayCount)
+            nutrientTargets[nutrient.key] * Math.max(1, targetDayCount)
         ),
         scoring: nutrient.scoring,
         target: 100,
@@ -410,9 +448,10 @@ const getPlannedExerciseWeight = (
 };
 
 const buildPublicExerciseDetailMetrics = async (userId: string) => {
-    const [splits, catalogExercises] = await Promise.all([
+    const [splits, catalogExercises, parentLabelByMuscleName] = await Promise.all([
         getWorkoutSplitDetails(userId),
         getCatalogExercisesWithTargets(),
+        getParentLabelByMuscleName(),
     ]);
     const parentCounts = new Map<string, number>();
     const childCounts = new Map<string, number>();
@@ -452,7 +491,12 @@ const buildPublicExerciseDetailMetrics = async (userId: string) => {
                 addMetricValue(parentCounts, targetLabel, exerciseWeight);
             } else {
                 addMetricValue(childCounts, targetLabel, exerciseWeight);
-                addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[targetLabel], exerciseWeight);
+                addMetricValue(
+                    parentCounts,
+                    CHILD_PARENT_BY_LABEL[targetLabel]
+                        ?? parentLabelByMuscleName.get(targetLabel),
+                    exerciseWeight
+                );
             }
             totalWeight += exerciseWeight;
         });
@@ -493,38 +537,54 @@ const getWorkoutImpactWeight = (impact: {
     return toWorkoutNumber(impact.sets);
 };
 
-const buildExerciseDetailMetricsFromImpacts = (
-    impacts: Array<{
-        muscleName: string;
-        muscleSlug: string;
-        parentSlug: string | null;
-        sets: string | number;
-        reps: string | number;
-        volume: string | number;
-    }>
+/** One muscle's share of one exercise's work, however that work was sourced. */
+type MuscleWeightRow = {
+    muscleName: string;
+    /** Absent when the row carries a plain display label rather than a
+     *  catalogued muscle group — a planned exercise's own target muscle. */
+    muscleSlug: string | null;
+    parentSlug: string | null;
+    weight: number;
+};
+
+const buildExerciseDetailMetricsFromMuscleWeights = (
+    rows: MuscleWeightRow[],
+    parentLabelByMuscleName: Map<string, string>
 ): ProfileDetailMetrics => {
     const parentCounts = new Map<string, number>();
     const childCounts = new Map<string, number>();
     let totalWeight = 0;
 
-    impacts.forEach((impact) => {
-        const weight = getWorkoutImpactWeight(impact);
+    rows.forEach((row) => {
+        const weight = row.weight;
         if (weight <= 0) {
             return;
         }
 
-        const parentLabel = impact.parentSlug
-            ? PARENT_MUSCLE_LABEL_BY_SLUG[impact.parentSlug]
-            : PARENT_MUSCLE_LABEL_BY_SLUG[impact.muscleSlug];
+        const parentLabel = row.parentSlug
+            ? PARENT_MUSCLE_LABEL_BY_SLUG[row.parentSlug]
+            : row.muscleSlug
+                ? PARENT_MUSCLE_LABEL_BY_SLUG[row.muscleSlug]
+                : undefined;
 
         if (parentLabel) {
             addMetricValue(parentCounts, parentLabel, weight);
-            if (impact.parentSlug) {
-                addMetricValue(childCounts, impact.muscleName, weight);
+            if (row.parentSlug) {
+                addMetricValue(childCounts, row.muscleName, weight);
             }
+        } else if (PARENT_MUSCLE_LABELS.includes(row.muscleName)) {
+            // A label with no slug behind it names a whole group as often as a
+            // single head, and "Back" filed as a sub-muscle reaches neither the
+            // web's Back spoke nor any of its children.
+            addMetricValue(parentCounts, row.muscleName, weight);
         } else {
-            addMetricValue(childCounts, impact.muscleName, weight);
-            addMetricValue(parentCounts, CHILD_PARENT_BY_LABEL[impact.muscleName], weight);
+            addMetricValue(childCounts, row.muscleName, weight);
+            addMetricValue(
+                parentCounts,
+                CHILD_PARENT_BY_LABEL[row.muscleName]
+                    ?? parentLabelByMuscleName.get(row.muscleName),
+                weight
+            );
         }
 
         totalWeight += weight;
@@ -547,6 +607,65 @@ const buildExerciseDetailMetricsFromImpacts = (
     };
 };
 
+type CatalogExerciseWithTargets = Awaited<
+    ReturnType<typeof getCatalogExercisesWithTargets>
+>[number];
+
+/** Volume actually lifted in a snapshot's exercise, falling back to reps and
+ *  then set count so a bodyweight or cardio entry still counts as work done. */
+const getRecordedExerciseWeight = (sets: SnapshotExercise["sets"]) => {
+    const completed = sets.filter((set) => set.completed !== false);
+    const volume = completed.reduce(
+        (sum, set) => sum + Math.max(set.reps, 0) * Math.max(set.weight, 0),
+        0
+    );
+    if (volume > 0) {
+        return volume;
+    }
+
+    const reps = completed.reduce((sum, set) => sum + Math.max(set.reps, 0), 0);
+    return reps > 0 ? reps : completed.length;
+};
+
+/** The same attribution the impacts carry, read off a finished session's own
+ *  snapshot: catalogue targets when the exercise is linked to one, and the
+ *  exercise's own target muscle when it is not. */
+const getSnapshotMuscleWeights = (
+    snapshot: WorkoutSnapshot | null,
+    catalogById: Map<string, CatalogExerciseWithTargets>
+): MuscleWeightRow[] =>
+    (snapshot?.exercises ?? []).flatMap((exercise): MuscleWeightRow[] => {
+        const exerciseWeight = getRecordedExerciseWeight(exercise.sets ?? []);
+        if (exerciseWeight <= 0) {
+            return [];
+        }
+
+        const catalogExercise = exercise.exerciseCatalogId
+            ? catalogById.get(exercise.exerciseCatalogId)
+            : undefined;
+
+        if (catalogExercise?.targets.length) {
+            return catalogExercise.targets.map((target) => ({
+                muscleName: target.muscleGroup.name,
+                muscleSlug: target.muscleGroup.slug,
+                parentSlug: target.muscleGroup.parentSlug,
+                weight: exerciseWeight * (target.percentage / 100),
+            }));
+        }
+
+        const targetLabel = exercise.targetMuscle?.trim();
+        if (!targetLabel) {
+            return [];
+        }
+
+        return [{
+            muscleName: targetLabel,
+            muscleSlug: null,
+            parentSlug: null,
+            weight: exerciseWeight,
+        }];
+    });
+
 const buildExerciseDetailsByTimeframe = async (
     userId: string,
     endDateKey: string = getTodayKey()
@@ -554,29 +673,89 @@ const buildExerciseDetailsByTimeframe = async (
     const endDate = parseDateKey(endDateKey);
     endDate.setUTCHours(23, 59, 59, 999);
 
-    const impacts = await db
-        .select({
-            finishedAt: workoutSessions.finishedAt,
-            muscleName: muscleGroups.name,
-            muscleSlug: muscleGroups.slug,
-            parentSlug: muscleGroups.parentSlug,
-            sets: workoutMuscleImpacts.sets,
-            reps: workoutMuscleImpacts.reps,
-            volume: workoutMuscleImpacts.volume,
-        })
-        .from(workoutMuscleImpacts)
-        .innerJoin(workoutSessions, eq(workoutMuscleImpacts.sessionId, workoutSessions.id))
-        .innerJoin(muscleGroups, eq(workoutMuscleImpacts.muscleGroupId, muscleGroups.id))
-        .where(and(
-            eq(workoutMuscleImpacts.userId, userId),
-            eq(workoutSessions.status, "completed"),
-            lte(workoutSessions.finishedAt, endDate)
-        ));
+    // Impact rows are the server's own attribution and stay the preferred
+    // reading, but a session only produces them when its exercises were linked
+    // to the catalogue and that entry named its muscles. Everything else — a
+    // workout logged against a plain exercise, one whose catalogue entry has no
+    // muscle targets — wrote none, and the card then had nothing to draw over a
+    // history full of finished workouts. Those sessions are attributed from
+    // their own snapshot instead, which is what the owner's profile already
+    // does client-side. The two are split in SQL, so one workout can never be
+    // counted through both readings, and a fully attributed history still pays
+    // for none of the snapshots.
+    const [impacts, unattributedSessions, catalogExercises, parentLabelByMuscleName] = await Promise.all([
+        db
+            .select({
+                finishedAt: workoutSessions.finishedAt,
+                muscleName: muscleGroups.name,
+                muscleSlug: muscleGroups.slug,
+                parentSlug: muscleGroups.parentSlug,
+                sets: workoutMuscleImpacts.sets,
+                reps: workoutMuscleImpacts.reps,
+                volume: workoutMuscleImpacts.volume,
+            })
+            .from(workoutMuscleImpacts)
+            .innerJoin(workoutSessions, eq(workoutMuscleImpacts.sessionId, workoutSessions.id))
+            .innerJoin(muscleGroups, eq(workoutMuscleImpacts.muscleGroupId, muscleGroups.id))
+            .where(and(
+                eq(workoutMuscleImpacts.userId, userId),
+                eq(workoutSessions.status, "completed"),
+                lte(workoutSessions.finishedAt, endDate)
+            )),
+        db
+            .select({
+                finishedAt: workoutSessions.finishedAt,
+                snapshot: workoutSessions.snapshot,
+            })
+            .from(workoutSessions)
+            .where(and(
+                eq(workoutSessions.userId, userId),
+                eq(workoutSessions.status, "completed"),
+                lte(workoutSessions.finishedAt, endDate),
+                // Matched on the same two columns the impacts query selects by,
+                // so the two halves are exactly complementary and no session
+                // can fall between them.
+                notExists(
+                    db
+                        .select({ impact: sql`1` })
+                        .from(workoutMuscleImpacts)
+                        .where(and(
+                            eq(workoutMuscleImpacts.sessionId, workoutSessions.id),
+                            eq(workoutMuscleImpacts.userId, userId)
+                        ))
+                )
+            )),
+        getCatalogExercisesWithTargets(),
+        getParentLabelByMuscleName(),
+    ]);
+
+    const catalogById = new Map(
+        catalogExercises.map((exercise) => [exercise.id, exercise])
+    );
+
+    const rows: Array<MuscleWeightRow & { finishedAt: Date | null }> = [
+        ...impacts.map((impact) => ({
+            finishedAt: impact.finishedAt,
+            muscleName: impact.muscleName,
+            muscleSlug: impact.muscleSlug,
+            parentSlug: impact.parentSlug,
+            weight: getWorkoutImpactWeight(impact),
+        })),
+        ...unattributedSessions.flatMap((session) =>
+            getSnapshotMuscleWeights(
+                session.snapshot as WorkoutSnapshot | null,
+                catalogById
+            ).map((row) => ({ ...row, finishedAt: session.finishedAt }))
+        ),
+    ];
 
     return Object.fromEntries(
         DETAIL_TIMEFRAME_KEYS.map((timeframe) => {
             if (timeframe === "lifetime") {
-                return [timeframe, buildExerciseDetailMetricsFromImpacts(impacts)];
+                return [
+                    timeframe,
+                    buildExerciseDetailMetricsFromMuscleWeights(rows, parentLabelByMuscleName),
+                ];
             }
 
             const startDate = parseDateKey(
@@ -585,11 +764,14 @@ const buildExerciseDetailsByTimeframe = async (
                     RANGED_DETAIL_TIMEFRAME_DAY_COUNTS[timeframe] - 1
                 )
             );
-            const timeframeImpacts = impacts.filter((impact) =>
-                impact.finishedAt && impact.finishedAt >= startDate
+            const timeframeRows = rows.filter((row) =>
+                row.finishedAt && row.finishedAt >= startDate
             );
 
-            return [timeframe, buildExerciseDetailMetricsFromImpacts(timeframeImpacts)];
+            return [
+                timeframe,
+                buildExerciseDetailMetricsFromMuscleWeights(timeframeRows, parentLabelByMuscleName),
+            ];
         })
     ) as Record<DetailTimeframeKey, ProfileDetailMetrics>;
 };

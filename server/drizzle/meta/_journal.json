@@ -554,6 +554,48 @@
       "when": 1786472187824,
       "tag": "0078_retire_weekly_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1786472587824,
+      "tag": "0079_user_nutrient_goal_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1788032168440,
+      "tag": "0080_long_azazel",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1788032568440,
+      "tag": "0081_rls_lockdown_and_auto_enforcement",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1788185573305,
+      "tag": "0082_slippery_skullbuster",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1788185973305,
+      "tag": "0083_activity_start_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1788186973305,
+      "tag": "0084_exercise_catalog_updated_at_idx",
+      "breakpoints": true
     }
   ]
 }

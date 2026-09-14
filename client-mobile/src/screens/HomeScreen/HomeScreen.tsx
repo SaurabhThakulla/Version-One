@@ -150,7 +150,7 @@ function CircularProgress({
                 trackColor={trackColor}
             />
 
-            <View style={StyleSheet.absoluteFillObject}>
+            <View style={StyleSheet.absoluteFill}>
                 <View style={styles.progressRingCenter}>
                     {children}
                 </View>
@@ -379,7 +379,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     };
 
     const handleStepsPress = () => {
-        navigation.navigate("StepCounterScreen");
+        navigation.navigate("ActivityScreen", { initialMode: "steps" });
     };
     const handleWorkoutPress = () => {
         onTabPress?.("Workout");

@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
     createAdminAccessCode,
+    createAdminAccessGrant,
     getAdminAccessCodes,
     getAdminAccessGrants,
     updateAdminAccessCode,
@@ -55,6 +56,12 @@ adminAccessCodeRouter.get(
     "/access-grants",
     readRateLimiter,
     getAdminAccessGrants
+);
+adminAccessCodeRouter.post(
+    "/access-grants",
+    strictWriteRateLimiter,
+    writeRateLimiter,
+    createAdminAccessGrant
 );
 adminAccessCodeRouter.patch(
     "/access-grants/:id",

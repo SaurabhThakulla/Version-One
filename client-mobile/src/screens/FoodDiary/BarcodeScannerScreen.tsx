@@ -25,6 +25,7 @@ import {
     Droplet,
     Drumstick,
     Flame,
+    Pencil,
     RefreshCw,
     ScanLine,
     Wheat,
@@ -37,9 +38,13 @@ import {
     getFoodDiaryFoodByBarcode,
 } from "../../api/foodDiary";
 import { useAddSelectedFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
+import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import { getLocalDateKey } from "../../utils/date";
+import { useBottomSafeInset } from "../../utils/safeArea";
 import {
     colors,
     createThemedStyles,
@@ -72,6 +77,9 @@ const MEAL_OPTIONS: Array<{ key: MealType; label: string }> = [
 ];
 
 const getTodayKey = getLocalDateKey;
+
+// Clears the docked action bar so the last card is never trapped under it.
+const RESULT_SCROLL_BOTTOM_PADDING = 132;
 
 const getMealLabel = (meal: MealType | null | undefined) =>
     MEAL_OPTIONS.find((option) => option.key === meal)?.label ?? "Meal";
@@ -110,6 +118,9 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const token = useAuthStore((state) => state.accessToken);
     const addFoodMutation = useAddSelectedFoodDiaryMealMutation(resolvedDate);
     const [permission, requestPermission] = useCameraPermissions();
+    // Android draws this screen edge to edge, so anything docked at the bottom
+    // sits under the system navigation bar unless it carries the inset itself.
+    const bottomInset = useBottomSafeInset();
 
     // Synchronous lock: onBarcodeScanned fires many times per second, so a ref
     // prevents firing multiple lookups before React re-renders.
@@ -118,19 +129,27 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     // Hold the lookup result for the Meal Scan-style review and confirmation view.
     const [pendingResult, setPendingResult] = useState<PendingResult | null>(null);
+    // Meal is known up-front when launched from a meal context; otherwise the
+    // user picks it before the camera opens, so a scan always has somewhere to
+    // go the moment it lands.
     const [selectedMeal, setSelectedMeal] = useState<MealType | null>(mealType ?? null);
+    const [isMealPickerOpen, setMealPickerOpen] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
     const [addError, setAddError] = useState<string | null>(null);
+    // Running out of barcode lookups offers a coin unlock rather than a dead end.
+    const usageUnlock = useUsageUnlock("barcode_scan");
+    const lastBarcodeRef = useRef<string | null>(null);
 
+    // Scanning again keeps the chosen meal: it was answered before the camera
+    // ever opened, and asking again on every retry would be a dead end.
     const resetScanner = useCallback(() => {
         lockRef.current = false;
         setErrorMessage(null);
         setIsLooking(false);
         setPendingResult(null);
-        setSelectedMeal(mealType ?? null);
         setIsAdding(false);
         setAddError(null);
-    }, [mealType]);
+    }, []);
 
     // Add known products with their default serving. Unknown products still need
     // manual nutrition data before they can be logged.
@@ -217,19 +236,44 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     result = { kind: "notFound", barcode };
                 } else {
                     setIsLooking(false);
+
+                    // The daily cap offers a coin unlock instead of an error.
+                    // The barcode is kept so the unlock can look it up rather
+                    // than asking the user to line the product up again.
+                    if (await usageUnlock.handleLimitError(error)) {
+                        lastBarcodeRef.current = barcode;
+                        return;
+                    }
+
                     setErrorMessage(getErrorMessage(error));
                     return;
                 }
             }
 
             // Match the meal-scan flow: always show a review screen before adding.
-            // A meal launched from the diary is preselected; Home asks the user.
+            // The meal is already settled by this point, either from the route or
+            // from the picker the screen opens with.
             setIsLooking(false);
-            setSelectedMeal(mealType ?? null);
             setPendingResult(result);
         },
-        [mealType, token]
+        [token, usageUnlock]
     );
+
+    const handleUnlockScan = useCallback(async () => {
+        if (!(await usageUnlock.unlock())) {
+            return;
+        }
+
+        const barcode = lastBarcodeRef.current;
+        if (!barcode) {
+            return;
+        }
+
+        // handleBarcodeScanned refuses while the lock is held, and the failed
+        // lookup left it held so the camera would stop re-firing.
+        lockRef.current = false;
+        await handleBarcodeScanned({ data: barcode } as BarcodeScanningResult);
+    }, [handleBarcodeScanned, usageUnlock]);
 
     const renderHeader = (title: string) => (
         <View style={styles.header}>
@@ -249,6 +293,65 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
         </View>
     );
 
+    const renderMealOptions = (onSelect: (meal: MealType) => void) => (
+        <View style={styles.mealGrid}>
+            {MEAL_OPTIONS.map((meal) => {
+                const isSelected = selectedMeal === meal.key;
+
+                return (
+                    <TouchableOpacity
+                        key={meal.key}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        style={[
+                            styles.mealButton,
+                            isSelected && styles.mealButtonSelected,
+                        ]}
+                        activeOpacity={0.88}
+                        onPress={() => {
+                            setAddError(null);
+                            onSelect(meal.key);
+                        }}
+                    >
+                        <Text
+                            style={[
+                                styles.mealButtonText,
+                                isSelected && styles.mealButtonTextSelected,
+                            ]}
+                        >
+                            {meal.label}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
+        </View>
+    );
+
+    // Asked before the camera so a scan has somewhere to go the moment it lands.
+    // Only reachable when the screen was opened without a meal context (the Home
+    // quick action); everywhere else the meal arrives in the route.
+    if (!selectedMeal) {
+        return (
+            <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+                <StatusBar barStyle={getStatusBarStyle()} />
+                {renderHeader("Scan barcode")}
+                <View style={styles.centerContent}>
+                    <View style={styles.iconBadge}>
+                        <Barcode color={colors.accent} size={30} />
+                    </View>
+                    <Text style={styles.stateTitle}>Which meal is this?</Text>
+                    <Text style={styles.stateText}>
+                        Pick the meal first and the product goes straight into
+                        your diary once it is scanned.
+                    </Text>
+                    <View style={styles.mealChooserGrid}>
+                        {renderMealOptions(setSelectedMeal)}
+                    </View>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     if (pendingResult) {
         const isFound = pendingResult.kind === "found";
         const food = isFound ? pendingResult.food : null;
@@ -258,7 +361,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
         const sourceLabel = pendingResult.kind === "found"
             ? getSourceLabel(pendingResult.source)
             : null;
-        const resultMealLabel = getMealLabel(selectedMeal ?? mealType);
+        const resultMealLabel = getMealLabel(selectedMeal);
         const macroTiles = food ? [
             {
                 key: "calories",
@@ -295,11 +398,17 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
         ] : [];
 
         return (
-            <SafeAreaView style={styles.resultContainer} edges={["top", "bottom"]}>
+            // The action bar is docked with `position: absolute`, so it sits
+            // outside the safe area padding -- it carries the inset itself and
+            // the container keeps only the top edge.
+            <SafeAreaView style={styles.resultContainer} edges={["top"]}>
                 <StatusBar barStyle="light-content" />
                 <ScrollView
                     style={styles.resultScroll}
-                    contentContainerStyle={styles.resultScrollContent}
+                    contentContainerStyle={[
+                        styles.resultScrollContent,
+                        { paddingBottom: RESULT_SCROLL_BOTTOM_PADDING + bottomInset },
+                    ]}
                     showsVerticalScrollIndicator={false}
                 >
                     <View style={styles.resultHero}>
@@ -314,13 +423,33 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     </View>
 
                     <View style={styles.resultPanel}>
-                        <View style={styles.resultTitleBlock}>
-                            <Text style={styles.resultMealType}>
-                                {isFound ? resultMealLabel : "New food"}
-                            </Text>
-                            <Text style={styles.resultMealTitle} numberOfLines={2}>
-                                {food?.name ?? "Product not found"}
-                            </Text>
+                        <View style={styles.resultMealHeader}>
+                            <View style={styles.resultTitleBlock}>
+                                <Text style={styles.resultMealType}>
+                                    {isFound
+                                        ? resultMealLabel
+                                        : `New food for ${resultMealLabel.toLowerCase()}`}
+                                </Text>
+                                <Text style={styles.resultMealTitle} numberOfLines={2}>
+                                    {food?.name ?? "Product not found"}
+                                </Text>
+                            </View>
+
+                            {/* Only when the meal was picked here rather than
+                                handed over by the route -- changing it stays a
+                                tap away, at the top instead of below the fold. */}
+                            {!mealType ? (
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Change meal, currently ${resultMealLabel}`}
+                                    style={styles.mealChangeChip}
+                                    activeOpacity={0.88}
+                                    onPress={() => setMealPickerOpen(true)}
+                                >
+                                    <Pencil color={colors.accent} size={13} strokeWidth={2.2} />
+                                    <Text style={styles.mealChangeChipText}>Change</Text>
+                                </TouchableOpacity>
+                            ) : null}
                         </View>
 
                         {food ? (
@@ -373,48 +502,11 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             </View>
                         )}
 
-                        {!mealType ? (
-                            <>
-                                <Text style={styles.mealPrompt}>
-                                    {isFound ? "Add to which meal?" : "Create for which meal?"}
-                                </Text>
-                                <View style={styles.mealGrid}>
-                                    {MEAL_OPTIONS.map((meal) => {
-                                        const isSelected = selectedMeal === meal.key;
-
-                                        return (
-                                            <TouchableOpacity
-                                                key={meal.key}
-                                                style={[
-                                                    styles.mealButton,
-                                                    isSelected && styles.mealButtonSelected,
-                                                ]}
-                                                activeOpacity={0.88}
-                                                onPress={() => {
-                                                    setSelectedMeal(meal.key);
-                                                    setAddError(null);
-                                                }}
-                                            >
-                                                <Text
-                                                    style={[
-                                                        styles.mealButtonText,
-                                                        isSelected && styles.mealButtonTextSelected,
-                                                    ]}
-                                                >
-                                                    {meal.label}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        );
-                                    })}
-                                </View>
-                            </>
-                        ) : null}
-
                         {addError ? <Text style={styles.addErrorText}>{addError}</Text> : null}
                     </View>
                 </ScrollView>
 
-                <View style={styles.resultActionBar}>
+                <View style={[styles.resultActionBar, { paddingBottom: bottomInset }]}>
                     <TouchableOpacity
                         style={styles.resultFixButton}
                         activeOpacity={0.88}
@@ -427,29 +519,43 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     <TouchableOpacity
                         style={[
                             styles.resultDoneButton,
-                            (!selectedMeal || isAdding) && styles.disabledButton,
+                            isAdding && styles.disabledButton,
                         ]}
                         activeOpacity={0.9}
-                        disabled={!selectedMeal || isAdding}
-                        onPress={() => {
-                            if (selectedMeal) {
-                                void proceedWithMeal(pendingResult, selectedMeal);
-                            }
-                        }}
+                        disabled={isAdding}
+                        onPress={() => void proceedWithMeal(pendingResult, selectedMeal)}
                     >
                         {isAdding ? (
                             <ActivityIndicator color={colors.background} />
                         ) : (
                             <Text style={styles.resultDoneButtonText}>
-                                {!selectedMeal
-                                    ? "Choose meal"
-                                    : isFound
-                                        ? "Add to diary"
-                                        : "Add product"}
+                                {isFound
+                                    ? `Add to ${resultMealLabel.toLowerCase()}`
+                                    : "Add product"}
                             </Text>
                         )}
                     </TouchableOpacity>
                 </View>
+
+                <SequencedBottomSheetModal
+                    visible={isMealPickerOpen}
+                    onClose={() => setMealPickerOpen(false)}
+                    sheetStyle={styles.sheet}
+                    containerStyle={styles.sheetContainer}
+                    backdropColor={colors.overlay}
+                >
+                    {(closeSheet) => (
+                        <>
+                            <View style={styles.sheetHandle} />
+                            <Text style={styles.sheetEyebrow}>Diary</Text>
+                            <Text style={styles.sheetTitle}>Add to which meal?</Text>
+                            {renderMealOptions((meal) => {
+                                setSelectedMeal(meal);
+                                closeSheet();
+                            })}
+                        </>
+                    )}
+                </SequencedBottomSheetModal>
             </SafeAreaView>
         );
     }
@@ -549,7 +655,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 ) : null}
             </View>
 
-            <View style={styles.footer}>
+            <View style={[styles.footer, { paddingBottom: bottomInset }]}>
                 <Text style={styles.footerText}>
                     {isLooking
                         ? "Hold steady…"
@@ -557,6 +663,21 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 </Text>
             </View>
 
+            <UnlockWithCoinsSheet
+                visible={usageUnlock.isSheetVisible}
+                feature="barcode_scan"
+                credits={usageUnlock.credits}
+                coinBalance={usageUnlock.coinBalance}
+                isPurchasing={usageUnlock.isPurchasing}
+                error={usageUnlock.error}
+                onClose={() => {
+                    // Closing without buying leaves the camera able to fire
+                    // again, so a second attempt does not need a screen reset.
+                    lockRef.current = false;
+                    usageUnlock.closeSheet();
+                }}
+                onUnlock={() => void handleUnlockScan()}
+            />
         </SafeAreaView>
     );
 }
@@ -575,7 +696,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.background,
     },
     resultScrollContent: {
-        paddingBottom: 132,
+        paddingBottom: RESULT_SCROLL_BOTTOM_PADDING,
     },
     resultHero: {
         height: 320,
@@ -584,13 +705,13 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "#050505",
     },
     resultHeroFallback: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: "#101827",
     },
     resultHeroShade: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: "rgba(0, 0, 0, 0.18)",
     },
     resultBarcodeChip: {
@@ -632,7 +753,13 @@ const styles = createThemedStyles((colors) => ({
         borderColor: colors.border,
         gap: spacing.md,
     },
+    resultMealHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+    },
     resultTitleBlock: {
+        flex: 1,
         minWidth: 0,
     },
     resultMealType: {
@@ -858,7 +985,7 @@ const styles = createThemedStyles((colors) => ({
         position: "relative",
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -873,7 +1000,7 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: "rgba(0,0,0,0.06)",
     },
     statusOverlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: spacing.xxl,
@@ -947,10 +1074,54 @@ const styles = createThemedStyles((colors) => ({
     mealButtonTextSelected: {
         color: colors.accent,
     },
-    mealPrompt: {
+    mealChooserGrid: {
+        alignSelf: "stretch",
+        marginTop: spacing.sm,
+    },
+    mealChangeChip: {
+        minHeight: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.accentBorder,
+        backgroundColor: colors.accentSoft,
+    },
+    mealChangeChipText: {
+        ...type.label,
+        color: colors.accent,
+    },
+    sheetContainer: {
+        // The sheet's margin from the screen edge. The modal adds the safe area
+        // on top of this, so the navigation bar never eats into it.
+        padding: spacing.lg,
+    },
+    sheet: {
+        width: "100%",
+        borderRadius: radii.large,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        padding: spacing.xl,
+        gap: spacing.sm,
+    },
+    sheetHandle: {
+        alignSelf: "center",
+        width: 40,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: colors.border,
+        marginBottom: spacing.sm,
+    },
+    sheetEyebrow: {
         ...type.label,
         color: colors.textMuted,
-        marginTop: spacing.sm,
+    },
+    sheetTitle: {
+        ...type.heading,
+        color: colors.text,
     },
     disabledButton: {
         opacity: 0.6,

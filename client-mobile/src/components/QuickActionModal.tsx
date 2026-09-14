@@ -18,7 +18,10 @@ import {
 } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
+import type { ActivityTypeSummary } from "../api/activity";
+import { useActivitySummaryQuery } from "../hooks/queries/useActivityQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
+import { formatDistanceKm } from "../services/activity/activityMath";
 import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
@@ -33,10 +36,13 @@ type QuickActionModalProps = {
     onClose: () => void;
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
-    onOpenSteps: () => void;
+    onOpenActivity: () => void;
+    onOpenRun: () => void;
+    onOpenRide: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
+    onOpenEarnCoins: () => void;
 };
 
 type PrimaryAction = {
@@ -73,15 +79,36 @@ const formatLiters = (milliliters: number) => {
 const formatScanCount = (count: number) =>
     `${count} scan${count === 1 ? "" : "s"} left`;
 
+/**
+ * What a run or ride row says under its title.
+ *
+ * Lifetime totals rather than the last one: the row is a way in to the tracker,
+ * and someone who has never recorded one needs to be told what it does, not
+ * shown an empty statistic.
+ */
+const formatActivityTotals = (
+    summary: ActivityTypeSummary | undefined,
+    noun: "run" | "ride"
+) => {
+    if (!summary || summary.count === 0) {
+        return `Track a ${noun} with GPS`;
+    }
+
+    return `${summary.count} ${noun}${summary.count === 1 ? "" : "s"} | ${formatDistanceKm(summary.totalDistanceMeters)} km total`;
+};
+
 export default function QuickActionModal({
     visible,
     onClose,
     onOpenDiary,
     onOpenWorkout,
-    onOpenSteps,
+    onOpenActivity,
+    onOpenRun,
+    onOpenRide,
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
+    onOpenEarnCoins,
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
@@ -89,6 +116,11 @@ export default function QuickActionModal({
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
+    // Only while the sheet is open: the modal is mounted with the shell, and an
+    // ungated query here would cost every session a request for a panel most
+    // opens never show. The Activity hub reads the same key, so a user who has
+    // been there already has the answer cached.
+    const activitySummaryQuery = useActivitySummaryQuery(visible);
     const mealScanUsageQuery = useQuery({
         queryKey: ["meal-scan", "usage", todayDate],
         enabled: Boolean(token),
@@ -226,6 +258,7 @@ export default function QuickActionModal({
         closeSheet(action);
     };
 
+    const activitySummary = activitySummaryQuery.data?.summary;
     const mealsToday = foodDiaryQuery.data?.meals ?? [];
     const nutritionSummary = nutritionSummaryQuery.data;
     const mealScanUsage = mealScanUsageQuery.data?.data;
@@ -245,7 +278,7 @@ export default function QuickActionModal({
 
     const primaryActions: PrimaryAction[] = [
         {
-            title: "Log Food",
+            title: "Text to Log",
             subtitle: mealsToday.length > 0
                 ? `${mealsToday.length} meals | ${formatNumber(consumedCalories)} kcal today`
                 : "No meals logged today",
@@ -286,12 +319,12 @@ export default function QuickActionModal({
 
     const trackerActions: TrackerAction[] = [
         {
-            title: "Steps",
-            subtitle: `${stepProgressPercent}% of goal`,
+            title: "Activity",
+            subtitle: `Steps, Runs and Rides`,
             value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
             icon: "footsteps",
             color: colors.accent,
-            action: onOpenSteps,
+            action: onOpenActivity,
         },
         {
             title: "Daily Ranking",
@@ -300,6 +333,30 @@ export default function QuickActionModal({
             icon: "trophy",
             color: colors.accent,
             action: onOpenDailyRanking,
+        },
+        {
+            title: "Run",
+            subtitle: formatActivityTotals(activitySummary?.run, "run"),
+            value: "Start",
+            icon: "walk",
+            color: colors.accent,
+            action: onOpenRun,
+        },
+        {
+            title: "Ride",
+            subtitle: formatActivityTotals(activitySummary?.ride, "ride"),
+            value: "Start",
+            icon: "bicycle",
+            color: colors.accent,
+            action: onOpenRide,
+        },
+        {
+            title: "Watch Ads",
+            subtitle: "Earn coins for passes and profile items",
+            value: "Earn",
+            icon: "play-circle",
+            color: colors.accent,
+            action: onOpenEarnCoins,
         },
     ];
 

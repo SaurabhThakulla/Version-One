@@ -928,6 +928,10 @@ export default function PreSignupScreen() {
         await saveLocalOnboardingPlan({
             ...planSummary,
             measurementSystem,
+            // Kept alongside the plan it produced so the activity tracker can
+            // estimate run and ride calories from real body mass instead of a
+            // population default.
+            weightKg: Math.round(weightKg),
             goal: primaryGoal ?? "healthy",
             activity: activity ?? "moderate",
             generatedAt: new Date().toISOString(),

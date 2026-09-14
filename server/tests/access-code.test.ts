@@ -104,3 +104,111 @@ test("a user holding several grants resolves to the highest tier", () => {
         null
     );
 });
+
+test("a manual grant outranks a redeemed code of the same tier", () => {
+    const now = new Date();
+    const base = {
+        tier: "premium" as const,
+        active: true,
+        startsAt: new Date(now.getTime() - 1000),
+        expiresAt: null,
+    };
+
+    assert.equal(
+        selectHighestActiveFreeAccessGrant(
+            [
+                { id: "code", source: "access_code", ...base },
+                { id: "manual", source: "admin_override", ...base },
+            ],
+            now
+        )?.id,
+        "manual"
+    );
+});
+
+test("a revoked manual grant stops counting", () => {
+    const now = new Date();
+
+    assert.equal(
+        selectHighestActiveFreeAccessGrant(
+            [{
+                id: "revoked",
+                tier: "premium",
+                source: "admin_override",
+                active: false,
+                startsAt: new Date(now.getTime() - 1000),
+                expiresAt: null,
+            }],
+            now
+        ),
+        null
+    );
+});
+
+/**
+ * Mirrors the role and tier recomputation in
+ * syncUserMembershipRoleWithDatabase, which getOwnProfilePayload runs on every
+ * profile fetch -- so in practice on every login.
+ *
+ * The regression these guard: premium used to be handed out by writing
+ * users.role directly. role is derived, not stored intent, so the next login
+ * recomputed it from the verified sources, found nothing, and put the user back
+ * on freemium.
+ */
+function recomputeMembership(input: {
+    currentRole: "freemium" | "premium" | "admin";
+    hasRevenueCatPremium?: boolean;
+    hasRevenueCatStarter?: boolean;
+    legacyTier?: "starter" | "premium" | null;
+    grantTier?: "starter" | "premium" | null;
+}) {
+    if (input.currentRole === "admin") {
+        return { tier: "premium" as const, role: "admin" as const };
+    }
+
+    const tier =
+        input.hasRevenueCatPremium ||
+        input.legacyTier === "premium" ||
+        input.grantTier === "premium"
+            ? ("premium" as const)
+            : input.hasRevenueCatStarter ||
+                input.legacyTier === "starter" ||
+                input.grantTier === "starter"
+              ? ("starter" as const)
+              : ("none" as const);
+
+    return {
+        tier,
+        role: tier === "premium" ? ("premium" as const) : ("freemium" as const),
+    };
+}
+
+test("a hand-set premium role with no grant behind it reverts on next login", () => {
+    assert.deepEqual(recomputeMembership({ currentRole: "premium" }), {
+        tier: "none",
+        role: "freemium",
+    });
+});
+
+test("a manual grant survives the recomputation", () => {
+    // What makes manually-given premium stick: the grant is one of the sources
+    // the role is recomputed *from*, so the answer stays premium.
+    assert.deepEqual(
+        recomputeMembership({ currentRole: "freemium", grantTier: "premium" }),
+        { tier: "premium", role: "premium" }
+    );
+});
+
+test("a manual starter grant does not read as premium", () => {
+    assert.deepEqual(
+        recomputeMembership({ currentRole: "premium", grantTier: "starter" }),
+        { tier: "starter", role: "freemium" }
+    );
+});
+
+test("an admin is never demoted by the recomputation", () => {
+    assert.deepEqual(recomputeMembership({ currentRole: "admin" }), {
+        tier: "premium",
+        role: "admin",
+    });
+});

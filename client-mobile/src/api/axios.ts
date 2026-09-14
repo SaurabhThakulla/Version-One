@@ -1,5 +1,6 @@
 ﻿import axios, {
 	AxiosHeaders,
+	type AxiosRequestConfig,
 	type InternalAxiosRequestConfig,
 } from "axios";
 import { Platform } from "react-native";
@@ -23,6 +24,17 @@ const AUTH_REFRESH_PATH =
 type ApiRequestConfig = InternalAxiosRequestConfig & {
 	_authRetry?: boolean;
 	_retryCount?: number;
+	_skipColdStartRetry?: boolean;
+};
+
+/**
+ * Request options for calls that block the launch path. The cold-start retry
+ * below is worth its wait on a screen the user can already see, but on the
+ * splash and the access gate it stacks onto the timeout and turns a dead
+ * network into a minute of frozen app.
+ */
+export type ApiRequestOptions = AxiosRequestConfig & {
+	_skipColdStartRetry?: boolean;
 };
 
 type RefreshResponse = {
@@ -201,7 +213,12 @@ api.interceptors.response.use(undefined, async (error) => {
 		status === 504;
 
 	const nextRetry = (config._retryCount ?? 0) + 1;
-	if (isIdempotent && looksLikeColdStart && nextRetry <= MAX_COLD_START_RETRIES) {
+	if (
+		isIdempotent &&
+		looksLikeColdStart &&
+		!config._skipColdStartRetry &&
+		nextRetry <= MAX_COLD_START_RETRIES
+	) {
 		config._retryCount = nextRetry;
 		await new Promise((resolve) => setTimeout(resolve, 1500 * nextRetry));
 		return api(config);

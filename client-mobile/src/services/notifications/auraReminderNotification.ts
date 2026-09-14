@@ -1,6 +1,16 @@
+// Imported from their own modules rather than from "expo-notifications".
+// The package index re-exports DevicePushTokenAutoRegistration.fx, which calls
+// addPushTokenListener at module scope -- and in Expo Go that throws outright,
+// taking the whole app down at load with "[runtime not ready]". Reaching past
+// the index keeps the push-registration side effect out of the graph entirely.
+// Named, not default: these modules export named functions from SDK 57 on.
+import { cancelScheduledNotificationAsync } from "expo-notifications/build/cancelScheduledNotificationAsync";
+import { deleteNotificationChannelAsync } from "expo-notifications/build/deleteNotificationChannelAsync";
+import { getAllScheduledNotificationsAsync } from "expo-notifications/build/getAllScheduledNotificationsAsync";
+import { scheduleNotificationAsync } from "expo-notifications/build/scheduleNotificationAsync";
+import { setNotificationCategoryAsync } from "expo-notifications/build/setNotificationCategoryAsync";
+import { setNotificationChannelAsync } from "expo-notifications/build/setNotificationChannelAsync";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import cancelScheduledNotificationAsync from "expo-notifications/build/cancelScheduledNotificationAsync";
-import getAllScheduledNotificationsAsync from "expo-notifications/build/getAllScheduledNotificationsAsync";
 import {
     getPermissionsAsync,
     requestPermissionsAsync,
@@ -16,7 +26,6 @@ import {
     AndroidNotificationPriority,
     SchedulableTriggerInputTypes,
     type NotificationContentInput,
-    type NotificationRequest,
     type NotificationResponse,
 } from "expo-notifications/build/Notifications.types";
 import {
@@ -28,96 +37,27 @@ import {
     DEFAULT_ACTION_IDENTIFIER,
     getLastNotificationResponse,
 } from "expo-notifications/build/NotificationsEmitter";
-import scheduleNotificationAsync from "expo-notifications/build/scheduleNotificationAsync";
-import setNotificationCategoryAsync from "expo-notifications/build/setNotificationCategoryAsync";
-import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
 import { Platform } from "react-native";
 import { colors } from "../../styling/theme";
+import {
+    AURA_DAILY_RANDOM_NOTIFICATION_PREFIX,
+    AURA_REMINDER_ALERT,
+    AURA_REMINDER_CHANNEL_ID,
+    DAILY_AURA_REMINDERS,
+    RETIRED_AURA_CHANNEL_IDS,
+    RETIRED_AURA_NOTIFICATION_IDS,
+} from "./auraReminderSchedule";
 
 export const AURA_REMINDER_STORAGE_KEY = "aura_reminder_enabled";
-export const REMINDER_INTERVAL_SECONDS = 3 * 60 * 60;
 
-const AURA_REMINDER_NOTIFICATION_ID = "aura-reminder-notification";
 const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
-const AURA_DAILY_RESET_NOTIFICATION_ID = "aura-daily-reset-reminder";
-const AURA_MORNING_NOTIFICATION_ID = "aura-morning-reminder";
-// Hydration reminders are retired. The id is retained so cancelLegacyAuraNotifications
-// still clears reminders already scheduled on existing installs.
-const AURA_HYDRATION_NOTIFICATION_ID = "aura-hydration-reminder";
-const AURA_MOVE_NOTIFICATION_ID = "aura-move-reminder";
-const AURA_DAILY_RANDOM_NOTIFICATION_PREFIX = "aura-daily-random-reminder-";
 const AURA_WEEKLY_INACTIVE_NOTIFICATION_ID = "aura-weekly-inactive-reminder";
-const AURA_REMINDER_CHANNEL_ID = "aura-reminders-v2";
+
 const AURA_REMINDER_CATEGORY_ID = "auraReminderActions";
 const VIEW_STEPS_ACTION_ID = "AURA_VIEW_STEPS";
 const ENABLED_STORAGE_VALUE = "true";
 const DISABLED_STORAGE_VALUE = "false";
-const DAILY_RANDOM_REMINDER_DAYS = 7;
 const WEEKLY_INACTIVE_REMINDER_SECONDS = 7 * 24 * 60 * 60;
-const MORNING_REMINDER_HOUR = 8;
-const MOVE_REMINDER_HOUR = 17;
-const MOVE_REMINDER_MINUTE = 30;
-// Evening "day wrap-up" check-in at 7 PM in the device's local time.
-const DAILY_RESET_REMINDER_HOUR = 19;
-const DAILY_RANDOM_REMINDER_WINDOW_START_HOUR = 9;
-const DAILY_RANDOM_REMINDER_WINDOW_END_HOUR = 21;
-
-const DAILY_RANDOM_REMINDER_COPY = [
-    {
-        title: "Tiny Aurax Fit Check-in",
-        body: "Log one meal, one glass of water, or today's steps. Small wins count.",
-    },
-    {
-        title: "Keep the streak warm",
-        body: "A quick update now keeps your progress easier to track tonight.",
-    },
-    {
-        title: "Progress ping",
-        body: "Add today's movement, water, or nutrition before the day gets away.",
-    },
-    {
-        title: "Your daily reset",
-        body: "Open Aurax Fit and lock in one healthy action for today.",
-    },
-    {
-        title: "Momentum check",
-        body: "A 20-second log can keep your week looking clean.",
-    },
-];
-
-type DailyAuraReminder = {
-    identifier: string;
-    hour: number;
-    minute: number;
-    title: string;
-    body: string;
-};
-
-// Fixed-time daily reminders. Each uses a DAILY trigger so it fires once a day
-// at the given local time without the drift a repeating TIME_INTERVAL causes.
-const DAILY_AURA_REMINDERS: DailyAuraReminder[] = [
-    {
-        identifier: AURA_MORNING_NOTIFICATION_ID,
-        hour: MORNING_REMINDER_HOUR,
-        minute: 0,
-        title: "Good morning ☀️",
-        body: "Kick off your day — log your breakfast to stay on track.",
-    },
-    {
-        identifier: AURA_MOVE_NOTIFICATION_ID,
-        hour: MOVE_REMINDER_HOUR,
-        minute: MOVE_REMINDER_MINUTE,
-        title: "Time to move 🏃",
-        body: "A short walk gets you closer to today's step goal.",
-    },
-    {
-        identifier: AURA_DAILY_RESET_NOTIFICATION_ID,
-        hour: DAILY_RESET_REMINDER_HOUR,
-        minute: 0,
-        title: "Evening check-in 🌙",
-        body: "Wrap up your day — log your meals, steps, or workout.",
-    },
-];
 
 export type AuraReminderAction = "view-steps";
 
@@ -131,11 +71,23 @@ function isNotificationPermissionGranted(
     );
 }
 
-async function getScheduledAuraReminder() {
+/**
+ * Which of the daily reminders are missing from the OS queue.
+ *
+ * Presence by id, rather than matching one reminder's trigger shape: the old
+ * check only looked at the evening reminder, so if the OS dropped any of the
+ * others nothing ever noticed or repaired them. Times do not need checking
+ * here -- refreshAuraEngagementNotifications cancels and re-schedules the whole
+ * set on every foreground, so a changed hour corrects itself.
+ */
+async function getMissingDailyAuraReminders(): Promise<string[]> {
     const scheduledNotifications = await getAllScheduledNotificationsAsync();
+    const scheduledIds = new Set(
+        scheduledNotifications.map(({ identifier }) => identifier)
+    );
 
-    return scheduledNotifications.find(
-        ({ identifier }) => identifier === AURA_DAILY_RESET_NOTIFICATION_ID
+    return DAILY_AURA_REMINDERS.map(({ identifier }) => identifier).filter(
+        (identifier) => !scheduledIds.has(identifier)
     );
 }
 
@@ -166,97 +118,22 @@ export async function logScheduledAuraNotifications(): Promise<void> {
     }
 }
 
-function isCurrentAuraReminderSchedule(
-    notification: NotificationRequest | undefined
-) {
-    if (!notification || !notification.trigger) {
-        return false;
-    }
-
-    const { trigger } = notification;
-    if (
-        !("type" in trigger) ||
-        trigger.type !== SchedulableTriggerInputTypes.DAILY
-    ) {
-        return false;
-    }
-
-    // Match only on fields that survive the round trip through
-    // getAllScheduledNotificationsAsync. Android does not reliably echo
-    // channelId / categoryIdentifier back, so checking them here produced false
-    // negatives that made scheduling throw and skipped every other reminder.
-    return (
-        trigger.hour === DAILY_RESET_REMINDER_HOUR &&
-        trigger.minute === 0
-    );
-}
-
 function getAuraReminderContent(isTest = false, copy?: { title: string; body: string }): NotificationContentInput {
     return {
         title: copy?.title ?? "Aurax Fit Check-in",
-        body: copy?.body ?? "Log your water, steps, workout, or nutrition progress.",
+        body: copy?.body ?? "Log your meals, steps, or workout progress.",
         data: {
             type: "aura-reminder",
             isTest,
         },
         categoryIdentifier: AURA_REMINDER_CATEGORY_ID,
-        sound: false,
+        // Was `false`, which muted iOS regardless of the Android channel.
+        sound: AURA_REMINDER_ALERT.contentSound,
         priority: AndroidNotificationPriority.HIGH,
         color: colors.accent,
         autoDismiss: true,
         sticky: false,
     };
-}
-
-function getRandomDailyReminderDate(dayOffset: number): Date {
-    const nextDate = new Date();
-    nextDate.setDate(nextDate.getDate() + dayOffset);
-    nextDate.setHours(DAILY_RANDOM_REMINDER_WINDOW_START_HOUR, 0, 0, 0);
-
-    const windowMinutes =
-        (DAILY_RANDOM_REMINDER_WINDOW_END_HOUR - DAILY_RANDOM_REMINDER_WINDOW_START_HOUR) * 60;
-    nextDate.setMinutes(Math.floor(Math.random() * windowMinutes));
-
-    const minimumDate = new Date(Date.now() + 60 * 1000);
-    if (nextDate <= minimumDate) {
-        nextDate.setDate(nextDate.getDate() + 1);
-    }
-
-    return nextDate;
-}
-
-function getSecondsUntil(date: Date): number {
-    return Math.max(60, Math.ceil((date.getTime() - Date.now()) / 1000));
-}
-
-async function scheduleRandomDailyAuraReminders(): Promise<void> {
-    await cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX);
-
-    await Promise.allSettled(
-        Array.from({ length: DAILY_RANDOM_REMINDER_DAYS }, async (_item, index) => {
-            const copy = DAILY_RANDOM_REMINDER_COPY[
-                Math.floor(Math.random() * DAILY_RANDOM_REMINDER_COPY.length)
-            ];
-
-            try {
-                await scheduleNotificationAsync({
-                    identifier: `${AURA_DAILY_RANDOM_NOTIFICATION_PREFIX}${index}`,
-                    content: getAuraReminderContent(false, copy),
-                    trigger: {
-                        type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-                        seconds: getSecondsUntil(getRandomDailyReminderDate(index)),
-                        repeats: false,
-                        channelId: AURA_REMINDER_CHANNEL_ID,
-                    },
-                });
-            } catch (error) {
-                console.warn(
-                    `Failed to schedule random daily AURA reminder ${index}:`,
-                    error
-                );
-            }
-        })
-    );
 }
 
 async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
@@ -277,10 +154,11 @@ async function scheduleWeeklyInactiveAuraReminder(): Promise<void> {
 }
 
 async function scheduleDailyAuraReminders(): Promise<void> {
+    // Every reminder in the set, not one of them. A filter here pinned the app
+    // to a single evening notification a day while the other entries sat in the
+    // list looking scheduled.
     await Promise.allSettled(
-        DAILY_AURA_REMINDERS
-            .filter((reminder) => reminder.identifier === AURA_DAILY_RESET_NOTIFICATION_ID)
-            .map(async (reminder) => {
+        DAILY_AURA_REMINDERS.map(async (reminder) => {
             try {
                 await cancelScheduledNotificationAsync(reminder.identifier);
                 await scheduleNotificationAsync({
@@ -340,12 +218,20 @@ async function cancelAuraEngagementNotifications(): Promise<void> {
     ]);
 }
 
+/**
+ * Clears reminders this app no longer sends but existing installs may still
+ * have queued (see RETIRED_AURA_NOTIFICATION_IDS).
+ *
+ * Deliberately does NOT list the morning or move reminders any more. Those are
+ * live entries in DAILY_AURA_REMINDERS, and cancelling them here only ever
+ * worked because every caller happens to re-schedule immediately afterwards --
+ * one reordering away from silently deleting half the day's notifications.
+ */
 async function cancelLegacyAuraNotifications(): Promise<void> {
     await Promise.allSettled([
-        cancelScheduledNotificationAsync(AURA_REMINDER_NOTIFICATION_ID),
-        cancelScheduledNotificationAsync(AURA_MORNING_NOTIFICATION_ID),
-        cancelScheduledNotificationAsync(AURA_HYDRATION_NOTIFICATION_ID),
-        cancelScheduledNotificationAsync(AURA_MOVE_NOTIFICATION_ID),
+        ...RETIRED_AURA_NOTIFICATION_IDS.map((identifier) =>
+            cancelScheduledNotificationAsync(identifier)
+        ),
         cancelScheduledNotificationsByPrefix(AURA_DAILY_RANDOM_NOTIFICATION_PREFIX),
     ]);
 }
@@ -354,9 +240,9 @@ setNotificationHandler({
     handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
-        // Android needs this to present a heads-up notification in foreground.
-        // The notification channel remains silent.
-        shouldPlaySound: Platform.OS === "android",
+        // Both platforms: a reminder arriving while the app is open should be as
+        // noticeable as one that arrives while it is closed.
+        shouldPlaySound: true,
         shouldSetBadge: false,
         priority: AndroidNotificationPriority.HIGH,
     }),
@@ -451,10 +337,24 @@ export async function createNotificationChannel(): Promise<void> {
             name: "Aurax Fit Reminders",
             description: "Periodic Aurax Fit progress check-in reminders.",
             importance: AndroidImportance.HIGH,
-            sound: null,
-            enableVibrate: false,
-            showBadge: false,
+            // A reminder nobody hears is a reminder that did not happen. These
+            // three were previously null/false/false, which left the whole set
+            // firing silently with no vibration and no badge -- indistinguishable
+            // from notifications being broken. The push channel has always been
+            // configured this way; only the reminders were muted.
+            sound: AURA_REMINDER_ALERT.channelSound,
+            enableVibrate: AURA_REMINDER_ALERT.enableVibrate,
+            showBadge: AURA_REMINDER_ALERT.showBadge,
         });
+
+        // Best effort: the muted channels are superseded, and leaving them
+        // behind shows the user two "Aurax Fit Reminders" entries in Android
+        // settings, one of which does nothing.
+        await Promise.allSettled(
+            RETIRED_AURA_CHANNEL_IDS.map((channelId) =>
+                deleteNotificationChannelAsync(channelId)
+            )
+        );
     } catch (error) {
         throw error;
     }
@@ -485,15 +385,16 @@ export async function startAuraReminderNotification(): Promise<void> {
         throw storageError;
     }
 
-    // Schedule one daily check-in and one inactivity recovery notification.
+    // Schedule the daily check-ins and the inactivity recovery notification.
     await scheduleAuraEngagementNotifications();
 
-    // Best-effort sanity check: log, but never throw, if the reminder somehow
-    // isn't in the queue.
-    const scheduledReminder = await getScheduledAuraReminder();
-    if (!scheduledReminder) {
+    // Best-effort sanity check: log, but never throw, if anything is missing
+    // from the queue afterwards.
+    const missing = await getMissingDailyAuraReminders();
+    if (missing.length) {
         console.warn(
-            "AURA reminder was scheduled but is missing from the notification queue."
+            "AURA daily reminders missing from the notification queue:",
+            missing
         );
     }
 }
@@ -522,9 +423,9 @@ export async function sendAuraReminderTestNotification(): Promise<void> {
 
 export async function stopAuraReminderNotification(): Promise<void> {
     try {
-        await cancelScheduledNotificationAsync(
-            AURA_REMINDER_NOTIFICATION_ID
-        );
+        // Retired ids too: turning reminders off has to clear whatever an older
+        // install left in the queue, not just what this version schedules.
+        await cancelLegacyAuraNotifications();
         await cancelAuraEngagementNotifications();
         await AsyncStorage.setItem(
             AURA_REMINDER_STORAGE_KEY,
@@ -540,15 +441,9 @@ export async function getAuraReminderStatus(): Promise<boolean> {
         const storedValue = await AsyncStorage.getItem(
             AURA_REMINDER_STORAGE_KEY
         );
-        const isEnabled = storedValue === ENABLED_STORAGE_VALUE;
-        const scheduledReminder = await getScheduledAuraReminder();
 
-        if (!isEnabled) {
-            if (scheduledReminder) {
-                await cancelScheduledNotificationAsync(
-                    AURA_REMINDER_NOTIFICATION_ID
-                );
-            }
+        if (storedValue !== ENABLED_STORAGE_VALUE) {
+            await cancelAuraEngagementNotifications();
             return false;
         }
 
@@ -561,7 +456,10 @@ export async function getAuraReminderStatus(): Promise<boolean> {
             return false;
         }
 
-        if (!isCurrentAuraReminderSchedule(scheduledReminder)) {
+        // Repairs a partially lost schedule rather than only the evening one:
+        // any missing reminder re-arms the whole set.
+        const missing = await getMissingDailyAuraReminders();
+        if (missing.length) {
             await startAuraReminderNotification();
         }
 

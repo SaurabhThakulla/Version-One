@@ -26,6 +26,8 @@ import {
     buildFinishExercises,
     buildWorkoutSnapshot,
     calculateWorkoutTotals,
+    cancelStaleWorkoutSessions,
+    deleteAbandonedTemporarySplits,
     estimateCaloriesBurned,
     getOwnedSession,
     getOwnedSplit,
@@ -39,6 +41,7 @@ import {
 } from "./workout.service.js";
 import type { SnapshotExercise } from "./workout.service.js";
 import { claimMutation } from "../../utils/idempotency.js";
+import { resolveOfflineStartedAt } from "../../utils/offline-workout.js";
 import { getTodayKey } from "../../utils/date.js";
 import { getRequestDateKey, getTimezoneOffsetMinutes, getTrustedTaskDateKey } from "../../utils/task-security.js";
 
@@ -52,6 +55,9 @@ workoutSessionsRouter.get("/sessions", async (req: Request, res: Response) => {
     try {
         const userId = getUserId(req, res);
         if (!userId) return;
+
+        await cancelStaleWorkoutSessions(userId);
+        await deleteAbandonedTemporarySplits(userId);
 
         const sessions = await db
             .select()
@@ -74,6 +80,8 @@ workoutSessionsRouter.get("/sessions/history", async (req: Request, res: Respons
     try {
         const userId = getUserId(req, res);
         if (!userId) return;
+
+        await cancelStaleWorkoutSessions(userId);
 
         const sessions = await db
             .select()
@@ -126,25 +134,85 @@ workoutSessionsRouter.post("/sessions/start", async (req: Request, res: Response
         if (!userId) return;
 
         const payload = workoutSessionStartSchema.parse(req.body);
+
+        // Before the ownership check, so a stuck session on a temporary split
+        // is closed -- and that split reclaimed -- even when the start that
+        // follows is about to fail for an unrelated reason.
+        await cancelStaleWorkoutSessions(userId);
+
         const split = await getOwnedSplit(userId, payload.splitId);
         if (!split) {
             return res.status(404).json({ success: false, message: "Workout split not found" });
         }
 
-        const [session] = await db
-            .insert(workoutSessions)
-            .values({
-                splitId: payload.splitId,
-                userId,
-                notes: payload.notes,
-                status: "active",
-            })
-            .returning();
+        const startedAt = resolveOfflineStartedAt(payload.startedAt, new Date());
 
-        return res.status(201).json({
+        // Claimed inside the same transaction as the insert, so a start that
+        // fails leaves no reservation behind and can be retried cleanly.
+        const startResult = await db.transaction(async (tx) => {
+            const isNewMutation = await claimMutation(
+                tx as unknown as typeof db,
+                userId,
+                payload.clientMutationId ? `start:${payload.clientMutationId}` : undefined
+            );
+
+            if (!isNewMutation) {
+                // This upload already started a session. Hand back the one it
+                // opened rather than a second one -- two sessions for one
+                // workout is exactly what the id exists to prevent.
+                //
+                // Still-active sessions come first: the case this recovers from
+                // is a start that landed and a finish that never ran, which
+                // leaves the session it opened active. A completed one is only
+                // reached if the finish did run, and returning it lets the
+                // finish endpoint answer with its own replay.
+                //
+                // Cancelled ones are excluded rather than ranked last. A
+                // cancelled session here is one the stale-session reaper closed
+                // because its finish never arrived -- handing it back would mean
+                // finishing a session that is no longer active, which answers
+                // 409 forever and strands the upload that is still holding the
+                // user's sets. Falling through opens a fresh session for it.
+                const [existing] = await tx
+                    .select()
+                    .from(workoutSessions)
+                    .where(and(
+                        eq(workoutSessions.userId, userId),
+                        eq(workoutSessions.splitId, payload.splitId),
+                        inArray(workoutSessions.status, ["active", "completed"])
+                    ))
+                    .orderBy(
+                        sql`CASE WHEN ${workoutSessions.status} = 'active' THEN 0 ELSE 1 END`,
+                        desc(workoutSessions.startedAt)
+                    )
+                    .limit(1);
+
+                if (existing) {
+                    return { session: existing, replayed: true };
+                }
+            }
+
+            const [session] = await tx
+                .insert(workoutSessions)
+                .values({
+                    splitId: payload.splitId,
+                    userId,
+                    notes: payload.notes,
+                    status: "active",
+                    startedAt,
+                })
+                .returning();
+
+            return { session: session!, replayed: false };
+        });
+
+        return res.status(startResult.replayed ? 200 : 201).json({
             success: true,
-            message: "Workout session started",
-            session: serializeSession(session!),
+            message: startResult.replayed
+                ? "Workout session already started"
+                : "Workout session started",
+            session: serializeSession(startResult.session),
+            replayed: startResult.replayed,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -286,11 +354,13 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
 
         const normalizedResult = await buildFinishExercises(userId, existingSession, payload);
         if (normalizedResult.error) {
-            const status = normalizedResult.error === "Workout exercise not found"
-                || normalizedResult.error === "Catalog exercise not found"
-                ? 404
-                : 409;
-            return res.status(status).json({ success: false, message: normalizedResult.error });
+            // The only remaining way to fail: a finish that sent no exercises of
+            // its own and whose split has since gone, leaving nothing to record.
+            // A finish that carries its own results no longer fails on a missing
+            // plan or a retired catalog entry -- those unlink instead, so that a
+            // workout uploaded days later is never rejected for a change made to
+            // the plan in the meantime.
+            return res.status(409).json({ success: false, message: normalizedResult.error });
         }
 
         const normalizedExercises = normalizedResult.exercises;

@@ -3,16 +3,21 @@ import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { aiTextScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
+import { countUnlocks } from "./usage-credits.service.js";
 import {
     extractJson,
     parsedResultSchema,
+    SCAN_NUTRIENT_COVERAGE_RULE,
+    SCAN_NUTRIENT_JSON_FIELDS,
+    SCAN_NUTRIENT_REQUEST,
+    withDerivedTotals,
     type MealScanParsedResult,
 } from "./meal-scan.service.js";
 
 // Text-only nutrition estimation via Groq, for a typed description like
 // "1 roti wheat" rather than a photo. Deliberately separate from
 // meal-scan.service.ts: that module owns photo scanning. This has its own daily
-// quota (freemium 2 / premium 5), counted in the ai_text_scans table so it is
+// quota (freemium 2 / premium 10), counted in the ai_text_scans table so it is
 // independent of the photo-scan budget.
 //
 // Groq is used here specifically because none of the models available on a
@@ -27,7 +32,7 @@ const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_TIMEOUT_MS = 20000;
 
 // Daily caps, keyed by role. Freemium is deliberately low; premium/admin get more.
-const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 5;
+const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 10;
 const DEFAULT_TEXT_SCAN_FREEMIUM_DAILY_LIMIT = 2;
 
 type UserRole = typeof users.$inferSelect["role"];
@@ -43,15 +48,15 @@ export class TextFoodScanLimitError extends Error {
 const PROMPT = [
     "You are a nutrition assistant. Analyse the food described by the user and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is described, and",
-    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), sodium (mg), addedSugar (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    SCAN_NUTRIENT_REQUEST,
     "Estimate addedSugar when it is not explicitly stated based on food type, ingredients, and preparation.",
+    SCAN_NUTRIENT_COVERAGE_RULE,
     'Classify processingLevel as "whole", "processed", or "ultra_processed"; for example home-style dal is whole, packaged namkeen is ultra_processed.',
     "Set isFried to true when an item is deep-fried, shallow-fried, or cooked in visible oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}',
+    `{"items":[{"name":string,"quantity":string,${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],`,
+    `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
     "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented, and totals.isFried should be true if any item is fried.",
-    "If a nutrient is genuinely unavailable, omit that optional field rather than inventing precision.",
     'If the text describes no food, return a single item named "unknown" with zeroed macros and explain why in notes.',
 ].join(" ");
 
@@ -65,7 +70,7 @@ const getConfiguredPositiveInt = (value: string | undefined, fallback: number) =
     return Number.isInteger(configured) && configured > 0 ? configured : fallback;
 };
 
-const getDailyLimit = (role: UserRole) =>
+export const getTextScanBaseLimit = (role: UserRole) =>
     role === "freemium"
         ? getConfiguredPositiveInt(
             process.env.FOOD_TEXT_SCAN_FREEMIUM_DAILY_LIMIT,
@@ -143,7 +148,11 @@ const callGroq = async (description: string) => {
         throw new TextFoodScanProviderError("Groq returned an empty response");
     }
 
-    return { model, result: parsedResultSchema.parse(extractJson(text)), raw };
+    return {
+        model,
+        result: withDerivedTotals(parsedResultSchema.parse(extractJson(text))),
+        raw,
+    };
 };
 
 export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsage> => {
@@ -152,8 +161,12 @@ export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsag
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-    const limit = getDailyLimit(user?.role ?? "freemium");
     const window = getUsageWindow();
+    const dayKey = window.start.toISOString().slice(0, 10);
+    // Extra uses bought with coins are part of today's allowance.
+    const limit =
+        getTextScanBaseLimit(user?.role ?? "freemium") +
+        (await countUnlocks(db, userId, "text_scan", dayKey));
     const [row] = await db
         .select({ value: count() })
         .from(aiTextScans)
@@ -190,7 +203,11 @@ export const scanFoodDescription = async (
             .from(users)
             .where(eq(users.id, userId))
             .limit(1);
-        const limit = getDailyLimit(user?.role ?? "freemium");
+        // Counted inside the same transaction as the usage below, so two
+        // concurrent requests cannot both spend the same single unlock.
+        const limit =
+            getTextScanBaseLimit(user?.role ?? "freemium") +
+            (await countUnlocks(tx, userId, "text_scan", dayKey));
 
         const [row] = await tx
             .select({ value: count() })

@@ -30,6 +30,7 @@ import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
 import { useChallengesQuery } from "../hooks/queries/useChallengesQuery";
+import { useAutoCollectAura } from "../hooks/useAutoCollectAura";
 import { queryKeys } from "../hooks/queries/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import { getLocalDateKey } from "../utils/date";
@@ -139,7 +140,7 @@ const styles = createThemedStyles((colors) => ({
     },
     screenContainer: {
         flex: 1,
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: colors.background,
     },
     screenContainerInactive: {
@@ -167,9 +168,19 @@ export default function MainShell() {
 
     // Shares HomeScreen's query key, so this reads the cache rather than
     // costing a second request.
-    const challengesQuery = useChallengesQuery(getLocalDateKey());
+    const todayKey = getLocalDateKey();
+    const challengesQuery = useChallengesQuery(todayKey);
     const hasUncollectedAura = (challengesQuery.data?.challenges ?? []).some(
         (challenge) => challenge.claimable
+    );
+
+    // Finished rewards left uncollected are taken for the user after a grace
+    // period. It lives here rather than on Home so the wait keeps running while
+    // they are off in another tab, which is when a reward gets forgotten.
+    useAutoCollectAura(
+        challengesQuery.data?.challenges,
+        Boolean(token),
+        todayKey
     );
     const navBadges = useMemo(
         () => (hasUncollectedAura ? { Home: "Aura ready to collect" } : {}),
@@ -277,19 +288,38 @@ export default function MainShell() {
         handleTabPress("Workout");
     }, [handleTabPress]);
 
-    const handleOpenSteps = useCallback(() => {
-        navigation.navigate("StepCounterScreen");
+    // The rewarded-ad flow lives on the Shop tab, with the session/claim
+    // mutations it needs. The quick action opens it rather than rebuilding that
+    // flow in the modal, which would duplicate the reward state in two places.
+    const handleOpenEarnCoins = useCallback(() => {
+        handleTabPress("Shop");
+    }, [handleTabPress]);
+
+    const handleOpenActivity = useCallback(() => {
+        navigation.navigate("ActivityScreen");
+    }, [navigation]);
+
+    // Into the hub with the mode already selected rather than straight into
+    // recording: starting a run costs coins or an ad, and the hub is where that
+    // is priced, where the GPS fix is acquired, and where a start can still be
+    // backed out of.
+    const handleOpenRun = useCallback(() => {
+        navigation.navigate("ActivityScreen", { initialMode: "run" });
+    }, [navigation]);
+
+    const handleOpenRide = useCallback(() => {
+        navigation.navigate("ActivityScreen", { initialMode: "ride" });
     }, [navigation]);
 
     const handleOpenBarcodeScan = useCallback(() => {
-        // No meal context from Home: the scanner asks which meal after a successful
-        // scan and defaults the diary date to today.
+        // No meal context from Home: the scanner asks which meal before opening the
+        // camera and defaults the diary date to today.
         navigation.navigate("BarcodeScannerScreen", {});
     }, [navigation]);
 
     const handleOpenMealScan = useCallback(() => {
-        // Like the barcode scanner from Home: no meal context, so the screen asks
-        // which meal after a successful scan and defaults the diary date to today.
+        // No meal context from Home: the screen asks which meal before opening the
+        // camera and defaults the diary date to today.
         navigation.navigate("MealScanScreen", {});
     }, [navigation]);
 
@@ -299,12 +329,14 @@ export default function MainShell() {
 
     return (
         <View style={styles.container}>
-            <SafeAreaView
-                edges={["top", "left", "right"]}
-                style={styles.topNavbarShell}
-            >
-                <TopNavbar containerStyle={styles.topNavbarContent} />
-            </SafeAreaView>
+            {activeTab !== "Workout" ? (
+                <SafeAreaView
+                    edges={["top", "left", "right"]}
+                    style={styles.topNavbarShell}
+                >
+                    <TopNavbar containerStyle={styles.topNavbarContent} />
+                </SafeAreaView>
+            ) : null}
 
             <View style={styles.screenStack}>
                 {/* Screens stay mounted for state preservation
@@ -348,10 +380,13 @@ export default function MainShell() {
                 onClose={() => setQuickActionsVisible(false)}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenSteps={handleOpenSteps}
+                onOpenActivity={handleOpenActivity}
+                onOpenRun={handleOpenRun}
+                onOpenRide={handleOpenRide}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}
+                onOpenEarnCoins={handleOpenEarnCoins}
             />
 
         </View>

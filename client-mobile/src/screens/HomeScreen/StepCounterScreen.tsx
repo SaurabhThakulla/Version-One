@@ -21,7 +21,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { styles } from "../../styling/Page/stepsStyles";
-import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { colors, fonts, radii, spacing } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import {
@@ -238,17 +237,6 @@ function getRangeDateLabel(dateKey: string) {
     });
 }
 
-const shiftMonth = (date: Date, numberOfMonths: number) =>
-    new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
-
-const formatDateLabel = (dateKey: string) => {
-    if (dateKey === getDateKey(new Date())) {
-        return "Today";
-    }
-
-    return getRangeDateLabel(dateKey);
-};
-
 async function readStepRecordsForDates(
     userId: string,
     dates: Date[],
@@ -278,7 +266,17 @@ function getDeltaText(current: number, previous: number, suffix = "") {
     return `${diff >= 0 ? "+" : ""}${diff}${suffix} vs yesterday`;
 }
 
-export default function StepCounterScreen() {
+export type StepCounterScreenProps = {
+    /**
+     * Rendered inside the Activity hub rather than as its own route. The hub
+     * already draws the safe area, the title and the back button, so this
+     * suppresses the screen's own copies of all three; everything below the
+     * header is identical either way.
+     */
+    embedded?: boolean;
+};
+
+export default function StepCounterScreen({ embedded = false }: StepCounterScreenProps) {
     const navigation = useNavigation<NavigationProp>();
     const profileQuery = useProfileQuery();
     const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
@@ -289,14 +287,7 @@ export default function StepCounterScreen() {
     const stepGoalRef = useRef(DEFAULT_STEP_GOAL);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [goalDraft, setGoalDraft] = useState(String(DEFAULT_STEP_GOAL));
-    const [selectedDate, setSelectedDate] = useState(() => startOfLocalDay(new Date()));
-    const [selectedDateSteps, setSelectedDateSteps] = useState(0);
-    const [selectedPreviousDateSteps, setSelectedPreviousDateSteps] = useState(0);
-    const [visibleCalendarMonth, setVisibleCalendarMonth] = useState(() =>
-        startOfLocalDay(new Date())
-    );
-    const [isCalendarVisible, setIsCalendarVisible] = useState(false);
-    const [calendarStepDateKeys, setCalendarStepDateKeys] = useState<string[]>([]);
+    const [yesterdaySteps, setYesterdaySteps] = useState(0);
     const [todaySteps, setTodaySteps] = useState(0);
     const [weekData, setWeekData] = useState<StepRecord[]>([]);
     const [rangeData, setRangeData] = useState<StepRecord[]>([]);
@@ -322,8 +313,6 @@ export default function StepCounterScreen() {
         starter: canUseStarterRanges,
         premium: canUsePremiumRanges,
     };
-    const selectedDateKey = useMemo(() => getDateKey(selectedDate), [selectedDate]);
-    const isSelectedDateToday = isSameLocalDay(selectedDate, new Date());
 
     const loadStepGoal = useCallback(async () => {
         const [storedGoal, localPlan] = await Promise.all([
@@ -554,68 +543,32 @@ export default function StepCounterScreen() {
         }, [loadStepGoal, refreshStepData, startLiveStepWatcher])
     );
 
+    // Yesterday's total, for the delta under the ring. Read on its own rather
+    // than taken from the week chart because the chart is empty on a first run
+    // and the delta should still have something to compare against.
     useEffect(() => {
         if (!userId) {
-            setSelectedDateSteps(0);
-            setSelectedPreviousDateSteps(0);
+            setYesterdaySteps(0);
             return;
         }
 
         let isMounted = true;
-        const previousDate = addDays(selectedDate, -1);
+        const yesterday = addDays(startOfLocalDay(new Date()), -1);
 
         void StepTrackingService.readStepsForDates(
             userId,
-            [selectedDate, previousDate],
+            [yesterday],
             historySource
-        ).then(([steps = 0, previousSteps = 0]) => {
-            if (!isMounted) {
-                return;
+        ).then(([steps = 0]) => {
+            if (isMounted) {
+                setYesterdaySteps(steps);
             }
-
-            setSelectedDateSteps(steps);
-            setSelectedPreviousDateSteps(previousSteps);
         });
 
         return () => {
             isMounted = false;
         };
-    }, [historySource, selectedDate, selectedDateKey, userId]);
-
-    useEffect(() => {
-        if (!isCalendarVisible || !userId) {
-            return;
-        }
-
-        let isMounted = true;
-        const year = visibleCalendarMonth.getFullYear();
-        const month = visibleCalendarMonth.getMonth();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const monthDates = Array.from(
-            { length: daysInMonth },
-            (_item, index) => new Date(year, month, index + 1)
-        );
-
-        void StepTrackingService.readStepsForDates(
-            userId,
-            monthDates,
-            historySource
-        ).then((totals) => {
-            if (!isMounted) {
-                return;
-            }
-
-            setCalendarStepDateKeys(
-                monthDates
-                    .filter((_date, index) => (totals[index] ?? 0) > 0)
-                    .map(getDateKey)
-            );
-        });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [historySource, isCalendarVisible, userId, visibleCalendarMonth]);
+    }, [historySource, userId]);
 
     // No modal here. The status banner above the ring already explains why
     // steps are missing and carries "Allow Health Connect Steps", so a dialog
@@ -722,48 +675,21 @@ export default function StepCounterScreen() {
         weekData,
     ]);
 
-    const displayedSteps = isSelectedDateToday ? todaySteps : selectedDateSteps;
-    const previousDisplaySteps = isSelectedDateToday
-        ? weekData.length >= 2 ? weekData[weekData.length - 2].steps : selectedPreviousDateSteps
-        : selectedPreviousDateSteps;
+    const displayedSteps = todaySteps;
+    const previousDisplaySteps =
+        weekData.length >= 2
+            ? weekData[weekData.length - 2].steps
+            : yesterdaySteps;
     const progressPercent = Math.min(100, Math.max(0, (displayedSteps / stepGoal) * 100 || 0));
     const strokeDashoffset = circumference - (circumference * progressPercent) / 100;
     const caloriesBurned = estimateCalories(displayedSteps);
     const distanceWalked = estimateDistanceKm(displayedSteps);
     const selectedRange = getStepRangeOption(selectedRangeKey);
     const chartRecords = rangeData.length > 0 ? rangeData : weekData;
-    const highlightedStepDates = useMemo(() => {
-        const dates = new Set(calendarStepDateKeys);
-        if (displayedSteps > 0) {
-            dates.add(selectedDateKey);
-        } else {
-            dates.delete(selectedDateKey);
-        }
-
-        return Array.from(dates).sort();
-    }, [calendarStepDateKeys, displayedSteps, selectedDateKey]);
-
-    const handleOpenCalendar = () => {
-        setVisibleCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
-        setIsCalendarVisible(true);
-    };
-
-    const handleSelectCalendarDate = (dateKey: string) => {
-        const date = parseDateKey(dateKey);
-        setSelectedDate(date);
-        setVisibleCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1));
-        setIsCalendarVisible(false);
-    };
-
-    const handleJumpToToday = () => {
-        const today = startOfLocalDay(new Date());
-        setSelectedDate(today);
-        setVisibleCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
-        setIsCalendarVisible(false);
-    };
+    const Container = embedded ? View : SafeAreaView;
 
     return (
-        <SafeAreaView style={styles.container}>
+        <Container style={styles.container}>
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContent}
@@ -776,30 +702,19 @@ export default function StepCounterScreen() {
                     />
                 }
             >
-                <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, marginBottom: 8 }}>
-                    <TouchableOpacity
-                        onPress={() => navigation.goBack()}
-                        style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
-                    >
-                        <Ionicons name="arrow-back" size={20} color={colors.text} />
-                    </TouchableOpacity>
-                    <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
-                        Steps Details
-                    </Text>
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        accessibilityRole="button"
-                        accessibilityLabel="Open steps calendar"
-                        style={styles.datePill}
-                        onPress={handleOpenCalendar}
-                    >
-                        <Ionicons name="calendar-outline" size={14} color={colors.accent} />
-                        <Text style={styles.datePillText} numberOfLines={1} ellipsizeMode="tail">
-                            {formatDateLabel(selectedDateKey)}
+                {embedded ? null : (
+                    <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, marginBottom: 8 }}>
+                        <TouchableOpacity
+                            onPress={() => navigation.goBack()}
+                            style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.card }}
+                        >
+                            <Ionicons name="arrow-back" size={20} color={colors.text} />
+                        </TouchableOpacity>
+                        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginLeft: 12, flex: 1 }}>
+                            Steps Details
                         </Text>
-                        <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
-                    </TouchableOpacity>
-                </View>
+                    </View>
+                )}
 
                 {/* devStepsAllowed is the Expo Go test override and is always
                     false in a real build, so it can never hide a genuine
@@ -858,7 +773,7 @@ export default function StepCounterScreen() {
                         <View style={styles.ringInner}>
                             {isLoading ? <ActivityIndicator color={colors.accent} /> : <Text style={styles.ringSteps}>{formatNumber(displayedSteps)}</Text>}
                             <Text style={styles.ringLabel}>
-                                {isSelectedDateToday ? "steps today" : "steps logged"}
+                                steps today
                             </Text>
                             <Text style={styles.ringGoal}>Goal: {formatNumber(stepGoal)}</Text>
                         </View>
@@ -937,36 +852,21 @@ export default function StepCounterScreen() {
                 </View>
 
             </ScrollView>
-            <AppCalendarModal
-                visible={isCalendarVisible}
-                eyebrow="Steps history"
-                visibleMonth={visibleCalendarMonth}
-                selectedDateKey={selectedDateKey}
-                highlightedDateKeys={highlightedStepDates}
-                onClose={() => setIsCalendarVisible(false)}
-                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
-                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
-                onToday={handleJumpToToday}
-                onSelectDate={handleSelectCalendarDate}
-                selectLabel="Open steps for"
-            />
             <SequencedBottomSheetModal
                 visible={isStepTimeframePickerOpen}
                 onClose={() => setIsStepTimeframePickerOpen(false)}
-                sheetStyle={{
-                    padding: 24,
-                    paddingTop: 12,
-                    paddingBottom: Math.max(insets.bottom + 24, 24),
-                    alignItems: "center",
-                }}
+                sheetStyle={[
+                    styles.timeframeSheet,
+                    { paddingBottom: Math.max(insets.bottom + 24, 24) },
+                ]}
             >
                 {() => (
                     <>
-                        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 20 }} />
-                        <Text style={{ fontFamily: fonts.heading, fontSize: 18, color: colors.text, marginBottom: 16 }}>Select timeframe</Text>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>Select timeframe</Text>
                         <ScrollView
-                            style={{ width: "100%", maxHeight: 300 }}
-                            contentContainerStyle={{ gap: 8 }}
+                            style={styles.timeframeOptionsScroll}
+                            contentContainerStyle={styles.timeframeOptionsContent}
                             showsVerticalScrollIndicator={false}
                             bounces={false}
                         >
@@ -984,16 +884,9 @@ export default function StepCounterScreen() {
                                         accessibilityRole="button"
                                         activeOpacity={0.82}
                                         style={[
-                                            {
-                                                flexDirection: "row",
-                                                alignItems: "center",
-                                                justifyContent: "space-between",
-                                                padding: 16,
-                                                borderRadius: radii.large,
-                                                backgroundColor: colors.surface,
-                                            },
-                                            isSelected && { backgroundColor: `${colors.accent}15` },
-                                            isLocked && { opacity: 0.6 },
+                                            styles.timeframeOption,
+                                            isSelected && styles.timeframeOptionSelected,
+                                            isLocked && styles.timeframeOptionLocked,
                                         ]}
                                         onPress={() => {
                                             setIsStepTimeframePickerOpen(false);
@@ -1002,17 +895,17 @@ export default function StepCounterScreen() {
                                     >
                                         <Text
                                             style={[
-                                                { fontSize: 16, color: colors.textSecondary, fontWeight: "500" },
-                                                isSelected && { color: colors.accent, fontWeight: "700" },
+                                                styles.timeframeOptionText,
+                                                isSelected && styles.timeframeOptionTextSelected,
                                             ]}
                                         >
                                             {range.label}
                                         </Text>
                                         <View style={{ flexDirection: "row", alignItems: "center" }}>
                                             {isLocked ? (
-                                                <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: `${colors.warning}20`, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9999, gap: 4 }}>
+                                                <View style={styles.timeframeLockBadge}>
                                                     <Ionicons name="lock-closed-outline" size={12} color={colors.warning} />
-                                                    <Text style={{ fontSize: 11, color: colors.warning, fontWeight: "700", textTransform: "uppercase" }}>
+                                                    <Text style={styles.timeframeLockBadgeText}>
                                                         {range.minimumTier === "starter" ? "Starter" : "Premium"}
                                                     </Text>
                                                 </View>
@@ -1027,7 +920,7 @@ export default function StepCounterScreen() {
                     </>
                 )}
             </SequencedBottomSheetModal>
-        </SafeAreaView>
+        </Container>
     );
 }
 

@@ -11,6 +11,13 @@ export type MainTabKey =
 
 export type RankingPeriod = "daily" | "weekly" | "monthly";
 
+/**
+ * The three things the Activity hub tracks. Steps stay part of it: the step
+ * counter was here first and is still the only metric that accumulates without
+ * the user starting anything.
+ */
+export type ActivityMode = "steps" | "run" | "ride";
+
 export type RootStackParamList = {
     AuthLanding: undefined;
     PreSignup: { adminEntry?: boolean } | undefined;
@@ -26,7 +33,31 @@ export type RootStackParamList = {
     WorkoutBreakdownScreen: {
         completedSessionId?: string;
     } | undefined;
+    /**
+     * The celebration shown straight after a workout is finished. Takes the
+     * session id the finish flow just wrote locally, which may still be a
+     * pending offline id rather than a server one.
+     */
+    WorkoutCompleteScreen: {
+        sessionId?: string;
+    } | undefined;
     StepCounterScreen: undefined;
+    /** Activity hub: steps, runs, rides and their history. */
+    ActivityScreen: {
+        initialMode?: ActivityMode;
+    } | undefined;
+    /** Live run/ride recording. */
+    ActivityTrackingScreen: {
+        type: "run" | "ride";
+    };
+    /** Celebration shown when a run or ride is finished. */
+    ActivityCompleteScreen: {
+        activityId: string;
+    };
+    ActivityDetailScreen: {
+        activityId: string;
+    };
+    ActivityHistoryScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];
@@ -40,14 +71,14 @@ export type RootStackParamList = {
     BarcodeScannerScreen: {
         // Both optional: launched from a meal context (SelectMealScreen) the meal is
         // known; launched from the Home quick action neither is known, so the scanner
-        // asks for the meal after a successful scan and defaults the date to today.
+        // asks which meal before opening the camera and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;
     MealScanScreen: {
-        // Same optional contract as the barcode scanner: a meal context skips the
-        // meal picker after a scan; the Home quick action passes neither, so the
-        // screen asks which meal and defaults the date to today.
+        // Same optional contract as the barcode scanner: a meal context opens
+        // straight into the camera; the Home quick action passes neither, so the
+        // screen asks which meal first and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;

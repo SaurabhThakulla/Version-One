@@ -1,4 +1,4 @@
-import api from "./axios";
+import api, { type ApiRequestOptions } from "./axios";
 
 export type AppVersionCheckResult = {
     updateRequired: boolean;
@@ -19,10 +19,14 @@ export async function checkAppVersion(
     version: string,
     timeoutMs = 6000
 ): Promise<AppVersionCheckResponse> {
+    // The splash screen is held until this settles. Its 6s timeout was being
+    // multiplied by the cold-start retries -- three attempts plus their waits,
+    // over 20s of frozen splash -- for a check that fails open anyway.
     const response = await api.get("/app-version/check", {
         params: { platform, version },
         timeout: timeoutMs,
-    });
+        _skipColdStartRetry: true,
+    } as ApiRequestOptions);
 
     return response.data;
 }

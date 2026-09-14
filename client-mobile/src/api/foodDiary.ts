@@ -1,6 +1,9 @@
 import api from "./axios";
 import type { DailyXpReward } from "./xp";
-import type { GlobalDailyNutrientTargets } from "../constants/nutritionTargets";
+import type {
+    GlobalDailyNutrientTargets,
+    NutrientGoalOverrides,
+} from "../constants/nutritionTargets";
 
 export type FoodDiaryServingUnit =
     | "g"
@@ -53,6 +56,22 @@ export type FoodDiaryNutrients = {
         vitaminD?: number;
         vitaminB12?: number;
     };
+};
+
+/**
+ * The nutrient blob stored on a diary entry. Macro/micro values are partial
+ * because entries logged before a nutrient existed - or from sources that never
+ * reported it - simply omit the key.
+ */
+export type FoodDiaryNutrientSnapshot = {
+    name?: string;
+    ingredients?: Array<{
+        name: string;
+        quantity: number;
+        unit: FoodDiaryServingUnit;
+    }>;
+    macro?: Partial<FoodDiaryNutrients["macro"]>;
+    micro?: FoodDiaryNutrients["micro"];
 };
 
 export type FoodDiaryMeal = {
@@ -112,6 +131,9 @@ export type NutritionSummaryResponse = {
     saturatedFatGoal?: number;
     transFatGoal?: number;
     cholesterolGoal?: number;
+    // The targets in force for this user: their own where they set one, the app
+    // default otherwise. Absent on responses from an older server.
+    nutrientTargets?: GlobalDailyNutrientTargets;
     globalNutrientTargets: GlobalDailyNutrientTargets;
 };
 
@@ -120,6 +142,9 @@ export type SetCalorieGoalPayload = {
     protein?: number;
     carbs?: number;
     fat?: number;
+    // Only the nutrients the user changed. null clears an override and puts the
+    // nutrient back on the app default.
+    nutrientTargets?: NutrientGoalOverrides;
     effectiveDate: string;
 };
 
@@ -133,6 +158,7 @@ export type SetCalorieGoalResponse = {
     saturatedFatGoal?: number;
     transFatGoal?: number;
     cholesterolGoal?: number;
+    nutrientTargets?: GlobalDailyNutrientTargets;
     globalNutrientTargets: GlobalDailyNutrientTargets;
 };
 
@@ -148,6 +174,13 @@ export type FoodDiaryPayload = {
     saturatedFatGrams?: number;
     transFatGrams?: number;
     cholesterolMg?: number;
+    potassiumMg?: number;
+    calciumMg?: number;
+    ironMg?: number;
+    vitaminAMcg?: number;
+    vitaminCMg?: number;
+    vitaminDMcg?: number;
+    vitaminB12Mcg?: number;
     // The real serving this entry represents. When omitted, the server falls
     // back to a 100 g default (legacy behaviour).
     quantity?: number;
@@ -284,6 +317,13 @@ export type UpdateFoodDiaryMealPayload = {
     protein: number;
     carbs: number;
     fat: number;
+    // Carries the edited macro/micro profile. The server replaces the stored
+    // snapshot wholesale, so send the complete blob - including the entry name
+    // and ingredients it already had.
+    nutrientsSnapshot?: FoodDiaryNutrients & {
+        name?: string;
+        ingredients?: FoodDiaryNutrientSnapshot["ingredients"];
+    };
 };
 
 export type SearchAddFoodDiaryResponse = {

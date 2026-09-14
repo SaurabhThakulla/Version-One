@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "expo-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "web", "--prefix", "client-mobile", "--", "--port", "8090"],
+      "port": 8090,
+      "autoPort": false
+    },
+    {
+      "name": "aura-dashboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "D:/aura-dashboard", "--", "--port", "5175", "--strictPort"],
+      "port": 5175,
+      "autoPort": false
+    }
+  ]
+}

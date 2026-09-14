@@ -1,3 +1,11 @@
+// Imported from their own modules rather than from "expo-notifications".
+// The package index re-exports DevicePushTokenAutoRegistration.fx, which calls
+// addPushTokenListener at module scope -- and in Expo Go that throws outright,
+// taking the whole app down at load with "[runtime not ready]". Reaching past
+// the index keeps the push-registration side effect out of the graph entirely.
+// Named, not default: these modules export named functions from SDK 57 on.
+import { scheduleNotificationAsync } from "expo-notifications/build/scheduleNotificationAsync";
+import { setNotificationChannelAsync } from "expo-notifications/build/setNotificationChannelAsync";
 import { createThemedStyles } from "../../styling/theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -13,12 +21,14 @@ import {
     Platform,
     Vibration,
     Image,
+    Alert,
+    Share,
+    type StyleProp,
+    type TextStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import scheduleNotificationAsync from "expo-notifications/build/scheduleNotificationAsync";
-import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
 import {
     AndroidImportance,
 } from "expo-notifications/build/NotificationChannelManager.types";
@@ -26,8 +36,10 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { Image as ExpoImage, type ImageSource } from "expo-image";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
-import { deleteWorkoutSplit, TEMPORARY_WORKOUT_DESCRIPTION, type CompletedWorkoutSession, WorkoutSplit, WorkoutCatalogExercise } from "../../api/workout";
+import { TEMPORARY_WORKOUT_DESCRIPTION, type CompletedWorkoutSession, WorkoutSplit, WorkoutCatalogExercise } from "../../api/workout";
+import { deleteSplitLocal } from "../../db/workoutPlanEdits";
 import { useAuthStore } from "../../store/authStore";
+import { useThemeStore } from "../../store/themeStore";
 import {
     ActiveWorkoutSetDraft,
     useActiveWorkoutDraftStore,
@@ -43,10 +55,16 @@ import {
     useCreateWorkoutSetMutation,
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
+    useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
+import { buildWorkoutCompletion } from "../../services/workout/workoutCompletion";
+import ExerciseDemoImage from "../../components/workout/ExerciseDemoImage";
+import { cacheExerciseMedia } from "../../services/workout/exerciseMediaCache";
 import {
     enqueueWorkoutCompletion,
+    getCompletedWorkoutsCacheKey,
+    getPendingSessionId,
     requestOfflineWorkoutSync,
 } from "../../db/offlineWorkout";
 import { getLocalDateKey } from "../../utils/date";
@@ -69,6 +87,19 @@ type PendingDeleteSet = {
 };
 
 const WORKOUT_REST_TIMER_CHANNEL_ID = "workout-rest-timer";
+
+const getElapsedSeconds = (startedAt: string | null) => {
+    if (!startedAt) {
+        return 0;
+    }
+
+    const started = new Date(startedAt).getTime();
+    if (Number.isNaN(started)) {
+        return 0;
+    }
+
+    return Math.max(0, Math.floor((Date.now() - started) / 1000));
+};
 
 function formatDuration(seconds: number) {
     const safeSeconds = Math.max(0, Math.floor(seconds));
@@ -98,6 +129,90 @@ function parseTimerPart(value: string) {
     const parsed = Number(value.replace(/[^\d]/g, ""));
     return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
+
+/**
+ * The two clocks own their own ticks.
+ *
+ * Both used to be state on the screen itself, so every tick re-rendered the
+ * whole workout — each exercise, each set row, each input — and re-ran the
+ * volume and set-count reductions over the entire split. During a rest that was
+ * four full re-renders a second, which is what made logging sets feel stuck.
+ * Kept as leaf components, a tick repaints one line of text.
+ */
+const WorkoutElapsedTime = React.memo(function WorkoutElapsedTime({
+    startedAt,
+    style,
+}: {
+    startedAt: string | null;
+    style?: StyleProp<TextStyle>;
+}) {
+    const [secondsElapsed, setSecondsElapsed] = useState(() =>
+        getElapsedSeconds(startedAt)
+    );
+
+    useEffect(() => {
+        setSecondsElapsed(getElapsedSeconds(startedAt));
+        if (!startedAt) {
+            return;
+        }
+
+        const timer = setInterval(
+            () => setSecondsElapsed(getElapsedSeconds(startedAt)),
+            1000
+        );
+        return () => clearInterval(timer);
+    }, [startedAt]);
+
+    return <Text style={style ?? styles.statValue}>{formatDuration(secondsElapsed)}</Text>;
+});
+
+const RestTimerCountdown = React.memo(function RestTimerCountdown({
+    endsAt,
+    onComplete,
+    style,
+}: {
+    endsAt: number | null;
+    onComplete: () => void;
+    style: StyleProp<TextStyle>;
+}) {
+    const [remainingSeconds, setRemainingSeconds] = useState(0);
+    // Read through a ref so a new inline handler on the parent cannot restart
+    // the interval — which would reset the countdown mid-rest.
+    const onCompleteRef = useRef(onComplete);
+    onCompleteRef.current = onComplete;
+
+    useEffect(() => {
+        if (!endsAt) {
+            setRemainingSeconds(0);
+            return;
+        }
+
+        let completed = false;
+        const tick = () => {
+            if (completed) {
+                return;
+            }
+
+            const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+            setRemainingSeconds(remaining);
+
+            if (remaining <= 0) {
+                completed = true;
+                onCompleteRef.current();
+            }
+        };
+
+        tick();
+        const timer = setInterval(tick, 250);
+        return () => clearInterval(timer);
+    }, [endsAt]);
+
+    return (
+        <Text style={style} numberOfLines={1}>
+            {formatRestTimer(endsAt ? remainingSeconds : 0)}
+        </Text>
+    );
+});
 
 type ExerciseInstruction = {
     overview: string;
@@ -191,7 +306,18 @@ export default function WorkoutLogScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
     const params = route.params as RouteParams;
+    /**
+     * "view" means there is no session running — no clock, no rest timer, no
+     * checking sets off, nothing to finish. It never meant the split itself was
+     * frozen: it is the user's own plan, and the screen already let them add an
+     * exercise to it here. Editing the sets is the same act, so the two ideas
+     * are separate now and only the session half is gated by the mode.
+     */
     const isReadOnly = params.mode === "view";
+    const [isEditingView, setIsEditingView] = useState(false);
+    const effectiveReadOnly = isReadOnly && !isEditingView;
+    const scheme = useThemeStore((state) => state.scheme);
+    const canEditSplit = true;
     const token = useAuthStore((state) => state.accessToken);
     const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
     const userId = useAuthStore(function getUserId(state) {
@@ -207,6 +333,7 @@ export default function WorkoutLogScreen() {
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createSetMutation = useCreateWorkoutSetMutation();
+    const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
     const [split, setSplit] = useState<WorkoutSplit | null>(null);
@@ -216,7 +343,6 @@ export default function WorkoutLogScreen() {
     // only after the create round-trip resolves.
     const [savingDraftKey, setSavingDraftKey] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [secondsElapsed, setSecondsElapsed] = useState(0);
     const [setDrafts, setSetDrafts] = useState<Record<string, SetDraft[]>>({});
     const [setEditDrafts, setSetEditDrafts] = useState<Record<string, SetDraft>>({});
     const [checkedSets, setCheckedSets] = useState<Record<string, boolean>>({});
@@ -225,13 +351,13 @@ export default function WorkoutLogScreen() {
     const [pendingDiscardSession, setPendingDiscardSession] = useState(false);
     const [restTimerModalVisible, setRestTimerModalVisible] = useState(false);
     const [restDurationSeconds, setRestDurationSeconds] = useState(0);
-    const [restRemainingSeconds, setRestRemainingSeconds] = useState(0);
     const [restTimerEndsAt, setRestTimerEndsAt] = useState<number | null>(null);
     const [restMinutesInput, setRestMinutesInput] = useState("0");
     const [restSecondsInput, setRestSecondsInput] = useState("0");
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [mutatingExerciseId, setMutatingExerciseId] = useState<string | null>(null);
     const [exerciseMenuTarget, setExerciseMenuTarget] = useState<WorkoutSplit["exercises"][number] | null>(null);
+    const [exerciseNotes, setExerciseNotes] = useState<Record<string, string>>({});
     
     const [detailExercise, setDetailExercise] = useState<WorkoutCatalogExercise | null>(null);
     const [demoState, setDemoState] = useState<ExerciseDemoState>("idle");
@@ -242,10 +368,25 @@ export default function WorkoutLogScreen() {
         const catalogExercises = catalogQuery.data?.exercises ?? [];
         const exercise = catalogExercises.find(e => e.id === exerciseCatalogId);
         if (!exercise) return;
-        
+
         if (exercise.workoutGif) {
+            // Opens on the remote URL so an online view never waits on a disk
+            // lookup, then swaps to the cached file once one is found. Offline
+            // the remote source simply fails and the local one arrives a moment
+            // later -- which is the difference between a demo that plays in a
+            // basement gym and one that does not.
             setDemoSource({ uri: exercise.workoutGif, isAnimated: true });
             setDemoState("loading");
+
+            // Opening an exercise's detail is a real signal the user means to
+            // train it, so this is where an uncached demo is stored for offline
+            // use -- as opposed to the list rows, which would cache everything
+            // that scrolled past.
+            void cacheExerciseMedia(exercise.id, exercise.workoutGif).then((localUri) => {
+                if (localUri) {
+                    setDemoSource({ uri: localUri, isAnimated: true });
+                }
+            });
         } else {
             setDemoSource(null);
             setDemoState("unavailable");
@@ -388,24 +529,40 @@ export default function WorkoutLogScreen() {
         return setEditDrafts[setId] ?? fallback;
     }, [setEditDrafts]);
 
-    // Resolve the reps/weight a set was logged with from its inline draft,
-    // falling back to the set's stored values when the draft is empty/invalid.
-    const resolveLoggedSet = useCallback((set: WorkoutSplit["exercises"][number]["sets"][number]) => {
-        const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
-        const repsValue = Number(draft.reps.trim());
-        const weightValue = Number(draft.weight.trim());
-        const distanceValue = Number((draft.distanceKm ?? "0").trim());
-        const durationValue = Number((draft.durationMinutes ?? "0").trim());
+    // A failed load carries its own reason; a successful one that came back
+    // without a split does not, and printing its message put "Fetched workout
+    // split" on screen where an error belonged.
+    const getSplitLoadError = (response: { success: boolean; message?: string }) =>
+        (response.success ? null : response.message) || "Failed to load workout";
 
-        return {
-            reps: Number.isFinite(repsValue) ? Math.max(0, Math.round(repsValue)) : set.reps,
-            weight: Number.isFinite(weightValue) ? Math.max(0, weightValue) : set.weight,
-            distanceKm: Number.isFinite(distanceValue) ? Math.max(0, distanceValue) : set.distanceKm,
-            durationMinutes: Number.isFinite(durationValue)
-                ? Math.max(0, Math.round(durationValue))
-                : set.durationMinutes,
-        };
-    }, [getSetEditDraft]);
+    // A load that comes back empty must not clear a workout that is already on
+    // screen. The session is running, the local draft holds the plan, and the
+    // server having nothing to say about it for a moment is no reason to throw
+    // that away -- an empty workout was losing its own split three seconds in.
+    // The error is only worth showing when there is nothing left behind it.
+    const handleFailedLoad = useCallback(function (message: string) {
+        // The running workout's draft is the better answer than either the
+        // error or the split already on screen: it is the newest copy of the
+        // plan, so an exercise added while the server had nothing to say about
+        // this split still shows up here.
+        const draft = activeDraftRef.current;
+        const draftSplit = !isReadOnly && draft && draft.userId === userId && draft.splitId === params.splitId
+            ? draft.split
+            : null;
+
+        if (draftSplit) {
+            applySplit(draftSplit, { preserveLocalDrafts: true });
+            setError(null);
+            return;
+        }
+
+        if (splitRef.current) {
+            return;
+        }
+
+        applySplit(null);
+        setError(message);
+    }, [applySplit, isReadOnly, params.splitId, userId]);
 
     const refetchSplit = useCallback(async function () {
         const result = await splitQuery.refetch();
@@ -415,12 +572,11 @@ export default function WorkoutLogScreen() {
             applySplit(response.split, { preserveLocalDrafts: !isReadOnly });
             setError(null);
         } else if (response) {
-            applySplit(null);
-            setError(response.message || "Failed to load workout");
+            handleFailedLoad(getSplitLoadError(response));
         }
 
         return result;
-    }, [applySplit, isReadOnly, splitQuery.refetch]);
+    }, [applySplit, handleFailedLoad, isReadOnly, splitQuery.refetch]);
 
     useEffect(function () {
         const response = splitQuery.data;
@@ -432,19 +588,17 @@ export default function WorkoutLogScreen() {
         }
 
         if (response && !splitQuery.isLoading) {
-            applySplit(null);
-            setError(response.message || "Failed to load workout");
+            handleFailedLoad(getSplitLoadError(response));
         }
-    }, [applySplit, isReadOnly, splitQuery.data, splitQuery.isLoading]);
+    }, [applySplit, handleFailedLoad, isReadOnly, splitQuery.data, splitQuery.isLoading]);
 
     useEffect(function () {
         if (splitQuery.isError) {
-            applySplit(null);
-            setError("Failed to load workout");
+            handleFailedLoad("Failed to load workout");
         }
-    }, [applySplit, splitQuery.isError]);
+    }, [handleFailedLoad, splitQuery.isError]);
 
-    useRefreshOnFocus(refetchSplit, Boolean(token && params.splitId));
+    useRefreshOnFocus(splitQuery, Boolean(token && params.splitId));
 
     useEffect(() => {
         if (!activeDraftMatchesScreen || !activeDraft || draftAppliedRef.current) {
@@ -466,6 +620,38 @@ export default function WorkoutLogScreen() {
         });
         setError(null);
     }, [activeDraft, activeDraftMatchesScreen, setActiveWorkout]);
+
+    // The exercise picker writes what it added into the draft and comes
+    // straight back, so the draft can hold a plan this screen has never
+    // rendered. The refetch it triggers does not deliver it either: an empty
+    // workout's split comes back as nothing at all, and a response identical to
+    // the last one is the same object, which re-runs no effect that reads it.
+    // Taking the draft on focus is what makes an added exercise appear at all.
+    useEffect(() => {
+        const unsubscribe = navigation.addListener("focus", () => {
+            if (isReadOnly || !userId) {
+                return;
+            }
+
+            // Read through the store rather than the render's copy: this fires
+            // outside React's own update, after the picker changed the draft.
+            const draft = useActiveWorkoutDraftStore.getState().draft;
+            if (!draft || draft.userId !== userId || draft.splitId !== params.splitId) {
+                return;
+            }
+
+            // Snapshots are saved by reference, so the draft only differs from
+            // what is on screen when something else has moved it on.
+            if (!draft.split || draft.split === splitRef.current) {
+                return;
+            }
+
+            applySplit(draft.split, { preserveLocalDrafts: true });
+            setError(null);
+        });
+
+        return unsubscribe;
+    }, [applySplit, isReadOnly, navigation, params.splitId, userId]);
 
     const saveDraftSnapshot = useCallback(async (persistImmediately = false) => {
         const currentSplit = splitRef.current;
@@ -607,41 +793,19 @@ export default function WorkoutLogScreen() {
             return;
         }
 
-        setRestRemainingSeconds(duration);
         setRestTimerEndsAt(Date.now() + duration * 1000);
     }, [isReadOnly]);
 
     useEffect(() => {
         if (isReadOnly) {
             setRestTimerEndsAt(null);
-            setRestRemainingSeconds(0);
-            return;
         }
+    }, [isReadOnly]);
 
-        if (!restTimerEndsAt) {
-            return;
-        }
-
-        let completed = false;
-        const updateRestTimer = () => {
-            if (completed) {
-                return;
-            }
-
-            const remaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-            setRestRemainingSeconds(remaining);
-
-            if (remaining <= 0) {
-                completed = true;
-                setRestTimerEndsAt(null);
-                void notifyRestComplete();
-            }
-        };
-
-        updateRestTimer();
-        const timer = setInterval(updateRestTimer, 250);
-        return () => clearInterval(timer);
-    }, [isReadOnly, notifyRestComplete, restTimerEndsAt]);
+    const handleRestComplete = useCallback(() => {
+        setRestTimerEndsAt(null);
+        void notifyRestComplete();
+    }, [notifyRestComplete]);
 
     const openRestTimerModal = useCallback(() => {
         const configuredSeconds = restDurationRef.current;
@@ -657,7 +821,6 @@ export default function WorkoutLogScreen() {
 
         restDurationRef.current = nextDuration;
         setRestDurationSeconds(nextDuration);
-        setRestRemainingSeconds(0);
         setRestTimerEndsAt(null);
         setRestMinutesInput(String(minutes));
         setRestSecondsInput(String(seconds));
@@ -672,35 +835,12 @@ export default function WorkoutLogScreen() {
     const handleClearRestTimer = useCallback(() => {
         restDurationRef.current = 0;
         setRestDurationSeconds(0);
-        setRestRemainingSeconds(0);
         setRestTimerEndsAt(null);
         setRestMinutesInput("0");
         setRestSecondsInput("0");
         setRestTimerModalVisible(false);
         setToastMsg("Rest timer cleared.");
     }, []);
-
-    useEffect(() => {
-        if (isReadOnly) {
-            setSecondsElapsed(0);
-            return;
-        }
-
-        const startedAt = activeStartedAt;
-        if (!startedAt) {
-            setSecondsElapsed(0);
-            return;
-        }
-
-        const updateElapsed = () => {
-            const diff = Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000);
-            setSecondsElapsed(Math.max(0, diff));
-        };
-
-        updateElapsed();
-        const timer = setInterval(updateElapsed, 1000);
-        return () => clearInterval(timer);
-    }, [activeStartedAt, isReadOnly]);
 
     const handleOpenAddExercise = () => {
         if (!token || !split) {
@@ -738,7 +878,7 @@ export default function WorkoutLogScreen() {
         exercise: WorkoutSplit["exercises"][number],
         draftIndex: number
     ) => {
-        if (isReadOnly || !token) {
+        if (!canEditSplit || !token) {
             return;
         }
 
@@ -851,7 +991,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteSet = async () => {
-        if (isReadOnly || !token || !pendingDeleteSet) {
+        if (!canEditSplit || !token || !pendingDeleteSet) {
             return;
         }
 
@@ -925,6 +1065,65 @@ export default function WorkoutLogScreen() {
         }));
     };
 
+    /**
+     * Persist an edited set value when the field is left.
+     *
+     * During a session these edits ride along with the completion payload, so
+     * they are already saved. Outside one there is no finish step to carry
+     * them, and typing into a set would have looked like it worked and then
+     * lost the number on the next load — so it is written on blur instead.
+     *
+     * A blur with nothing changed must not write: leaving a field you only
+     * tapped into is the common case, and every write costs a round-trip and
+     * invalidates the split.
+     */
+    const handleCommitSetField = async (
+        set: WorkoutSplit["exercises"][number]["sets"][number],
+        field: "reps" | "weight" | "distanceKm" | "durationMinutes"
+    ) => {
+        if (!isReadOnly || !token || saving) {
+            return;
+        }
+
+        const draft = setEditDrafts[set.id];
+        const raw = draft?.[field]?.trim();
+        if (!raw) {
+            return;
+        }
+
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+            setError("Enter a valid number");
+            return;
+        }
+
+        const next = field === "durationMinutes" ? Math.round(parsed) : parsed;
+        if (next === set[field]) {
+            return;
+        }
+
+        try {
+            setSaving(true);
+            const response = await updateSetMutation.mutateAsync({
+                splitId: params.splitId,
+                setId: set.id,
+                [field]: next,
+            });
+
+            if (!response.success) {
+                setError(response.message || "Failed to update set");
+                return;
+            }
+
+            setError(null);
+            await refetchSplit();
+        } catch (updateError) {
+            setError(updateError instanceof Error ? updateError.message : "Failed to update set");
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const confirmDeleteSet = (setId: string, setNumber: number) => {
         setPendingDeleteSet({ id: setId, setNumber });
     };
@@ -953,7 +1152,7 @@ export default function WorkoutLogScreen() {
     };
 
     const handleDeleteExercise = async (exercise: WorkoutSplit["exercises"][number]) => {
-        if (isReadOnly || !token || mutatingExerciseId === exercise.id) {
+        if (!canEditSplit || !token || mutatingExerciseId === exercise.id) {
             return;
         }
 
@@ -1054,26 +1253,12 @@ export default function WorkoutLogScreen() {
                 ?? activeDraftRef.current?.sessionId
                 ?? null
             );
-            const durationMinutes = Math.max(0, Math.round(secondsElapsed / 60));
-
-            const completedSets = (split?.exercises ?? []).flatMap((exercise) =>
-                exercise.sets.filter((set) => checkedSets[set.id])
+            // Read the clock here rather than mirroring it in state: the elapsed
+            // display owns its own tick now, and this is the only other reader.
+            const durationMinutes = Math.max(
+                0,
+                Math.round(getElapsedSeconds(activeStartedAt) / 60)
             );
-            const completedSetIds = completedSets.map((set) => set.id);
-
-            // Persist any reps/weight edited during the workout in one batch
-            // right before finishing, so the saved snapshot reflects what was
-            // logged. Done here (not on each tick) to keep checking instant and
-            // off the database. Failures are non-fatal — finish then records the
-            // set's last stored values.
-            const setUpdates = completedSets
-                .map((set) => ({ set, ...resolveLoggedSet(set) }))
-                .filter(({ set, reps, weight, distanceKm, durationMinutes }) =>
-                    reps !== set.reps ||
-                    weight !== set.weight ||
-                    distanceKm !== set.distanceKm ||
-                    durationMinutes !== set.durationMinutes
-                );
 
             const finishOffline = async () => {
                 if (!userId || !split) {
@@ -1082,32 +1267,68 @@ export default function WorkoutLogScreen() {
 
                 const startedAt = activeStartedAt ?? new Date().toISOString();
                 const finishedAt = new Date().toISOString();
+
+                // Built by the shared builder rather than here, so the finish
+                // button and the six-hour auto-finish produce byte-identical
+                // records. The queued payload carries the workout as performed;
+                // until it did, the server read the reps back off the split at
+                // upload time, so a split edited while the workout sat in the
+                // queue rewrote history and a deleted one erased it.
+                const built = buildWorkoutCompletion({
+                    split,
+                    checkedSets,
+                    setEditDrafts,
+                    sessionId,
+                    startedAt,
+                    finishedAt,
+                    localDate: getLocalDateKey(),
+                    durationMinutes,
+                });
+
+                // Derived from the same build as the queued payload rather than
+                // recomputed. Two passes over the same sets is how the celebration
+                // screen and the upload drifted apart -- and the local pass had
+                // its own copy of the blank-field bug that recorded a cleared
+                // weight box as zero.
+                const exercisesById = new Map(
+                    split.exercises.map((exercise) => [exercise.id, exercise] as const)
+                );
+                const exercises = built.performedExercises.map((performed) => {
+                    const source = exercisesById.get(performed.workoutExerciseId ?? "");
+                    const sourceSets = (source?.sets ?? []).filter((set) =>
+                        built.payload.completedSetIds.includes(set.id)
+                    );
+
+                    return {
+                        ...(source ?? {
+                            id: performed.workoutExerciseId ?? performed.nameSnapshot,
+                            exerciseCatalogId: performed.exerciseCatalogId,
+                            trackingType: "strength" as const,
+                            title: performed.nameSnapshot,
+                            targetMuscle: "",
+                            orderIndex: performed.orderIndex,
+                        }),
+                        sets: performed.sets.map((performedSet, index) => {
+                            const sourceSet = sourceSets[index];
+
+                            return {
+                                id: sourceSet?.id ?? `${performed.nameSnapshot}-${index}`,
+                                setNumber: performedSet.setNumber,
+                                reps: performedSet.reps,
+                                weight: performedSet.weight,
+                                distanceKm: performedSet.distanceKm,
+                                durationMinutes: performedSet.durationMinutes,
+                                completed: true,
+                            };
+                        }),
+                    };
+                });
+
                 const clientMutationId = await enqueueWorkoutCompletion({
                     userId,
                     splitId: split.id,
-                    payload: {
-                        sessionId,
-                        startedAt,
-                        durationMinutes,
-                        localDate: getLocalDateKey(),
-                        completedSetIds,
-                        setUpdates: setUpdates.map(({ set, ...values }) => ({
-                            id: set.id,
-                            ...values,
-                        })),
-                    },
+                    payload: built.payload,
                 });
-
-                const exercises = split.exercises.map((exercise) => ({
-                    ...exercise,
-                    sets: exercise.sets
-                        .filter((set) => completedSetIds.includes(set.id))
-                        .map((set) => ({
-                            ...set,
-                            ...resolveLoggedSet(set),
-                            completed: true,
-                        })),
-                })).filter((exercise) => exercise.sets.length > 0);
                 const allSets = exercises.flatMap((exercise) => exercise.sets);
                 const totalVolume = allSets.reduce(
                     (sum, set) => sum + set.reps * set.weight,
@@ -1122,7 +1343,7 @@ export default function WorkoutLogScreen() {
                     0
                 );
                 const localSession: CompletedWorkoutSession = {
-                    id: `offline_${clientMutationId}`,
+                    id: getPendingSessionId(clientMutationId),
                     splitId: split.id,
                     userId,
                     status: "completed",
@@ -1135,7 +1356,12 @@ export default function WorkoutLogScreen() {
                     snapshot: {
                         splitId: split.id,
                         title: split.title,
-                        category: split.description || "Workout",
+                        // An empty workout's description is the marker that
+                        // keeps its split out of the saved list, not a category
+                        // -- the breakdown was captioning the session with it.
+                        category: !split.description || split.description === TEMPORARY_WORKOUT_DESCRIPTION
+                            ? "Workout"
+                            : split.description,
                         exercises,
                         totalSets: allSets.length,
                         totalReps: allSets.reduce((sum, set) => sum + set.reps, 0),
@@ -1148,7 +1374,7 @@ export default function WorkoutLogScreen() {
                     totalDistanceKm,
                     totalCardioMinutes,
                 };
-                const historyKey = `aura_completed_workouts_${userId}`;
+                const historyKey = getCompletedWorkoutsCacheKey(userId);
                 const cached = await AsyncStorage.getItem(historyKey);
                 const sessions = cached
                     ? JSON.parse(cached) as CompletedWorkoutSession[]
@@ -1164,8 +1390,12 @@ export default function WorkoutLogScreen() {
                 });
                 await clearWorkoutDraft(userId);
                 resetActiveWorkout();
-                navigation.replace("WorkoutBreakdownScreen", {
-                    completedSessionId: localSession.id,
+                // Straight to the celebration rather than the breakdown: the
+                // breakdown is an analytics screen and is still one tap away
+                // from here, but finishing a workout should land on the result,
+                // not on a chart of the last three months.
+                navigation.replace("WorkoutCompleteScreen", {
+                    sessionId: localSession.id,
                 });
                 setTimeout(requestOfflineWorkoutSync, 0);
             };
@@ -1210,9 +1440,13 @@ export default function WorkoutLogScreen() {
         discardInFlightRef.current = true;
         try {
             setSaving(true);
-            if (token && split?.description === TEMPORARY_WORKOUT_DESCRIPTION) {
+            if (userId && split?.description === TEMPORARY_WORKOUT_DESCRIPTION) {
                 try {
-                    await deleteWorkoutSplit(token, split.id);
+                    // Deleted on the device and queued for the server, like
+                    // every other plan edit. Discarding a workout must not need
+                    // a connection -- it is the one thing a user does when they
+                    // have decided the session is over.
+                    await deleteSplitLocal(userId, split.id);
                 } catch (cleanupError) {
                     console.error("Failed to clean up temporary workout:", cleanupError);
                 }
@@ -1340,6 +1574,64 @@ export default function WorkoutLogScreen() {
         }
     };
 
+    const handleShareRoutine = async () => {
+        if (!split) return;
+        try {
+            const exerciseList = split.exercises
+                .map((ex) => `• ${ex.title}: ${ex.sets.length} sets`)
+                .join("\n");
+            await Share.share({
+                message: `Routine: ${split.title}\n\n${exerciseList}`,
+                title: split.title,
+            });
+        } catch {
+            // ignored
+        }
+    };
+
+    const handleRoutineMenuPress = () => {
+        Alert.alert(
+            split?.title || "Routine",
+            undefined,
+            [
+                { text: "Edit Routine", onPress: () => setIsEditingView(true) },
+                {
+                    text: "Delete Routine",
+                    style: "destructive",
+                    onPress: () => {
+                        Alert.alert(
+                            "Delete Routine",
+                            `Are you sure you want to delete "${split?.title}"?`,
+                            [
+                                { text: "Cancel", style: "cancel" },
+                                {
+                                    text: "Delete",
+                                    style: "destructive",
+                                    onPress: async () => {
+                                        if (!userId || !split) return;
+
+                                        // A local delete, so there is no
+                                        // request to fail and nothing to
+                                        // apologise for: the routine is gone
+                                        // from the device and the server is
+                                        // told when there is a connection.
+                                        await deleteSplitLocal(userId, split.id);
+                                        await queryClient.invalidateQueries({
+                                            queryKey: queryKeys.workouts.splits,
+                                        });
+                                        requestOfflineWorkoutSync();
+                                        navigation.goBack();
+                                    },
+                                },
+                            ]
+                        );
+                    },
+                },
+                { text: "Cancel", style: "cancel" },
+            ]
+        );
+    };
+
     const detailInstruction = detailExercise ? getExerciseInstruction(detailExercise) : null;
     const detailTargets = detailExercise
         ? [...detailExercise.targets].sort((left, right) => right.percentage - left.percentage)
@@ -1349,403 +1641,592 @@ export default function WorkoutLogScreen() {
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <View style={styles.header}>
-                <TouchableOpacity style={styles.headerIconBtn} onPress={promptStopWorkout}>
-                    <Ionicons name="arrow-back-outline" size={24} color={colors.text} />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>{isReadOnly ? "Split Details" : "Log Workout"}</Text>
-                {isReadOnly && (
-                    <TouchableOpacity
-                        activeOpacity={0.84}
-                        accessibilityRole="button"
-                        accessibilityLabel="Start workout"
-                        style={styles.finishBtn}
-                        disabled={!split}
-                        onPress={() => void handleStartFromDetails()}
-                    >
-                        <Text style={styles.finishBtnText}>
-                            Start
+                {effectiveReadOnly ? (
+                    <>
+                        <TouchableOpacity
+                            style={styles.viewHeaderBackBtn}
+                            onPress={() => navigation.goBack()}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                            <Ionicons name="arrow-back" size={24} color={colors.text} />
+                        </TouchableOpacity>
+                        <Text style={styles.viewHeaderTitle} numberOfLines={1}>
+                            {split?.title ?? params.splitTitle ?? "Routine"}
                         </Text>
-                    </TouchableOpacity>
-                )}
-                {!isReadOnly && (
-                    <View style={styles.headerRightActions}>
+                        <View style={styles.viewHeaderRightActions}>
+                            <TouchableOpacity
+                                style={styles.viewHeaderIconBtn}
+                                onPress={handleShareRoutine}
+                                activeOpacity={0.7}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Ionicons name="share-outline" size={24} color={colors.text} />
+                            </TouchableOpacity>
+                        </View>
+                    </>
+                ) : isReadOnly && isEditingView ? (
+                    <>
                         <TouchableOpacity
-                            activeOpacity={0.84}
+                            style={styles.viewHeaderBackBtn}
+                            onPress={() => setIsEditingView(false)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                            <Ionicons name="arrow-back" size={24} color={colors.text} />
+                        </TouchableOpacity>
+                        <Text style={styles.viewHeaderTitle} numberOfLines={1}>
+                            Edit Routine
+                        </Text>
+                        <TouchableOpacity
+                            style={styles.viewDoneBtn}
+                            onPress={() => setIsEditingView(false)}
+                            activeOpacity={0.8}
+                        >
+                            <Text style={styles.viewDoneBtnText}>Done</Text>
+                        </TouchableOpacity>
+                    </>
+                ) : (
+                    <>
+                        <TouchableOpacity
                             accessibilityRole="button"
-                            accessibilityLabel="Set rest timer"
-                            style={[
-                                styles.restTimerButton,
-                                restDurationSeconds > 0 && styles.restTimerButtonSet,
-                                restTimerEndsAt ? styles.restTimerButtonActive : null,
-                            ]}
-                            onPress={openRestTimerModal}
+                            accessibilityLabel="Minimize workout"
+                            style={styles.minimizeBtn}
+                            onPress={() => navigation.goBack()}
                         >
-                            <Ionicons
-                                name={restTimerEndsAt ? "timer" : "timer-outline"}
-                                size={17}
-                                color={restTimerEndsAt ? colors.onAccent : colors.accent}
-                            />
-                            <View style={styles.restTimerCopy}>
-                                <Text
-                                    style={[
-                                        styles.restTimerLabel,
-                                        restTimerEndsAt ? styles.restTimerLabelActive : null,
-                                    ]}
-                                    numberOfLines={1}
-                                >
-                                    Rest
-                                </Text>
-                                <Text
-                                    style={[
-                                        styles.restTimerValue,
-                                        restTimerEndsAt ? styles.restTimerValueActive : null,
-                                    ]}
-                                    numberOfLines={1}
-                                >
-                                    {formatRestTimer(restTimerEndsAt ? restRemainingSeconds : 0)}
-                                </Text>
-                            </View>
+                            <Ionicons name="chevron-down" size={24} color={colors.text} />
+                            <WorkoutElapsedTime startedAt={activeStartedAt} style={styles.headerTimerText} />
                         </TouchableOpacity>
 
-                        <TouchableOpacity
-                            style={[styles.finishBtn, finishLocked && { opacity: 0.75 }]}
-                            onPress={promptStopWorkout}
-                            disabled={finishLocked}
-                        >
-                            <Text style={styles.finishBtnText}>Finish</Text>
-                        </TouchableOpacity>
-                    </View>
+                        <View style={styles.headerRightActions}>
+                            <TouchableOpacity
+                                activeOpacity={0.84}
+                                accessibilityRole="button"
+                                accessibilityLabel="Rest timer"
+                                style={styles.stopwatchBtn}
+                                onPress={openRestTimerModal}
+                            >
+                                <Ionicons
+                                    name={restTimerEndsAt ? "timer" : "timer-outline"}
+                                    size={24}
+                                    color={restTimerEndsAt ? "#007AFF" : colors.text}
+                                />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Finish workout"
+                                style={[styles.finishBtn, finishLocked && { opacity: 0.75 }]}
+                                onPress={confirmFinishSession}
+                                disabled={finishLocked}
+                            >
+                                <Text style={styles.finishBtnText}>Finish</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </>
                 )}
-            </View>
-
-            <View style={styles.statsRow}>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>{isReadOnly ? "Exercises" : "Duration"}</Text>
-                    <Text style={styles.statValue}>
-                        {isReadOnly ? totalExercises : formatDuration(secondsElapsed)}
-                    </Text>
-                </View>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>
-                        {showDistanceMetric ? "Distance" : isReadOnly ? "Last Volume" : "Volume"}
-                    </Text>
-                    <Text style={styles.statValue}>
-                        {showDistanceMetric ? `${formatKm(totalDistance)} km` : `${totalVolume} kg`}
-                    </Text>
-                </View>
-                <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>{isReadOnly ? "Completed" : "Sets"}</Text>
-                    <Text style={styles.statValue}>
-                        {isReadOnly ? `${completedSets}/${totalSets}` : totalSets}
-                    </Text>
-                </View>
             </View>
 
             {loading ? (
                 <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
             ) : error ? (
-                <Text style={styles.errorText}>{error}</Text>
+                <View style={styles.errorState}>
+                    <Text style={styles.errorText}>{error}</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.86}
+                        style={styles.errorRetryButton}
+                        onPress={() => void refetchSplit()}
+                        disabled={splitQuery.isFetching}
+                    >
+                        {splitQuery.isFetching ? (
+                            <ActivityIndicator color={colors.onAccent} size="small" />
+                        ) : (
+                            <Text style={styles.addExerciseButtonText}>Try again</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
             ) : (
                 <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-                    <View style={styles.activeBadge}>
-                        <Text style={styles.activeBadgeLabel}>
-                            {isReadOnly ? "Split Overview" : "Active Split"}
-                        </Text>
-                        <Text style={styles.activeBadgeTitle}>{split?.title ?? params.splitTitle}</Text>
-                        <Text style={styles.activeBadgeSubtitle}>
-                            {split?.description ?? (isReadOnly ? "Saved workout plan" : "Workout in progress")}
-                        </Text>
-                    </View>
-
-                    {isReadOnly && split?.exercises.length === 0 && (
-                        <View style={styles.addExerciseCard}>
-                            <Text style={styles.addExerciseTitle}>No exercises in this split</Text>
-                            <Text style={styles.addExercisepara}>
-                                Add exercises from the catalog to build this split.
-                            </Text>
-                        </View>
-                    )}
-
-                    {split?.exercises.map((exercise) => {
-                        const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
-                        
-                        return (
-                            <View key={exercise.id} style={styles.exerciseCard}>
-                                <View style={styles.exerciseTopRow}>
-                                    <View style={[styles.exerciseAvatar, catalogEx?.workoutGif ? { backgroundColor: 'transparent' } : null]}>
-                                        {catalogEx?.workoutGif ? (
-                                            <ExpoImage
-                                                source={{ uri: catalogEx.workoutGif, isAnimated: true }}
-                                                style={{ width: "100%", height: "100%", borderRadius: 28 }}
-                                                contentFit="cover"
-                                                cachePolicy="memory-disk"
-                                            />
-                                        ) : (
-                                            <Text style={styles.exerciseAvatarText}>{exercise.title.charAt(0).toUpperCase()}</Text>
-                                        )}
-                                    </View>
-                                    <View style={{ flex: 1 }}>
-                                    <Text style={styles.addExerciseTitle}>{exercise.title}</Text>
-                                    <Text style={styles.addExercisepara}>
-                                        {exercise.sets.length > 0
-                                            ? `${exercise.sets.length} ${isCardioExercise(exercise) ? "intervals" : "sets"} logged`
-                                            : isCardioExercise(exercise) ? "No intervals yet" : "No sets yet"}
-                                    </Text>
-                                </View>
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                                    <TouchableOpacity
-                                        style={styles.menuBtn}
-                                        onPress={() => openExerciseDescription(exercise.exerciseCatalogId)}
-                                    >
-                                        <Ionicons name="information-circle-outline" size={20} color={colors.textSecondary} />
+                    {effectiveReadOnly ? (
+                        <>
+                            <View style={styles.viewSubheaderRow}>
+                                <Text style={styles.viewSubheaderTitle}>Exercises</Text>
+                                {canEditSplit && (
+                                    <TouchableOpacity onPress={() => setIsEditingView(true)} activeOpacity={0.7}>
+                                        <Text style={styles.viewEditRoutineText}>Edit Routine</Text>
                                     </TouchableOpacity>
-                                    {!isReadOnly && (
+                                )}
+                            </View>
+
+                            {split?.exercises.length === 0 ? (
+                                <View style={styles.addExerciseCard}>
+                                    <Text style={styles.addExerciseTitle}>No exercises yet</Text>
+                                    <Text style={styles.addExercisepara}>This routine has no exercises.</Text>
+                                    {canEditSplit && (
                                         <TouchableOpacity
-                                            style={styles.menuBtn}
-                                            onPress={() => {
-                                                setExerciseMenuTarget((current) =>
-                                                    current?.id === exercise.id ? null : exercise
-                                                );
-                                            }}
-                                            disabled={mutatingExerciseId === exercise.id}
+                                            activeOpacity={0.86}
+                                            style={styles.emptyAddExerciseButton}
+                                            onPress={() => setIsEditingView(true)}
                                         >
-                                            <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSecondary} />
+                                            <Ionicons name="add-circle-outline" size={18} color={colors.onAccent} />
+                                            <Text style={styles.addExerciseButtonText}>Edit Routine</Text>
                                         </TouchableOpacity>
                                     )}
                                 </View>
-                            </View>
+                            ) : (
+                                split?.exercises.map((exercise) => {
+                                    const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
+                                    const isCardio = isCardioExercise(exercise);
+                                    const hasWeight = !isCardio && exercise.sets.some((s) => (s.weight ?? 0) > 0);
 
-                            {!isReadOnly && exerciseMenuTarget?.id === exercise.id && (
-                                <View style={styles.exerciseContextMenu}>
-                                    <TouchableOpacity
-                                        activeOpacity={0.86}
-                                        style={styles.contextMenuItem}
-                                        onPress={() => handleReplaceExercise(exercise)}
-                                    >
-                                        <Ionicons name="swap-horizontal-outline" size={17} color={colors.accent} />
-                                        <Text style={styles.contextMenuText}>Replace Exercise</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        activeOpacity={0.86}
-                                        style={[styles.contextMenuItem, styles.contextMenuDangerItem]}
-                                        onPress={() => {
-                                            setExerciseMenuTarget(null);
-                                            void handleDeleteExercise(exercise);
-                                        }}
-                                        disabled={mutatingExerciseId === exercise.id}
-                                    >
-                                        <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                                        <Text style={[styles.contextMenuText, styles.contextMenuDangerText]}>
-                                            Delete Exercise
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
+                                    return (
+                                        <View key={exercise.id} style={styles.viewExerciseBlock}>
+                                            <TouchableOpacity
+                                                style={styles.viewExerciseHeader}
+                                                activeOpacity={0.8}
+                                                onPress={() => openExerciseDescription(exercise.exerciseCatalogId)}
+                                            >
+                                                <View style={styles.viewExerciseAvatar}>
+                                                    {catalogEx?.workoutGif ? (
+                                                        <ExerciseDemoImage
+                                                            exerciseId={catalogEx.id}
+                                                            remoteUrl={catalogEx.workoutGif}
+                                                            style={styles.viewExerciseAvatarImage}
+                                                            contentFit="contain"
+                                                        />
+                                                    ) : (
+                                                        <Ionicons name="barbell-outline" size={20} color="#007AFF" />
+                                                    )}
+                                                </View>
+                                                <Text style={styles.viewExerciseTitle} numberOfLines={2}>
+                                                    {exercise.title}
+                                                </Text>
+                                            </TouchableOpacity>
+
+                                            <View style={styles.viewTableContainer}>
+                                                <View style={styles.viewTableHeader}>
+                                                    <Text style={[styles.viewThText, styles.viewColSet]}>SET</Text>
+                                                    {isCardio ? (
+                                                        <>
+                                                            <Text style={[styles.viewThText, styles.viewColData]}>KM</Text>
+                                                            <Text style={[styles.viewThText, styles.viewColData]}>MIN</Text>
+                                                        </>
+                                                    ) : hasWeight ? (
+                                                        <>
+                                                            <Text style={[styles.viewThText, styles.viewColData]}>KG</Text>
+                                                            <Text style={[styles.viewThText, styles.viewColData]}>REPS</Text>
+                                                        </>
+                                                    ) : (
+                                                        <Text style={[styles.viewThText, styles.viewColData]}>REPS</Text>
+                                                    )}
+                                                </View>
+
+                                                {exercise.sets.map((set, setIdx) => {
+                                                    const isAlt = setIdx % 2 === 1;
+                                                    return (
+                                                        <View
+                                                            key={set.id ?? `${exercise.id}-${setIdx}`}
+                                                            style={[styles.viewSetRow, isAlt && styles.viewSetRowAlt]}
+                                                        >
+                                                            <Text style={[styles.viewSetNumText, styles.viewColSet]}>
+                                                                {setIdx + 1}
+                                                            </Text>
+                                                            {isCardio ? (
+                                                                <>
+                                                                    <Text style={[styles.viewSetValText, styles.viewColData]}>
+                                                                        {set.distanceKm ? String(set.distanceKm) : "-"}
+                                                                    </Text>
+                                                                    <Text style={[styles.viewSetValText, styles.viewColData]}>
+                                                                        {set.durationMinutes ? String(set.durationMinutes) : "-"}
+                                                                    </Text>
+                                                                </>
+                                                            ) : hasWeight ? (
+                                                                <>
+                                                                    <Text style={[styles.viewSetValText, styles.viewColData]}>
+                                                                        {set.weight ? String(set.weight) : "-"}
+                                                                    </Text>
+                                                                    <Text style={[styles.viewSetValText, styles.viewColData]}>
+                                                                        {String(set.reps ?? 0)}
+                                                                    </Text>
+                                                                </>
+                                                            ) : (
+                                                                <Text style={[styles.viewSetValText, styles.viewColData]}>
+                                                                    {String(set.reps ?? 0)}
+                                                                </Text>
+                                                            )}
+                                                        </View>
+                                                    );
+                                                })}
+                                            </View>
+                                        </View>
+                                    );
+                                })
                             )}
 
-
-                            <View style={styles.setHeaderRow}>
-                                <Text style={styles.setHeaderCell}>SET</Text>
-                                <Text style={styles.setHeaderCell}>PREVIOUS</Text>
-                                <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "KM" : "WEIGHT"}</Text>
-                                <Text style={styles.setHeaderCell}>{isCardioExercise(exercise) ? "TIME" : "REPS"}</Text>
-                                {!isReadOnly && <View style={styles.setDeleteWrap} />}
-                                <View style={styles.setCheckWrap}>
-                                    <Text style={styles.setHeaderCheck}>{isReadOnly ? "✔️" : "OK"}</Text>
-                                </View>
+                            <View style={styles.viewBottomActionWrap}>
+                                <TouchableOpacity
+                                    style={styles.viewStartRoutineBtn}
+                                    onPress={() => void handleStartFromDetails()}
+                                    activeOpacity={0.85}
+                                    disabled={!split}
+                                >
+                                    <Text style={styles.viewStartRoutineText}>Start Routine</Text>
+                                </TouchableOpacity>
                             </View>
+                        </>
+                    ) : (
+                        <>
+                            {split?.exercises.length === 0 && (
+                        <View style={styles.addExerciseCard}>
+                            <Text style={styles.addExerciseTitle}>No exercises yet</Text>
+                            <Text style={styles.addExercisepara}>
+                                {isReadOnly
+                                    ? "Add exercises from the catalog to build this split."
+                                    : "Pick your first exercise from the catalog and start logging sets."}
+                            </Text>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.emptyAddExerciseButton}
+                                onPress={handleOpenAddExercise}
+                                disabled={saving}
+                            >
+                                <Ionicons name="add-circle-outline" size={18} color={colors.onAccent} />
+                                <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
+                            </TouchableOpacity>
+                        </View>
+                    )}
 
-                            {exercise.sets.map((set, index) => {
-                                const cardio = isCardioExercise(exercise);
-                                const draft = getSetEditDraft(set.id, {
-                                    ...getDefaultSetDraft(set),
-                                    reps: "0",
-                                });
+                    {split?.exercises.map((exercise, exerciseIndex) => {
+                        const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
+                        const exerciseDrafts = getExerciseDrafts(exercise.id);
 
-                                const isSetCompleted = isReadOnly
-                                    ? completedSetIds.has(set.id)
-                                    : Boolean(checkedSets[set.id]);
-
-                                return (
-                                    <View
-                                        key={set.id}
-                                        style={[
-                                            styles.setRow,
-                                            index % 2 === 1 && styles.setRowAlt,
-                                            isSetCompleted && styles.setRowCompleted,
-                                        ]}
+                        return (
+                            <View key={exercise.id} style={styles.exerciseBlock}>
+                                <View style={styles.insertExerciseRow}>
+                                    <TouchableOpacity
+                                        style={styles.insertExerciseBtn}
+                                        onPress={handleOpenAddExercise}
+                                        accessibilityLabel="Insert exercise"
                                     >
-                                        <Text style={styles.setCell}>{set.setNumber}</Text>
-                                        <Text style={styles.setCell}>
-                                            {cardio
-                                                ? `${draft.previousDistanceKm ?? String(set.distanceKm ?? 0)} km / ${draft.previousDurationMinutes ?? String(set.durationMinutes ?? 0)} min`
-                                                : `${draft.previousReps ?? String(set.reps)} x ${draft.previousWeight ?? String(set.weight)}`}
-                                        </Text>
-                                        {isReadOnly ? (
-                                            <>
-                                                <Text style={styles.setCell}>
-                                                    {cardio ? formatKm(set.distanceKm ?? 0) : set.weight}
-                                                </Text>
-                                                <Text style={styles.setCell}>
-                                                    {cardio ? `${set.durationMinutes ?? 0}m` : set.reps}
-                                                </Text>
-                                            </>
+                                        <Ionicons name="add" size={16} color={colors.text} />
+                                    </TouchableOpacity>
+                                </View>
+
+                                <View style={styles.exerciseHeader}>
+                                    <View style={styles.exerciseAvatar}>
+                                        {catalogEx?.workoutGif ? (
+                                            <ExerciseDemoImage
+                                                exerciseId={catalogEx.id}
+                                                remoteUrl={catalogEx.workoutGif}
+                                                style={styles.exerciseAvatarImage}
+                                                contentFit="contain"
+                                            />
                                         ) : (
-                                            <>
-                                                <View style={styles.setCellInputWrap}>
-                                                    <TextInput
-                                                        value={cardio ? draft.distanceKm ?? "0" : draft.weight}
-                                                        onChangeText={(text) =>
-                                                            handleUpdateSetField(set.id, cardio ? "distanceKm" : "weight", text)
-                                                        }
-                                                        keyboardType="numeric"
-                                                        selectTextOnFocus
-                                                        editable={!saving}
-                                                        style={styles.setCellInput}
-                                                    />
-                                                </View>
-                                                <View style={styles.setCellInputWrap}>
-                                                    <TextInput
-                                                        value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
-                                                        onChangeText={(text) =>
-                                                            handleUpdateSetField(set.id, cardio ? "durationMinutes" : "reps", text)
-                                                        }
-                                                        keyboardType="numeric"
-                                                        selectTextOnFocus
-                                                        editable={!saving}
-                                                        style={styles.setCellInput}
-                                                    />
-                                                </View>
-                                            </>
+                                            <Ionicons name="barbell-outline" size={20} color={colors.text} />
                                         )}
-                                        {!isReadOnly && (
-                                            <View style={styles.setDeleteWrap}>
-                                                <TouchableOpacity
-                                                    activeOpacity={0.82}
-                                                    style={styles.setDeleteButton}
-                                                    onPress={() => confirmDeleteSet(set.id, set.setNumber)}
-                                                    disabled={saving}
-                                                >
-                                                    <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                                                </TouchableOpacity>
-                                            </View>
-                                        )}
-                                        <View style={styles.setCheckWrap}>
-                                            {isReadOnly ? (
-                                                <Ionicons
-                                                    name={completedSetIds.has(set.id) ? "checkmark-circle" : "ellipse-outline"}
-                                                    size={22}
-                                                    color={completedSetIds.has(set.id) ? colors.accent : colors.textTertiary}
-                                                />
-                                            ) : (
-                                                <TouchableOpacity
-                                                    activeOpacity={0.86}
-                                                    style={[
-                                                        styles.checkCircle,
-                                                        checkedSets[set.id] && styles.checkCircleChecked,
-                                                    ]}
-                                                    onPress={() => toggleSetChecked(set)}
-                                                >
-                                                    <Ionicons name="checkmark" size={16} color={colors.text} />
-                                                </TouchableOpacity>
-                                            )}
-                                        </View>
                                     </View>
-                                );
-                            })}
+                                    <View style={styles.exerciseTitleWrap}>
+                                        <Text style={styles.exerciseTitle} numberOfLines={2}>
+                                            {exercise.title}
+                                        </Text>
+                                    </View>
+                                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                                        <TouchableOpacity
+                                            style={styles.exerciseMoreBtn}
+                                            onPress={() => openExerciseDescription(exercise.exerciseCatalogId)}
+                                        >
+                                            <Ionicons name="information-circle-outline" size={20} color={colors.textTertiary} />
+                                        </TouchableOpacity>
+                                        {canEditSplit && (
+                                            <TouchableOpacity
+                                                style={styles.exerciseMoreBtn}
+                                                onPress={() => {
+                                                    setExerciseMenuTarget((current) =>
+                                                        current?.id === exercise.id ? null : exercise
+                                                    );
+                                                }}
+                                                disabled={mutatingExerciseId === exercise.id}
+                                            >
+                                                <Ionicons name="ellipsis-vertical" size={20} color={colors.textTertiary} />
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                </View>
 
-                            {!isReadOnly && getExerciseDrafts(exercise.id).map((draft, draftIndex) => {
-                                const cardio = isCardioExercise(exercise);
-                                const setNumber = exercise.sets.length + draftIndex + 1;
-                                const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
-                                return (
-                                    <View
-                                        key={`${exercise.id}-draft-${draftIndex}`}
-                                        style={[
-                                            styles.setRow,
-                                            styles.setRowDraft,
-                                            (exercise.sets.length + draftIndex) % 2 === 1 && styles.setRowAlt,
-                                            isSavingDraft && styles.setRowCompleted,
-                                        ]}
-                                    >
-                                        <Text style={styles.setCell}>{setNumber}</Text>
-                                        <Text style={styles.setCell}>New</Text>
-                                        <View style={styles.setCellInputWrap}>
-                                            <TextInput
-                                                value={cardio ? draft.distanceKm ?? "0" : draft.weight}
-                                                onChangeText={(text) =>
-                                                    handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "distanceKm" : "weight", text)
-                                                }
-                                                keyboardType="numeric"
-                                                selectTextOnFocus
-                                                style={styles.setCellInput}
-                                            />
-                                        </View>
-                                        <View style={styles.setCellInputWrap}>
-                                            <TextInput
-                                                value={cardio ? draft.durationMinutes ?? "0" : draft.reps}
-                                                onChangeText={(text) =>
-                                                    handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "durationMinutes" : "reps", text)
-                                                }
-                                                keyboardType="numeric"
-                                                selectTextOnFocus
-                                                style={styles.setCellInput}
-                                            />
-                                        </View>
-                                        <View style={styles.setDeleteWrap}>
+                                {canEditSplit && exerciseMenuTarget?.id === exercise.id && (
+                                    <View style={styles.exerciseContextMenu}>
+                                        <TouchableOpacity
+                                            activeOpacity={0.86}
+                                            style={styles.contextMenuItem}
+                                            onPress={() => handleReplaceExercise(exercise)}
+                                        >
+                                            <Ionicons name="swap-horizontal-outline" size={17} color="#007AFF" />
+                                            <Text style={styles.contextMenuText}>Replace Exercise</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            activeOpacity={0.86}
+                                            style={[styles.contextMenuItem, styles.contextMenuDangerItem]}
+                                            onPress={() => {
+                                                setExerciseMenuTarget(null);
+                                                void handleDeleteExercise(exercise);
+                                            }}
+                                            disabled={mutatingExerciseId === exercise.id}
+                                        >
+                                            <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                                            <Text style={[styles.contextMenuText, styles.contextMenuDangerText]}>
+                                                Delete Exercise
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
+
+                                {!isReadOnly && (
+                                    <>
+                                        <TextInput
+                                            style={styles.exerciseNotesInput}
+                                            placeholder="Add notes here..."
+                                            placeholderTextColor={colors.textMuted}
+                                            value={exerciseNotes[exercise.id] ?? ""}
+                                            onChangeText={(text) => {
+                                                setExerciseNotes((prev) => ({ ...prev, [exercise.id]: text }));
+                                            }}
+                                        />
+
+                                        <TouchableOpacity
+                                            style={styles.exerciseRestTimerRow}
+                                            onPress={openRestTimerModal}
+                                            activeOpacity={0.78}
+                                        >
+                                            <Ionicons name="timer-outline" size={16} color="#007AFF" />
+                                            <Text style={styles.exerciseRestTimerText}>
+                                                {restDurationSeconds > 0
+                                                    ? `Rest Timer: ${formatRestTimer(restDurationSeconds)}`
+                                                    : "Rest Timer: OFF"}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
+
+                                <View style={styles.tableHeaderRow}>
+                                    <Text style={styles.thSet}>SET</Text>
+                                    <Text style={styles.thPrevious}>PREVIOUS</Text>
+                                    <View style={styles.thWeightWrap}>
+                                        <Ionicons name="barbell" size={13} color={colors.textTertiary} />
+                                        <Text style={styles.thInputHeader}>{isCardioExercise(exercise) ? "KM" : "KG"}</Text>
+                                    </View>
+                                    <Text style={styles.thReps}>{isCardioExercise(exercise) ? "MIN" : "REPS"}</Text>
+                                    <View style={styles.thCheckWrap}>
+                                        <Ionicons name="checkmark" size={16} color={colors.textTertiary} />
+                                    </View>
+                                </View>
+
+                                {exercise.sets.map((set, index) => {
+                                    const cardio = isCardioExercise(exercise);
+                                    const draft = getSetEditDraft(
+                                        set.id,
+                                        isReadOnly
+                                            ? getDefaultSetDraft(set)
+                                            : { ...getDefaultSetDraft(set), reps: "0" }
+                                    );
+
+                                    const isSetCompleted = isReadOnly
+                                        ? completedSetIds.has(set.id)
+                                        : Boolean(checkedSets[set.id]);
+
+                                    const previousStr = cardio
+                                        ? `${draft.previousDistanceKm ?? String(set.distanceKm ?? 0)}km / ${draft.previousDurationMinutes ?? String(set.durationMinutes ?? 0)}m`
+                                        : (draft.previousWeight && draft.previousReps && draft.previousWeight !== "0"
+                                            ? `${draft.previousWeight}kg x ${draft.previousReps}`
+                                            : (set.weight > 0 ? `${set.weight}kg x ${set.reps}` : "—"));
+
+                                    return (
+                                        <View key={set.id} style={styles.setRow}>
+                                            <TouchableOpacity
+                                                style={styles.setNumberBadge}
+                                                onLongPress={() => confirmDeleteSet(set.id, set.setNumber)}
+                                                accessibilityLabel={`Set ${set.setNumber}`}
+                                            >
+                                                <Text style={styles.setNumberText}>{set.setNumber}</Text>
+                                            </TouchableOpacity>
+
+                                            <Text style={styles.previousText} numberOfLines={1}>
+                                                {previousStr}
+                                            </Text>
+
+                                            <View style={styles.inputCellWrap}>
+                                                <TextInput
+                                                    value={cardio ? draft.distanceKm ?? "0" : (draft.weight === "0" ? "" : draft.weight)}
+                                                    placeholder={cardio ? "0" : (set.weight > 0 ? String(set.weight) : "0")}
+                                                    placeholderTextColor={colors.textMuted}
+                                                    onChangeText={(text) =>
+                                                        handleUpdateSetField(set.id, cardio ? "distanceKm" : "weight", text)
+                                                    }
+                                                    onBlur={() =>
+                                                        void handleCommitSetField(set, cardio ? "distanceKm" : "weight")
+                                                    }
+                                                    keyboardType="numeric"
+                                                    selectTextOnFocus
+                                                    editable={canEditSplit && !saving}
+                                                    style={styles.cellInputField}
+                                                />
+                                            </View>
+
+                                            <View style={styles.inputCellWrap}>
+                                                <TextInput
+                                                    value={cardio ? draft.durationMinutes ?? "0" : (draft.reps === "0" ? "" : draft.reps)}
+                                                    placeholder={cardio ? "0" : (set.reps > 0 ? String(set.reps) : "0")}
+                                                    placeholderTextColor={colors.textMuted}
+                                                    onChangeText={(text) =>
+                                                        handleUpdateSetField(set.id, cardio ? "durationMinutes" : "reps", text)
+                                                    }
+                                                    onBlur={() =>
+                                                        void handleCommitSetField(set, cardio ? "durationMinutes" : "reps")
+                                                    }
+                                                    keyboardType="numeric"
+                                                    selectTextOnFocus
+                                                    editable={canEditSplit && !saving}
+                                                    style={styles.cellInputField}
+                                                />
+                                            </View>
+
                                             <TouchableOpacity
                                                 activeOpacity={0.82}
-                                                style={styles.setDeleteButton}
-                                                onPress={() => handleDeleteDraftSet(exercise.id, draftIndex)}
-                                                disabled={saving}
+                                                style={[
+                                                    styles.checkBtn,
+                                                    isSetCompleted && styles.checkBtnCompleted,
+                                                ]}
+                                                onPress={() => toggleSetChecked(set)}
+                                                disabled={isReadOnly || saving}
                                             >
-                                                <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                                                <Ionicons
+                                                    name="checkmark"
+                                                    size={18}
+                                                    color={isSetCompleted ? "#FFFFFF" : colors.textMuted}
+                                                />
                                             </TouchableOpacity>
                                         </View>
-                                        <View style={styles.setCheckWrap}>
+                                    );
+                                })}
+
+                                {canEditSplit && exerciseDrafts.map((draft, draftIndex) => {
+                                    const cardio = isCardioExercise(exercise);
+                                    const setNumber = exercise.sets.length + draftIndex + 1;
+                                    const isSavingDraft = savingDraftKey === `${exercise.id}-${draftIndex}`;
+                                    return (
+                                        <View
+                                            key={`${exercise.id}-draft-${draftIndex}`}
+                                            style={styles.setRow}
+                                        >
+                                            <TouchableOpacity
+                                                style={styles.setNumberBadge}
+                                                onLongPress={() => handleDeleteDraftSet(exercise.id, draftIndex)}
+                                                accessibilityLabel={`Draft set ${setNumber}`}
+                                            >
+                                                <Text style={styles.setNumberText}>{setNumber}</Text>
+                                            </TouchableOpacity>
+
+                                            <Text style={styles.previousText} numberOfLines={1}>
+                                                —
+                                            </Text>
+
+                                            <View style={styles.inputCellWrap}>
+                                                <TextInput
+                                                    value={cardio ? draft.distanceKm ?? "0" : (draft.weight === "0" ? "" : draft.weight)}
+                                                    placeholder="0"
+                                                    placeholderTextColor={colors.textMuted}
+                                                    onChangeText={(text) =>
+                                                        handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "distanceKm" : "weight", text)
+                                                    }
+                                                    keyboardType="numeric"
+                                                    selectTextOnFocus
+                                                    style={styles.cellInputField}
+                                                />
+                                            </View>
+
+                                            <View style={styles.inputCellWrap}>
+                                                <TextInput
+                                                    value={cardio ? draft.durationMinutes ?? "0" : (draft.reps === "0" ? "" : draft.reps)}
+                                                    placeholder="0"
+                                                    placeholderTextColor={colors.textMuted}
+                                                    onChangeText={(text) =>
+                                                        handleUpdateDraftSet(exercise.id, draftIndex, cardio ? "durationMinutes" : "reps", text)
+                                                    }
+                                                    keyboardType="numeric"
+                                                    selectTextOnFocus
+                                                    style={styles.cellInputField}
+                                                />
+                                            </View>
+
                                             <TouchableOpacity
                                                 activeOpacity={0.86}
-                                                style={[styles.checkCircle, isSavingDraft && styles.checkCircleChecked]}
+                                                style={[
+                                                    styles.checkBtn,
+                                                    isSavingDraft && styles.checkBtnCompleted,
+                                                ]}
                                                 onPress={() => handleSaveDraftSet(exercise, draftIndex)}
                                                 disabled={saving}
                                             >
-                                                <Ionicons name="checkmark" size={16} color={colors.text} />
+                                                <Ionicons
+                                                    name="checkmark"
+                                                    size={18}
+                                                    color={isSavingDraft ? "#FFFFFF" : colors.textMuted}
+                                                />
                                             </TouchableOpacity>
                                         </View>
-                                    </View>
-                                );
-                            })}
+                                    );
+                                })}
 
-                            {!isReadOnly && (
-                                <TouchableOpacity
-                                    activeOpacity={0.86}
-                                    style={styles.addSetButton}
-                                    onPress={() => handleAddSet(exercise)}
-                                    disabled={saving}
-                                >
-                                    <Text style={styles.addSetButtonText}>
-                                        {isCardioExercise(exercise) ? "+ Add Interval" : "+ Add Set"}
-                                    </Text>
-                                </TouchableOpacity>
-                            )}
-                        </View>
+                                {canEditSplit && (
+                                    <TouchableOpacity
+                                        activeOpacity={0.86}
+                                        style={styles.addSetBtn}
+                                        onPress={() => handleAddSet(exercise)}
+                                        disabled={saving}
+                                    >
+                                        <Text style={styles.addSetBtnText}>
+                                            {isCardioExercise(exercise) ? "+ Add Interval" : "+ Add Set"}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
                         );
                     })}
 
-                </ScrollView>
-            )}
+                    {!loading && !error && split && canEditSplit && (
+                        <View style={styles.workoutFooterActions}>
+                            <TouchableOpacity
+                                activeOpacity={0.86}
+                                style={styles.bigAddExerciseBtn}
+                                onPress={handleOpenAddExercise}
+                                disabled={saving}
+                            >
+                                <Ionicons name="add" size={20} color="#FFFFFF" />
+                                <Text style={styles.bigAddExerciseBtnText}>Add Exercise</Text>
+                            </TouchableOpacity>
 
-            {!loading && !error && split && (
-                <View style={styles.bottomActionBar}>
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        style={styles.bottomAddExerciseButton}
-                        onPress={handleOpenAddExercise}
-                        disabled={saving}
-                    >
-                        <Ionicons name="add-circle-outline" size={20} color={colors.onAccent} />
-                        <Text style={styles.addExerciseButtonText}>Add Exercise</Text>
-                    </TouchableOpacity>
-                </View>
+                            {!isReadOnly && (
+                                <View style={styles.dualFooterRow}>
+                                    <TouchableOpacity
+                                        style={styles.footerSecondaryBtn}
+                                        onPress={() => {
+                                            setToastMsg("Workout Settings");
+                                        }}
+                                    >
+                                        <Text style={styles.footerSecondaryBtnText}>Settings</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        style={styles.footerSecondaryBtn}
+                                        onPress={() => setPendingDiscardSession(true)}
+                                    >
+                                        <Text style={styles.footerDiscardBtnText}>Discard Workout</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+                        </View>
+                    )}
+                        </>
+                    )}
+
+                </ScrollView>
             )}
 
             <Modal
@@ -1826,7 +2307,7 @@ export default function WorkoutLogScreen() {
             </Modal>
 
             <Modal
-                visible={!isReadOnly && !!pendingDeleteSet}
+                visible={canEditSplit && !!pendingDeleteSet}
                 transparent
                 animationType="fade"
                 onRequestClose={() => setPendingDeleteSet(null)}
@@ -2066,15 +2547,32 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "space-between",
         paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: colors.card,
+        paddingVertical: 10,
+        backgroundColor: colors.background,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
     },
+    minimizeBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 4,
+    },
+    headerTimerText: {
+        color: "#007AFF",
+        fontFamily: fonts.heading,
+        fontSize: 17,
+        fontWeight: "700",
+        marginLeft: 8,
+    },
+    stopwatchBtn: {
+        padding: 4,
+        alignItems: "center",
+        justifyContent: "center",
+    },
     headerIconBtn: {
-        width: 42,
-        height: 42,
-        borderRadius: radii.button,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: colors.elevated,
@@ -2089,7 +2587,59 @@ const styles = createThemedStyles((colors) => ({
     headerRightActions: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
+        gap: 16,
+    },
+    viewHeaderBackBtn: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    viewHeaderTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 18,
+        fontWeight: "700",
+        textAlign: "center",
+        flex: 1,
+    },
+    viewHeaderRightActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 16,
+    },
+    viewHeaderIconBtn: {
+        padding: 4,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    viewDoneBtn: {
+        backgroundColor: "#007AFF",
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    viewDoneBtnText: {
+        color: "#FFFFFF",
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+        fontWeight: "600",
+    },
+    finishBtn: {
+        backgroundColor: "#007AFF",
+        paddingHorizontal: 16,
+        paddingVertical: 7,
+        borderRadius: 8,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    finishBtnText: {
+        color: "#FFFFFF",
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+        fontWeight: "700",
     },
     restTimerButton: {
         minWidth: 82,
@@ -2133,17 +2683,6 @@ const styles = createThemedStyles((colors) => ({
     },
     restTimerValueActive: {
         color: colors.onAccent,
-    },
-    finishBtn: {
-        backgroundColor: colors.accent,
-        paddingHorizontal: 18,
-        paddingVertical: 12,
-        borderRadius: radii.button,
-    },
-    finishBtnText: {
-        color: colors.onAccent,
-        fontFamily: fonts.button,
-        fontSize: 13,
     },
     restTimerModalBackdrop: {
         flex: 1,
@@ -2290,243 +2829,391 @@ const styles = createThemedStyles((colors) => ({
         flex: 1,
     },
     scrollContent: {
-        paddingBottom: 112,
-        alignItems: "stretch",
+        paddingHorizontal: 16,
+        paddingTop: 8,
+        paddingBottom: 120,
     },
-    activeBadge: {
-        width: "100%",
-        alignSelf: "stretch",
-        marginTop: 16,
-        marginBottom: 12,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.lg,
-        backgroundColor: colors.card,
+    viewSubheaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginTop: 8,
+        marginBottom: 16,
     },
-    activeBadgeLabel: {
-        ...type.label,
-        color: colors.textTertiary,
-        fontSize: 10,
-        marginBottom: 4,
+    viewSubheaderTitle: {
+        color: colors.textSecondary,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        fontWeight: "600",
     },
-    activeBadgeTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 18,
-        marginBottom: 2,
+    viewEditRoutineText: {
+        color: "#007AFF",
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        fontWeight: "600",
     },
-    activeBadgeSubtitle: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 12,
+    viewExerciseBlock: {
+        marginBottom: 24,
     },
-    exerciseCard: {
-        position: "relative",
-        width: "100%",
-        alignSelf: "stretch",
-        marginBottom: 14,
-        backgroundColor: colors.card,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.lg,
-    },
-    exerciseTopRow: {
+    viewExerciseHeader: {
         flexDirection: "row",
         alignItems: "center",
         gap: 12,
-        marginBottom: 10,
+        marginBottom: 12,
+    },
+    viewExerciseAvatar: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: "#FFFFFF",
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+    },
+    viewExerciseAvatarImage: {
+        width: 38,
+        height: 38,
+    },
+    viewExerciseTitle: {
+        color: "#007AFF",
+        fontFamily: fonts.heading,
+        fontSize: 16,
+        fontWeight: "700",
+        flex: 1,
+    },
+    viewTableContainer: {
+        width: "100%",
+    },
+    viewTableHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 6,
+        paddingHorizontal: 8,
+        marginBottom: 2,
+    },
+    viewThText: {
+        color: colors.textTertiary,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
+        fontWeight: "700",
+        letterSpacing: 0.5,
+    },
+    viewColSet: {
+        width: 60,
+        textAlign: "left",
+        paddingLeft: 4,
+    },
+    viewColData: {
+        width: 90,
+        textAlign: "center",
+    },
+    viewSetRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        height: 42,
+        paddingHorizontal: 8,
+        borderRadius: 6,
+    },
+    viewSetRowAlt: {
+        backgroundColor: colors.elevated,
+    },
+    viewSetNumText: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+        fontWeight: "700",
+    },
+    viewSetValText: {
+        color: colors.text,
+        fontFamily: fonts.bodyStrong,
+        fontSize: 15,
+        fontWeight: "600",
+    },
+    viewBottomActionWrap: {
+        marginTop: 18,
+        marginBottom: 40,
+    },
+    viewStartRoutineBtn: {
+        backgroundColor: "#007AFF",
+        borderRadius: 26,
+        height: 52,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    viewStartRoutineText: {
+        color: "#FFFFFF",
+        fontFamily: fonts.button,
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    exerciseBlock: {
+        marginBottom: 24,
+    },
+    insertExerciseRow: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: 10,
+    },
+    insertExerciseBtn: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    exerciseHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginBottom: 8,
     },
     exerciseAvatar: {
-        width: 46,
-        height: 46,
-        borderRadius: 28,
-        backgroundColor: colors.accent,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
+        overflow: "hidden",
     },
-    exerciseAvatarText: {
-        color: colors.onAccent,
-        fontWeight: "900",
+    exerciseAvatarImage: {
+        width: 40,
+        height: 40,
     },
-    menuBtn: {
-        width: 36,
-        height: 36,
-        borderRadius: 10,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-    },
-    notesText: {
-        color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 12,
-        marginBottom: 16,
-    },
-    restRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        marginBottom: 16,
-    },
-    restText: {
-        color: colors.text,
-        fontSize: 14,
-    },
-    setHeaderRow: {
-        flexDirection: "row",
-        marginTop:5,
-        alignItems: "center",
-        paddingBottom: 10,
-    },
-    setHeaderCell: {
-        ...type.label,
-        color: colors.textTertiary,
-        fontSize: 10,
+    exerciseTitleWrap: {
         flex: 1,
+    },
+    exerciseTitle: {
+        color: "#007AFF",
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    exerciseMoreBtn: {
+        width: 32,
+        height: 32,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    exerciseNotesInput: {
+        color: colors.textMuted,
+        fontSize: 13,
+        paddingVertical: 4,
+        marginBottom: 6,
+    },
+    exerciseRestTimerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        marginBottom: 14,
+    },
+    exerciseRestTimerText: {
+        color: "#007AFF",
+        fontSize: 13,
+        fontWeight: "600",
+    },
+    tableHeaderRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginBottom: 8,
+        paddingHorizontal: 2,
+    },
+    thSet: {
+        width: 36,
+        color: colors.textTertiary,
+        fontSize: 11,
+        fontWeight: "700",
         textAlign: "center",
     },
-    setHeaderCheck: {
-        color: colors.text,
-        width: "60%",
-        fontSize: 10,
+    thPrevious: {
+        flex: 1,
+        color: colors.textTertiary,
+        fontSize: 11,
+        fontWeight: "700",
+        paddingLeft: 10,
+    },
+    thWeightWrap: {
+        width: 76,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+    },
+    thInputHeader: {
+        color: colors.textTertiary,
+        fontSize: 11,
+        fontWeight: "700",
+    },
+    thReps: {
+        width: 76,
+        color: colors.textTertiary,
+        fontSize: 11,
+        fontWeight: "700",
         textAlign: "center",
-        fontWeight: "400",
+    },
+    thCheckWrap: {
+        width: 36,
+        alignItems: "center",
+        justifyContent: "center",
     },
     setRow: {
-        position: "relative",
         flexDirection: "row",
         alignItems: "center",
-        paddingVertical: 14,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        overflow: "visible",
+        marginVertical: 4,
+        paddingHorizontal: 2,
     },
-    setRowAlt: {
+    setNumberBadge: {
+        width: 36,
+        height: 34,
+        borderRadius: 6,
         backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: "center",
+        justifyContent: "center",
     },
-    setRowDraft: {
-        backgroundColor: colors.accentSoft,
-    },
-    setRowCompleted: {
-        backgroundColor: colors.accentStrong,
-        borderTopColor: colors.accentBorder,
-    },
-    setCell: {
+    setNumberText: {
         color: colors.text,
-        fontFamily: fonts.bodyStrong,
-        flex: 1,
         fontSize: 14,
         fontWeight: "700",
-        textAlign: "center",
     },
-    setCellInputWrap: {
+    previousText: {
         flex: 1,
-        paddingHorizontal: 6,
+        color: colors.textMuted,
+        fontSize: 13,
+        paddingLeft: 10,
     },
-    setCellInput: {
-        color: colors.accent,
-        fontFamily: fonts.bodyStrong,
+    inputCellWrap: {
+        width: 76,
+        paddingHorizontal: 3,
+    },
+    cellInputField: {
+        height: 34,
+        backgroundColor: colors.surface,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+        color: colors.text,
         fontSize: 14,
-        fontWeight: "700",
+        fontWeight: "600",
         textAlign: "center",
         paddingVertical: 0,
-        paddingHorizontal: 0,
-        minHeight: 24,
     },
-    setDeleteWrap: {
-        width: 34,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    setDeleteButton: {
-        width: 30,
-        height: 30,
-        borderRadius: 8,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.elevated,
-    },
-    setCheckWrap: {
-        width: 34,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    checkCircle: {
-        width: 30,
-        height: 30,
+    checkBtn: {
+        width: 36,
+        height: 34,
         borderRadius: 6,
-        borderWidth: 1.5,
-        borderColor: colors.borderStrong,
-        backgroundColor: "transparent",
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
     },
-    checkCircleChecked: {
-        backgroundColor: colors.accent,
-        borderColor: colors.accent,
+    checkBtnCompleted: {
+        backgroundColor: "#34C759",
+        borderColor: "#34C759",
     },
-    addSetButton: {
-        marginTop: 14,
-        width:"100%",
-        backgroundColor: colors.elevated,
-        borderRadius: radii.button,
+    addSetBtn: {
+        marginTop: 10,
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 8,
+        paddingVertical: 10,
         alignItems: "center",
-        paddingHorizontal: 12,
-        paddingVertical: 12,
+        justifyContent: "center",
     },
-    
-    addSetButtonText: {
-        color: colors.accent,
-        fontFamily: fonts.button,
+    addSetBtnText: {
+        color: colors.text,
         fontSize: 13,
-    
+        fontWeight: "700",
+    },
+    workoutFooterActions: {
+        marginTop: 16,
+        gap: 12,
+    },
+    bigAddExerciseBtn: {
+        backgroundColor: "#007AFF",
+        borderRadius: 10,
+        paddingVertical: 14,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+    },
+    bigAddExerciseBtnText: {
+        color: "#FFFFFF",
+        fontSize: 15,
+        fontWeight: "700",
+    },
+    dualFooterRow: {
+        flexDirection: "row",
+        gap: 12,
+    },
+    footerSecondaryBtn: {
+        flex: 1,
+        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 10,
+        paddingVertical: 14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    footerSecondaryBtnText: {
+        color: colors.text,
+        fontSize: 14,
+        fontWeight: "600",
+    },
+    footerDiscardBtnText: {
+        color: "#FF3B30",
+        fontSize: 14,
+        fontWeight: "600",
     },
     addExerciseCard: {
         width: "100%",
         alignSelf: "stretch",
-        marginTop: 6,
+        marginTop: 16,
         marginBottom: 20,
         backgroundColor: colors.card,
-        borderRadius: 0,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: colors.border,
-        padding: 16,
+        padding: 20,
         gap: 10,
+        alignItems: "center",
     },
     addExerciseTitle: {
         color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 16,
+        fontSize: 17,
+        fontWeight: "700",
     },
     addExercisepara: {
         color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 12,
-        fontWeight: "800",
+        fontSize: 13,
+        textAlign: "center",
     },
-    bottomActionBar: {
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        backgroundColor: colors.card,
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        paddingBottom: 12,
-    },
-    bottomAddExerciseButton: {
-        backgroundColor: colors.accent,
-        borderRadius: radii.button,
+    emptyAddExerciseButton: {
+        marginTop: 8,
+        backgroundColor: "#007AFF",
+        borderRadius: 8,
         alignItems: "center",
         justifyContent: "center",
         flexDirection: "row",
-        gap: 8,
-        paddingVertical: 14,
+        gap: 6,
+        paddingHorizontal: 20,
+        paddingVertical: 10,
     },
     addExerciseButtonText: {
-        color: colors.onAccent,
-        fontFamily: fonts.button,
-        fontSize: 13,
+        color: "#FFFFFF",
+        fontSize: 14,
+        fontWeight: "700",
     },
     exerciseContextMenu: {
         position: "absolute",
@@ -2562,11 +3249,27 @@ const styles = createThemedStyles((colors) => ({
     contextMenuDangerText: {
         color: colors.danger,
     },
+    errorState: {
+        alignItems: "center",
+        gap: 12,
+        marginTop: 24,
+        paddingHorizontal: 16,
+    },
     errorText: {
         color: colors.danger,
         fontSize: 12,
         marginHorizontal: 16,
         marginTop: 10,
+        textAlign: "center",
+    },
+    errorRetryButton: {
+        backgroundColor: colors.accent,
+        borderRadius: radii.button,
+        alignItems: "center",
+        justifyContent: "center",
+        minWidth: 132,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
     },
     detailSheet: {
         width: "100%",

@@ -90,6 +90,8 @@ type PaddleTransactionPayload = {
         id?: string;
         status?: string;
         currency_code?: string;
+        /** Set on transactions that belong to a recurring subscription. */
+        subscription_id?: string;
         details?: {
             totals?: {
                 grand_total?: string | number | null;
@@ -725,7 +727,14 @@ const buildMembershipPaymentFromTransaction = (
     order: typeof membershipOrders.$inferSelect,
     plan: typeof membershipPlans.$inferSelect,
     currencyCode?: string | null,
-    amountMinor?: number
+    amountMinor?: number,
+    // Carried through even though only the webhook used to read it: the app
+    // syncs the transaction the moment the checkout browser closes, and
+    // whichever of the two paths lands first marks the order paid and settles
+    // the row. Dropping it here left subscriptions with a null
+    // paddle_subscription_id, which is what getActivePaddleSubscription and the
+    // cancel endpoint both key off -- so the buyer had no way to stop renewals.
+    paddleSubscriptionId?: string | null
 ): PaddleMembershipPayment => {
     const userId = typeof customData.userId === "string" ? customData.userId : order.userId;
     const planId = typeof customData.planId === "string" ? customData.planId : order.planId;
@@ -755,6 +764,7 @@ const buildMembershipPaymentFromTransaction = (
         currency: paidCurrency,
         providerTransactionId,
         idempotencyKey,
+        paddleSubscriptionId: paddleSubscriptionId ?? undefined,
     };
 };
 
@@ -1479,7 +1489,8 @@ export const syncPaddleMembershipTransaction = async (
                 order,
                 plan,
                 transaction.currency_code,
-                parsePaddleAmountMinor(transaction.details?.totals?.grand_total)
+                parsePaddleAmountMinor(transaction.details?.totals?.grand_total),
+                transaction.subscription_id
             ),
         notFoundMessage: "Membership order was not found for this Paddle transaction",
         logMessage: "Paddle membership transaction sync failed",

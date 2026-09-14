@@ -1,17 +1,25 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type {
-    WorkoutCatalogExercise,
+    CompletedWorkoutSession,
     WorkoutSet,
     WorkoutSplit,
 } from "../api/workout";
+import { getNextAttemptAt } from "../services/workout/syncBackoff";
+import { getAllExercises } from "./exerciseCatalogLocal";
 import {
     createClientMutationId,
     createLocalId,
     getSQLiteDb,
     nowIso,
 } from "./sqlite";
+import {
+    getWorkoutSplitLocal,
+    getWorkoutSplitsLocal,
+    saveWorkoutSplitsLocal,
+} from "./workoutSplitsLocal";
 
+/** Legacy AsyncStorage documents, cleared once on upgrade. */
 const SPLITS_CACHE_PREFIX = "@aura/workout-splits/v1";
 const CATALOG_CACHE_PREFIX = "@aura/workout-catalog/v1";
 const syncListeners = new Set<() => void>();
@@ -24,10 +32,39 @@ export type OfflineWorkoutSetUpdate = Pick<
 export type OfflineWorkoutCompletionPayload = {
     sessionId: string | null;
     startedAt: string;
+    /** When the user tapped finish, as opposed to when the upload ran. */
+    finishedAt?: string;
     durationMinutes: number;
     localDate: string;
     completedSetIds: string[];
     setUpdates: OfflineWorkoutSetUpdate[];
+    /**
+     * The workout as performed, exercise by exercise and set by set.
+     *
+     * Recorded at finish time rather than reconstructed at upload time. A
+     * queued workout can sit on the device for days, and in that window the
+     * split it came from may be edited, reordered or deleted -- at which point
+     * the ids in `completedSetIds` no longer describe anything, and the reps
+     * the user actually did exist nowhere else.
+     */
+    exercises?: OfflineWorkoutPerformedExercise[];
+};
+
+export type OfflineWorkoutPerformedSet = {
+    setNumber: number;
+    reps: number;
+    weight: number;
+    distanceKm: number;
+    durationMinutes: number;
+    isCompleted: boolean;
+};
+
+export type OfflineWorkoutPerformedExercise = {
+    workoutExerciseId: string | null;
+    exerciseCatalogId: string | null;
+    nameSnapshot: string;
+    orderIndex: number;
+    sets: OfflineWorkoutPerformedSet[];
 };
 
 export type OfflineWorkoutCompletionRow = {
@@ -37,37 +74,70 @@ export type OfflineWorkoutCompletionRow = {
     serverSessionId: string | null;
     payloadJson: string;
     synced: number;
+    attemptCount: number;
+    lastAttemptAt: string | null;
+    /** When this item may next be retried. Null means "as soon as possible". */
+    nextAttemptAt: string | null;
+    lastError: string | null;
     createdAt: string;
     updatedAt: string;
 };
 
-const splitsKey = (userId: string) => `${SPLITS_CACHE_PREFIX}:${userId}`;
-const catalogKey = (userId: string) => `${CATALOG_CACHE_PREFIX}:${userId}`;
 
+/**
+ * A workout is finished on the device and uploaded afterwards, so it needs an
+ * id of its own until the server issues the real one. Naming it after the
+ * upload is what lets a reader tell the two apart — and match a session on
+ * screen back to the queue entry that is still holding it.
+ */
+const PENDING_SESSION_ID_PREFIX = "offline_";
+
+export function getPendingSessionId(clientMutationId: string) {
+    return `${PENDING_SESSION_ID_PREFIX}${clientMutationId}`;
+}
+
+export function isPendingSessionId(sessionId: string) {
+    return sessionId.startsWith(PENDING_SESSION_ID_PREFIX);
+}
+
+/** Finished workouts as last seen — the server's, plus any still queued. */
+export function getCompletedWorkoutsCacheKey(userId: string) {
+    return `aura_completed_workouts_${userId}`;
+}
+
+export async function getCachedCompletedWorkouts(userId: string) {
+    const raw = await AsyncStorage.getItem(getCompletedWorkoutsCacheKey(userId));
+    return raw ? JSON.parse(raw) as CompletedWorkoutSession[] : [];
+}
+
+/**
+ * The offline copies of the splits and the catalog.
+ *
+ * These used to be two AsyncStorage documents -- the whole catalog as one JSON
+ * string, all the splits as another -- so looking up a single exercise meant
+ * parsing every exercise, on every navigation. They are tables now
+ * (`exerciseCatalogLocal`, `workoutSplitsLocal`); the names here are kept so
+ * that the query hooks calling them did not all have to change at once, and so
+ * there stays exactly one place that decides where offline workout data lives.
+ *
+ * Writing to the catalog goes through `syncExerciseCatalog` rather than through
+ * here: it is version-checked and incremental, and a second write path would
+ * be one that skipped those.
+ */
 export async function saveWorkoutSplitsCache(userId: string, splits: WorkoutSplit[]) {
-    await AsyncStorage.setItem(splitsKey(userId), JSON.stringify(splits));
+    await saveWorkoutSplitsLocal(userId, splits);
 }
 
 export async function getWorkoutSplitsCache(userId: string) {
-    const raw = await AsyncStorage.getItem(splitsKey(userId));
-    return raw ? JSON.parse(raw) as WorkoutSplit[] : [];
+    return getWorkoutSplitsLocal(userId);
 }
 
 export async function getWorkoutSplitCache(userId: string, splitId: string) {
-    const splits = await getWorkoutSplitsCache(userId);
-    return splits.find((split) => split.id === splitId) ?? null;
+    return getWorkoutSplitLocal(userId, splitId);
 }
 
-export async function saveWorkoutCatalogCache(
-    userId: string,
-    exercises: WorkoutCatalogExercise[]
-) {
-    await AsyncStorage.setItem(catalogKey(userId), JSON.stringify(exercises));
-}
-
-export async function getWorkoutCatalogCache(userId: string) {
-    const raw = await AsyncStorage.getItem(catalogKey(userId));
-    return raw ? JSON.parse(raw) as WorkoutCatalogExercise[] : [];
+export async function getWorkoutCatalogCache(_userId: string) {
+    return getAllExercises();
 }
 
 export async function enqueueWorkoutCompletion(input: {
@@ -113,6 +183,13 @@ export async function enqueueWorkoutCompletion(input: {
     return clientMutationId;
 }
 
+/**
+ * Everything still waiting to upload, including items inside their backoff.
+ *
+ * This is the list the user is shown: a workout that failed twenty seconds ago
+ * is still waiting, and hiding it until its next attempt is due would read as
+ * the app having lost it.
+ */
 export async function getUnsyncedWorkoutCompletions(userId: string) {
     const db = await getSQLiteDb();
     return db.getAllAsync<OfflineWorkoutCompletionRow>(
@@ -121,6 +198,61 @@ export async function getUnsyncedWorkoutCompletions(userId: string) {
          ORDER BY createdAt ASC`,
         [userId]
     );
+}
+
+/**
+ * The subset the uploader may attempt right now.
+ *
+ * Every trigger -- reconnect, resume, app start, the manual button -- used to
+ * retry every failed item immediately, so a server returning 500 was asked
+ * again on each of them. An item that has just failed sits out until its
+ * `nextAttemptAt`, and one that has never been tried has none and goes first.
+ */
+export async function getDueWorkoutCompletions(userId: string) {
+    const db = await getSQLiteDb();
+    return db.getAllAsync<OfflineWorkoutCompletionRow>(
+        `SELECT * FROM workout_completions_local
+         WHERE userId = ? AND synced = 0
+           AND (nextAttemptAt IS NULL OR nextAttemptAt <= ?)
+         ORDER BY createdAt ASC`,
+        [userId, nowIso()]
+    );
+}
+
+/** Records a failed attempt and schedules when the next one may run. */
+export async function recordWorkoutCompletionAttempt(
+    clientMutationId: string,
+    error: unknown
+) {
+    const db = await getSQLiteDb();
+    const row = await db.getFirstAsync<{ attemptCount: number }>(
+        "SELECT attemptCount FROM workout_completions_local WHERE clientMutationId = ?",
+        [clientMutationId]
+    );
+
+    const attemptCount = (row?.attemptCount ?? 0) + 1;
+    const now = new Date();
+    const nextAttemptAt = getNextAttemptAt(attemptCount, now).toISOString();
+    const message = String(
+        (error as { message?: string })?.message ?? error ?? "Unknown error"
+    ).slice(0, 500);
+
+    await db.runAsync(
+        `UPDATE workout_completions_local
+         SET attemptCount = ?, lastAttemptAt = ?, nextAttemptAt = ?,
+             lastError = ?, updatedAt = ?
+         WHERE clientMutationId = ?`,
+        [
+            attemptCount,
+            now.toISOString(),
+            nextAttemptAt,
+            message,
+            now.toISOString(),
+            clientMutationId,
+        ]
+    );
+
+    return { attemptCount, nextAttemptAt };
 }
 
 export async function saveWorkoutCompletionSessionId(
@@ -136,13 +268,31 @@ export async function saveWorkoutCompletionSessionId(
     );
 }
 
+/**
+ * Forgets the server session this completion was aiming at.
+ *
+ * Called when the server says that session can no longer be finished -- it was
+ * closed by the stale-session reaper while the upload was still failing. The
+ * workout itself is untouched and stays queued; dropping the id is what lets
+ * the next attempt open a fresh session to put it in.
+ */
+export async function clearWorkoutCompletionSessionId(clientMutationId: string) {
+    const db = await getSQLiteDb();
+    await db.runAsync(
+        `UPDATE workout_completions_local
+         SET serverSessionId = NULL, updatedAt = ?
+         WHERE clientMutationId = ?`,
+        [nowIso(), clientMutationId]
+    );
+}
+
 export async function markWorkoutCompletionSynced(clientMutationId: string) {
     const db = await getSQLiteDb();
     const updatedAt = nowIso();
     await db.withTransactionAsync(async () => {
         await db.runAsync(
             `UPDATE workout_completions_local
-             SET synced = 1, updatedAt = ?
+             SET synced = 1, nextAttemptAt = NULL, lastError = NULL, updatedAt = ?
              WHERE clientMutationId = ?`,
             [updatedAt, clientMutationId]
         );
@@ -154,8 +304,17 @@ export async function markWorkoutCompletionSynced(clientMutationId: string) {
     });
 }
 
+/**
+ * Ask whoever runs the uploads to run them now.
+ *
+ * Reports whether anyone was there to hear it. The worker is mounted with the
+ * app shell rather than by the screens that queue work, so it can be absent —
+ * and a "Sync now" that hands its request to nobody must not look like one that
+ * ran and found nothing.
+ */
 export function requestOfflineWorkoutSync() {
     syncListeners.forEach((listener) => listener());
+    return syncListeners.size > 0;
 }
 
 export function subscribeOfflineWorkoutSync(listener: () => void) {
@@ -163,4 +322,53 @@ export function subscribeOfflineWorkoutSync(listener: () => void) {
     return () => {
         syncListeners.delete(listener);
     };
+}
+
+/**
+ * Whether an upload run is in progress, shared rather than owned by the worker.
+ *
+ * The run is started from one place and watched from another: asking for a sync
+ * is fire-and-forget, so a screen with a "Sync now" button has no return value
+ * to wait on and nothing to show for the tap. This is what it watches instead.
+ */
+let offlineSyncRunning = false;
+const syncRunListeners = new Set<(isRunning: boolean) => void>();
+
+export function isOfflineSyncRunning() {
+    return offlineSyncRunning;
+}
+
+export function setOfflineSyncRunning(isRunning: boolean) {
+    if (offlineSyncRunning === isRunning) {
+        return;
+    }
+
+    offlineSyncRunning = isRunning;
+    syncRunListeners.forEach((listener) => listener(isRunning));
+}
+
+export function subscribeOfflineSyncRunning(listener: (isRunning: boolean) => void) {
+    syncRunListeners.add(listener);
+    return () => {
+        syncRunListeners.delete(listener);
+    };
+}
+
+/**
+ * Removes the AsyncStorage documents the catalog and splits used to live in.
+ *
+ * They are dead weight after the move to SQLite -- the catalog blob alone was
+ * hundreds of kilobytes of JSON that nothing reads any more. Run once per
+ * launch, and deliberately failure-tolerant: leaving stale keys behind is
+ * untidy, not broken, and is no reason to fail a startup.
+ */
+export async function clearLegacyWorkoutBlobCaches(userId: string) {
+    try {
+        await AsyncStorage.multiRemove([
+            `${SPLITS_CACHE_PREFIX}:${userId}`,
+            `${CATALOG_CACHE_PREFIX}:${userId}`,
+        ]);
+    } catch {
+        // Best effort.
+    }
 }

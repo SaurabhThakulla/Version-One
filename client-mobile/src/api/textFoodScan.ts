@@ -17,6 +17,13 @@ export type TextFoodScanItem = {
     saturatedFat?: number;
     transFat?: number;
     cholesterol?: number;
+    potassium?: number;
+    calcium?: number;
+    iron?: number;
+    vitaminA?: number;
+    vitaminC?: number;
+    vitaminD?: number;
+    vitaminB12?: number;
     processingLevel?: "whole" | "processed" | "ultra_processed";
     isFried?: boolean;
 };

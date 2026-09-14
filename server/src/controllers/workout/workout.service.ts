@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { and, asc, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notExists, sql } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import {
@@ -16,6 +16,7 @@ import {
     workoutSplits,
 } from "../../db/workout.schema.js";
 import { workoutSessionFinishSchema } from "../../utils/workout.zod.js";
+import { getStaleSessionCutoff } from "../../utils/offline-workout.js";
 
 export type WorkoutTrackingType = "strength" | "cardio";
 export const TEMPORARY_WORKOUT_DESCRIPTION = "__temporary_workout__";
@@ -246,10 +247,18 @@ export const buildWorkoutSnapshot = (
         });
     });
 
+    // An empty workout's description is the marker that keeps its split out of
+    // the saved list, not a category, so it must not become the caption the
+    // breakdown prints over the session.
+    const description = split?.description?.trim();
+    const category = description === TEMPORARY_WORKOUT_DESCRIPTION
+        ? "Workout"
+        : description || "Workout Split";
+
     return {
         splitId: session.splitId,
         title: split?.title ?? "Workout Session",
-        category: split?.description?.trim() || "Workout Split",
+        category,
         exercises,
         totalSets: totals.totalSets,
         totalReps: totals.totalReps,
@@ -264,20 +273,38 @@ export const buildWorkoutSnapshot = (
     };
 };
 
-export const getWorkoutSplitDetails = async (userId: string): Promise<WorkoutSplitDetail[]> => {
+/**
+ * Split details for a user, or for one split of theirs.
+ *
+ * The temporary split behind "Start empty workout" is hidden from the *list* —
+ * it is a scratch container, not a routine the user saved. Asking for one by id
+ * is the opposite case: the caller already knows which split it wants, and the
+ * only caller that passes an id is the endpoint the empty-workout screen loads
+ * itself from. Applying the list's exclusion there returned `split: null` for a
+ * split the request had just found, so an empty workout opened onto an error.
+ */
+export const getWorkoutSplitDetails = async (
+    userId: string,
+    options: { splitId?: string } = {}
+): Promise<WorkoutSplitDetail[]> => {
+    const { splitId } = options;
     const splits = await db
         .select()
         .from(workoutSplits)
-        .where(and(
-            eq(workoutSplits.userId, userId),
-            ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
-        ))
+        .where(splitId
+            ? and(eq(workoutSplits.userId, userId), eq(workoutSplits.id, splitId))
+            : and(
+                eq(workoutSplits.userId, userId),
+                ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+            ))
         .orderBy(asc(workoutSplits.createdAt));
 
     const exercises = await db
         .select()
         .from(workoutExercises)
-        .where(eq(workoutExercises.userId, userId))
+        .where(splitId
+            ? and(eq(workoutExercises.userId, userId), eq(workoutExercises.splitId, splitId))
+            : eq(workoutExercises.userId, userId))
         .orderBy(asc(workoutExercises.orderIndex), asc(workoutExercises.createdAt));
 
     const sets = await db
@@ -389,20 +416,6 @@ export const getCatalogExercise = async (exerciseId: string) => {
     return exercise ?? null;
 };
 
-export const validateCatalogIds = async (exerciseIds: string[]) => {
-    const uniqueIds = Array.from(new Set(exerciseIds));
-    if (uniqueIds.length === 0) {
-        return true;
-    }
-
-    const rows = await db
-        .select({ id: exerciseCatalog.id })
-        .from(exerciseCatalog)
-        .where(inArray(exerciseCatalog.id, uniqueIds));
-
-    return rows.length === uniqueIds.length;
-};
-
 export const getCatalogTrackingTypeMap = async (exerciseIds: string[]) => {
     const uniqueIds = Array.from(new Set(exerciseIds));
     if (uniqueIds.length === 0) {
@@ -423,12 +436,29 @@ export const getCatalogTrackingTypeMap = async (exerciseIds: string[]) => {
     ]));
 };
 
-export const getCatalogExercisesWithTargets = async (exerciseId?: string) => {
-    const exercises = exerciseId
+/**
+ * Catalog exercises with their muscle targets attached.
+ *
+ * `since` narrows the result to rows edited after that moment, which is what
+ * lets the mobile app refresh its local copy without re-downloading the whole
+ * catalog. It cannot express a deletion -- a removed row has no timestamp to
+ * be newer than -- so the caller pairs it with the row count and falls back to
+ * a full fetch when the two disagree.
+ */
+export const getCatalogExercisesWithTargets = async (
+    exerciseId?: string,
+    since?: Date
+) => {
+    const filters = [
+        ...(exerciseId ? [eq(exerciseCatalog.id, exerciseId)] : []),
+        ...(since ? [gt(exerciseCatalog.updatedAt, since)] : []),
+    ];
+
+    const exercises = filters.length > 0
         ? await db
             .select()
             .from(exerciseCatalog)
-            .where(eq(exerciseCatalog.id, exerciseId))
+            .where(filters.length === 1 ? filters[0] : and(...filters))
             .orderBy(asc(exerciseCatalog.name))
         : await db
             .select()
@@ -630,10 +660,6 @@ export const buildFinishExercises = async (
             .filter((id): id is string => Boolean(id));
         const ownedExercisesById = await getOwnedExercisesByIds(userId, workoutExerciseIds);
 
-        if (ownedExercisesById.size !== new Set(workoutExerciseIds).size) {
-            return { error: "Workout exercise not found" as const, exercises: [] };
-        }
-
         const normalized = payload.exercises.map((exercise): NormalizedFinishExercise => {
             const plannedExercise = exercise.workoutExerciseId
                 ? ownedExercisesById.get(exercise.workoutExerciseId) ?? null
@@ -643,7 +669,22 @@ export const buildFinishExercises = async (
                 : exercise.exerciseCatalogId;
 
             return {
-                workoutExerciseId: exercise.workoutExerciseId ?? null,
+                /**
+                 * The link back to the plan, dropped when it no longer resolves.
+                 *
+                 * A workout finished with no connection can reach here days
+                 * later, by which time the split it came from may have been
+                 * edited or deleted -- and rejecting the upload for that would
+                 * throw away sets the user really did, which exist nowhere
+                 * else. The session stores its own name and set snapshots, so
+                 * an unlinked exercise is a complete record; only the pointer
+                 * to the plan is lost.
+                 *
+                 * An id belonging to somebody else fails the same lookup and is
+                 * dropped the same way, so this cannot attach a session to
+                 * another user's row.
+                 */
+                workoutExerciseId: plannedExercise ? exercise.workoutExerciseId! : null,
                 exerciseCatalogId,
                 trackingType: "strength",
                 nameSnapshot: exercise.nameSnapshot,
@@ -665,20 +706,32 @@ export const buildFinishExercises = async (
             .map((exercise) => exercise.exerciseCatalogId)
             .filter((id): id is string => Boolean(id));
 
-        if (!await validateCatalogIds(catalogIds)) {
-            return { error: "Catalog exercise not found" as const, exercises: [] };
-        }
-
+        // Which of the claimed catalog ids actually exist. A retired exercise
+        // is unlinked rather than fatal, for the same reason as the plan link
+        // above: the session carries its own name and set snapshots, so the
+        // record stays complete, and refusing the upload would discard a
+        // workout the user really did. The muscle breakdown is what is lost,
+        // and only for that one exercise.
         const trackingTypeByCatalogId = await getCatalogTrackingTypeMap(catalogIds);
 
         return {
             error: null,
-            exercises: normalized.map((exercise) => ({
-                ...exercise,
-                trackingType: exercise.exerciseCatalogId
-                    ? trackingTypeByCatalogId.get(exercise.exerciseCatalogId) ?? "strength"
-                    : "strength",
-            })),
+            exercises: normalized.map((exercise) => {
+                const isKnownCatalogExercise = Boolean(
+                    exercise.exerciseCatalogId &&
+                    trackingTypeByCatalogId.has(exercise.exerciseCatalogId)
+                );
+
+                return {
+                    ...exercise,
+                    exerciseCatalogId: isKnownCatalogExercise
+                        ? exercise.exerciseCatalogId
+                        : null,
+                    trackingType: isKnownCatalogExercise
+                        ? trackingTypeByCatalogId.get(exercise.exerciseCatalogId!) ?? "strength"
+                        : "strength",
+                };
+            }),
         };
     }
 
@@ -686,8 +739,9 @@ export const buildFinishExercises = async (
         return { error: "Workout split is no longer available" as const, exercises: [] };
     }
 
-    const splits = await getWorkoutSplitDetails(userId);
-    const split = splits.find((item) => item.id === session.splitId);
+    // By id, not by searching the list: the list hides temporary splits, so
+    // finishing an empty workout reported its own split as gone.
+    const [split] = await getWorkoutSplitDetails(userId, { splitId: session.splitId });
 
     if (!split) {
         return { error: "Workout split is no longer available" as const, exercises: [] };
@@ -745,4 +799,102 @@ export const getDailySummaryRows = async (userId: string, startDate?: string) =>
         .from(workoutDailySummaries)
         .where(baseWhere)
         .orderBy(asc(workoutDailySummaries.summaryDate));
+};
+
+/**
+ * Closes out workout sessions that have been `active` far too long.
+ *
+ * In the offline-first flow a session is only opened on the server when a
+ * finished workout uploads, so an `active` session hours later is not a workout
+ * in progress -- it is a finish that never landed. Left alone they accumulate
+ * forever, and every one of them is a session the client will get a 409 on if
+ * it ever retries.
+ *
+ * Cancelled rather than completed, deliberately. A session's exercises and sets
+ * are written only inside the finish transaction, so one that never finished
+ * has no work recorded against it at all. Marking it `completed` would put an
+ * empty workout in the user's history and count it toward session totals,
+ * streaks and XP -- inventing a workout to tidy up a bookkeeping problem. The
+ * real sets, if there were any, are still on the device and still queued.
+ *
+ * Runs lazily off the session endpoints rather than on a timer: there is no
+ * scheduler in this service, and the moment a user reads or starts a session is
+ * exactly when their stale ones matter.
+ */
+export const cancelStaleWorkoutSessions = async (userId: string, now = new Date()) => {
+    const cutoff = getStaleSessionCutoff(now);
+
+    const cancelled = await db
+        .update(workoutSessions)
+        .set({ status: "cancelled", finishedAt: now })
+        .where(and(
+            eq(workoutSessions.userId, userId),
+            eq(workoutSessions.status, "active"),
+            lt(workoutSessions.startedAt, cutoff)
+        ))
+        .returning({
+            id: workoutSessions.id,
+            splitId: workoutSessions.splitId,
+        });
+
+    if (cancelled.length === 0) {
+        return cancelled;
+    }
+
+    // An empty workout's split is a one-time plan that exists only to carry
+    // that session. Once the session is closed the split is litter -- and
+    // leaving it behind is why abandoned empty workouts pile up in
+    // `workout_splits`.
+    const splitIds = Array.from(new Set(
+        cancelled
+            .map((session) => session.splitId)
+            .filter((id): id is string => Boolean(id))
+    ));
+
+    if (splitIds.length > 0) {
+        await db
+            .delete(workoutSplits)
+            .where(and(
+                eq(workoutSplits.userId, userId),
+                inArray(workoutSplits.id, splitIds),
+                eq(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+            ));
+    }
+
+    return cancelled;
+};
+
+/**
+ * Deletes throwaway "Empty Workout" splits nothing is using any more.
+ *
+ * Tapping Empty Workout creates a split on the server before the user has done
+ * anything with it, so backing out of the screen leaves one behind -- and
+ * nothing ever collected them. They are invisible in the app, which is why they
+ * accumulated unnoticed.
+ *
+ * Only splits past the same six-hour window, and only those with no session
+ * still open on them, so a workout in progress is never pulled out from under
+ * the person doing it. A device that finishes late and finds its split gone
+ * falls back to creating a fresh one at upload time.
+ */
+export const deleteAbandonedTemporarySplits = async (userId: string, now = new Date()) => {
+    const cutoff = getStaleSessionCutoff(now);
+
+    return db
+        .delete(workoutSplits)
+        .where(and(
+            eq(workoutSplits.userId, userId),
+            eq(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION),
+            lt(workoutSplits.createdAt, cutoff),
+            notExists(
+                db
+                    .select({ present: sql`1` })
+                    .from(workoutSessions)
+                    .where(and(
+                        eq(workoutSessions.splitId, workoutSplits.id),
+                        eq(workoutSessions.status, "active")
+                    ))
+            )
+        ))
+        .returning({ id: workoutSplits.id });
 };
