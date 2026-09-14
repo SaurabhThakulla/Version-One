@@ -3,7 +3,19 @@ import { getLocalDateKey } from "../utils/date";
 
 // One food item detected in a meal photo. Macros are AI estimates for the
 // serving shown. `quantity` is a human label like "1 cup" when provided.
-export type MealScanItem = {
+export type MealScanMicronutrients = {
+    sodium?: number;
+    cholesterol?: number;
+    potassium?: number;
+    calcium?: number;
+    iron?: number;
+    vitaminA?: number;
+    vitaminC?: number;
+    vitaminD?: number;
+    vitaminB12?: number;
+};
+
+export type MealScanItem = MealScanMicronutrients & {
     name: string;
     quantity?: string;
     calories: number;
@@ -11,26 +23,22 @@ export type MealScanItem = {
     carbs: number;
     fat: number;
     fiber?: number;
-    sodium?: number;
     addedSugar?: number;
     saturatedFat?: number;
     transFat?: number;
-    cholesterol?: number;
     processingLevel?: "whole" | "processed" | "ultra_processed";
     isFried?: boolean;
 };
 
-export type MealScanMacros = {
+export type MealScanMacros = MealScanMicronutrients & {
     calories: number;
     protein: number;
     carbs: number;
     fat: number;
     fiber?: number;
-    sodium?: number;
     addedSugar?: number;
     saturatedFat?: number;
     transFat?: number;
-    cholesterol?: number;
     processingLevel?: "whole" | "processed" | "ultra_processed";
     isFried?: boolean;
 };

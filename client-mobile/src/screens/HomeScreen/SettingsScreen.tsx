@@ -39,7 +39,6 @@ import { styles } from "../../styling/Page/profileStyles";
 import { colors } from "../../styling/theme";
 import type { RootStackParamList } from "../../types/types";
 import AvatarWithFrame from "../../components/profile/AvatarWithFrame";
-import { sendAuraReminderTestNotification } from "../../services/notifications/auraReminderNotification";
 import {
     disableAllNotifications,
     enableAllNotifications,
@@ -50,6 +49,7 @@ import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
+import OfflineModeSettingsSection from '../../components/OfflineModeSettingsSection';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -284,21 +284,6 @@ export default function SettingsScreen() {
         }
     };
 
-    const handleAuraReminderTest = async () => {
-        if (isAuraReminderUpdating) return;
-
-        setIsAuraReminderUpdating(true);
-
-        try {
-            await sendAuraReminderTestNotification();
-            setToastMsg("Test notification sent. Check your notification tray.");
-        } catch {
-            setToastMsg("Test failed. Check notification permission in settings.");
-        } finally {
-            setIsAuraReminderUpdating(false);
-        }
-    };
-
     const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
         if (updatePrivacyMutation.isPending) return;
 
@@ -427,6 +412,14 @@ export default function SettingsScreen() {
         "blocked accounts",
         "unblock"
     );
+    const showOfflineModeSetting = matchesSettingsSearch(
+        "offline mode",
+        "offline",
+        "sync",
+        "waiting to upload",
+        "pending uploads",
+        "connection"
+    );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
         "account ownership and control",
@@ -439,6 +432,7 @@ export default function SettingsScreen() {
         showDarkModeSetting,
         showAuraReminderSetting,
         showPrivateAccountSetting,
+        showOfflineModeSetting,
         showLogoutSetting,
         showDeleteAccountSetting,
     ].some(Boolean);
@@ -603,19 +597,6 @@ export default function SettingsScreen() {
                                     <Text style={styles.settingsActionSubtitle}>
                                         Daily progress reminders and occasional app updates.
                                     </Text>
-                                    {isNotificationsEnabled ? (
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            disabled={isAuraReminderUpdating}
-                                            onPress={() => {
-                                                void handleAuraReminderTest();
-                                            }}
-                                        >
-                                            <Text style={styles.settingsTestAction}>
-                                                Test now
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ) : null}
                                 </View>
                                 <Switch
                                     accessibilityLabel="Notifications"
@@ -698,6 +679,8 @@ export default function SettingsScreen() {
                             </TouchableOpacity>
                         </>
                     ) : null}
+
+                    {showOfflineModeSetting ? <OfflineModeSettingsSection /> : null}
 
                     {showLogoutSetting ? (
                         <>

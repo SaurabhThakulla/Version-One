@@ -1,6 +1,6 @@
-// App-wide daily targets for nutrients that users cannot customize in
-// onboarding or the Meal Log. Keep these values independent from legacy
-// per-user nutrition-goal columns so every account uses the same limits.
+// App-wide daily targets for the extended nutrients. These are the defaults:
+// a user who sets their own value for one of these in the Meal Log goal sheet
+// gets that instead (see resolveNutrientTargets), and everyone else keeps these.
 export const GLOBAL_DAILY_NUTRIENT_TARGETS = Object.freeze({
     fiber: 30,
     sugar: 50,
@@ -31,3 +31,35 @@ export const USER_EDITABLE_NUTRITION_GOAL_KEYS = Object.freeze([
     "carbs",
     "fat",
 ] as const);
+
+export const NUTRIENT_TARGET_KEYS = Object.freeze(
+    Object.keys(GLOBAL_DAILY_NUTRIENT_TARGETS) as GlobalDailyNutrientTargetKey[]
+);
+
+export type DailyNutrientTargets = Record<GlobalDailyNutrientTargetKey, number>;
+
+/**
+ * The targets actually in force for a user on a given day: their own value for
+ * a nutrient when they set one, the app-wide default otherwise. The columns on
+ * user_nutrition_goals are named after the target keys, so a stored override is
+ * read straight off the goal row.
+ */
+export const resolveNutrientTargets = (
+    goal: Partial<Record<GlobalDailyNutrientTargetKey, string | number | null>> | null | undefined
+): DailyNutrientTargets => {
+    const targets = { ...GLOBAL_DAILY_NUTRIENT_TARGETS } as DailyNutrientTargets;
+
+    NUTRIENT_TARGET_KEYS.forEach((key) => {
+        const stored = goal?.[key];
+        if (stored === null || stored === undefined) {
+            return;
+        }
+
+        const value = Number(stored);
+        if (Number.isFinite(value) && value > 0) {
+            targets[key] = value;
+        }
+    });
+
+    return targets;
+};

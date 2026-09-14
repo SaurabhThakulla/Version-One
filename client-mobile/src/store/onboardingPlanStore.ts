@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type LocalOnboardingPlan = {
     measurementSystem?: "metric" | "us";
+    weightKg?: number;
     calorieGoal: number;
     proteinGoal: number;
     carbsGoal: number;

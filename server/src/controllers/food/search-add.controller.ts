@@ -13,6 +13,10 @@ import {
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
 import { getRequestDateKey } from "../../utils/task-security.js";
+import {
+    BarcodeLimitError,
+    FEATURE_COIN_PRICES,
+} from "../../services/usage-credits.service.js";
 
 export const searchAddFoodRouter = express.Router();
 
@@ -121,6 +125,20 @@ searchAddFoodRouter.get("/barcode/:barcode", async (req: Request, res: Response)
                 success: false,
                 message: error.message,
                 shouldCreateCustomFood: true,
+            });
+        }
+
+        // Same flat 429 shape the meal and text scans use, so one client
+        // predicate can tell a spent daily allowance from a rate-limit refusal
+        // (which carries retryAfterSeconds and never a resetAt).
+        if (error instanceof BarcodeLimitError) {
+            return res.status(429).json({
+                success: false,
+                message: error.message,
+                limit: error.limit,
+                resetAt: error.resetAt,
+                feature: "barcode_scan",
+                coinPrice: FEATURE_COIN_PRICES.barcode_scan,
             });
         }
 

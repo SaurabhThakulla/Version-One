@@ -15,6 +15,7 @@ import { TIER_COPY, TIER_HIGHLIGHTS } from "../config/membershipBenefits";
 import { buildPlanPriceDisplay } from "../config/membershipPromo";
 import type { RevenueCatPeriod, RevenueCatTier } from "../config/revenueCat";
 import { usePaddleMembershipCheckout } from "../hooks/usePaddleMembershipCheckout";
+import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
 import { styles } from "../styling/Page/paywallStyles";
 import { colors } from "../styling/theme";
 
@@ -41,6 +42,9 @@ export default function PaddleMembershipPicker({
     onClose,
     onMessage,
 }: PaddleMembershipPickerProps) {
+    const serverAccess = useSubscriptionAccessStore((state) => state.access);
+    const isUserPremium =
+        Boolean(serverAccess?.authorized) && serverAccess?.tier === "premium";
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
     const {
         planFor,
@@ -128,11 +132,13 @@ export default function PaddleMembershipPicker({
                     contentContainerStyle={[styles.content, { padding: 24, paddingTop: 24 }]}
                     showsVerticalScrollIndicator={false}
                 >
-                    <Text style={styles.title}>Upgrade to Premium</Text>
+                    <Text style={styles.title}>
+                        {isUserPremium ? "Extend your Gold Pass" : "Get a Gold Pass"}
+                    </Text>
                     <Text style={styles.subtitle}>
-                        Starter is already included on your account, free.
-                        Paid through Paddle -- access unlocks right after
-                        payment.
+                        {isUserPremium
+                            ? "Add more time to your Gold Pass. Paid once through Paddle -- your new time is added on top of what you already have."
+                            : "Starter is already included on your account, free. A Gold Pass is a one-time payment through Paddle -- access unlocks right after payment and never renews on its own."}
                     </Text>
 
                     {isPlansError ? (
@@ -168,7 +174,9 @@ export default function PaddleMembershipPicker({
                     ) : null}
                     <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
                     <Text style={styles.tierTagline}>
-                        {TIER_COPY[tier].tagline}
+                        {isUserPremium
+                            ? "Add more time to your Gold Pass benefits"
+                            : TIER_COPY[tier].tagline}
                     </Text>
 
                     <View style={styles.highlightList}>
@@ -288,26 +296,36 @@ export default function PaddleMembershipPicker({
                             <ActivityIndicator color={colors.onAccent} />
                         ) : (
                             <Text style={styles.primaryText}>
-                                Continue to payment
+                                {isUserPremium
+                                    ? "Extend your Gold Pass"
+                                    : "Continue to payment"}
                             </Text>
                         )}
                     </TouchableOpacity>
 
-                    {/* "Cancel" read as "abandon this", which is wrong now that
-                        declining leaves you on a tier you actually keep. Naming
-                        the outcome makes staying on Starter a real choice
-                        rather than a dead end. */}
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Continue for free on the Starter Pack"
-                        disabled={isBusy}
-                        style={styles.linkButton}
-                        onPress={onClose}
-                    >
-                        <Text style={styles.footerLink}>
-                            Continue for free with Starter
-                        </Text>
-                    </TouchableOpacity>
+                    {!isUserPremium ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Continue for free on the Starter Pack"
+                            disabled={isBusy}
+                            style={styles.linkButton}
+                            onPress={onClose}
+                        >
+                            <Text style={styles.footerLink}>
+                                Continue for free with Starter
+                            </Text>
+                        </TouchableOpacity>
+                    ) : (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Close"
+                            disabled={isBusy}
+                            style={styles.linkButton}
+                            onPress={onClose}
+                        >
+                            <Text style={styles.footerLink}>Close</Text>
+                        </TouchableOpacity>
+                    )}
                 </ScrollView>
             </SafeAreaView>
         </Modal>

@@ -35,7 +35,8 @@ estimated nutrition breakdown.
 
 - Requires Bearer JWT.
 - Requires live role of `premium` or `admin`.
-- Daily scan quota is enforced per user.
+- Daily scan quota is enforced per user, plus any extra uses bought with
+  coins that day.
 - Failed scans do not count against quota.
 - Provider responses are parsed and validated before being saved.
 - Supported providers are Gemini and Groq when configured.
@@ -60,7 +61,9 @@ and a premium-gated external AI call).
 
 - `400`: invalid scan request (missing/oversized image).
 - `403`: caller is not a premium or admin member.
-- `429`: daily scan quota reached.
+- `429`: daily scan quota reached. The mobile client turns this into the coin
+  unlock offer (10 coins for one more scan) rather than an error; see
+  `usage-credits.md`.
 - `502`: providers failed to analyse the image.
 
 ## Providers

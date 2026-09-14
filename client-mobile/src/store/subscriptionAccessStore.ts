@@ -23,6 +23,10 @@ type SubscriptionAccessState = {
         revision: number,
         message: string
     ) => boolean;
+    adoptCachedAccess: (
+        userId: string,
+        access: SubscriptionAccess
+    ) => boolean;
 };
 
 /**
@@ -101,6 +105,30 @@ export const useSubscriptionAccessStore = create<SubscriptionAccessState>(
                 }
                 applied = true;
                 return { access: null, phase: "error", error: message };
+            });
+            return applied;
+        },
+        /**
+         * Applies a previously verified grant read back from device storage.
+         *
+         * Deliberately not revision-guarded, unlike completeRequest: a cached
+         * grant is not the result of any single request, it is the floor a
+         * member who was verified inside the grace window is entitled to while
+         * the server is unreachable. Guarding it by revision meant a slower
+         * overlapping refresh could discard the rescue and leave a paying
+         * member on the paywall.
+         *
+         * It never overwrites a live answer -- it only applies when nothing is
+         * held yet, and any request that resolves afterwards replaces it.
+         */
+        adoptCachedAccess: (userId, access) => {
+            let applied = false;
+            set((state) => {
+                if (state.sessionUserId !== userId || state.access) {
+                    return state;
+                }
+                applied = true;
+                return { access, phase: "ready", error: null };
             });
             return applied;
         },

@@ -175,11 +175,22 @@ export const userNutritionGoals = pgTable("user_nutrition_goals", {
     protein: numeric("protein").notNull(),
     carbs: numeric("carbs").notNull(),
     fat: numeric("fat").notNull(),
+    // Per-user overrides for the extended nutrient targets. NULL means "use the
+    // app-wide default" from GLOBAL_DAILY_NUTRIENT_TARGETS, so a user only
+    // stores the ones they actually care to change.
     fiber: numeric("fiber"),
     sugar: numeric("sugar"),
     saturatedFat: numeric("saturated_fat"),
     transFat: numeric("trans_fat"),
     cholesterol: numeric("cholesterol"),
+    sodium: numeric("sodium"),
+    potassium: numeric("potassium"),
+    calcium: numeric("calcium"),
+    iron: numeric("iron"),
+    vitaminA: numeric("vitamin_a"),
+    vitaminC: numeric("vitamin_c"),
+    vitaminD: numeric("vitamin_d"),
+    vitaminB12: numeric("vitamin_b12"),
     effectiveDate: date("effective_date").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

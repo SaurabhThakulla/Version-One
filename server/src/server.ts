@@ -30,18 +30,20 @@ import { requireAdmin } from "./middleware/role.middleware.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
+import { activityRouter } from "./controllers/activity/activity.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
 import { mealScanRouter } from "./controllers/food/meal-scan.controller.js";
 import { textFoodScanRouter } from "./controllers/food/text-food-scan.controller.js";
+import { usageCreditsRouter } from "./controllers/food/usage-credits.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, membershipCheckoutRouter, shopRouter } from "./controllers/shop/shop.controller.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { activityRateLimiter, admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
@@ -162,6 +164,9 @@ app.use("/subscription", subscriptionAccessCodeRouter);
 // also populates req.subscriptionAccess, which requirePremiumOrAdmin reads so
 // premium-only routes stop trusting the stale users.role column.
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, workoutRouter);
+// GPS runs and rides. Same gate as workouts: an activity is training history,
+// and the history screens that read it sit behind the paywall too.
+app.use("/activities", authmiddleware, apiRateLimiter, activityRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, activityRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, FollowRouter);
 app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, SafetyRouter);
@@ -185,6 +190,10 @@ app.use("/food", mealScanRouter);
 // the read/write limiters already applied to "/food" above; the model call is
 // cheap enough not to need its own daily quota like photo scanning does.
 app.use("/food", textFoodScanRouter);
+// Daily allowances for the three capped food-logging features, and buying one
+// more use of any of them with coins. Behind the same "/food" gate and limiters
+// as the features it reports on.
+app.use("/food", usageCreditsRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, requireAdmin, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
 app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);

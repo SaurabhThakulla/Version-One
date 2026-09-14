@@ -32,13 +32,14 @@ export default createThemedStyles((colors) => {
         paddingHorizontal: 8,
     },
 
-    // Clears the bottom navbar, which floats over the tab screens.
+    // Clears the bottom navbar and provides stable space when keyboard opens.
     scrollContent: {
-        paddingBottom: 140,
+        paddingTop: 8,
+        paddingBottom: 280,
     },
 
     header: {
-        paddingTop: 8,
+        paddingTop: 4,
         paddingBottom: 10,
         flexDirection: "row",
         alignItems: "center",
@@ -178,7 +179,7 @@ export default createThemedStyles((colors) => {
     },
 
     circleCenter: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         justifyContent: "center",
         alignItems: "center",
         paddingTop: 2,
@@ -636,17 +637,33 @@ export default createThemedStyles((colors) => {
         textAlignVertical: "top",
     },
 
-    composerManualBtn: {
-        height: 22,
-        paddingHorizontal: 8,
-        borderRadius: 8,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: diaryColors.mutedBg,
+    // The three ways into a meal, under the input box. Equal widths so no one
+    // route reads as the default -- typing a description is one of three, not
+    // the primary with two afterthoughts.
+    composerActions: {
+        marginTop: 8,
+        flexDirection: "row",
+        gap: 6,
     },
 
-    composerManualText: {
-        color: diaryColors.muted,
+    composerActionBtn: {
+        flex: 1,
+        minWidth: 0,
+        height: 30,
+        paddingHorizontal: 6,
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        backgroundColor: diaryColors.mutedBg,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
+    composerActionText: {
+        flexShrink: 1,
+        color: diaryColors.text,
         fontFamily: fonts.label,
         fontSize: 10,
         lineHeight: 13,
@@ -750,19 +767,12 @@ export default createThemedStyles((colors) => {
     },
 
     calendarCloseBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 14,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: diaryColors.actionBg,
-        borderWidth: 1,
-        borderColor: diaryColors.actionBorder,
-        shadowColor: diaryColors.actionText,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        elevation: 2,
+        backgroundColor: diaryColors.mutedBg,
     },
 
     calendarControls: {
@@ -977,6 +987,76 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.bodyStrong,
         fontSize: 12,
         lineHeight: 15,
+    },
+
+    // Keeps a sheet's header, error line and actions in place while its nutrient
+    // fields scroll under them.
+    sheetScroll: {
+        flexShrink: 1,
+        maxHeight: 340,
+    },
+
+    sheetScrollContent: {
+        paddingBottom: 4,
+    },
+
+    nutrientSectionTitle: {
+        marginTop: 16,
+        ...type.label,
+        color: diaryColors.faint,
+        fontSize: 11,
+    },
+
+    nutrientGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 8,
+    },
+
+    nutrientField: {
+        width: "48%",
+        flexGrow: 1,
+    },
+
+    nutrientGoalHint: {
+        marginTop: 6,
+        color: diaryColors.muted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+        lineHeight: 15,
+    },
+
+    nutrientFieldLabel: {
+        marginTop: 11,
+        marginBottom: 5,
+        color: diaryColors.muted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    nutrientInput: {
+        minHeight: 44,
+        fontSize: 13,
+    },
+
+    microToggle: {
+        marginTop: 16,
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        backgroundColor: diaryColors.actionBg,
+        borderWidth: 1,
+        borderColor: diaryColors.actionBorder,
+    },
+
+    microToggleText: {
+        color: diaryColors.actionText,
+        fontFamily: fonts.labelStrong,
+        fontSize: 12,
     },
 
     modalErrorText: {

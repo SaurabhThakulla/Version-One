@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, Platform, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useRevenueCat, PAYWALL_RESULT } from "../hooks/useRevenueCat";
@@ -10,17 +10,11 @@ import {
     normalizeRevenueCatError,
 } from "../services/revenueCat";
 import { isFreeModeAccess } from "../api/subscriptionAccess";
-import {
-    cancelPaddleSubscription,
-    getPaddleSubscription,
-    type ActivePaddleSubscription,
-} from "../api/shop";
 import PaddleMembershipPicker from "./PaddleMembershipPicker";
 import { styles } from "../styling/Page/profileStyles";
 import { colors } from "../styling/theme";
 import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
 import { useSubscriptionStore } from "../store/subscriptionStore";
-import { useAuthStore } from "../store/authStore";
 
 const isAndroid = Platform.OS === "android";
 
@@ -33,7 +27,7 @@ function formatPlanName(
     productPlanIdentifier: string | null,
     tier: "starter" | "premium" | null
 ) {
-    const tierName = tier === "starter" ? "Starter Pack" : "Premium";
+    const tierName = tier === "starter" ? "Starter Pack" : "Gold Pass";
     const normalized = `${productIdentifier ?? ""} ${
         productPlanIdentifier ?? ""
     }`.toLowerCase();
@@ -46,7 +40,7 @@ function formatPlanName(
 }
 
 function formatTierName(tier: "starter" | "premium" | null) {
-    return tier === "starter" ? "Aurax Fit Starter Pack" : "Aurax Fit Premium";
+    return tier === "starter" ? "Aurax Fit Starter Pack" : "Aurax Fit Gold Pass";
 }
 
 function formatExpiration(value: string | null) {
@@ -90,80 +84,11 @@ export default function SubscriptionSettingsSection({
         presentCustomerCenter,
     } = useRevenueCat();
 
-    const accessToken = useAuthStore((state) => state.accessToken);
     const [isPlanPickerVisible, setPlanPickerVisible] = useState(false);
-    const [paddleSubscription, setPaddleSubscription] =
-        useState<ActivePaddleSubscription | null>(null);
-    const [isCancelling, setCancelling] = useState(false);
 
-    // Android buys through Paddle, which has no SDK here -- whether a renewal is
-    // coming is only knowable from the server. iOS manages renewals through
-    // RevenueCat's Customer Center, so this never runs there.
-    useEffect(() => {
-        if (!isAndroid) return;
-
-        let cancelled = false;
-
-        (async () => {
-            try {
-                if (!accessToken) return;
-
-                const result = await getPaddleSubscription(accessToken);
-                if (!cancelled) setPaddleSubscription(result.subscription);
-            } catch {
-                // Purely additive information: failing to load it should leave
-                // the rest of the section usable rather than blocking it.
-            }
-        })();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [accessToken, serverAccess?.expiresAt, serverAccess?.tier]);
-
-    const runCancelSubscription = useCallback(async () => {
-        setCancelling(true);
-        try {
-            if (!accessToken) {
-                throw new Error("Sign in again to manage your subscription.");
-            }
-
-            const result = await cancelPaddleSubscription(accessToken);
-            // Reflect the new state without a round trip; access itself is
-            // unchanged, so only the renewal flag moves.
-            setPaddleSubscription((current) =>
-                current ? { ...current, autoRenew: false, cancellable: false } : current
-            );
-            onMessage(result.message);
-        } catch (error) {
-            onMessage(
-                error instanceof Error
-                    ? error.message
-                    : "Your subscription could not be cancelled. Please try again."
-            );
-        } finally {
-            setCancelling(false);
-        }
-    }, [accessToken, onMessage]);
-
-    const confirmCancelSubscription = useCallback(() => {
-        const endsLabel = formatExpiration(paddleSubscription?.endsAt ?? null);
-
-        Alert.alert(
-            "Cancel subscription?",
-            endsLabel
-                ? `You will not be charged again. Your access stays active until ${endsLabel}.`
-                : "You will not be charged again. Your access stays active until the current period ends.",
-            [
-                { text: "Keep subscription", style: "cancel" },
-                {
-                    text: "Cancel subscription",
-                    style: "destructive",
-                    onPress: () => void runCancelSubscription(),
-                },
-            ]
-        );
-    }, [paddleSubscription?.endsAt, runCancelSubscription]);
+    // No renewal state to fetch, and no cancel action to offer: a Gold Pass is
+    // bought once and runs for a fixed length. There is nothing to stop, so the
+    // honest surface is the end date, not a cancel button.
 
     // Free mode used to hide this section outright. That left the overwhelming
     // majority of accounts -- everyone with paywall_exempt -- with no way to
@@ -181,31 +106,31 @@ export default function SubscriptionSettingsSection({
     if (isAndroid) {
         const tier = serverAccess?.tier ?? "none";
         const hasAccess = Boolean(serverAccess?.authorized) && tier !== "none";
+        const isPremiumUser = tier === "premium" && Boolean(serverAccess?.authorized);
         const expiresLabel = formatExpiration(serverAccess?.expiresAt ?? null);
-        const renewsLabel = formatExpiration(paddleSubscription?.endsAt ?? null);
 
-        // Free mode grants Starter and nothing above it, so Premium is the only
-        // thing worth offering. Saying "access until <date>" would be wrong too:
-        // a free-mode grant has no end date to show.
+        // Free mode grants Starter and nothing above it, so a Gold Pass is the
+        // only thing worth offering. Saying "access until <date>" would be wrong
+        // too: a free-mode grant has no end date to show.
         const statusText = isFreeMode
-            ? "Starter is free on your account - upgrade for Premium"
+            ? "Starter is free on your account - add a Gold Pass for more"
             : !hasAccess
-              ? "Starter Pack and Premium - monthly or yearly"
-              : paddleSubscription?.autoRenew && renewsLabel
-                ? `${formatTierName(tier as "starter" | "premium")} renews on ${renewsLabel}`
-                : expiresLabel
-                  ? `${formatTierName(tier as "starter" | "premium")} access until ${expiresLabel}`
-                  : `${formatTierName(tier as "starter" | "premium")} is active`;
+              ? "Gold Pass - 30 or 365 days, paid once"
+              : expiresLabel
+                ? `${formatTierName(tier as "starter" | "premium")} until ${expiresLabel}`
+                : `${formatTierName(tier as "starter" | "premium")} is active`;
 
         const actionTitle = isFreeMode
-            ? "Upgrade to Premium"
-            : hasAccess
-              ? "Change plan"
-              : "Explore Starter Pack and Premium";
+            ? "Get a Gold Pass"
+            : isPremiumUser
+              ? "Extend your Gold Pass"
+              : hasAccess
+                ? "Change plan"
+                : "Explore the Gold Pass";
 
         return (
             <>
-                <Text style={styles.settingsSectionTitle}>Subscription</Text>
+                <Text style={styles.settingsSectionTitle}>Gold Pass</Text>
                 <TouchableOpacity
                     activeOpacity={0.84}
                     accessibilityRole="button"
@@ -241,43 +166,29 @@ export default function SubscriptionSettingsSection({
                     />
                 </TouchableOpacity>
 
-                {paddleSubscription?.cancellable ? (
-                    <TouchableOpacity
-                        activeOpacity={0.84}
-                        accessibilityRole="button"
-                        accessibilityLabel="Cancel your Aurax Fit subscription"
-                        accessibilityState={{ disabled: isCancelling }}
-                        disabled={isCancelling}
-                        style={styles.settingsAction}
-                        onPress={confirmCancelSubscription}
-                    >
+                {hasAccess && !isFreeMode ? (
+                    // Stated plainly rather than left to inference: a pass is
+                    // paid for once, so the only thing worth showing is when it
+                    // ends and that no further charge is coming.
+                    <View style={styles.settingsAction}>
                         <View style={styles.settingsActionIcon}>
-                            {isCancelling ? (
-                                <ActivityIndicator
-                                    size="small"
-                                    color={colors.textSecondary}
-                                />
-                            ) : (
-                                <Ionicons
-                                    name="close-circle-outline"
-                                    size={22}
-                                    color={colors.textSecondary}
-                                />
-                            )}
+                            <Ionicons
+                                name="information-circle-outline"
+                                size={22}
+                                color={colors.textSecondary}
+                            />
                         </View>
                         <View style={styles.settingsActionCopy}>
                             <Text style={styles.settingsActionTitle}>
-                                {isCancelling
-                                    ? "Cancelling..."
-                                    : "Cancel subscription"}
+                                One-time purchase
                             </Text>
                             <Text style={styles.settingsActionSubtitle}>
-                                {renewsLabel
-                                    ? `Stops future charges. You keep access until ${renewsLabel}.`
-                                    : "Stops future charges. You keep access until the current period ends."}
+                                {expiresLabel
+                                    ? `You will not be charged again. Your pass ends on ${expiresLabel}.`
+                                    : "You will not be charged again. Nothing renews automatically."}
                             </Text>
                         </View>
-                    </TouchableOpacity>
+                    </View>
                 ) : null}
 
                 <PaddleMembershipPicker
@@ -435,7 +346,7 @@ export default function SubscriptionSettingsSection({
 
     return (
         <>
-            <Text style={styles.settingsSectionTitle}>Subscription</Text>
+            <Text style={styles.settingsSectionTitle}>Gold Pass</Text>
             <TouchableOpacity
                 activeOpacity={0.84}
                 accessibilityRole="button"
@@ -504,7 +415,7 @@ export default function SubscriptionSettingsSection({
                 <TouchableOpacity
                     activeOpacity={0.84}
                     accessibilityRole="button"
-                    accessibilityLabel="Change Premium subscription plan"
+                    accessibilityLabel="Extend or change Premium subscription plan"
                     disabled={isBusy}
                     style={[styles.settingsAction, isBusy && { opacity: 0.58 }]}
                     onPress={() => void handleChangePlan()}
@@ -517,7 +428,7 @@ export default function SubscriptionSettingsSection({
                         />
                     </View>
                     <View style={styles.settingsActionCopy}>
-                        <Text style={styles.settingsActionTitle}>Manage plan</Text>
+                        <Text style={styles.settingsActionTitle}>Extend or manage plan</Text>
                         <Text style={styles.settingsActionSubtitle}>
                             You are currently on the Premium plan
                         </Text>

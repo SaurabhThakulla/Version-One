@@ -136,6 +136,26 @@ export const workoutSetUpdateSchema = z.object({
 export const workoutSessionStartSchema = z.object({
     splitId: z.string().uuid(),
     notes: z.string().trim().max(160).optional().default(""),
+    /**
+     * When the workout actually began, for a session uploaded after the fact.
+     *
+     * A workout finished with no connection is only started on the server when
+     * the upload runs, which can be days later -- and the activity date, the
+     * streak and the daily summary are all derived from the session's start.
+     * Without this an offline workout is filed on the day it happened to sync.
+     *
+     * Client-supplied and therefore clamped, not trusted: see
+     * `resolveOfflineStartedAt`.
+     */
+    startedAt: z.string().datetime({ offset: true }).optional(),
+    /**
+     * Makes starting a session repeatable.
+     *
+     * The upload does start-then-finish. If the app dies between the two, the
+     * retry used to open a second session and leave the first one active
+     * forever. With an id, the retry gets the session it already created.
+     */
+    clientMutationId: z.string().trim().min(1).max(200).optional(),
 });
 
 export const workoutSessionUpdateSchema = z.object({

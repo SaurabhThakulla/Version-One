@@ -3,6 +3,7 @@ import { Modal, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { createThemedStyles, colors, fonts } from "../../styling/theme";
+import { useThemeStore } from "../../store/themeStore";
 import { getLocalDateKey } from "../../utils/date";
 
 type AppCalendarModalProps = {
@@ -71,6 +72,7 @@ export default function AppCalendarModal({
     onSelectDate,
     selectLabel = "Open date",
 }: AppCalendarModalProps) {
+    const scheme = useThemeStore((state) => state.scheme);
     const calendarDays = useMemo(
         () => getCalendarDays(visibleMonth, selectedDateKey, highlightedDateKeys),
         [highlightedDateKeys, selectedDateKey, visibleMonth]
@@ -103,7 +105,7 @@ export default function AppCalendarModal({
                             activeOpacity={0.78}
                             hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                         >
-                            <Ionicons name="close" size={20} color={colors.accent} />
+                            <Ionicons name="close" size={20} color={colors.text} />
                         </TouchableOpacity>
                     </View>
 
@@ -231,19 +233,12 @@ const styles = createThemedStyles((themeColors) => ({
         lineHeight: 25,
     },
     calendarCloseBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 14,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: themeColors.accentSoft,
-        borderWidth: 1,
-        borderColor: themeColors.accentBorder,
-        shadowColor: themeColors.accent,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        elevation: 2,
+        backgroundColor: themeColors.surfaceMuted,
     },
     calendarControls: {
         marginTop: 16,

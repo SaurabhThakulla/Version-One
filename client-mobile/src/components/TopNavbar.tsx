@@ -194,7 +194,7 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     rewardMessage: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",

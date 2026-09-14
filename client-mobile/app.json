@@ -8,19 +8,18 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#050B17",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "scheme": "aurax",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#050B17"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress."
+        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress.",
+        "NSLocationWhenInUseUsageDescription": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
+        "UIBackgroundModes": [
+          "location"
+        ]
       }
     },
     "android": {
@@ -28,20 +27,28 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#050B17"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "ACTIVITY_RECOGNITION",
         "android.permission.health.READ_STEPS",
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
-      "versionCode": 4,
+      "versionCode": 5,
       "package": "com.aurax.fit",
       "googleServicesFile": "./google-services.json"
     },
@@ -49,6 +56,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#050B17"
+        }
+      ],
       "expo-secure-store",
       "expo-sqlite",
       "expo-web-browser",
@@ -78,7 +93,26 @@
           "motionPermission": "Aurax Fit uses motion data to count your steps and show daily activity progress."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
+          "locationAlwaysAndWhenInUsePermission": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Aurax Fit saves the share cards you export to your photos.",
+          "savePhotosPermission": "Aurax Fit saves the share cards you export to your photos.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
+        }
+      ],
       "react-native-health-connect",
+      "@maplibre/maplibre-react-native",
       [
         "expo-build-properties",
         {

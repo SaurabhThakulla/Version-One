@@ -40,6 +40,27 @@ export async function refreshSubscriptionAccess(
         .getState()
         .beginRequest(userId);
 
+    // Open on the last verified grant while the check runs, rather than holding
+    // every launch behind a network round trip. The store is not persisted, so
+    // without this a returning member sat on "Checking membership" on every
+    // cold start, and a start with no connectivity sat there until the request
+    // finally timed out.
+    //
+    // The server stays the authority: its answer overwrites this the moment it
+    // arrives, including a revocation, which also drops the cache. What is
+    // replayed here is bounded exactly as the offline fallback below is -- by
+    // the grant's own expiry and by OFFLINE_GRACE_MS since it was last
+    // verified (see subscriptionAccessCachePolicy) -- so it can never extend
+    // real access, only repeat an answer the server already gave.
+    if (!useSubscriptionAccessStore.getState().access) {
+        const seed = await readSubscriptionAccessFromCache(userId);
+        if (seed && operationIsCurrent(userId)) {
+            useSubscriptionAccessStore
+                .getState()
+                .adoptCachedAccess(userId, seed.access);
+        }
+    }
+
     for (let attempt = 0; attempt < attempts; attempt += 1) {
         if (attempt > 0) {
             await wait(retryDelaysMs[attempt]!);
@@ -67,15 +88,18 @@ export async function refreshSubscriptionAccess(
             }
         } catch (error) {
             if (attempt === attempts - 1) {
-                // Unreachable server only. Replay the last verified grant if it
-                // is still inside both its own expiry and the offline grace
-                // window, so a paying member is not stranded behind the paywall
-                // by a cold start with no connectivity.
+                // Unreachable server only. Re-read rather than trusting the
+                // seed above: the read re-checks the expiry and grace window,
+                // so a grant that aged out while the app was open is dropped
+                // here and the failure below takes over.
                 const cached = await readSubscriptionAccessFromCache(userId);
                 if (cached && operationIsCurrent(userId)) {
+                    // A no-op when the seed already applied this grant, or when
+                    // an overlapping refresh moved the revision on -- which is
+                    // why this is not completeRequest. See adoptCachedAccess.
                     useSubscriptionAccessStore
                         .getState()
-                        .completeRequest(userId, revision, cached.access);
+                        .adoptCachedAccess(userId, cached.access);
                     return cached.access;
                 }
 

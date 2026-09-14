@@ -12,6 +12,9 @@ export const queryKeys = {
         },
     },
     profile: ["profile", "detail-timeframes-v3"] as const,
+    offlineQueue: function (userId?: string | null) {
+        return ["offline-queue", userId ?? "anonymous"] as const;
+    },
     leaderboard: ["leaderboard", "v1"] as const,
     shop: ["shop", "hardened-v4"] as const,
     membershipCatalogue: ["shop", "membership-catalogue"] as const,
@@ -29,6 +32,17 @@ export const queryKeys = {
                 date ?? "today",
             ] as const;
         },
+    },
+    activities: {
+        all: ["activities"] as const,
+        list: function (type?: "run" | "ride" | null) {
+            return ["activities", "list", type ?? "all"] as const;
+        },
+        detail: function (activityId?: string | null) {
+            return ["activities", "detail", activityId ?? "none"] as const;
+        },
+        summary: ["activities", "summary"] as const,
+        startGate: ["activities", "start-gate"] as const,
     },
     workouts: {
         all: ["workouts"] as const,

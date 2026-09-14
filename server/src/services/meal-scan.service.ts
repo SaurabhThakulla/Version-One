@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
 import { logWarning } from "../utils/logger.js";
+import { countUnlocks } from "./usage-credits.service.js";
 
 // Meal scanning is capped per UTC calendar day, flat for every role -- no
 // ad-earning involved (that was removed when Starter became the free tier
@@ -57,6 +58,9 @@ export type MealScanInput = {
     timezoneOffsetMinutes?: number | undefined;
 };
 
+// Shared by the photo scan and the text scan (text-food-scan.service.ts). The
+// micronutrients below are what the diary tracks and scores against, so a scan
+// that omits them leaves those entries permanently blank for the user.
 const macroSchema = z.object({
     calories: z.coerce.number().nonnegative(),
     protein: z.coerce.number().nonnegative(),
@@ -68,6 +72,13 @@ const macroSchema = z.object({
     saturatedFat: z.coerce.number().nonnegative().optional(),
     transFat: z.coerce.number().nonnegative().optional(),
     cholesterol: z.coerce.number().nonnegative().optional(),
+    potassium: z.coerce.number().nonnegative().optional(),
+    calcium: z.coerce.number().nonnegative().optional(),
+    iron: z.coerce.number().nonnegative().optional(),
+    vitaminA: z.coerce.number().nonnegative().optional(),
+    vitaminC: z.coerce.number().nonnegative().optional(),
+    vitaminD: z.coerce.number().nonnegative().optional(),
+    vitaminB12: z.coerce.number().nonnegative().optional(),
 });
 
 const processingLevelSchema = z.enum(["whole", "processed", "ultra_processed"]);
@@ -92,18 +103,176 @@ export const parsedResultSchema = z.object({
 
 export type MealScanParsedResult = z.infer<typeof parsedResultSchema>;
 
+/** The optional nutrients, i.e. everything except the four required macros. */
+const OPTIONAL_NUTRIENT_KEYS = [
+    "fiber",
+    "sodium",
+    "addedSugar",
+    "saturatedFat",
+    "transFat",
+    "cholesterol",
+    "potassium",
+    "calcium",
+    "iron",
+    "vitaminA",
+    "vitaminC",
+    "vitaminD",
+    "vitaminB12",
+] as const satisfies readonly (keyof MealScanParsedResult["totals"])[];
+
+/**
+ * Fills any nutrient the model left off `totals` by summing the items.
+ *
+ * The prompt already asks for totals to be the sum of the items, but a model
+ * that runs out of attention tends to drop the tail of the object -- the
+ * micronutrients -- so the app ends up with per-item numbers and no overall
+ * figure to show. Deriving the sum here is exactly what was asked for, so it
+ * cannot contradict the model: a total it did supply is left untouched, and
+ * only absent ones are filled.
+ *
+ * A nutrient no item estimated stays absent rather than becoming 0, so "not
+ * measured" and "measured as none" remain distinguishable downstream.
+ */
+export const withDerivedTotals = (
+    result: MealScanParsedResult
+): MealScanParsedResult => {
+    const totals = { ...result.totals };
+
+    for (const key of OPTIONAL_NUTRIENT_KEYS) {
+        if (totals[key] !== undefined) continue;
+
+        let sum = 0;
+        let seen = false;
+        for (const item of result.items) {
+            const value = item[key];
+            if (typeof value === "number" && Number.isFinite(value)) {
+                sum += value;
+                seen = true;
+            }
+        }
+
+        if (seen) {
+            totals[key] = Math.round(sum * 100) / 100;
+        }
+    }
+
+    return { ...result, totals };
+};
+
+// Kept next to macroSchema and exported so the text scan asks for exactly the
+// same nutrients: a field the prompt forgets is a field the diary can never
+// show, however well the schema accepts it.
+export const SCAN_NUTRIENT_REQUEST =
+    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), addedSugar (g), saturatedFat (g), transFat (g), sodium (mg), cholesterol (mg), potassium (mg), calcium (mg), iron (mg), vitaminA (mcg RAE), vitaminC (mg), vitaminD (mcg), and vitaminB12 (mcg) for each item.";
+
+export const SCAN_NUTRIENT_JSON_FIELDS =
+    '"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"sodium":number,"cholesterol":number,"potassium":number,"calcium":number,"iron":number,"vitaminA":number,"vitaminC":number,"vitaminD":number,"vitaminB12":number';
+
+// Without this the models treat every micronutrient as "unavailable" and omit
+// it, which is what left scanned foods with nothing but macros.
+export const SCAN_NUTRIENT_COVERAGE_RULE =
+    "Estimate every nutrient listed above using standard food-composition data for that item and serving - micronutrients are expected for real food, not optional extras. Use 0 for a nutrient the food genuinely does not contain, and omit a field only when the item is not a real food. Never leave potassium, calcium, iron, vitaminA, vitaminC, vitaminD or vitaminB12 out: these are the ones models most often skip because they are absent from packaging labels, and a missing value is shown to the user as an unknown.";
+
+/**
+ * The nutrient fields, as a Gemini response schema fragment.
+ *
+ * Asking for JSON is not the same as constraining its shape. Gemini was being
+ * given responseMimeType alone, so dropping a field cost the model nothing --
+ * and it consistently dropped the same ones, the micronutrients that do not
+ * appear on a nutrition label. Declaring them required is what actually makes
+ * them turn up.
+ */
+const NUTRIENT_KEYS = [
+    "calories",
+    "protein",
+    "carbs",
+    "fat",
+    ...OPTIONAL_NUTRIENT_KEYS,
+];
+
+const PROCESSING_LEVELS = ["whole", "processed", "ultra_processed"];
+
+/**
+ * The same shape in each provider's dialect.
+ *
+ * Built from one key list rather than written twice: the whole point is that
+ * every nutrient is required, and two hand-maintained copies would drift until
+ * one provider quietly stopped asking for something.
+ *
+ * Gemini spells its types in upper case; OpenRouter takes standard JSON Schema,
+ * where strict mode additionally demands every property be listed in `required`
+ * and additionalProperties be false.
+ */
+const buildScanSchema = (dialect: "gemini" | "json-schema") => {
+    const upper = dialect === "gemini";
+    const t = (name: "object" | "array" | "number" | "string" | "boolean") =>
+        upper ? name.toUpperCase() : name;
+    const strictOnly = upper ? {} : { additionalProperties: false };
+
+    const nutrients = Object.fromEntries(
+        NUTRIENT_KEYS.map((key) => [key, { type: t("number") }])
+    );
+    const processingLevel = { type: t("string"), enum: PROCESSING_LEVELS };
+
+    return {
+        type: t("object"),
+        ...strictOnly,
+        properties: {
+            items: {
+                type: t("array"),
+                items: {
+                    type: t("object"),
+                    ...strictOnly,
+                    properties: {
+                        name: { type: t("string") },
+                        quantity: { type: t("string") },
+                        ...nutrients,
+                        processingLevel,
+                        isFried: { type: t("boolean") },
+                    },
+                    required: [
+                        "name",
+                        // Strict JSON Schema has no notion of an optional
+                        // property: anything not required is rejected outright,
+                        // so quantity is asked for and allowed to be empty.
+                        ...(upper ? [] : ["quantity"]),
+                        ...NUTRIENT_KEYS,
+                        "processingLevel",
+                        "isFried",
+                    ],
+                },
+            },
+            totals: {
+                type: t("object"),
+                ...strictOnly,
+                properties: {
+                    ...nutrients,
+                    processingLevel,
+                    isFried: { type: t("boolean") },
+                },
+                required: [...NUTRIENT_KEYS, "processingLevel", "isFried"],
+            },
+            notes: { type: t("string") },
+        },
+        required: ["items", "totals", ...(upper ? [] : ["notes"])],
+    };
+};
+
+export const SCAN_RESPONSE_SCHEMA = buildScanSchema("gemini");
+export const SCAN_JSON_SCHEMA = buildScanSchema("json-schema");
+
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is shown, and",
-    "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), sodium (mg), addedSugar (g), saturatedFat (g), transFat (g), and cholesterol (mg) for each item.",
+    SCAN_NUTRIENT_REQUEST,
     "Estimate addedSugar when it is not explicitly labeled based on food type, ingredients, and preparation.",
+    SCAN_NUTRIENT_COVERAGE_RULE,
     "Classify processingLevel as \"whole\", \"processed\", or \"ultra_processed\" based on the dish; for example home-style dal is whole, packaged namkeen is ultra_processed.",
     "Set isFried to true when an item is deep-fried, shallow-fried, or visibly fried in oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    '{"items":[{"name":string,"quantity":string,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],',
-    '"totals":{"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sodium":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"cholesterol":number,"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}',
+    `{"items":[{"name":string,"quantity":string,${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],`,
+    `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
     "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented in the meal, and totals.isFried should be true if any item is fried.",
-    "If a nutrient is genuinely unavailable, omit that optional field rather than inventing precision.",
     "If the image contains no food, return an empty notes explaining that and a single item with zeroed macros named \"unknown\".",
 ].join(" ");
 
@@ -137,25 +306,31 @@ type ScanAllowance = {
     canEarnWithAd: boolean;
 };
 
-const resolveScanAllowance = async (
-    _executor: typeof db,
-    _userId: string,
-    role: UserRole,
-    _dayKey: string
-): Promise<ScanAllowance> => {
+export const getMealScanBaseLimit = (role: UserRole) =>
     // Starter (freemium) is a flat 1/day now, same shape as the text food scan
     // limit, not an ad-earned allowance -- Starter is the free tier every
     // account gets automatically (see PAYWALL_ENABLED), and its limits are
     // meant to be predictable rather than something to unlock. Premium/admin
     // keep the larger flat daily allowance.
-    const limit = getConfiguredPositiveInt(
+    getConfiguredPositiveInt(
         role !== "freemium"
             ? process.env.MEAL_SCAN_DAILY_LIMIT
             : process.env.MEAL_SCAN_FREEMIUM_DAILY_LIMIT,
         role !== "freemium" ? DEFAULT_DAILY_SCAN_LIMIT : DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT
     );
 
-    return { limit, canEarnWithAd: false };
+const resolveScanAllowance = async (
+    executor: typeof db,
+    userId: string,
+    role: UserRole,
+    dayKey: string
+): Promise<ScanAllowance> => {
+    // Extra uses bought with coins raise the day's limit rather than being
+    // marked consumed: a failed scan does not count towards `used`, so an
+    // unlock bought for a scan that then failed stays spendable today.
+    const unlocks = await countUnlocks(executor, userId, "meal_scan", dayKey);
+
+    return { limit: getMealScanBaseLimit(role) + unlocks, canEarnWithAd: false };
 };
 
 const getAiTimeout = () => {
@@ -251,6 +426,7 @@ const callGemini = async (
                 generationConfig: {
                     temperature: 0.2,
                     responseMimeType: "application/json",
+                    responseSchema: SCAN_RESPONSE_SCHEMA,
                 },
             }),
         }
@@ -284,32 +460,59 @@ const callOpenRouter = async (
     }
 
     const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
-    const response = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            response_format: { type: "json_object" },
-            messages: [
+    const messages = [
+        {
+            role: "user",
+            content: [
+                { type: "text", text: prompt },
                 {
-                    role: "user",
-                    content: [
-                        { type: "text", text: prompt },
-                        {
-                            type: "image_url",
-                            image_url: { url: `data:${mimeType};base64,${base64}` },
-                        },
-                    ],
+                    type: "image_url",
+                    image_url: { url: `data:${mimeType};base64,${base64}` },
                 },
             ],
-        }),
-    });
+        },
+    ];
 
-    const raw = await response.json().catch(() => null);
+    const request = (responseFormat: unknown) =>
+        fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+                model,
+                temperature: 0.2,
+                response_format: responseFormat,
+                messages,
+            }),
+        });
+
+    // Same enforcement as Gemini: without a schema the model is free to drop
+    // the micronutrients, and it does. Not every model reachable through
+    // OpenRouter supports json_schema though, and this provider only runs when
+    // Gemini is already down -- so a rejection falls back to plain JSON rather
+    // than failing the scan outright. Fewer nutrients beats no result.
+    let response = await request({
+        type: "json_schema",
+        json_schema: {
+            name: "meal_scan",
+            strict: true,
+            schema: SCAN_JSON_SCHEMA,
+        },
+    });
+    let raw = await response.json().catch(() => null);
+
+    if (!response.ok && response.status >= 400 && response.status < 500) {
+        logWarning("meal-scan.openrouter.schema_rejected", {
+            model,
+            status: response.status,
+            detail: (raw as any)?.error?.message,
+        });
+        response = await request({ type: "json_object" });
+        raw = await response.json().catch(() => null);
+    }
+
     if (!response.ok) {
         const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
         throw new MealScanProviderError(`OpenRouter request failed (${response.status}): ${detail}`);
@@ -466,7 +669,9 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
         try {
             const { text, raw } = await PROVIDER_CALLERS[provider]!(mimeType, base64, prompt);
             lastRaw = raw;
-            const parsed = parsedResultSchema.parse(extractJson(text));
+            const parsed = withDerivedTotals(
+                parsedResultSchema.parse(extractJson(text))
+            );
 
             const [updated] = await db
                 .update(mealScans)

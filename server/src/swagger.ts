@@ -19,6 +19,7 @@
         { name: "Workouts - Splits", description: "User workout splits, exercises and planned sets" },
         { name: "Workouts - Sessions", description: "Active and completed workout sessions" },
         { name: "Workouts - Summaries", description: "Aggregate workout stats" },
+        { name: "Activities", description: "GPS runs and rides: upload, history, splits and personal bests" },
         { name: "Food", description: "Food database management" },
         { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
         { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
@@ -42,6 +43,15 @@
                 properties: {
                     success: { type: "boolean", example: true },
                     message: { type: "string" },
+                },
+            },
+            ActivityCoordinate: {
+                type: "object",
+                nullable: true,
+                required: ["latitude", "longitude"],
+                properties: {
+                    latitude: { type: "number", minimum: -90, maximum: 90 },
+                    longitude: { type: "number", minimum: -180, maximum: 180 },
                 },
             },
             ErrorResponse: {
@@ -985,14 +995,39 @@
         },
 
         // -- Workouts - Catalog ----------
+        "/workouts/exercises/catalog/version": {
+            get: {
+                tags: ["Workouts - Catalog"],
+                summary: "Current catalog fingerprint",
+                description:
+                    "Lets the mobile app decide whether its offline copy of the catalog is current without downloading it. `version` changes when any exercise is edited (newest `updated_at`) or when one is added or removed (row count). Compare `itemCount` against the number of rows held locally: holding more than the server reports means something was deleted, which a changed-since fetch cannot reveal, and the client answers that with a full refetch.",
+                responses: {
+                    200: {
+                        description: "Catalog version",
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, version: { type: "string" }, itemCount: { type: "integer" }, updatedAt: { type: "string", format: "date-time", nullable: true } } } } },
+                    },
+                },
+            },
+        },
         "/workouts/exercises/catalog": {
             get: {
                 tags: ["Workouts - Catalog"],
                 summary: "List all catalog exercises with muscle targets",
+                description:
+                    "Without `since`, returns the whole catalog. With `since`, returns only exercises edited after that moment, for incremental refresh of the mobile app's offline copy. Editing an exercise's muscle targets touches its `updated_at`, so retargeting is picked up too. Deletions are not expressible either way -- use the returned `itemCount`.",
+                parameters: [
+                    {
+                        name: "since",
+                        in: "query",
+                        required: false,
+                        schema: { type: "string", format: "date-time" },
+                        description: "Return only exercises updated after this timestamp (the `syncedThrough` of a previous response).",
+                    },
+                ],
                 responses: {
                     200: {
                         description: "Exercise catalog",
-                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercises: { type: "array", items: { $ref: "#/components/schemas/CatalogExercise" } } } } } },
+                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, exercises: { type: "array", items: { $ref: "#/components/schemas/CatalogExercise" } }, version: { type: "string" }, itemCount: { type: "integer" }, incremental: { type: "boolean" }, syncedThrough: { type: "string", format: "date-time", nullable: true } } } } },
                     },
                 },
             },
@@ -1277,10 +1312,154 @@
                 responses: { 200: { description: "Completed session history" } },
             },
         },
+        "/activities": {
+            get: {
+                tags: ["Activities"],
+                summary: "List completed runs and rides, newest first",
+                parameters: [
+                    {
+                        name: "type",
+                        in: "query",
+                        schema: { type: "string", enum: ["run", "ride"] },
+                    },
+                    {
+                        name: "limit",
+                        in: "query",
+                        schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+                    },
+                    {
+                        name: "offset",
+                        in: "query",
+                        schema: { type: "integer", minimum: 0, default: 0 },
+                    },
+                ],
+                responses: { 200: { description: "Activity history with per-kilometre splits" } },
+            },
+            post: {
+                tags: ["Activities"],
+                summary: "Upload a finished run or ride",
+                description:
+                    "Called once when the user finishes. `clientMutationId` is unique per user: a retried upload returns the activity that was already stored (200 with `replayed: true`) instead of creating a duplicate. Average speed and pace are recomputed on the server from `distanceMeters` and `movingSeconds`.",
+                requestBody: {
+                    required: true,
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                required: [
+                                    "clientMutationId",
+                                    "type",
+                                    "startedAt",
+                                    "endedAt",
+                                    "elapsedSeconds",
+                                    "movingSeconds",
+                                    "distanceMeters",
+                                ],
+                                properties: {
+                                    clientMutationId: { type: "string", minLength: 8, maxLength: 120 },
+                                    type: { type: "string", enum: ["run", "ride"] },
+                                    title: { type: "string", maxLength: 80 },
+                                    startedAt: { type: "string", format: "date-time" },
+                                    endedAt: { type: "string", format: "date-time" },
+                                    elapsedSeconds: { type: "integer", minimum: 0 },
+                                    movingSeconds: { type: "integer", minimum: 0 },
+                                    distanceMeters: { type: "number", minimum: 0 },
+                                    calories: { type: "number", minimum: 0 },
+                                    maxSpeed: { type: "number", minimum: 0, description: "Metres per second" },
+                                    elevationGainMeters: { type: "number", nullable: true },
+                                    elevationLossMeters: { type: "number", nullable: true },
+                                    startCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
+                                    endCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
+                                    routePolyline: {
+                                        type: "string",
+                                        description: "Encoded polyline (Google algorithm, precision 5) of the simplified route",
+                                    },
+                                    routePointCount: { type: "integer", minimum: 0 },
+                                    sampleCount: { type: "integer", minimum: 0 },
+                                    bounds: {
+                                        type: "object",
+                                        nullable: true,
+                                        properties: {
+                                            minLatitude: { type: "number" },
+                                            minLongitude: { type: "number" },
+                                            maxLatitude: { type: "number" },
+                                            maxLongitude: { type: "number" },
+                                        },
+                                    },
+                                    splits: {
+                                        type: "array",
+                                        maxItems: 500,
+                                        items: {
+                                            type: "object",
+                                            required: ["splitIndex", "distanceMeters", "movingSeconds"],
+                                            properties: {
+                                                splitIndex: { type: "integer", minimum: 1 },
+                                                distanceMeters: { type: "number", minimum: 0 },
+                                                movingSeconds: { type: "integer", minimum: 0 },
+                                                elevationGainMeters: { type: "number", nullable: true },
+                                            },
+                                        },
+                                    },
+                                    metadata: { type: "object", additionalProperties: true, nullable: true },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    201: { description: "Activity saved, with any achievements it earned" },
+                    200: { description: "Upload replayed; the stored activity is returned" },
+                    400: { description: "Invalid or implausible activity payload" },
+                },
+            },
+        },
+        "/activities/summary": {
+            get: {
+                tags: ["Activities"],
+                summary: "Lifetime totals and personal bests per activity type",
+                responses: { 200: { description: "Run and ride summaries" } },
+            },
+        },
+        "/activities/{activityId}": {
+            get: {
+                tags: ["Activities"],
+                summary: "Fetch one activity with its route and splits",
+                parameters: [
+                    {
+                        name: "activityId",
+                        in: "path",
+                        required: true,
+                        schema: { type: "string", format: "uuid" },
+                    },
+                ],
+                responses: {
+                    200: { description: "Activity detail" },
+                    404: { description: "Activity not found" },
+                },
+            },
+            delete: {
+                tags: ["Activities"],
+                summary: "Delete an activity and its splits",
+                parameters: [
+                    {
+                        name: "activityId",
+                        in: "path",
+                        required: true,
+                        schema: { type: "string", format: "uuid" },
+                    },
+                ],
+                responses: {
+                    200: { description: "Activity deleted" },
+                    404: { description: "Activity not found" },
+                },
+            },
+        },
         "/workouts/sessions/start": {
             post: {
                 tags: ["Workouts - Sessions"],
                 summary: "Start a new workout session",
+                description:
+                    "`startedAt` is for a workout that was finished offline and is only reaching the server now: the activity date, streak and daily summary are all derived from the session's start, so without it an offline workout is filed on the day it happened to sync. It is clamped server-side -- never later than now, never more than 14 days back -- so a wrong or manipulated device clock cannot backfill rewards. `clientMutationId` makes the call safe to repeat: a retry after a crash between starting and finishing returns the session already opened (200, `replayed: true`) instead of creating a second one.",
                 requestBody: {
                     required: true,
                     content: {
@@ -1291,12 +1470,17 @@
                                 properties: {
                                     splitId: { type: "string", format: "uuid" },
                                     notes: { type: "string" },
+                                    startedAt: { type: "string", format: "date-time", description: "When the workout actually began. Clamped to now and to 14 days back." },
+                                    clientMutationId: { type: "string", minLength: 1, maxLength: 200, description: "Idempotency key; a repeat returns the session already started." },
                                 },
                             },
                         },
                     },
                 },
-                responses: { 201: { description: "Session started", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" } } } } } } },
+                responses: {
+                    201: { description: "Session started", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" }, replayed: { type: "boolean" } } } } } },
+                    200: { description: "Session had already been started by this clientMutationId", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, session: { $ref: "#/components/schemas/WorkoutSession" }, replayed: { type: "boolean" } } } } } },
+                },
             },
         },
         "/workouts/sessions/{sessionId}": {
@@ -1346,6 +1530,8 @@
             post: {
                 tags: ["Workouts - Sessions"],
                 summary: "Finish a session - saves sets, computes muscle impacts and daily summaries",
+                description:
+                    "`clientMutationId` makes this safe to replay: an upload that already succeeded returns the stored session (200, `replayed: true`) rather than recording the workout twice. Send `exercises` for a workout finished offline -- it is what the user actually performed, and it is preferred over `completedSetIds`, which asks the server to read the reps back off the plan and so describes the wrong workout if the split was edited while the upload waited. A `workoutExerciseId` or `exerciseCatalogId` that no longer resolves is unlinked rather than rejected, so a plan changed in the meantime cannot discard the session.",
                 parameters: [{ name: "sessionId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 requestBody: {
                     required: true,
@@ -1782,6 +1968,7 @@
                 responses: {
                     200: { description: "Food found" },
                     404: { description: "Not found - client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                    429: { description: "Daily barcode limit reached - client can offer a coin unlock. Distinguished from a rate-limit 429 by the presence of resetAt.", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, limit: { type: "integer" }, resetAt: { type: "string", format: "date-time" }, feature: { type: "string" }, coinPrice: { type: "integer" } } } } } },
                 },
             },
         },
@@ -1861,6 +2048,30 @@
                 responses: {
                     200: { description: "Meal scan history" },
                     403: { description: "Premium or admin role required" },
+                },
+            },
+        },
+        "/food/usage-credits": {
+            get: {
+                tags: ["Usage Credits"],
+                summary: "Today's allowance for every daily-capped food-logging feature",
+                description: "Returns the coin balance plus, per feature (meal_scan, text_scan, barcode_scan), how many uses have been spent, the limit including anything bought with coins, what one more use costs, and whether the user can afford it.",
+                responses: { 200: { description: "Usage credits" } },
+            },
+        },
+        "/food/usage-credits/unlock": {
+            post: {
+                tags: ["Usage Credits"],
+                summary: "Buy one more use of a capped feature with coins",
+                description: "Debits the wallet and raises today's limit for that feature by one. 10 coins for meal_scan, 5 for text_scan and barcode_scan. The idempotency key makes a retried request return the original purchase rather than buying a second unlock.",
+                requestBody: {
+                    required: true,
+                    content: { "application/json": { schema: { type: "object", required: ["feature", "idempotencyKey"], properties: { feature: { type: "string", enum: ["meal_scan", "text_scan", "barcode_scan"] }, idempotencyKey: { type: "string", minLength: 8, maxLength: 128 } } } } },
+                },
+                responses: {
+                    200: { description: "Unlock purchased, with refreshed usage credits" },
+                    400: { description: "Unknown feature" },
+                    409: { description: "Not enough coins, or the idempotency key was used for another action" },
                 },
             },
         },
