@@ -65,6 +65,7 @@ import {
     enqueueWorkoutCompletion,
     getCompletedWorkoutsCacheKey,
     getPendingSessionId,
+    getWorkoutSplitCache,
     requestOfflineWorkoutSync,
 } from "../../db/offlineWorkout";
 import { getLocalDateKey } from "../../utils/date";
@@ -540,7 +541,7 @@ export default function WorkoutLogScreen() {
     // server having nothing to say about it for a moment is no reason to throw
     // that away -- an empty workout was losing its own split three seconds in.
     // The error is only worth showing when there is nothing left behind it.
-    const handleFailedLoad = useCallback(function (message: string) {
+    const handleFailedLoad = useCallback(async function (message: string) {
         // The running workout's draft is the better answer than either the
         // error or the split already on screen: it is the newest copy of the
         // plan, so an exercise added while the server had nothing to say about
@@ -558,6 +559,21 @@ export default function WorkoutLogScreen() {
 
         if (splitRef.current) {
             return;
+        }
+
+        // Before showing an error state, check if the local SQLite database holds the split.
+        // During morning cold starts or network recovery, this prevents blanking out a valid plan.
+        if (userId && params.splitId) {
+            try {
+                const localCached = await getWorkoutSplitCache(userId, params.splitId);
+                if (localCached && localCached.exercises?.length > 0) {
+                    applySplit(localCached, { preserveLocalDrafts: !isReadOnly });
+                    setError(null);
+                    return;
+                }
+            } catch (cacheErr) {
+                console.warn("Failed checking local split cache on failed load:", cacheErr);
+            }
         }
 
         applySplit(null);
@@ -1793,7 +1809,7 @@ export default function WorkoutLogScreen() {
                                                             contentFit="contain"
                                                         />
                                                     ) : (
-                                                        <Ionicons name="barbell-outline" size={20} color="#007AFF" />
+                                                        <Ionicons name="barbell-outline" size={28} color="#007AFF" />
                                                     )}
                                                 </View>
                                                 <Text style={styles.viewExerciseTitle} numberOfLines={2}>
@@ -1920,7 +1936,7 @@ export default function WorkoutLogScreen() {
                                                 contentFit="contain"
                                             />
                                         ) : (
-                                            <Ionicons name="barbell-outline" size={20} color={colors.text} />
+                                            <Ionicons name="barbell-outline" size={28} color={colors.text} />
                                         )}
                                     </View>
                                     <View style={styles.exerciseTitleWrap}>
@@ -2862,9 +2878,9 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
     viewExerciseAvatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
+        width: 64,
+        height: 64,
+        borderRadius: 14,
         backgroundColor: "#FFFFFF",
         borderWidth: 1,
         borderColor: colors.border,
@@ -2873,8 +2889,8 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     viewExerciseAvatarImage: {
-        width: 38,
-        height: 38,
+        width: 60,
+        height: 60,
     },
     viewExerciseTitle: {
         color: "#007AFF",
@@ -2973,9 +2989,9 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 8,
     },
     exerciseAvatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
+        width: 64,
+        height: 64,
+        borderRadius: 14,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -2984,8 +3000,8 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     exerciseAvatarImage: {
-        width: 40,
-        height: 40,
+        width: 60,
+        height: 60,
     },
     exerciseTitleWrap: {
         flex: 1,

@@ -6,11 +6,10 @@ import {
     Modal,
     Pressable,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 
@@ -173,6 +172,8 @@ const EMPTY_SESSIONS: CompletedWorkoutSession[] = [];
 export default function WorkoutScreen() {
     const navigation = useNavigation<any>();
     const scheme = useThemeStore((state) => state.scheme);
+    const insets = useSafeAreaInsets();
+    const sheetBottomPad = { paddingBottom: 36 + insets.bottom };
     const token = useAuthStore((state) => state.accessToken);
     const userId = useAuthStore((state) => state.user?.id);
     const { activeWorkout, setActiveWorkout, resetActiveWorkout } = useWorkoutStore();
@@ -223,7 +224,6 @@ export default function WorkoutScreen() {
     // Modals & Sheets
     const [dropdownVisible, setDropdownVisible] = useState(false);
     const [calendarVisible, setCalendarVisible] = useState(false);
-    const [newRoutineModalVisible, setNewRoutineModalVisible] = useState(false);
     const [exploreModalVisible, setExploreModalVisible] = useState(false);
     const [activeMenuSplit, setActiveMenuSplit] = useState<WorkoutSplit | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
@@ -231,9 +231,6 @@ export default function WorkoutScreen() {
     const [viewingTemplate, setViewingTemplate] = useState<WorkoutPlanTemplate | null>(null);
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(true);
-
-    // New Routine Form
-    const [newRoutineTitle, setNewRoutineTitle] = useState("");
 
     // Refresh animation
     const spinAnim = useRef(new Animated.Value(0)).current;
@@ -375,43 +372,6 @@ export default function WorkoutScreen() {
             splitTitle: split.title,
             mode: "view",
         });
-    };
-
-    const handleCreateSplit = async (title: string, description: string) => {
-        if (!token) return;
-
-        const splitTitle = title.trim();
-        if (!splitTitle) return;
-
-        try {
-            setError(null);
-            const response = await createSplitMutation.mutateAsync({
-                title: splitTitle,
-                description: description.trim(),
-            });
-
-            if (!response.success || (!response.split && !response.splitId)) {
-                setError(response.message || "Failed to create split");
-                return;
-            }
-
-            const createdSplitId = response.split?.id ?? response.splitId;
-            const createdSplitTitle = response.split?.title ?? splitTitle;
-            setNewRoutineModalVisible(false);
-            setNewRoutineTitle("");
-
-            if (createdSplitId) {
-                requestAnimationFrame(() => {
-                    navigation.navigate("WorkoutExerciseSelectScreen", {
-                        splitId: createdSplitId,
-                        splitTitle: createdSplitTitle,
-                    });
-                });
-            }
-        } catch (createError) {
-            console.error("Failed to create split:", createError);
-            setError("Failed to create split");
-        }
     };
 
     const handleAddTemplate = async (template: WorkoutPlanTemplate, autoStart = false) => {
@@ -617,7 +577,7 @@ export default function WorkoutScreen() {
                     <TouchableOpacity
                         activeOpacity={0.8}
                         style={styles.actionPill}
-                        onPress={() => setNewRoutineModalVisible(true)}
+                        onPress={() => navigation.navigate("WorkoutExerciseSelectScreen", { newRoutine: true })}
                     >
                         <Ionicons name="clipboard-outline" size={18} color={colors.text} />
                         <Text style={styles.actionPillText}>New Routine</Text>
@@ -770,7 +730,7 @@ export default function WorkoutScreen() {
                         style={styles.sheetOverlay}
                         onPress={() => setActiveMenuSplit(null)}
                     >
-                        <View style={styles.sheetContent}>
+                        <View style={[styles.sheetContent, sheetBottomPad]}>
                             <View style={styles.sheetHeader}>
                                 <Text style={styles.sheetTitle} numberOfLines={1}>
                                     {activeMenuSplit?.title}
@@ -821,56 +781,6 @@ export default function WorkoutScreen() {
                     </Pressable>
                 </Modal>
 
-                {/* ── New Routine Modal ── */}
-                <Modal
-                    visible={newRoutineModalVisible}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setNewRoutineModalVisible(false)}
-                >
-                    <View style={styles.sheetOverlay}>
-                        <View style={styles.sheetContent}>
-                            <View style={styles.sheetHeader}>
-                                <Text style={styles.sheetTitle}>New Routine</Text>
-                                <TouchableOpacity onPress={() => setNewRoutineModalVisible(false)}>
-                                    <Ionicons name="close" size={24} color="#8E8E93" />
-                                </TouchableOpacity>
-                            </View>
-
-                            <Text style={styles.inputLabel}>Routine Name</Text>
-                            <TextInput
-                                style={styles.modalInput}
-                                placeholder="e.g., Back and forearms, Chest Day..."
-                                placeholderTextColor="#71717A"
-                                value={newRoutineTitle}
-                                onChangeText={setNewRoutineTitle}
-                                returnKeyType="done"
-                                onSubmitEditing={() => {
-                                    if (newRoutineTitle.trim()) {
-                                        void handleCreateSplit(newRoutineTitle, "");
-                                    }
-                                }}
-                                autoFocus
-                            />
-
-                            <TouchableOpacity
-                                style={[
-                                    styles.createModalButton,
-                                    (!newRoutineTitle.trim() || createSplitMutation.isPending) && styles.btnDisabled,
-                                ]}
-                                disabled={!newRoutineTitle.trim() || createSplitMutation.isPending}
-                                onPress={() => void handleCreateSplit(newRoutineTitle, "")}
-                            >
-                                {createSplitMutation.isPending ? (
-                                    <ActivityIndicator size="small" color="#FFFFFF" />
-                                ) : (
-                                    <Text style={styles.createModalButtonText}>Create Routine</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </Modal>
-
                 {/* ── Explore Routines Modal ── */}
                 <Modal
                     visible={exploreModalVisible}
@@ -879,7 +789,7 @@ export default function WorkoutScreen() {
                     onRequestClose={() => setExploreModalVisible(false)}
                 >
                     <View style={styles.sheetOverlay}>
-                        <View style={[styles.sheetContent, { maxHeight: "85%" }]}>
+                        <View style={[styles.sheetContent, sheetBottomPad, { maxHeight: "85%" }]}>
                             <View style={styles.sheetHeader}>
                                 <View>
                                     <Text style={styles.sheetTitle}>Explore Routines</Text>
@@ -967,7 +877,7 @@ export default function WorkoutScreen() {
                     onRequestClose={() => setViewingTemplate(null)}
                 >
                     <View style={styles.sheetOverlay}>
-                        <View style={[styles.sheetContent, { maxHeight: "80%" }]}>
+                        <View style={[styles.sheetContent, sheetBottomPad, { maxHeight: "80%" }]}>
                             <View style={styles.sheetHeader}>
                                 <View>
                                     <Text style={styles.sheetTitle}>{viewingTemplate?.title}</Text>

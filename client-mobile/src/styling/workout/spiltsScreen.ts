@@ -339,28 +339,6 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "600",
     },
 
-    // ── New Routine Modal ──
-    modalInput: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 13,
-        color: colors.text,
-        fontFamily: fonts.body,
-        fontSize: 15,
-        marginBottom: 20,
-    },
-    inputLabel: {
-        color: colors.textMuted,
-        fontFamily: fonts.label,
-        fontSize: 12,
-        fontWeight: "600",
-        marginBottom: 8,
-        textTransform: "uppercase",
-        letterSpacing: 0.5,
-    },
     createModalButton: {
         backgroundColor: colors.accent,
         paddingVertical: 14,
