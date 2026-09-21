@@ -7,8 +7,10 @@ import {
     claimXpReward,
     createMembershipOrder,
     applyPaddleSubscriptionLifecycle,
+    cancelOwnPaddleSubscription,
     creditPaddleMembershipPurchase,
     creditPaddleCoinPackPurchase,
+    getActivePaddleSubscription,
     getMembershipCatalogue,
     getShop,
     processVerifiedAdmobReward,
@@ -308,6 +310,50 @@ membershipCheckoutRouter.get("/memberships", async (req: Request, res: Response)
         return res.status(200).json({ success: true, ...catalogue });
     } catch (error) {
         return handleShopError(error, res, "Failed to load membership plans");
+    }
+});
+
+/**
+ * Cancels the caller's own auto-renewing subscription.
+ *
+ * On the membership router rather than the paywalled /shop router: someone whose
+ * access has lapsed still needs to be able to stop the next charge, and /shop
+ * would 403 them.
+ */
+membershipCheckoutRouter.post("/memberships/subscription/cancel", async (req: Request, res: Response) => {
+    try {
+        const result = await cancelOwnPaddleSubscription(req.userId!.id);
+
+        return res.status(200).json({
+            success: true,
+            alreadyCancelled: result.alreadyCancelled,
+            accessEndsAt: result.accessEndsAt,
+            message: result.alreadyCancelled
+                ? "Your subscription is already set to end and will not renew."
+                : "Your subscription will not renew. You keep access until the current period ends.",
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to cancel subscription");
+    }
+});
+
+membershipCheckoutRouter.get("/memberships/subscription", async (req: Request, res: Response) => {
+    try {
+        const subscription = await getActivePaddleSubscription(req.userId!.id);
+
+        return res.status(200).json({
+            success: true,
+            subscription: subscription
+                ? {
+                      planId: subscription.planId,
+                      autoRenew: subscription.autoRenew,
+                      endsAt: subscription.endsAt,
+                      cancellable: subscription.autoRenew,
+                  }
+                : null,
+        });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to load subscription");
     }
 });
 

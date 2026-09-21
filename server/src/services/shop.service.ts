@@ -23,7 +23,9 @@ import {
     getLivePaddlePrices,
 } from "./paddle-catalog.service.js";
 import { resolveMembershipPriceId } from "./paddle-pricing.utils.js";
+import { computeMembershipPeriodEnd } from "./membership-period.utils.js";
 import {
+    cancelPaddleSubscription,
     createPaddleMembershipCheckout,
     getPublicCoinPacks,
     type PaddleMembershipPayment,
@@ -1004,11 +1006,82 @@ export const createMembershipOrder = async (
 };
 
 /**
- * Records that a Paddle subscription stopped (or resumed) renewing.
+ * The user's current auto-renewing Paddle subscription, if they have one.
  *
- * Passes are sold as one-time purchases now, so no new subscription can be
- * created. This is kept for the ones sold before that change: their webhooks
- * still arrive, and dropping the handler would leave those events unrecorded.
+ * Reads the access period that runs longest into the future, because that is the
+ * one still being renewed -- an older stacked period may carry a subscription id
+ * that Paddle has already closed.
+ */
+export const getActivePaddleSubscription = async (userId: string) => {
+    const now = new Date();
+
+    const [row] = await db
+        .select({
+            paddleSubscriptionId: userSubscriptions.paddleSubscriptionId,
+            planId: userSubscriptions.planId,
+            endsAt: userSubscriptions.endsAt,
+            autoRenew: userSubscriptions.autoRenew,
+        })
+        .from(userSubscriptions)
+        .where(
+            and(
+                eq(userSubscriptions.userId, userId),
+                eq(userSubscriptions.status, "active"),
+                gt(userSubscriptions.endsAt, now),
+                isNotNull(userSubscriptions.paddleSubscriptionId)
+            )
+        )
+        .orderBy(desc(userSubscriptions.endsAt))
+        .limit(1);
+
+    return row ?? null;
+};
+
+/**
+ * Turns off auto-renewal for the caller's subscription.
+ *
+ * Access is deliberately untouched: the current period was paid for and runs to
+ * its end. Paddle is the source of truth for billing, so it is cancelled there
+ * first -- flipping the local flag without that would show "cancelled" in the app
+ * while the customer kept getting charged.
+ */
+export const cancelOwnPaddleSubscription = async (userId: string) => {
+    const subscription = await getActivePaddleSubscription(userId);
+
+    if (!subscription?.paddleSubscriptionId) {
+        throw new ShopServiceError(
+            "You do not have an auto-renewing subscription to cancel.",
+            404
+        );
+    }
+
+    if (!subscription.autoRenew) {
+        return {
+            alreadyCancelled: true,
+            accessEndsAt: subscription.endsAt,
+        };
+    }
+
+    await cancelPaddleSubscription(subscription.paddleSubscriptionId);
+
+    await db
+        .update(userSubscriptions)
+        .set({ autoRenew: false, updatedAt: new Date() })
+        .where(
+            eq(
+                userSubscriptions.paddleSubscriptionId,
+                subscription.paddleSubscriptionId
+            )
+        );
+
+    return {
+        alreadyCancelled: false,
+        accessEndsAt: subscription.endsAt,
+    };
+};
+
+/**
+ * Records that a Paddle subscription stopped (or resumed) renewing.
  *
  * Access is deliberately NOT revoked. Periods already paid for were credited as
  * fixed spans, so cancelling mid-period leaves the buyer with exactly what they
@@ -1218,12 +1291,14 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             .orderBy(desc(userSubscriptions.endsAt))
             .limit(1);
 
-        const startsAt =
-            latestSubscription && latestSubscription.endsAt > now
-                ? latestSubscription.endsAt
-                : now;
-        const endsAt = new Date(startsAt);
-        endsAt.setUTCDate(endsAt.getUTCDate() + plan.durationDays);
+        const startsFresh = !(latestSubscription && latestSubscription.endsAt > now);
+        const startsAt = startsFresh ? now : latestSubscription!.endsAt;
+        // Subscriptions follow Paddle's calendar billing, not a fixed day count;
+        // see computeMembershipPeriodEnd.
+        const endsAt = computeMembershipPeriodEnd(startsAt, plan.durationDays, {
+            recurring: Boolean(input.paddleSubscriptionId),
+            startsFresh,
+        });
 
         await tx.insert(userSubscriptions).values({
             userId: input.userId,
