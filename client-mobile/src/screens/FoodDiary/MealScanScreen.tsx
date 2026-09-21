@@ -64,6 +64,7 @@ import {
     toDiaryNutrients,
 } from "../../utils/scanNutrients";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
+import ScanProgress from "../../components/ui/ScanProgress";
 import {
     colors,
     createThemedStyles,
@@ -181,6 +182,16 @@ const hasFood = (result: MealScanResult) =>
 // Said once in the breakdown and again while the scan runs. These are model
 // estimates from a photo, not a weighed measurement, and a number presented
 // without that caveat gets treated as fact.
+// Paced to the measured scan time on the primary provider (about 15-25s).
+const MEAL_SCAN_EXPECTED_MS = 20000;
+const MEAL_SCAN_STEPS = [
+    "Reading your photo",
+    "Spotting each food",
+    "Estimating portions",
+    "Calculating nutrients",
+    "Finishing up",
+];
+
 const MEAL_SCAN_ACCURACY_NOTE =
     "AI meal scans are roughly 80% accurate. Edit anything that looks off before adding it.";
 
@@ -972,8 +983,20 @@ export default function MealScanScreen({ navigation, route }: Props) {
                                 accessibilityLabel="The photo being analysed"
                             />
                         ) : null}
-                        <ActivityIndicator color={colors.accent} size="large" />
-                        <Text style={styles.statusOverlayText}>{workingLabel}</Text>
+                        {/* A photo on screen means the AI is working on it --
+                            15-25s -- so show how far along it is. The quick
+                            capture and prepare steps keep the spinner. */}
+                        {scanningImageUri ? (
+                            <ScanProgress
+                                expectedMs={MEAL_SCAN_EXPECTED_MS}
+                                steps={MEAL_SCAN_STEPS}
+                            />
+                        ) : (
+                            <>
+                                <ActivityIndicator color={colors.accent} size="large" />
+                                <Text style={styles.statusOverlayText}>{workingLabel}</Text>
+                            </>
+                        )}
                         {/* The spinner and its label already say a scan is
                             running. The one thing worth the room is the caveat
                             on the numbers it is about to show. */}
