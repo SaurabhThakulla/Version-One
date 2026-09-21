@@ -2878,9 +2878,9 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
     viewExerciseAvatar: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: 56,
+        height: 56,
+        borderRadius: 28,
         backgroundColor: "#FFFFFF",
         borderWidth: 1,
         borderColor: colors.border,
@@ -2888,10 +2888,11 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         overflow: "hidden",
     },
-    // Inset from the circle's edge so the demo is not cut off at the curve.
+    // Slightly larger than the 56px circle: zooms the figure in and lets the
+    // circle trim the GIF's empty white margins.
     viewExerciseAvatarImage: {
-        width: 54,
-        height: 54,
+        width: 64,
+        height: 64,
     },
     viewExerciseTitle: {
         color: "#007AFF",
@@ -2990,9 +2991,9 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 8,
     },
     exerciseAvatar: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: 56,
+        height: 56,
+        borderRadius: 28,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -3001,8 +3002,8 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     exerciseAvatarImage: {
-        width: 54,
-        height: 54,
+        width: 64,
+        height: 64,
     },
     exerciseTitleWrap: {
         flex: 1,
@@ -3348,7 +3349,8 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
         height: 220,
         overflow: "hidden",
-        borderRadius: radii.card,
+        // Softer than a card: the demo reads as media, not a panel.
+        borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: "#ffffff",

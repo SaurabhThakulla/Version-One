@@ -642,7 +642,7 @@ export default function AddExerciseScreen() {
                                             <ExerciseDemoImage
                                                 exerciseId={item.id}
                                                 remoteUrl={item.workoutGif}
-                                                style={{ width: "100%", height: "100%", borderRadius: 10 }}
+                                                style={{ width: "100%", height: "100%", transform: [{ scale: 1.15 }] }}
                                                 contentFit="cover"
                                             />
                                         ) : (
@@ -948,12 +948,14 @@ const styles = createThemedStyles((colors) => ({
     exerciseRowDisabled: {
         opacity: 0.58,
     },
+    // Round, matching the exercise images in the split and workout views.
     exerciseIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: 10,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
         alignItems: "center",
         justifyContent: "center",
+        overflow: "hidden",
         backgroundColor: colors.elevated,
     },
     exerciseSelectArea: {
@@ -1092,7 +1094,8 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
         height: 220,
         overflow: "hidden",
-        borderRadius: radii.card,
+        // Softer than a card: the demo reads as media, not a panel.
+        borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: "#ffffff",
