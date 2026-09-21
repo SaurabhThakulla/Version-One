@@ -17,6 +17,7 @@ import {
     getWorkoutCatalogCache,
     getWorkoutSplitCache,
     getWorkoutSplitsCache,
+    saveWorkoutSplitCache,
     saveWorkoutSplitsCache,
 } from "../../db/offlineWorkout";
 import { useAuthStore } from "../../store/authStore";
@@ -91,8 +92,18 @@ export function useWorkoutSplitsQuery() {
         queryKey: queryKeys.workouts.splits,
         enabled: Boolean(token && userId),
         staleTime: WORKOUT_STALE_TIME,
+        retry: (failureCount) => failureCount < 3,
+        retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
         queryFn: async function () {
             if (!token || !userId) throw new Error("Missing auth token");
+
+            // Local-first: if cached splits already exist on disk, return immediately
+            // so the user sees their plans with zero cold-start delay, and refresh in background.
+            const cachedSplits = await getWorkoutSplitsCache(userId);
+            if (cachedSplits && cachedSplits.length > 0) {
+                void refreshSplitsFromServer(token, userId);
+                return { success: true, message: "Fetched workout splits", splits: cachedSplits };
+            }
 
             await refreshSplitsFromServer(token, userId);
             const splits = await getWorkoutSplitsCache(userId);
@@ -110,16 +121,49 @@ export function useWorkoutSplitQuery(splitId?: string | null) {
         queryKey: queryKeys.workouts.split(splitId),
         enabled: Boolean(token && userId && splitId),
         staleTime: WORKOUT_STALE_TIME,
+        retry: (failureCount) => failureCount < 3,
+        retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
         queryFn: async function () {
             if (!token || !userId || !splitId) throw new Error("Missing workout split input");
 
-            await refreshSplitsFromServer(token, userId);
-            const split = await getWorkoutSplitCache(userId, splitId);
-            if (!split) {
-                throw new Error("Workout split not found");
+            // 1. Local-first: If local SQLite cache has this split with exercises, return it IMMEDIATELY.
+            // This guarantees instant, resilient loading even during cold starts, expired tokens, or offline.
+            const cachedSplit = await getWorkoutSplitCache(userId, splitId);
+            if (cachedSplit && cachedSplit.exercises?.length > 0) {
+                void refreshSplitsFromServer(token, userId);
+                return { success: true, message: "Fetched workout split", split: cachedSplit };
             }
 
-            return { success: true, message: "Fetched workout split", split };
+            // 2. Cache miss or empty: Attempt server refresh
+            try {
+                await refreshSplitsFromServer(token, userId);
+                const updatedSplit = await getWorkoutSplitCache(userId, splitId);
+                if (updatedSplit && updatedSplit.exercises?.length > 0) {
+                    return { success: true, message: "Fetched workout split", split: updatedSplit };
+                }
+            } catch (error) {
+                console.warn("Splits refresh failed on split query:", error);
+            }
+
+            // 3. Fallback: Direct single-split fetch from the API.
+            // If the bulk /workouts/splits call failed or timed out during server cold-start,
+            // direct fetch retrieves this exact split and caches it to SQLite.
+            try {
+                const directResponse = await getWorkoutSplit(token, splitId);
+                if (directResponse?.success && directResponse.split) {
+                    await saveWorkoutSplitCache(userId, directResponse.split);
+                    return { success: true, message: "Fetched workout split", split: directResponse.split };
+                }
+            } catch (directError) {
+                console.warn("Direct split fetch failed:", directError);
+            }
+
+            // 4. Final check: return any local copy if available (even if without exercises yet)
+            if (cachedSplit) {
+                return { success: true, message: "Fetched workout split", split: cachedSplit };
+            }
+
+            throw new Error("Workout split not found");
         },
     });
 }
