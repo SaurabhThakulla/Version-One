@@ -2880,7 +2880,7 @@ const styles = createThemedStyles((colors) => ({
     viewExerciseAvatar: {
         width: 64,
         height: 64,
-        borderRadius: 14,
+        borderRadius: 32,
         backgroundColor: "#FFFFFF",
         borderWidth: 1,
         borderColor: colors.border,
@@ -2888,9 +2888,10 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         overflow: "hidden",
     },
+    // Inset from the circle's edge so the demo is not cut off at the curve.
     viewExerciseAvatarImage: {
-        width: 60,
-        height: 60,
+        width: 54,
+        height: 54,
     },
     viewExerciseTitle: {
         color: "#007AFF",
@@ -2991,7 +2992,7 @@ const styles = createThemedStyles((colors) => ({
     exerciseAvatar: {
         width: 64,
         height: 64,
-        borderRadius: 14,
+        borderRadius: 32,
         backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
@@ -3000,8 +3001,8 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
     exerciseAvatarImage: {
-        width: 60,
-        height: 60,
+        width: 54,
+        height: 54,
     },
     exerciseTitleWrap: {
         flex: 1,
