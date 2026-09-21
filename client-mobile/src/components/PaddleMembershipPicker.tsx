@@ -12,7 +12,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getUserFriendlyApiErrorMessage } from "../api/axios";
 import { TIER_COPY, TIER_HIGHLIGHTS } from "../config/membershipBenefits";
-import { buildPlanPriceDisplay } from "../config/membershipPromo";
 import type { RevenueCatPeriod, RevenueCatTier } from "../config/revenueCat";
 import { usePaddleMembershipCheckout } from "../hooks/usePaddleMembershipCheckout";
 import { useSubscriptionAccessStore } from "../store/subscriptionAccessStore";
@@ -49,11 +48,13 @@ export default function PaddleMembershipPicker({
     const {
         planFor,
         priceFor,
+        displayFor,
         purchase,
         isBusy,
         isLoadingPlans,
         isPlansError,
         refetchPlans,
+        region,
     } = usePaddleMembershipCheckout();
 
     const selectedPrice = priceFor(tier, period);
@@ -65,16 +66,8 @@ export default function PaddleMembershipPicker({
         : TIER_HIGHLIGHTS[tier];
 
     // Same formatter the paywall uses, so both surfaces round identically.
-    const priceDisplayFor = (cardPeriod: RevenueCatPeriod) => {
-        const plan = planFor(tier, cardPeriod);
-        return plan
-            ? buildPlanPriceDisplay(
-                  plan.priceMinor,
-                  plan.currency,
-                  cardPeriod === "yearly" ? 12 : 1
-              )
-            : null;
-    };
+    const priceDisplayFor = (cardPeriod: RevenueCatPeriod) =>
+        displayFor(tier, cardPeriod);
 
     const handleBuy = async () => {
         if (isBusy) return;
@@ -86,7 +79,8 @@ export default function PaddleMembershipPicker({
             return;
         }
 
-        if (!selectedPlan || !selectedPrice) {
+        // Nepal has no catalogue plan to check -- checkout is on aurax.fit.
+        if (!selectedPrice || (region !== "nepal" && !selectedPlan)) {
             onMessage(
                 "This plan isn't available right now. Please try again shortly."
             );
@@ -95,7 +89,12 @@ export default function PaddleMembershipPicker({
 
         try {
             const result = await purchase(tier, period);
-            if (result.status === "pending") {
+            if (result.status === "redirected") {
+                onMessage(
+                    "Finish your purchase on aurax.fit. Your plan updates once the payment is confirmed."
+                );
+                onClose();
+            } else if (result.status === "pending") {
                 onMessage(
                     "Payment wasn't completed yet. If you already paid, access will update automatically in a moment."
                 );
@@ -133,12 +132,12 @@ export default function PaddleMembershipPicker({
                     showsVerticalScrollIndicator={false}
                 >
                     <Text style={styles.title}>
-                        {isUserPremium ? "Extend your Gold Pass" : "Get a Gold Pass"}
+                        {isUserPremium ? "Renew or switch your Gold Pass" : "Get a Gold Pass"}
                     </Text>
                     <Text style={styles.subtitle}>
                         {isUserPremium
-                            ? "Add more time to your Gold Pass. Paid once through Paddle -- your new time is added on top of what you already have."
-                            : "Starter is already included on your account, free. A Gold Pass is a one-time payment through Paddle -- access unlocks right after payment and never renews on its own."}
+                            ? "Renew your Gold Pass or switch between monthly and yearly. Paid through Paddle -- your new time is added on top of what you already have."
+                            : "Starter is already included on your account, free. Paid through Paddle -- access unlocks right after payment."}
                     </Text>
 
                     {isPlansError ? (
@@ -175,7 +174,7 @@ export default function PaddleMembershipPicker({
                     <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
                     <Text style={styles.tierTagline}>
                         {isUserPremium
-                            ? "Add more time to your Gold Pass benefits"
+                            ? "Keep your Gold Pass benefits going"
                             : TIER_COPY[tier].tagline}
                     </Text>
 
@@ -226,9 +225,9 @@ export default function PaddleMembershipPicker({
                                         {display ? (
                                             <>
                                                 <View style={styles.planPriceRow}>
-                                                    {display.wasPerMonth ? (
+                                                    {display.wasPrice ? (
                                                         <Text style={styles.planWasPrice}>
-                                                            {display.wasPerMonth}
+                                                            {display.wasPrice}
                                                         </Text>
                                                     ) : null}
                                                     <Text
@@ -238,10 +237,10 @@ export default function PaddleMembershipPicker({
                                                                 styles.planPriceSelected,
                                                         ]}
                                                     >
-                                                        {display.perMonth}
+                                                        {display.price}
                                                     </Text>
                                                     <Text style={styles.planPriceUnit}>
-                                                        / month
+                                                        {display.unit}
                                                     </Text>
                                                 </View>
                                                 {display.badge ? (
@@ -297,7 +296,7 @@ export default function PaddleMembershipPicker({
                         ) : (
                             <Text style={styles.primaryText}>
                                 {isUserPremium
-                                    ? "Extend your Gold Pass"
+                                    ? "Renew or switch your Gold Pass"
                                     : "Continue to payment"}
                             </Text>
                         )}
