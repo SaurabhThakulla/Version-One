@@ -5,6 +5,7 @@ import { aiTextScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
 import { countUnlocks } from "./usage-credits.service.js";
 import {
+    CODE_CRAFT_BASE_URL,
     extractJson,
     parsedResultSchema,
     SCAN_NUTRIENT_COVERAGE_RULE,
@@ -29,6 +30,8 @@ import {
 // accurate for nutrition JSON than llama-3.3-70b (120 vs 75 kcal for a roti),
 // while staying cheap and returning strict JSON. Overridable via GROQ_TEXT_MODEL.
 const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
+// Fallback text model on CodeCraft; CODE_CRAFT_TEXT_MODEL overrides it.
+const DEFAULT_CODE_CRAFT_TEXT_MODEL = "gemini-3.7-flash";
 const DEFAULT_TIMEOUT_MS = 20000;
 
 // Daily caps, keyed by role. Freemium is deliberately low; premium/admin get more.
@@ -95,25 +98,32 @@ export type TextFoodScanUsage = {
     resetAt: string;
 };
 
+type TextFoodScanProvider = "groq" | "codecraft";
+
 export type TextFoodScanResult = {
-    provider: "groq";
+    provider: TextFoodScanProvider;
     model: string;
     result: MealScanParsedResult;
     raw: unknown;
     usage: TextFoodScanUsage;
 };
 
-const callGroq = async (description: string) => {
-    const apiKey = process.env.GROQ_API_KEY?.trim();
+// Both providers speak OpenAI's chat-completions format; they differ only in
+// endpoint, key and model.
+const callChatCompletions = async (
+    name: string,
+    url: string,
+    apiKeyValue: string | undefined,
+    model: string,
+    description: string
+) => {
+    const apiKey = apiKeyValue?.trim();
     if (!apiKey) {
-        throw new TextFoodScanProviderError("Groq is not configured");
+        throw new TextFoodScanProviderError(`${name} is not configured`);
     }
 
-    const model = process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL;
-    let response: Response;
-
-    try {
-        response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const send = () =>
+        fetch(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -129,23 +139,35 @@ const callGroq = async (description: string) => {
             }),
             signal: AbortSignal.timeout(getTimeoutMs()),
         });
+
+    let response: Response;
+
+    try {
+        response = await send();
+        // Same one-shot retry as meal-scan: gateways throw fast, transient 5xx
+        // pages that the very next attempt usually gets past.
+        if (response.status >= 500) {
+            await response.body?.cancel().catch(() => undefined);
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            response = await send();
+        }
     } catch (error) {
         const timedOut = error instanceof Error
             && (error.name === "TimeoutError" || error.name === "AbortError");
         throw new TextFoodScanProviderError(
-            timedOut ? "Groq did not respond in time" : "Could not reach Groq"
+            timedOut ? `${name} did not respond in time` : `Could not reach ${name}`
         );
     }
 
     const raw = await response.json().catch(() => null);
     if (!response.ok) {
         const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new TextFoodScanProviderError(`Groq request failed (${response.status}): ${detail}`);
+        throw new TextFoodScanProviderError(`${name} request failed (${response.status}): ${detail}`);
     }
 
     const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
     if (!text) {
-        throw new TextFoodScanProviderError("Groq returned an empty response");
+        throw new TextFoodScanProviderError(`${name} returned an empty response`);
     }
 
     return {
@@ -153,6 +175,62 @@ const callGroq = async (description: string) => {
         result: withDerivedTotals(parsedResultSchema.parse(extractJson(text))),
         raw,
     };
+};
+
+// Groq stays primary for text (fast and cheap for this); CodeCraft is the
+// fallback so a Groq outage no longer fails every text log. Only providers
+// with a key are tried, in this order.
+const TEXT_PROVIDERS: Array<{
+    provider: TextFoodScanProvider;
+    call: (description: string) => ReturnType<typeof callChatCompletions>;
+    configured: () => boolean;
+}> = [
+    {
+        provider: "groq",
+        configured: () => Boolean(process.env.GROQ_API_KEY?.trim()),
+        call: (description) =>
+            callChatCompletions(
+                "Groq",
+                "https://api.groq.com/openai/v1/chat/completions",
+                process.env.GROQ_API_KEY,
+                process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL,
+                description
+            ),
+    },
+    {
+        provider: "codecraft",
+        configured: () => Boolean(process.env.CODE_CRAFT_API_KEY?.trim()),
+        call: (description) =>
+            callChatCompletions(
+                "CodeCraft",
+                `${CODE_CRAFT_BASE_URL}/chat/completions`,
+                process.env.CODE_CRAFT_API_KEY,
+                process.env.CODE_CRAFT_TEXT_MODEL?.trim() ||
+                    process.env.CODE_CRAFT_MODEL?.trim() ||
+                    DEFAULT_CODE_CRAFT_TEXT_MODEL,
+                description
+            ),
+    },
+];
+
+const callTextProviders = async (description: string) => {
+    const providers = TEXT_PROVIDERS.filter((entry) => entry.configured());
+    if (providers.length === 0) {
+        throw new TextFoodScanProviderError("No AI provider is configured for text food logging");
+    }
+
+    let lastError: unknown = null;
+    for (const entry of providers) {
+        try {
+            return { provider: entry.provider, ...(await entry.call(description)) };
+        } catch (error) {
+            lastError = error;
+            console.warn(`Text food scan via ${entry.provider} failed`, error instanceof Error ? error.message : error);
+        }
+    }
+    throw lastError instanceof Error
+        ? lastError
+        : new TextFoodScanProviderError("Text food scan failed");
 };
 
 export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsage> => {
@@ -243,8 +321,8 @@ export const scanFoodDescription = async (
     });
 
     try {
-        const { model, result, raw } = await callGroq(description);
-        return { provider: "groq", model, result, raw, usage };
+        const { provider, model, result, raw } = await callTextProviders(description);
+        return { provider, model, result, raw, usage };
     } catch (error) {
         // The scan did not happen, so it should not consume the user's quota.
         await db
