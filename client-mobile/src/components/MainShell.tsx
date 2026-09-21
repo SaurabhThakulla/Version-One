@@ -23,6 +23,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
 import WorkoutScreen from "../screens/workout/SpiltsScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
+import { useDiaryComposerStore } from "../store/diaryComposerStore";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
@@ -280,7 +281,10 @@ export default function MainShell() {
         }
     }, [handleTabPress, navigation, route.params?.initialTab]);
 
+    // "Text to Log": the diary opens the meal for the current time of day
+    // with the keyboard up, ready to type.
     const handleOpenDiary = useCallback(() => {
+        useDiaryComposerStore.getState().requestComposerFocus();
         handleTabPress("Meal");
     }, [handleTabPress]);
 

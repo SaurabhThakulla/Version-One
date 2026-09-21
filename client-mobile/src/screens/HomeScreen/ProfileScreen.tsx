@@ -1730,7 +1730,7 @@ export function DetailChartCard({
                                                 <Text style={styles.premiumTimeframePillText}>
                                                     {requiredTier === "starter"
                                                         ? "Starter"
-                                                        : "Premium"}
+                                                        : "Gold Pass"}
                                                 </Text>
                                             </View>
                                         ) : null}

@@ -906,7 +906,7 @@ export default function StepCounterScreen({ embedded = false }: StepCounterScree
                                                 <View style={styles.timeframeLockBadge}>
                                                     <Ionicons name="lock-closed-outline" size={12} color={colors.warning} />
                                                     <Text style={styles.timeframeLockBadgeText}>
-                                                        {range.minimumTier === "starter" ? "Starter" : "Premium"}
+                                                        {range.minimumTier === "starter" ? "Starter" : "Gold Pass"}
                                                     </Text>
                                                 </View>
                                             ) : isSelected ? (
