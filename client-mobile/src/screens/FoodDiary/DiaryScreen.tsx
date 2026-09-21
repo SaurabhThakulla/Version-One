@@ -81,6 +81,8 @@ import {
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
+import { useDiaryComposerStore } from "../../store/diaryComposerStore";
+import ScanProgress from "../../components/ui/ScanProgress";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
@@ -111,6 +113,13 @@ const FOOD_DESCRIPTION_PLACEHOLDERS = [
     "Black coffee 1 cup",
 ];
 const FOOD_PLACEHOLDER_INTERVAL_MS = 2500;
+// Text logs usually answer in a few seconds (Groq), longer on the fallback.
+const TEXT_SCAN_EXPECTED_MS = 6000;
+const TEXT_SCAN_STEPS = [
+    "Understanding your meal",
+    "Estimating portions",
+    "Calculating nutrients",
+];
 // Breathing room left between the open composer and the top of the keyboard.
 const COMPOSER_KEYBOARD_GAP = 60;
 // Long enough for the card to finish growing around the composer before its
@@ -175,6 +184,17 @@ const MEAL_SECTIONS: MealSection[] = [
     { type: "dinner", title: "Dinner", recommendedCalories: 300, icon: Moon },
     { type: "snack", title: "Snack / other", recommendedCalories: 180, icon: Cookie },
 ];
+
+// Device-local time, so it follows the user's own timezone. Late night
+// counts as a snack rather than rolling back to breakfast.
+const getMealTypeForTime = (date = new Date()): MealType => {
+    const hour = date.getHours();
+    if (hour >= 5 && hour < 11) return "breakfast";
+    if (hour >= 11 && hour < 15) return "lunch";
+    if (hour >= 15 && hour < 18) return "snack";
+    if (hour >= 18 && hour < 22) return "dinner";
+    return "snack";
+};
 
 const padDatePart = (value: number) => String(value).padStart(2, "0");
 
@@ -355,7 +375,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const [isCalendarVisible, setIsCalendarVisible] = useState(false);
     // The composer collects a free-text description ("banana shake 1 glass"),
     // sends it to the AI text-scan endpoint, and logs the estimated items.
-    const [describeMealType, setDescribeMealType] = useState<MealType | null>(null);
+    const [describeMealType, setDescribeMealType] = useState<MealType | null>(() => getMealTypeForTime());
     const [foodDescription, setFoodDescription] = useState("");
     const [isSubmittingDescription, setIsSubmittingDescription] = useState(false);
     const [descriptionScanUsage, setDescriptionScanUsage] = useState<TextFoodScanUsage | null>(null);
@@ -365,10 +385,19 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     // composer's own context behind it.
     const pendingDescriptionRef = useRef<{ description: string; mealType: MealType } | null>(null);
     const [placeholderIndex, setPlaceholderIndex] = useState(0);
+    // The composer is open by default now, so "open" no longer means "in use".
+    // Focus does: it gates the placeholder rotation, which re-renders the whole
+    // screen and would otherwise tick forever on a tab nobody is looking at.
+    const [isComposerFocused, setIsComposerFocused] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
-    const [scrollViewHeight, setScrollViewHeight] = useState(0);
+    const keyboardHeightRef = useRef(0);
     const scrollViewRef = useRef<ScrollToHandle | null>(null);
     const mealsListTopRef = useRef(0);
+    // Read at scroll time rather than from state, which can still hold the
+    // pre-keyboard height on the first open. The full height is the tallest
+    // seen with no keyboard up, to tell whether the window already shrank.
+    const scrollViewHeightRef = useRef(0);
+    const fullScrollViewHeightRef = useRef(0);
     const mealCardLayoutsRef = useRef<
         Partial<Record<MealType, { y: number; height: number }>>
     >({});
@@ -583,7 +612,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     // Only runs while the composer is open and the field is untouched, so a
     // user mid-sentence never has the example shift under them.
     useEffect(() => {
-        if (!describeMealType || foodDescription.length > 0) return;
+        if (!describeMealType || !isComposerFocused || foodDescription.length > 0) return;
 
         const timer = setInterval(() => {
             setPlaceholderIndex((current) =>
@@ -592,7 +621,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
         }, FOOD_PLACEHOLDER_INTERVAL_MS);
 
         return () => clearInterval(timer);
-    }, [describeMealType, foodDescription.length]);
+    }, [describeMealType, isComposerFocused, foodDescription.length]);
 
     const scrollComposerIntoView = useCallback(
         (mealType: MealType, currentKeyboardHeight = keyboardHeight, delay = 60) => {
@@ -602,14 +631,21 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
             scrollTimeoutRef.current = setTimeout(() => {
                 const cardLayout = mealCardLayoutsRef.current[mealType];
-                if (!cardLayout || scrollViewHeight === 0) {
+                const currentHeight = scrollViewHeightRef.current;
+                if (!cardLayout || currentHeight === 0) {
                     return;
                 }
 
-                // On both Android and iOS, the keyboard overlays the bottom portion
-                // of the screen. We subtract the keyboard height to compute the true visible viewport.
+                // Android resizes the window for the keyboard, so the scroll
+                // view has often shrunk already -- subtracting the keyboard
+                // again scrolled far past the composer. Only subtract when the
+                // view is still at its full height (iOS, or before the resize).
+                const fullHeight = fullScrollViewHeightRef.current || currentHeight;
+                const alreadyResized = currentHeight < fullHeight - 80;
                 const effectiveKeyboardHeight = currentKeyboardHeight > 0 ? currentKeyboardHeight : 320;
-                const visibleHeight = Math.max(120, scrollViewHeight - effectiveKeyboardHeight);
+                const visibleHeight = alreadyResized
+                    ? currentHeight
+                    : Math.max(120, currentHeight - effectiveKeyboardHeight);
                 const cardBottom = mealsListTopRef.current + cardLayout.y + cardLayout.height;
                 const targetY = cardBottom + COMPOSER_KEYBOARD_GAP - visibleHeight;
 
@@ -619,7 +655,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 });
             }, delay);
         },
-        [keyboardHeight, scrollViewHeight]
+        [keyboardHeight]
     );
 
     useEffect(() => {
@@ -628,12 +664,16 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
         const showSubscription = Keyboard.addListener(showEvent, (event) => {
             const height = event.endCoordinates?.height ?? 0;
+            keyboardHeightRef.current = height;
             setKeyboardHeight(height);
-            if (describeMealType) {
+            // Only for this screen's own input: the diary stays mounted as a
+            // tab, and a keyboard opened anywhere else must not scroll it.
+            if (describeMealType && composerInputRefs.current[describeMealType]?.isFocused()) {
                 scrollComposerIntoView(describeMealType, height, 40);
             }
         });
         const hideSubscription = Keyboard.addListener(hideEvent, () => {
+            keyboardHeightRef.current = 0;
             setKeyboardHeight(0);
         });
 
@@ -766,6 +806,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
             return;
         }
 
+        openComposer(mealType);
+    };
+
+    const openComposer = (mealType: MealType) => {
         setFoodDescription("");
         setPlaceholderIndex(0);
         setDescribeMealType(mealType);
@@ -791,6 +835,49 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 .catch(() => undefined);
         }
     };
+
+    // The composer starts open on the meal for the current time of day, so
+    // load the scan usage it shows without waiting for a tap.
+    useEffect(() => {
+        if (!token) return;
+        void getTextFoodScanUsage(token)
+            .then((response) => setDescriptionScanUsage(response.data))
+            .catch(() => undefined);
+    }, [token]);
+
+    // Set by the "Text to Log" quick action. A single timed focus() was lost:
+    // the quick-action modal is still dismissing, and on a fresh mount the
+    // diary is behind a loader, so the input may not exist yet. Keep trying
+    // until the input actually holds focus (or give up after ~3s).
+    const isComposerFocusRequested = useDiaryComposerStore((state) => state.isFocusRequested);
+    const focusRetryRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    useEffect(() => {
+        if (!isComposerFocusRequested) return;
+        useDiaryComposerStore.getState().consumeComposerFocus();
+
+        const mealType = getMealTypeForTime();
+        setSelectedDate(getLocalDateKey());
+        setFoodDescription("");
+        setPlaceholderIndex(0);
+        setDescribeMealType(mealType);
+
+        if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+        let attempts = 0;
+        focusRetryRef.current = setInterval(() => {
+            attempts += 1;
+            const input = composerInputRefs.current[mealType];
+            if (input?.isFocused() || attempts > 20) {
+                if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+                focusRetryRef.current = null;
+                return;
+            }
+            input?.focus();
+        }, 150);
+    }, [isComposerFocusRequested]);
+
+    useEffect(() => () => {
+        if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+    }, []);
 
     const handleOpenCalendar = () => {
         setVisibleCalendarMonth(parseDateKey(selectedDate));
@@ -1149,7 +1236,13 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 scrollRef={(node: ScrollToHandle | null) => {
                     scrollViewRef.current = node;
                 }}
-                onLayout={(event) => setScrollViewHeight(event.nativeEvent.layout.height)}
+                onLayout={(event) => {
+                    const { height } = event.nativeEvent.layout;
+                    scrollViewHeightRef.current = height;
+                    if (keyboardHeightRef.current === 0) {
+                        fullScrollViewHeightRef.current = Math.max(fullScrollViewHeightRef.current, height);
+                    }
+                }}
                 // The composer is part of the list, so a tap on its send button
                 // has to land instead of only dismissing the keyboard.
                 keyboardShouldPersistTaps="handled"
@@ -1371,11 +1464,16 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             ref={(node) => {
                                                 composerInputRefs.current[section.type] = node;
                                             }}
-                                            autoFocus
                                             value={foodDescription}
                                             onChangeText={setFoodDescription}
+                                            onBlur={() => setIsComposerFocused(false)}
                                             onFocus={() => {
-                                                scrollComposerIntoView(section.type, keyboardHeight, 40);
+                                                setIsComposerFocused(true);
+                                                // Keyboard not up yet: its show event scrolls with the
+                                                // real height instead of a guessed one.
+                                                if (keyboardHeightRef.current > 0) {
+                                                    scrollComposerIntoView(section.type, keyboardHeightRef.current, 40);
+                                                }
                                             }}
                                             placeholder={FOOD_DESCRIPTION_PLACEHOLDERS[placeholderIndex]}
                                             placeholderTextColor={colors.textMuted}
@@ -1416,6 +1514,14 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             )}
                                         </TouchableOpacity>
                                     </View>
+
+                                    {isSubmittingDescription ? (
+                                        <ScanProgress
+                                            compact
+                                            expectedMs={TEXT_SCAN_EXPECTED_MS}
+                                            steps={TEXT_SCAN_STEPS}
+                                        />
+                                    ) : null}
 
                                     {/* The other ways into this meal, sitting under
                                         the box rather than beside the hint: typing

@@ -45,7 +45,7 @@ export type TextFoodScanResponse = {
     success: boolean;
     message: string;
     data: {
-        provider: "groq";
+        provider: string;
         result: TextFoodScanResult;
         usage: TextFoodScanUsage;
     };
