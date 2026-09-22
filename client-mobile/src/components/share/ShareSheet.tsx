@@ -42,6 +42,11 @@ export type ShareSheetProps = {
     onShared?: (medium: "image" | "gif" | "text") => void;
     onSaved?: (medium: ShareFormat) => void;
     onError?: (message: string) => void;
+    /**
+     * Save-only mode: no field picker and no Share button. The card carries
+     * the payload's default (non-sensitive) fields.
+     */
+    downloadOnly?: boolean;
 };
 
 /**
@@ -58,6 +63,7 @@ export default function ShareSheet({
     onShared,
     onSaved,
     onError,
+    downloadOnly = false,
 }: ShareSheetProps) {
     useThemeStore((state) => state.scheme);
     const { width } = useWindowDimensions();
@@ -114,7 +120,8 @@ export default function ShareSheet({
 
     /** A GIF needs a route with enough of it to be worth animating. */
     const canAnimate = useMemo(() => {
-        if (template?.layout !== "route") {
+        // GIF has no partial transparency, so a see-through sticker stays a PNG.
+        if (template?.layout !== "route" || template.transparent) {
             return false;
         }
 
@@ -309,9 +316,15 @@ export default function ShareSheet({
 
                     <View style={styles.header}>
                         <View style={styles.headerCopy}>
-                            <Text style={styles.title}>Share</Text>
+                            <Text style={styles.title}>
+                                {downloadOnly ? "Download" : "Share"}
+                            </Text>
                             <Text style={styles.subtitle}>
-                                Pick a look, then choose what goes on it.
+                                {!downloadOnly
+                                    ? "Pick a look, then choose what goes on it."
+                                    : (payload?.templates.length ?? 0) > 1
+                                        ? "Pick a look, then save it."
+                                        : "Save it to your photos."}
                             </Text>
                         </View>
                         <TouchableOpacity
@@ -353,11 +366,17 @@ export default function ShareSheet({
                                 />
                             </View>
 
+                            {payload.templates.length > 1 ? (
+                            <>
                             <Text style={styles.sectionLabel}>Style</Text>
                             <ScrollView
                                 horizontal
+                                scrollEnabled={!downloadOnly}
                                 showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.templateRow}
+                                contentContainerStyle={[
+                                    styles.templateRow,
+                                    downloadOnly && styles.templateRowFill,
+                                ]}
                             >
                                 {payload.templates.map((option) => {
                                     const isSelected = option.id === template.id;
@@ -370,6 +389,7 @@ export default function ShareSheet({
                                             activeOpacity={0.85}
                                             style={[
                                                 styles.templateChip,
+                                                downloadOnly && styles.templateChipEqual,
                                                 isSelected && styles.templateChipSelected,
                                             ]}
                                             onPress={() => setTemplateId(option.id)}
@@ -382,14 +402,20 @@ export default function ShareSheet({
                                             >
                                                 {option.name}
                                             </Text>
-                                            <Text style={styles.templateDescription}>
-                                                {option.description}
-                                            </Text>
+                                            {downloadOnly ? null : (
+                                                <Text style={styles.templateDescription}>
+                                                    {option.description}
+                                                </Text>
+                                            )}
                                         </TouchableOpacity>
                                     );
                                 })}
                             </ScrollView>
+                            </>
+                            ) : null}
 
+                            {downloadOnly ? null : (
+                            <>
                             <Text style={styles.sectionLabel}>What to include</Text>
                             <View style={styles.fieldList}>
                                 {payload.fields.map((field) => {
@@ -457,6 +483,8 @@ export default function ShareSheet({
                                     Select at least one stat to put on the card.
                                 </Text>
                             ) : null}
+                            </>
+                            )}
                         </ScrollView>
                     )}
 
@@ -540,6 +568,7 @@ export default function ShareSheet({
                             }
                             style={[
                                 styles.saveButton,
+                                downloadOnly && styles.shareButtonGrow,
                                 (!payload ||
                                     selectedFields.length === 0 ||
                                     isSharing ||
@@ -557,11 +586,14 @@ export default function ShareSheet({
                                         size={18}
                                         color={colors.text}
                                     />
-                                    <Text style={styles.saveButtonText}>Save</Text>
+                                    <Text style={styles.saveButtonText}>
+                                        {downloadOnly ? "Download" : "Save"}
+                                    </Text>
                                 </>
                             )}
                         </TouchableOpacity>
 
+                    {downloadOnly ? null : (
                     <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel="Share to another app"
@@ -596,6 +628,7 @@ export default function ShareSheet({
                             </>
                         )}
                     </TouchableOpacity>
+                    )}
                     </View>
                 </>
             )}
@@ -687,6 +720,16 @@ const styles = createThemedStyles((colors) => ({
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surface,
+    },
+    // Download-only sheet: chips split the row evenly instead of scrolling.
+    templateRowFill: {
+        flexGrow: 1,
+        paddingRight: 0,
+    },
+    templateChipEqual: {
+        flex: 1,
+        minWidth: 0,
+        alignItems: "center",
     },
     templateChipSelected: {
         borderColor: colors.accent,

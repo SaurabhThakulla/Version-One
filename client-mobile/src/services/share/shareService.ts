@@ -40,18 +40,23 @@ function toDataUrlAsync(
     return new Promise((resolve) => {
         // The native call takes a callback and has no error channel, so a
         // rasteriser that never calls back would hang the share button forever.
-        const timeout = setTimeout(() => resolve(null), 8000);
+        const timeout = setTimeout(() => {
+            console.warn("[share] rasterise timed out after 8s");
+            resolve(null);
+        }, 8000);
 
         try {
             svg.toDataURL(
                 (base64) => {
                     clearTimeout(timeout);
+                    if (!base64) console.warn("[share] rasterise: toDataURL returned nothing");
                     resolve(base64 ?? null);
                 },
                 options
             );
-        } catch {
+        } catch (error) {
             clearTimeout(timeout);
+            console.warn("[share] rasterise failed:", error);
             resolve(null);
         }
     });
@@ -71,7 +76,8 @@ async function writeCardToCache(base64: string): Promise<string | null> {
         file.write(base64, { encoding: "base64" });
 
         return file.uri;
-    } catch {
+    } catch (error) {
+        console.warn("[share] writing the PNG to cache failed:", error);
         return null;
     }
 }
@@ -129,9 +135,12 @@ export async function shareFile(input: {
  * Write-only permission where the platform offers it -- saving a card is no
  * reason to be able to read someone's photos.
  */
-type MediaLibraryModule = typeof import("expo-media-library");
+// The package root now exports the new API, and its saveToLibraryAsync is a
+// stub that always throws ("legacy method") -- which made every save fail. The
+// permission + save functions this uses live under /legacy.
+type MediaLibraryModule = typeof import("expo-media-library/legacy");
 function loadMediaLibrary(): MediaLibraryModule {
-    return require("expo-media-library") as MediaLibraryModule;
+    return require("expo-media-library/legacy") as MediaLibraryModule;
 }
 
 export async function saveToLibrary(uri: string): Promise<SaveResult> {
@@ -143,12 +152,16 @@ export async function saveToLibrary(uri: string): Promise<SaveResult> {
             : await MediaLibrary.requestPermissionsAsync(true);
 
         if (!permission.granted) {
+            console.warn("[share] photo library permission not granted:", permission.status);
             return { ok: false, reason: "denied" };
         }
 
         await MediaLibrary.saveToLibraryAsync(uri);
         return { ok: true };
-    } catch {
+    } catch (error) {
+        // Surfaced so a failed save can be diagnosed from the device log; the
+        // user still gets the friendly message from the share sheet.
+        console.warn("[share] saving to the photo library failed:", error);
         return { ok: false, reason: "failed" };
     }
 }
