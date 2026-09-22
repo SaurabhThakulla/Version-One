@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TutorialLayer from "../../components/tutorial/TutorialLayer";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { completeTutorialTarget, useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     Keyboard,
@@ -27,8 +30,6 @@ import {
     Camera,
     CheckCircle,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
     ChevronUp,
     Cookie,
     Dumbbell,
@@ -83,6 +84,7 @@ import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
 import { useDiaryComposerStore } from "../../store/diaryComposerStore";
 import ScanProgress from "../../components/ui/ScanProgress";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
@@ -128,7 +130,6 @@ const COMPOSER_SCROLL_DELAY_MS = 120;
 
 const CALORIE_RING_SIZE = 86;
 const CALORIE_RING_STROKE = 8;
-const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // Everything the edit sheet can change on a logged food. `core` values live on
 // the diary row itself; the rest only exist inside its nutrient snapshot.
@@ -218,11 +219,6 @@ const formatDateLabel = (dateKey: string) => {
     });
 };
 
-const formatMonthLabel = (date: Date) =>
-    date.toLocaleDateString(undefined, {
-        month: "long",
-        year: "numeric",
-    });
 
 const getCalendarMonthKey = (date: Date) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}`;
@@ -307,26 +303,6 @@ const getMealCalories = (meals: FoodDiaryMeal[]) =>
 const shiftMonth = (date: Date, numberOfMonths: number) =>
     new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
 
-const getCalendarDays = (visibleMonth: Date, selectedDate: string) => {
-    const monthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
-    const gridStart = new Date(monthStart);
-    gridStart.setDate(monthStart.getDate() - monthStart.getDay());
-    const todayKey = getLocalDateKey();
-
-    return Array.from({ length: 42 }, (_item, index) => {
-        const date = new Date(gridStart);
-        date.setDate(gridStart.getDate() + index);
-        const dateKey = getLocalDateKey(date);
-
-        return {
-            dateKey,
-            dayNumber: date.getDate(),
-            isCurrentMonth: date.getMonth() === visibleMonth.getMonth(),
-            isSelected: dateKey === selectedDate,
-            isToday: dateKey === todayKey,
-        };
-    });
-};
 
 const getCalorieGoalErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
@@ -504,10 +480,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const calorieProgress = Math.round(calorieProgressPercent);
     const isLoading = diaryQuery.isLoading || nutritionQuery.isLoading;
     const hasError = diaryQuery.isError || nutritionQuery.isError;
-    const calendarDays = useMemo(
-        () => getCalendarDays(visibleCalendarMonth, selectedDate),
-        [selectedDate, visibleCalendarMonth]
-    );
     const loggedDateSet = useMemo(() => {
         const dates = new Set(loggedDatesQuery.data?.dates ?? []);
 
@@ -763,6 +735,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
             }
 
             setToastMsg(items.length === 1 ? "Added 1 item." : `Added ${items.length} items.`);
+            // Logged a meal while the tutorial was on this step: that was the point.
+            useTutorialStore.getState().finishFrom("meal.describe");
             closeDescribeFood();
         } catch (error) {
             // The daily cap opens the coin sheet; anything else is a real error.
@@ -800,10 +774,17 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
     // The composer lives inside the meal card, so the same control that opens
     // it also closes it. Only one meal composes at a time.
+    // The meal the log-a-meal tutorial points at: the one for right now.
+    const tutorialMealType = getMealTypeForTime();
+
     const handleToggleAddFood = (mealType: MealType) => {
         if (describeMealType === mealType) {
             closeDescribeFood();
             return;
+        }
+
+        if (mealType === tutorialMealType) {
+            completeTutorialTarget("meal.addFood");
         }
 
         openComposer(mealType);
@@ -1459,6 +1440,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         </Text>
                                     </View>
 
+                                    <TutorialTarget id="meal.describe">
                                     <View style={styles.foodComposer}>
                                         <TextInput
                                             ref={(node) => {
@@ -1514,6 +1496,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             )}
                                         </TouchableOpacity>
                                     </View>
+                                    </TutorialTarget>
 
                                     {isSubmittingDescription ? (
                                         <ScanProgress
@@ -1528,6 +1511,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         a description is one option of three, and
                                         the scanners were previously reachable only
                                         from elsewhere in the app. */}
+                                    <TutorialTarget id="meal.scanOptions">
                                     <View style={styles.composerActions}>
                                         {[
                                             {
@@ -1586,6 +1570,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             </TouchableOpacity>
                                         ))}
                                     </View>
+                                    </TutorialTarget>
 
                                     {descriptionScanUsage ? (
                                         <Text style={styles.composerUsageHint}>
@@ -1609,6 +1594,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         hasLoggedFood && styles.mealCardLogged,
                                     ]}
                                 >
+                                    <TutorialTarget
+                                        id="meal.addFood"
+                                        disabled={section.type !== tutorialMealType}
+                                    >
                                     {hasLoggedFood ? (
                                         <>
                                             <TouchableOpacity
@@ -1771,6 +1760,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             {composer}
                                         </>
                                     )}
+                                    </TutorialTarget>
                                 </Animated.View>
                             );
                         })}
@@ -1778,110 +1768,20 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 )}
             </SmoothScrollView>
 
-            <Modal
+            <AppCalendarModal
                 visible={isCalendarVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setIsCalendarVisible(false)}
-            >
-                <View style={styles.calendarBackdrop}>
-                    <View style={styles.calendarCard}>
-                        <View style={styles.calendarHeader}>
-                            <View>
-                                <Text style={styles.calendarEyebrow}>Diary history</Text>
-                                <Text style={styles.calendarTitle}>
-                                    {formatMonthLabel(visibleCalendarMonth)}
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Close calendar"
-                                style={styles.calendarCloseBtn}
-                                onPress={() => setIsCalendarVisible(false)}
-                                activeOpacity={0.78}
-                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                            >
-                                <X color={colors.textSecondary} size={18} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.calendarControls}>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Previous month"
-                                style={styles.calendarNavBtn}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
-                            >
-                                <ChevronLeft color={colors.text} size={18} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Go to today"
-                                style={styles.calendarTodayBtn}
-                                onPress={handleJumpToToday}
-                            >
-                                <Text style={styles.calendarTodayText}>Today</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Next month"
-                                style={styles.calendarNavBtn}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
-                            >
-                                <ChevronRight color={colors.text} size={18} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.weekdayRow}>
-                            {WEEKDAY_LABELS.map((weekday) => (
-                                <Text key={weekday} style={styles.weekdayText}>
-                                    {weekday}
-                                </Text>
-                            ))}
-                        </View>
-
-                        <View style={styles.calendarGrid}>
-                            {calendarDays.map((day) => {
-                                const isLoggedDate = day.isCurrentMonth
-                                    && loggedDateSet.has(day.dateKey);
-
-                                return (
-                                    <TouchableOpacity
-                                        key={day.dateKey}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Open diary for ${day.dateKey}${isLoggedDate ? ", logged" : ""}`}
-                                        activeOpacity={0.82}
-                                        style={[
-                                            styles.calendarDay,
-                                            !day.isCurrentMonth && styles.calendarDayMuted,
-                                            day.isToday && styles.calendarDayToday,
-                                            isLoggedDate && styles.calendarDayLogged,
-                                            day.isSelected && styles.calendarDaySelected,
-                                        ]}
-                                        onPress={() => handleSelectCalendarDate(day.dateKey)}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.calendarDayText,
-                                                !day.isCurrentMonth && styles.calendarDayMutedText,
-                                                isLoggedDate && styles.calendarDayLoggedText,
-                                                day.isSelected && styles.calendarDaySelectedText,
-                                            ]}
-                                            numberOfLines={1}
-                                            ellipsizeMode="tail"
-                                        >
-                                            {day.dayNumber}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+                eyebrow="Diary history"
+                visibleMonth={visibleCalendarMonth}
+                selectedDateKey={selectedDate}
+                highlightedDateKeys={loggedDateSet}
+                selectLabel="Open diary for"
+                summaryLabel="days logged"
+                onClose={() => setIsCalendarVisible(false)}
+                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                onToday={handleJumpToToday}
+                onSelectDate={handleSelectCalendarDate}
+            />
 
 
             <SequencedBottomSheetModal
@@ -2285,6 +2185,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 onClose={textScanUnlock.closeSheet}
                 onUnlock={() => void handleUnlockDescriptionScan()}
             />
+            <TutorialLayer targets={["meal.addFood", "meal.describe", "meal.scanOptions"]} />
         </SafeAreaView>
     );
 };

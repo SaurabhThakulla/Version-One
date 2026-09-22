@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import TutorialLayer from "../../components/tutorial/TutorialLayer";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { completeTutorialTarget } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     FlatList,
@@ -528,6 +531,8 @@ export default function AddExerciseScreen() {
                 return;
             }
 
+            // Tells the Workout tab which routine to point at next.
+            completeTutorialTarget("workout.addExercises", { splitId: split.id });
             navigation.goBack();
         } catch (error) {
             console.error("Failed to add selected exercises:", error);
@@ -560,6 +565,7 @@ export default function AddExerciseScreen() {
             </View>
 
             {isNewRoutine ? (
+                <TutorialTarget id="workout.routineTitle">
                 <View style={styles.titleWrap}>
                     <Text style={styles.titleLabel}>Routine title</Text>
                     <TextInput
@@ -573,7 +579,10 @@ export default function AddExerciseScreen() {
                         maxLength={60}
                     />
                 </View>
+                </TutorialTarget>
             ) : null}
+
+            <TutorialTarget id="workout.exercisePicker" style={styles.tutorialPickerTarget}>
 
             <View style={styles.searchWrap}>
                 <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
@@ -683,7 +692,10 @@ export default function AddExerciseScreen() {
                 />
             )}
 
+            </TutorialTarget>
+
             <View style={styles.bottomBar}>
+                <TutorialTarget id="workout.addExercises">
                 <TouchableOpacity
                     activeOpacity={0.86}
                     style={[
@@ -710,6 +722,7 @@ export default function AddExerciseScreen() {
                         </>
                     )}
                 </TouchableOpacity>
+                </TutorialTarget>
             </View>
 
             <SequencedBottomSheetModal
@@ -831,11 +844,17 @@ export default function AddExerciseScreen() {
                     </>
                 )}
             </SequencedBottomSheetModal>
+            <TutorialLayer
+                targets={["workout.routineTitle", "workout.exercisePicker", "workout.addExercises"]}
+            />
         </SafeAreaView>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
+    tutorialPickerTarget: {
+        flex: 1,
+    },
     container: {
         flex: 1,
         backgroundColor: colors.background,

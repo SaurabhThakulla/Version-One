@@ -1,4 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
+import TutorialLayer from "../../components/tutorial/TutorialLayer";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { completeTutorialTarget, useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     Animated,
@@ -239,6 +242,7 @@ export default function WorkoutScreen() {
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
 
+    const tutorialSplitId = useTutorialStore((state) => state.meta.splitId ?? null);
     const savedSplits = useMemo(
         () => splits.filter((split) => split.description !== TEMPORARY_WORKOUT_DESCRIPTION),
         [splits]
@@ -574,14 +578,19 @@ export default function WorkoutScreen() {
 
                 {/* ── Dual Buttons: New Routine & Explore ── */}
                 <View style={styles.dualActionRow}>
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        style={styles.actionPill}
-                        onPress={() => navigation.navigate("WorkoutExerciseSelectScreen", { newRoutine: true })}
-                    >
-                        <Ionicons name="clipboard-outline" size={18} color={colors.text} />
-                        <Text style={styles.actionPillText}>New Routine</Text>
-                    </TouchableOpacity>
+                    <TutorialTarget id="workout.newRoutine" style={styles.tutorialPillTarget}>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            style={[styles.actionPill, styles.tutorialPillFill]}
+                            onPress={() => {
+                                completeTutorialTarget("workout.newRoutine");
+                                navigation.navigate("WorkoutExerciseSelectScreen", { newRoutine: true });
+                            }}
+                        >
+                            <Ionicons name="clipboard-outline" size={18} color={colors.text} />
+                            <Text style={styles.actionPillText}>New Routine</Text>
+                        </TouchableOpacity>
+                    </TutorialTarget>
 
                     <TouchableOpacity
                         activeOpacity={0.8}
@@ -624,7 +633,12 @@ export default function WorkoutScreen() {
                             </View>
                         ) : (
                             <View style={styles.routineList}>
-                                {savedSplits.map((split) => {
+                                {savedSplits.map((split, splitIndex) => {
+                                    // The routine the tutorial just made, or the
+                                    // first one when it cannot tell.
+                                    const isTutorialRoutine = tutorialSplitId
+                                        ? split.id === tutorialSplitId
+                                        : splitIndex === 0;
                                     const exercisesList = split.exercises.length > 0
                                         ? split.exercises.map((e) => e.title).join(", ")
                                         : "No exercises added yet";
@@ -657,13 +671,21 @@ export default function WorkoutScreen() {
                                                 </Text>
                                             </TouchableOpacity>
 
-                                            <TouchableOpacity
-                                                activeOpacity={0.85}
-                                                style={styles.startRoutineBtn}
-                                                onPress={() => void requestStartRoutine(split)}
+                                            <TutorialTarget
+                                                id="workout.startRoutine"
+                                                disabled={!isTutorialRoutine}
                                             >
-                                                <Text style={styles.startRoutineBtnText}>Start Routine</Text>
-                                            </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    activeOpacity={0.85}
+                                                    style={styles.startRoutineBtn}
+                                                    onPress={() => {
+                                                        completeTutorialTarget("workout.startRoutine");
+                                                        void requestStartRoutine(split);
+                                                    }}
+                                                >
+                                                    <Text style={styles.startRoutineBtnText}>Start Routine</Text>
+                                                </TouchableOpacity>
+                                            </TutorialTarget>
                                         </View>
                                     );
                                 })}
@@ -1023,6 +1045,7 @@ export default function WorkoutScreen() {
                     onNextMonth={() => setVisibleWorkoutCalendarMonth((month) => shiftMonth(month, 1))}
                 />
             </SmoothScrollView>
+            <TutorialLayer targets={["workout.newRoutine", "workout.startRoutine"]} />
         </SafeAreaView>
     );
 }

@@ -147,6 +147,14 @@ export const styles = createThemedStyles((colors) => ({
         gap: 10,
         marginBottom: 20,
     },
+    // New Routine sits inside a TutorialTarget: the wrapper takes the pill's
+    // share of the row, and the pill fills the wrapper instead of flexing.
+    tutorialPillTarget: {
+        flex: 1,
+    },
+    tutorialPillFill: {
+        flex: 0,
+    },
     actionPill: {
         flex: 1,
         backgroundColor: colors.card,
