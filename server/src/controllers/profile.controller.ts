@@ -59,7 +59,7 @@ const updatePrivacySchema = z.object({
 });
 
 // Kept in step with client-mobile/src/components/tutorial/tutorials.ts.
-const TUTORIAL_IDS = ["create_workout", "log_meal"] as const;
+const TUTORIAL_IDS = ["create_workout", "log_meal", "quick_actions"] as const;
 
 const updateTutorialSchema = z.object({
     tutorialId: z.enum(TUTORIAL_IDS),
