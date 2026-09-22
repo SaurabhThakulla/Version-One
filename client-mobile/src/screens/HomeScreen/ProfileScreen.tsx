@@ -122,11 +122,9 @@ type DetailChartCardProps = {
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     hideDetailsButton?: boolean;
     /**
-     * Opens the share sheet for this card. Omitted when there is nothing to
-     * share yet, which is why the button is conditional rather than disabled --
-     * a share button that does nothing is worse than no share button.
+     * Opens the share sheet for this card with the selected timeframe and metrics.
      */
-    onSharePress?: () => void;
+    onSharePress?: (timeframe: DetailTimeframe, metrics: ProfileMetric[]) => void;
 };
 
 type ProfileScreenProps = {
@@ -1063,7 +1061,7 @@ export function DetailChartCard({
                             accessibilityHint="Opens a preview of the card so you can download it."
                             activeOpacity={0.82}
                             style={styles.collapseCardButton}
-                            onPress={onSharePress}
+                            onPress={() => onSharePress(selectedTimeframe, graphMetrics)}
                         >
                             <Ionicons
                                 name="share-social-outline"
@@ -2062,44 +2060,68 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
-    // Sharing is opt-in twice over: the card's share button opens the sheet, and
-    // the sheet only puts on the card what the user ticks. Nothing here is sent
-    // anywhere until they choose a target in the OS share sheet.
-    const dietSharePayload = buildDietSharePayload({
-        summary: nutritionSummaryQuery.data,
-        meals: foodDiaryQuery.data?.meals ?? [],
-        dateKey: todayDate,
-        radar: {
-            visualization: "nutrition-radar",
-            metrics: dietDetail.metrics,
+    const handleShareExerciseDetail = useCallback(
+        (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+            const todayKey = getLocalDateKey();
+            const days =
+                timeframe === "Lifetime"
+                    ? null
+                    : RANGED_DETAIL_TIMEFRAME_DAYS[timeframe];
+            const startKey = days
+                ? (() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() - (days - 1));
+                      return getLocalDateKey(d);
+                  })()
+                : null;
+
+            const filteredSessions = workoutSessions.filter((session) => {
+                if (!startKey) return true;
+                const dateKey = getSessionDateKey(session);
+                return dateKey !== null && dateKey >= startKey && dateKey <= todayKey;
+            });
+
+            const topMuscle = (graphMetrics ?? [])
+                .slice()
+                .sort((left, right) => right.value - left.value)[0]?.label ?? null;
+
+            const payload = buildExerciseSharePayload({
+                sessions: filteredSessions,
+                periodLabel: timeframe,
+                streakDays: calculateStreakStatus(workoutSessions).streak || null,
+                topMuscle,
+                defaultTemplateId: "web_graph",
+                radar: {
+                    visualization: "workout-radar",
+                    metrics: graphMetrics,
+                },
+            });
+
+            setActiveSharePayload(payload);
         },
-    });
+        [workoutSessions]
+    );
 
-    const exerciseSharePayload = (() => {
-        // Last seven days, matching the free timeframe the card opens on, so the
-        // shared numbers are the ones the user was just looking at.
-        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-        const recentSessions = workoutSessions.filter((session) => {
-            // A session with an unparseable date cannot be placed in the window,
-            // so it is left out rather than counted at the epoch.
-            const completedAt = getWorkoutCompletedAt(session);
-            return completedAt !== null && completedAt.getTime() >= cutoff;
-        });
-        const topMuscle = (exerciseDetail?.metrics ?? [])
-            .slice()
-            .sort((left, right) => right.value - left.value)[0]?.label ?? null;
+    const handleShareDietDetail = useCallback(
+        (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+            const payload = buildDietSharePayload({
+                summary: nutritionSummaryQuery.data,
+                meals: foodDiaryQuery.data?.meals ?? [],
+                dateKey: todayDate,
+                periodLabel: timeframe,
+                defaultTemplateId: "web_graph",
+                radar: {
+                    visualization: "nutrition-radar",
+                    metrics: graphMetrics,
+                },
+            });
 
-        return buildExerciseSharePayload({
-            sessions: recentSessions,
-            periodLabel: "Last 7 days",
-            streakDays: calculateStreakStatus(workoutSessions).streak || null,
-            topMuscle,
-            radar: {
-                visualization: "workout-radar",
-                metrics: exerciseDetail?.metrics ?? [],
-            },
-        });
-    })();
+            if (payload) {
+                setActiveSharePayload(payload);
+            }
+        },
+        [foodDiaryQuery.data?.meals, nutritionSummaryQuery.data, todayDate]
+    );
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -2328,7 +2350,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
-                    onSharePress={() => setActiveSharePayload(exerciseSharePayload)}
+                    onSharePress={handleShareExerciseDetail}
                 />
 
                 <DetailChartCard
@@ -2344,12 +2366,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
-                    {...(dietSharePayload
-                        ? {
-                            onSharePress: () =>
-                                setActiveSharePayload(dietSharePayload),
-                        }
-                        : {})}
+                    onSharePress={handleShareDietDetail}
                 />
 
                 <View style={styles.chartCard}>
