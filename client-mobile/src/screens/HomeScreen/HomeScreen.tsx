@@ -35,6 +35,7 @@ import type { Challenge, ChallengeCadence } from "../../api/challenges";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useActivitiesQuery } from "../../hooks/queries/useActivityQuery";
 import { formatDistanceKm } from "../../services/activity/activityMath";
+import ActivityMapArt from "../../components/activity/ActivityMapArt";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
 import type { ActivityMode, MainTabKey, RootStackParamList } from "../../types/types";
@@ -42,6 +43,7 @@ import { logAnalyticsEvent } from "../../services/analytics";
 import { StepTrackingService } from "../../services/health/StepTrackingService";
 import { TUTORIALS } from "../../components/tutorial/tutorials";
 import { useTutorialProgressMutation } from "../../hooks/mutations/useProfileMutation";
+import { useTutorialStore } from "../../store/tutorialStore";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -413,7 +415,10 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
             for (const tutorial of TUTORIALS) {
                 await tutorialProgress.mutateAsync({ tutorialId: tutorial.id, completed: false });
             }
-            setTutorialTestMessage("Tutorials reset. Open the Workout or Meal tab.");
+            // Also forget this session's offers, so either tab starts its
+            // tutorial straight away, in any order.
+            useTutorialStore.getState().resetSession();
+            setTutorialTestMessage("Tutorials reset. They start again in order.");
         } catch {
             setTutorialTestMessage("Could not reset tutorials. Check your connection.");
         }
@@ -433,9 +438,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         0
     );
     const workoutDone = workoutsToday.length > 0;
-    const stepPercent = todaySteps != null && stepGoal > 0
-        ? clampPercent((todaySteps / stepGoal) * 100)
-        : 0;
     const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
     const stepGoalText = formatRoundedNumber(stepGoal);
     const lastActivity = activitiesQuery.data?.activities?.[0] ?? null;
@@ -775,6 +777,7 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         onPress={handleStepsPress}
                     >
                         <View style={styles.activityArtworkGlow} />
+                        <ActivityMapArt style={styles.activityMapArt} />
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
                                 <Ionicons name="pulse" size={20} color={colors.accent} />
@@ -790,9 +793,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 <Text style={styles.activityStepsGoal} numberOfLines={1}>
                                     / {stepGoalText} steps
                                 </Text>
-                            </View>
-                            <View style={styles.stepsProgressTrack}>
-                                <View style={[styles.stepsProgressFill, { width: `${stepPercent}%` }]} />
                             </View>
                             <Text style={styles.activityLastText} numberOfLines={1}>
                                 {lastActivityText}

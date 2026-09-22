@@ -503,6 +503,17 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSoft,
     },
 
+    // The map sits behind the card's text on the right, like the photos on
+    // the Workout and Nutrition cards.
+    activityMapArt: {
+        position: "absolute",
+        right: -18,
+        top: 30,
+        width: 176,
+        height: 176,
+        opacity: 0.95,
+    },
+
     stepsCircleArtwork: {
         position: "absolute",
         right: 12,
@@ -669,22 +680,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 10,
         fontWeight: "800",
         textTransform: "uppercase",
-    },
-
-    stepsProgressTrack: {
-        width: "100%",
-        height: 7,
-        borderRadius: 999,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-        marginTop: 10,
-    },
-
-    stepsProgressFill: {
-        width: "48%",
-        height: "100%",
-        borderRadius: 999,
-        backgroundColor: colors.accent,
     },
 
 

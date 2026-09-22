@@ -27,8 +27,9 @@ import { useDiaryComposerStore } from "../store/diaryComposerStore";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
-import { TUTORIALS } from "./tutorial/tutorials";
-import { useTutorialStore } from "../store/tutorialStore";
+import { getTutorial, isNavTarget, TUTORIALS } from "./tutorial/tutorials";
+import TutorialLayer from "./tutorial/TutorialLayer";
+import { getCurrentStep, useTutorialStore } from "../store/tutorialStore";
 import { useCompletedTutorials } from "../hooks/queries/useCompletedTutorials";
 import { useTutorialProgressMutation } from "../hooks/mutations/useProfileMutation";
 import { MainTabKey, RootStackParamList } from "../types/types";
@@ -140,6 +141,14 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.background,
         zIndex: 20,
     },
+    tutorialChromeDim: {
+        backgroundColor: "rgba(0, 0, 0, 0.62)",
+    },
+    navTutorialLayer: {
+        ...StyleSheet.absoluteFill,
+        zIndex: 40,
+        elevation: 40,
+    },
     topNavbarContent: {
         marginBottom: 0,
     },
@@ -172,38 +181,49 @@ export default function MainShell() {
     const token = useAuthStore((state) => state.accessToken);
     const tutorialProgress = useTutorialProgressMutation();
     const runningTutorialId = useTutorialStore((state) => state.activeId);
+    const runningStep = useTutorialStore(getCurrentStep);
     const endedTutorialId = useTutorialStore((state) => state.endedId);
-    // Offered at most once per app session, even if saving it fails offline.
-    const offeredTutorials = useRef(new Set<string>());
+    const offeredTutorials = useTutorialStore((state) => state.offered);
+    const queuedTutorialId = useTutorialStore((state) => state.queuedId);
 
-    // The first time the user lands on a tab that has a tutorial, show it.
-    // Waits for the profile so a returning user is never shown one they
+    // Tutorials run as one sequence, in TUTORIALS order: the first one not yet
+    // finished or skipped starts on its own, and when it ends the next one
+    // does. Waits for the profile so a returning user is never shown one they
     // already finished (on this device, if the server keeps no list).
     const completedTutorials = useCompletedTutorials();
-    const previousCompletedTutorials = useRef<string[] | undefined>(undefined);
+    const runningTutorial = TUTORIALS.find((item) => item.id === runningTutorialId) ?? null;
+    // Each tutorial opens by pointing at a tab bar control (the +, Workout,
+    // Meal) for the user to tap, so the tab bar stays up for that step.
+    const isOnNavStep = Boolean(runningStep && isNavTarget(runningStep.target));
+    // After it, while one runs on a tab, the tab bar is hidden and the top
+    // bar is covered, so it can only be left through Skip.
+    const isTabTutorialRunning = runningTutorial?.trigger === "tab" && !isOnNavStep;
     useEffect(() => {
-        // Cleared on the server (e.g. the Home test button): allow it again.
-        const previous = previousCompletedTutorials.current ?? [];
-        previous
-            .filter((id) => !completedTutorials?.includes(id))
-            .forEach((id) => offeredTutorials.current.delete(id));
-        previousCompletedTutorials.current = completedTutorials;
-    }, [completedTutorials]);
-    useEffect(() => {
-        if (!completedTutorials || runningTutorialId) return;
+        if (!completedTutorials || runningTutorialId || endedTutorialId) return;
 
-        const tutorial = TUTORIALS.find((item) => item.tab === activeTab);
-        if (
-            !tutorial ||
-            completedTutorials.includes(tutorial.id) ||
-            offeredTutorials.current.has(tutorial.id)
-        ) {
-            return;
+        // Mid-flow, the queued one comes next. Otherwise, the first one this
+        // account has not finished yet.
+        const nextTutorial = queuedTutorialId
+            ? getTutorial(queuedTutorialId)
+            : TUTORIALS.find(
+                (item) =>
+                    !completedTutorials.includes(item.id) &&
+                    !offeredTutorials.includes(item.id)
+            );
+        if (!nextTutorial) return;
+
+        useTutorialStore.getState().markOffered(nextTutorial.id);
+        useTutorialStore.getState().start(nextTutorial.id, { inSequence: true });
+    }, [completedTutorials, endedTutorialId, offeredTutorials, queuedTutorialId, runningTutorialId]);
+
+    // Closing the menu mid-tour (back button) counts as skipping it, so the
+    // tour does not come back every time the menu opens. Settings replays it.
+    const handleQuickActionsClose = useCallback(() => {
+        setQuickActionsVisible(false);
+        if (useTutorialStore.getState().activeId === "quick_actions") {
+            useTutorialStore.getState().skip();
         }
-
-        offeredTutorials.current.add(tutorial.id);
-        useTutorialStore.getState().start(tutorial.id);
-    }, [activeTab, completedTutorials, runningTutorialId]);
+    }, []);
 
     // Finished or skipped, from here or a replay in Settings: save it as seen.
     // Skipping counts too; Settings is where it can be played again.
@@ -212,19 +232,6 @@ export default function MainShell() {
         tutorialProgress.mutate({ tutorialId: endedTutorialId, completed: true });
         useTutorialStore.getState().clearEnded();
     }, [endedTutorialId, tutorialProgress]);
-
-    // A tutorial runs on one tab. Leaving that tab cancels it without marking
-    // it seen, so it is offered again next launch. Only a move *off* its tab
-    // counts: a replay from Settings starts before the tab switches to it.
-    const previousTab = useRef(activeTab);
-    useEffect(() => {
-        const leftTab = previousTab.current;
-        previousTab.current = activeTab;
-        const running = TUTORIALS.find((item) => item.id === runningTutorialId);
-        if (running && leftTab === running.tab && activeTab !== running.tab) {
-            useTutorialStore.getState().cancel();
-        }
-    }, [activeTab, runningTutorialId]);
 
     // Shares HomeScreen's query key, so this reads the cache rather than
     // costing a second request.
@@ -340,6 +347,31 @@ export default function MainShell() {
         }
     }, [handleTabPress, navigation, route.params?.initialTab]);
 
+    useEffect(() => {
+        if (!runningTutorial || !runningStep) return;
+
+        const isThere = runningTutorial.trigger === "quickActions"
+            ? quickActionsVisible
+            : activeTab === runningTutorial.tab;
+
+        // The tab bar step ends by getting there: the user tapped it, or a
+        // replay from Settings already brought them.
+        if (isNavTarget(runningStep.target)) {
+            if (isThere) {
+                useTutorialStore.getState().completeTarget(runningStep.target);
+            }
+            return;
+        }
+
+        // Past it, keep the user where the tutorial runs.
+        if (runningTutorial.tab !== activeTab) {
+            handleTabPress(runningTutorial.tab);
+        }
+        if (runningTutorial.trigger === "quickActions" && !quickActionsVisible) {
+            setQuickActionsVisible(true);
+        }
+    }, [activeTab, handleTabPress, outgoingTab, quickActionsVisible, runningStep, runningTutorial]);
+
     // "Text to Log": the diary opens the meal for the current time of day
     // with the keyboard up, ready to type.
     const handleOpenDiary = useCallback(() => {
@@ -360,18 +392,6 @@ export default function MainShell() {
 
     const handleOpenActivity = useCallback(() => {
         navigation.navigate("ActivityScreen");
-    }, [navigation]);
-
-    // Into the hub with the mode already selected rather than straight into
-    // recording: starting a run costs coins or an ad, and the hub is where that
-    // is priced, where the GPS fix is acquired, and where a start can still be
-    // backed out of.
-    const handleOpenRun = useCallback(() => {
-        navigation.navigate("ActivityScreen", { initialMode: "run" });
-    }, [navigation]);
-
-    const handleOpenRide = useCallback(() => {
-        navigation.navigate("ActivityScreen", { initialMode: "ride" });
     }, [navigation]);
 
     const handleOpenBarcodeScan = useCallback(() => {
@@ -398,6 +418,10 @@ export default function MainShell() {
                     style={styles.topNavbarShell}
                 >
                     <TopNavbar containerStyle={styles.topNavbarContent} />
+                    {isTabTutorialRunning ? (
+                        // Same dim as the spotlight, and it swallows taps.
+                        <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
+                    ) : null}
                 </SafeAreaView>
             ) : null}
 
@@ -429,7 +453,7 @@ export default function MainShell() {
                 })}
             </View>
 
-            {isKeyboardVisible ? null : (
+            {isKeyboardVisible || isTabTutorialRunning ? null : (
                 <BottomNavbar
                     activeTab={activeTab}
                     onTabPress={handleTabPress}
@@ -438,14 +462,17 @@ export default function MainShell() {
                 />
             )}
 
+            {/* Over the tab bar, for the step that points at it. */}
+            <View pointerEvents="box-none" style={styles.navTutorialLayer}>
+                <TutorialLayer targets={["nav.quickActions", "nav.workout", "nav.meal"]} />
+            </View>
+
             <QuickActionModal
                 visible={quickActionsVisible}
-                onClose={() => setQuickActionsVisible(false)}
+                onClose={handleQuickActionsClose}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
                 onOpenActivity={handleOpenActivity}
-                onOpenRun={handleOpenRun}
-                onOpenRide={handleOpenRide}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}

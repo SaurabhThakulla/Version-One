@@ -44,6 +44,15 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: radii.card,
     },
 
+    // Wraps a tab's icon and label when a tutorial can point at it. Laid out
+    // like the tab itself, so the tab looks the same either way.
+    tabTarget: {
+        alignSelf: "stretch",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 1,
+    },
+
     activeNavItem: {
         backgroundColor: "transparent",
     },
@@ -121,11 +130,16 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSoft,
     },
 
+    // Holds the button's raise, so the tutorial measures it where it shows.
+    centerTarget: {
+        marginTop: -20,
+        borderRadius: radii.pill,
+    },
+
     centerButton: {
         width: 54,
         height: 54,
         borderRadius: radii.pill,
-        marginTop: -20,
         borderWidth: 4,
         borderColor: colors.card,
         backgroundColor: colors.accent,

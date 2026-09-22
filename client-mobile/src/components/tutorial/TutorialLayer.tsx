@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Animated, BackHandler, Easing, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { tutorialTargetRegistry } from "./TutorialTarget";
 import { getTutorial, type TutorialTargetId } from "./tutorials";
-import { getCurrentStep, useTutorialStore } from "../../store/tutorialStore";
+import { canGoBack, getCurrentStep, useTutorialStore } from "../../store/tutorialStore";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
 
@@ -17,7 +18,28 @@ type TutorialLayerProps = {
 };
 
 const HOLE_PADDING = 6;
-const MEASURE_INTERVAL_MS = 250;
+const BUBBLE_GAP = 12;
+const EDGE_GAP = 8;
+// Fast enough to follow a scroll, cheap enough to leave running: two
+// measureInWindow calls, and a re-render only when the target has moved.
+const MEASURE_INTERVAL_MS = 100;
+// How long a target may be missing before the bubble says to scroll for it,
+// rather than flashing that hint while a screen is still opening.
+const NOT_FOUND_GRACE_MS = 1200;
+const APPEAR_MS = 160;
+
+const isSameRect = (a: Rect, b: Rect) =>
+    Math.abs(a.x - b.x) < 1 &&
+    Math.abs(a.y - b.y) < 1 &&
+    Math.abs(a.width - b.width) < 1 &&
+    Math.abs(a.height - b.height) < 1;
+
+/**
+ * settling: the step just changed and its target is not yet still (the menu
+ * is sliding up, the tab is sliding in). found: measured and still. missing:
+ * not on screen for a while, most likely scrolled away.
+ */
+type TargetStatus = "settling" | "found" | "missing";
 
 /**
  * The spotlight for one screen. Placed as the screen's last child, it dims
@@ -40,39 +62,68 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
 
     const layerRef = useRef<View>(null);
     const [layerSize, setLayerSize] = useState({ width: 0, height: 0 });
+    // Where the layer sits in the window: it fills its screen, which may or
+    // may not start under the status bar.
+    const [layerTop, setLayerTop] = useState(0);
     const [rect, setRect] = useState<Rect | null>(null);
+    const [bubbleHeight, setBubbleHeight] = useState(0);
+    const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
+
+    const [status, setStatus] = useState<TargetStatus>("settling");
+    const appear = useRef(new Animated.Value(0)).current;
 
     // Re-measured on a timer rather than once: the target moves when the user
-    // scrolls, the keyboard opens or a list finishes loading.
+    // scrolls, the keyboard opens or a list finishes loading. A position only
+    // counts once two readings in a row agree, so a target caught halfway
+    // through an animation is never spotlighted where it is about to leave.
     useEffect(() => {
+        setStatus("settling");
+        appear.setValue(0);
         if (!isOurs || !step) {
             setRect(null);
             return;
         }
 
         let cancelled = false;
+        let lastReading: Rect | null = null;
+        let lastSeenAt = Date.now();
+
+        const onReading = (reading: Rect | null) => {
+            if (cancelled) return;
+            if (!reading) {
+                lastReading = null;
+                if (Date.now() - lastSeenAt >= NOT_FOUND_GRACE_MS) {
+                    setRect(null);
+                    setStatus("missing");
+                }
+                return;
+            }
+
+            lastSeenAt = Date.now();
+            const isStill = lastReading !== null && isSameRect(lastReading, reading);
+            lastReading = reading;
+            if (!isStill) return;
+
+            setRect((current) => (current && isSameRect(current, reading) ? current : reading));
+            setStatus("found");
+        };
+
         const measure = () => {
             const target = tutorialTargetRegistry.get(step.target);
             const layer = layerRef.current;
             if (!target || !layer) {
-                if (!cancelled) setRect(null);
+                onReading(null);
                 return;
             }
             layer.measureInWindow((lx, ly) => {
+                if (cancelled) return;
+                setLayerTop(ly);
                 target.measureInWindow((x, y, width, height) => {
-                    if (cancelled) return;
-                    const nextRect = width > 0 && height > 0
-                        ? { x: x - lx, y: y - ly, width, height }
-                        : null;
-                    setRect((current) =>
-                        current &&
-                        nextRect &&
-                        Math.abs(current.x - nextRect.x) < 1 &&
-                        Math.abs(current.y - nextRect.y) < 1 &&
-                        Math.abs(current.width - nextRect.width) < 1 &&
-                        Math.abs(current.height - nextRect.height) < 1
-                            ? current
-                            : nextRect
+                    onReading(
+                        width > 0 && height > 0
+                            ? { x: x - lx, y: y - ly, width, height }
+                            : null
                     );
                 });
             });
@@ -84,7 +135,28 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
             cancelled = true;
             clearInterval(timer);
         };
-    }, [isOurs, step]);
+    }, [appear, isOurs, step]);
+
+    // The bubble and ring fade in once the target is found, instead of
+    // appearing in one place and jumping to another.
+    const isSettled = status !== "settling";
+    useEffect(() => {
+        if (!isSettled) return;
+        Animated.timing(appear, {
+            toValue: 1,
+            duration: APPEAR_MS,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+        }).start();
+    }, [appear, isSettled]);
+
+    // The hardware back button would walk out of the step (e.g. close the
+    // exercise picker mid-tutorial). Skip is the way out.
+    useEffect(() => {
+        if (!isOurs) return;
+        const subscription = BackHandler.addEventListener("hardwareBackPress", () => true);
+        return () => subscription.remove();
+    }, [isOurs]);
 
     const pulse = useRef(new Animated.Value(0)).current;
     useEffect(() => {
@@ -117,18 +189,43 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
     const isVisible = Boolean(
         hole && H > 0 && hole.y + hole.height > 0 && hole.y < H
     );
-    const bubbleBelow = hole ? hole.y + hole.height / 2 < H / 2 : false;
     const isLast = stepIndex >= tutorial.steps.length - 1;
 
+    // The band the bubble may use, in layer coordinates: clear of the status
+    // bar and the system navigation bar, whatever part of those the screen
+    // itself already sits under.
+    const safeTop = Math.max(0, insets.top - layerTop) + EDGE_GAP;
+    const layerBottomInWindow = layerTop + H;
+    const safeBottom =
+        H - Math.max(0, insets.bottom - (windowHeight - layerBottomInWindow)) - EDGE_GAP;
+
+    // Below the target if it fits, else above, else at the bottom of the
+    // screen. A tall target (a whole list) can leave no room either side;
+    // then the bubble overlaps the target rather than the status bar.
+    let bubbleTop = safeBottom - bubbleHeight;
+    if (isVisible && hole) {
+        const below = hole.y + hole.height + BUBBLE_GAP;
+        const above = hole.y - BUBBLE_GAP - bubbleHeight;
+        if (below + bubbleHeight <= safeBottom) {
+            bubbleTop = below;
+        } else if (above >= safeTop) {
+            bubbleTop = above;
+        } else {
+            // Pinned to the bottom: it covers the end of a scrollable list
+            // rather than the search box or title at the top of the target.
+            bubbleTop = safeBottom - bubbleHeight;
+        }
+    }
+    bubbleTop = Math.min(Math.max(bubbleTop, safeTop), Math.max(safeTop, safeBottom - bubbleHeight));
+
     const bubble = (
-        <View
+        <Animated.View
+            onLayout={(event) => setBubbleHeight(event.nativeEvent.layout.height)}
             style={[
                 styles.bubble,
-                isVisible && hole
-                    ? bubbleBelow
-                        ? { top: hole.y + hole.height + 12 }
-                        : { bottom: H - hole.y + 12 }
-                    : { bottom: spacing.xl },
+                { top: bubbleTop, opacity: appear },
+                // Hidden for the first frame, until its height is known.
+                bubbleHeight === 0 && styles.bubbleMeasuring,
             ]}
         >
             <View style={styles.bubbleHeader}>
@@ -160,7 +257,7 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
             ) : null}
 
             <View style={styles.bubbleActions}>
-                {stepIndex > 0 ? (
+                {canGoBack({ activeId, stepIndex }) ? (
                     <TouchableOpacity
                         accessibilityRole="button"
                         activeOpacity={0.86}
@@ -181,7 +278,7 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
                     </TouchableOpacity>
                 ) : null}
             </View>
-        </View>
+        </Animated.View>
     );
 
     return (
@@ -212,13 +309,26 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
                                 top: hole.y,
                                 width: hole.width,
                                 height: hole.height,
-                                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }),
+                                opacity: Animated.multiply(
+                                    appear,
+                                    pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] })
+                                ),
                             },
                         ]}
                     />
                 </>
             ) : null}
-            {bubble}
+            {!isSettled ? (
+                // Until the target is still, nothing below takes a tap: not
+                // the menu's backdrop (which would close it), and not the
+                // last step's target. Fully dimmed when there is no earlier
+                // spotlight to hold on to.
+                <View
+                    style={[StyleSheet.absoluteFill, !(isVisible && hole) && styles.dimFill]}
+                />
+            ) : (
+                bubble
+            )}
         </View>
     );
 }
@@ -226,6 +336,9 @@ export default function TutorialLayer({ targets }: TutorialLayerProps) {
 const styles = createThemedStyles((colors) => ({
     dim: {
         position: "absolute",
+        backgroundColor: "rgba(0, 0, 0, 0.62)",
+    },
+    dimFill: {
         backgroundColor: "rgba(0, 0, 0, 0.62)",
     },
     ring: {
@@ -248,6 +361,9 @@ const styles = createThemedStyles((colors) => ({
         shadowRadius: 16,
         shadowOffset: { width: 0, height: 8 },
         elevation: 12,
+    },
+    bubbleMeasuring: {
+        opacity: 0,
     },
     bubbleHeader: {
         flexDirection: "row",

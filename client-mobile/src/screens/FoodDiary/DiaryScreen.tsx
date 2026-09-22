@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TutorialLayer from "../../components/tutorial/TutorialLayer";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
-import { completeTutorialTarget, useTutorialStore } from "../../store/tutorialStore";
+import { useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     Keyboard,
@@ -774,17 +774,34 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
     // The composer lives inside the meal card, so the same control that opens
     // it also closes it. Only one meal composes at a time.
-    // The meal the log-a-meal tutorial points at: the one for right now.
-    const tutorialMealType = getMealTypeForTime();
+    // The log-a-meal tutorial always works on Breakfast: the first card, so it
+    // is on screen without scrolling. While it runs, the time-of-day opening
+    // (initial state above, "Text to Log" below) is switched off so the two
+    // never open different meals; when it ends, the current meal opens again.
+    const tutorialMealType: MealType = "breakfast";
+    const isMealTutorialRunning = useTutorialStore((state) => state.activeId === "log_meal");
+    const wasMealTutorialRunning = useRef(false);
+    useEffect(() => {
+        if (isMealTutorialRunning) {
+            wasMealTutorialRunning.current = true;
+            setSelectedDate(getLocalDateKey());
+            setFoodDescription("");
+            setPlaceholderIndex(0);
+            // Opened without focusing: the keyboard would cover the tutorial.
+            setDescribeMealType(tutorialMealType);
+            return;
+        }
+        if (wasMealTutorialRunning.current) {
+            wasMealTutorialRunning.current = false;
+            setFoodDescription("");
+            setDescribeMealType(getMealTypeForTime());
+        }
+    }, [isMealTutorialRunning]);
 
     const handleToggleAddFood = (mealType: MealType) => {
         if (describeMealType === mealType) {
             closeDescribeFood();
             return;
-        }
-
-        if (mealType === tutorialMealType) {
-            completeTutorialTarget("meal.addFood");
         }
 
         openComposer(mealType);
@@ -835,6 +852,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     useEffect(() => {
         if (!isComposerFocusRequested) return;
         useDiaryComposerStore.getState().consumeComposerFocus();
+        // Breakfast stays open for the tutorial; the time of day waits.
+        if (useTutorialStore.getState().activeId === "log_meal") return;
 
         const mealType = getMealTypeForTime();
         setSelectedDate(getLocalDateKey());
@@ -1440,7 +1459,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         </Text>
                                     </View>
 
-                                    <TutorialTarget id="meal.describe">
+                                    <TutorialTarget id="meal.describe" disabled={section.type !== tutorialMealType}>
                                     <View style={styles.foodComposer}>
                                         <TextInput
                                             ref={(node) => {
@@ -1511,7 +1530,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         a description is one option of three, and
                                         the scanners were previously reachable only
                                         from elsewhere in the app. */}
-                                    <TutorialTarget id="meal.scanOptions">
+                                    <TutorialTarget id="meal.scanOptions" disabled={section.type !== tutorialMealType}>
                                     <View style={styles.composerActions}>
                                         {[
                                             {
@@ -1594,10 +1613,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         hasLoggedFood && styles.mealCardLogged,
                                     ]}
                                 >
-                                    <TutorialTarget
-                                        id="meal.addFood"
-                                        disabled={section.type !== tutorialMealType}
-                                    >
                                     {hasLoggedFood ? (
                                         <>
                                             <TouchableOpacity
@@ -1760,7 +1775,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             {composer}
                                         </>
                                     )}
-                                    </TutorialTarget>
                                 </Animated.View>
                             );
                         })}
@@ -2185,7 +2199,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 onClose={textScanUnlock.closeSheet}
                 onUnlock={() => void handleUnlockDescriptionScan()}
             />
-            <TutorialLayer targets={["meal.addFood", "meal.describe", "meal.scanOptions"]} />
+            <TutorialLayer targets={["meal.describe", "meal.scanOptions"]} />
         </SafeAreaView>
     );
 };
