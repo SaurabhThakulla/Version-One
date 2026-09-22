@@ -27,6 +27,10 @@ import { useDiaryComposerStore } from "../store/diaryComposerStore";
 import BottomNavbar, { BOTTOM_NAV_TAB_ORDER } from "./NavBar";
 import TopNavbar from "./TopNavbar";
 import QuickActionModal from "./QuickActionModal";
+import { TUTORIALS } from "./tutorial/tutorials";
+import { useTutorialStore } from "../store/tutorialStore";
+import { useCompletedTutorials } from "../hooks/queries/useCompletedTutorials";
+import { useTutorialProgressMutation } from "../hooks/mutations/useProfileMutation";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
 import ShopScreen from "../screens/HomeScreen/ShopScreen";
@@ -166,6 +170,61 @@ export default function MainShell() {
     const activeTabRef = useRef(activeTab);
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
+    const tutorialProgress = useTutorialProgressMutation();
+    const runningTutorialId = useTutorialStore((state) => state.activeId);
+    const endedTutorialId = useTutorialStore((state) => state.endedId);
+    // Offered at most once per app session, even if saving it fails offline.
+    const offeredTutorials = useRef(new Set<string>());
+
+    // The first time the user lands on a tab that has a tutorial, show it.
+    // Waits for the profile so a returning user is never shown one they
+    // already finished (on this device, if the server keeps no list).
+    const completedTutorials = useCompletedTutorials();
+    const previousCompletedTutorials = useRef<string[] | undefined>(undefined);
+    useEffect(() => {
+        // Cleared on the server (e.g. the Home test button): allow it again.
+        const previous = previousCompletedTutorials.current ?? [];
+        previous
+            .filter((id) => !completedTutorials?.includes(id))
+            .forEach((id) => offeredTutorials.current.delete(id));
+        previousCompletedTutorials.current = completedTutorials;
+    }, [completedTutorials]);
+    useEffect(() => {
+        if (!completedTutorials || runningTutorialId) return;
+
+        const tutorial = TUTORIALS.find((item) => item.tab === activeTab);
+        if (
+            !tutorial ||
+            completedTutorials.includes(tutorial.id) ||
+            offeredTutorials.current.has(tutorial.id)
+        ) {
+            return;
+        }
+
+        offeredTutorials.current.add(tutorial.id);
+        useTutorialStore.getState().start(tutorial.id);
+    }, [activeTab, completedTutorials, runningTutorialId]);
+
+    // Finished or skipped, from here or a replay in Settings: save it as seen.
+    // Skipping counts too; Settings is where it can be played again.
+    useEffect(() => {
+        if (!endedTutorialId) return;
+        tutorialProgress.mutate({ tutorialId: endedTutorialId, completed: true });
+        useTutorialStore.getState().clearEnded();
+    }, [endedTutorialId, tutorialProgress]);
+
+    // A tutorial runs on one tab. Leaving that tab cancels it without marking
+    // it seen, so it is offered again next launch. Only a move *off* its tab
+    // counts: a replay from Settings starts before the tab switches to it.
+    const previousTab = useRef(activeTab);
+    useEffect(() => {
+        const leftTab = previousTab.current;
+        previousTab.current = activeTab;
+        const running = TUTORIALS.find((item) => item.id === runningTutorialId);
+        if (running && leftTab === running.tab && activeTab !== running.tab) {
+            useTutorialStore.getState().cancel();
+        }
+    }, [activeTab, runningTutorialId]);
 
     // Shares HomeScreen's query key, so this reads the cache rather than
     // costing a second request.

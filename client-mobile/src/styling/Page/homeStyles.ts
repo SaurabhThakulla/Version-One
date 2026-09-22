@@ -691,6 +691,69 @@ export const styles = createThemedStyles((colors) => ({
 
 
 
+    activityStepsBlock: {
+        zIndex: 1,
+        marginTop: 14,
+    },
+
+    activityStepsRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        gap: 6,
+    },
+
+    activityStepsGoal: {
+        flexShrink: 1,
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    activityLastText: {
+        marginTop: 10,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
+    // Same segmented control as the Activity screen's mode selector, scaled down.
+    activityModeSelector: {
+        zIndex: 1,
+        marginTop: 14,
+        flexDirection: "row",
+        gap: 4,
+        padding: 4,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+
+    activityModeOption: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        minHeight: 32,
+        borderRadius: radii.pill,
+    },
+
+    activityModeOptionActive: {
+        backgroundColor: colors.accent,
+    },
+
+    activityModeLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        letterSpacing: 0.6,
+    },
+
+    activityModeLabelActive: {
+        color: colors.onAccent,
+    },
+
     activityFooter: {
         minHeight: 24,
         paddingTop: 8,

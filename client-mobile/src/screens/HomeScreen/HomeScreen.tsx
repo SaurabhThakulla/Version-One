@@ -33,11 +33,15 @@ import {
 } from "../../hooks/queries/useChallengesQuery";
 import type { Challenge, ChallengeCadence } from "../../api/challenges";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
+import { useActivitiesQuery } from "../../hooks/queries/useActivityQuery";
+import { formatDistanceKm } from "../../services/activity/activityMath";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
-import type { MainTabKey, RootStackParamList } from "../../types/types";
+import type { ActivityMode, MainTabKey, RootStackParamList } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { StepTrackingService } from "../../services/health/StepTrackingService";
+import { TUTORIALS } from "../../components/tutorial/tutorials";
+import { useTutorialProgressMutation } from "../../hooks/mutations/useProfileMutation";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -46,6 +50,17 @@ const DEFAULT_STEP_GOAL = 10000;
 const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+// Mirrors the mode selector on the Activity screen this card opens.
+const ACTIVITY_MODES: Array<{
+    key: ActivityMode;
+    label: string;
+    icon: React.ComponentProps<typeof Ionicons>["name"];
+}> = [
+    { key: "steps", label: "STEPS", icon: "footsteps" },
+    { key: "run", label: "RUN", icon: "walk" },
+    { key: "ride", label: "RIDE", icon: "bicycle" },
+];
 
 const formatLiters = (ml: number) => {
     const liters = ml / 1000;
@@ -257,8 +272,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const todayDate = getLocalDateKey();
     const homeSummaryQuery = useHomeSummaryQuery(todayDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
+    const activitiesQuery = useActivitiesQuery();
     const challengesQuery = useChallengesQuery(todayDate);
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
+    const tutorialProgress = useTutorialProgressMutation();
+    const [tutorialTestMessage, setTutorialTestMessage] = useState<string | null>(null);
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [currentTime, setCurrentTime] = useState(() => new Date());
@@ -378,14 +396,27 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         ]);
     };
 
-    const handleStepsPress = () => {
-        navigation.navigate("ActivityScreen", { initialMode: "steps" });
+    const handleActivityModePress = (mode: ActivityMode) => {
+        navigation.navigate("ActivityScreen", { initialMode: mode });
     };
+    const handleStepsPress = () => handleActivityModePress("steps");
     const handleWorkoutPress = () => {
         onTabPress?.("Workout");
     };
     const handleNutritionPress = () => {
         onTabPress?.("Meal");
+    };
+    // TEMP (testing): clears every tutorial so each plays again on its tab.
+    const handleResetTutorials = async () => {
+        try {
+            // One at a time, so the last response carries the final list.
+            for (const tutorial of TUTORIALS) {
+                await tutorialProgress.mutateAsync({ tutorialId: tutorial.id, completed: false });
+            }
+            setTutorialTestMessage("Tutorials reset. Open the Workout or Meal tab.");
+        } catch {
+            setTutorialTestMessage("Could not reset tutorials. Check your connection.");
+        }
     };
     const handleOnboardingPress = () => {
         navigation.navigate('PreSignup', { adminEntry: true });
@@ -407,9 +438,12 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         : 0;
     const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
     const stepGoalText = formatRoundedNumber(stepGoal);
-    const stepMetaText = todaySteps == null
-        ? "Open steps to sync"
-        : `${Math.round(stepPercent)}% of goal`;
+    const lastActivity = activitiesQuery.data?.activities?.[0] ?? null;
+    const lastActivityText = lastActivity
+        ? `Last ${lastActivity.type} · ${formatDistanceKm(lastActivity.distanceMeters)} km · ${new Date(
+            lastActivity.startedAt
+        ).toLocaleDateString(undefined, { weekday: "short" })}`
+        : "No runs or rides yet";
     const hasMacroGoals = [
         nutrition?.proteinGoal ?? 0,
         nutrition?.carbsGoal ?? 0,
@@ -500,6 +534,42 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </Text>
 
                 </View>
+
+                {/* TEMP (testing): remove before release. */}
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.86}
+                    disabled={tutorialProgress.isPending}
+                    onPress={() => void handleResetTutorials()}
+                    style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                        minHeight: 44,
+                        marginBottom: 12,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderStyle: "dashed",
+                        borderColor: colors.warning,
+                    }}
+                >
+                    {tutorialProgress.isPending ? (
+                        <ActivityIndicator size="small" color={colors.warning} />
+                    ) : (
+                        <Ionicons name="school-outline" size={16} color={colors.warning} />
+                    )}
+                    <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>
+                        Test tutorials
+                    </Text>
+                </TouchableOpacity>
+                {tutorialTestMessage ? (
+                    <Text
+                        style={{ color: colors.textMuted, fontSize: 12, textAlign: "center", marginBottom: 12 }}
+                    >
+                        {tutorialTestMessage}
+                    </Text>
+                ) : null}
 
                 <View style={styles.heroCard}>
                     <View style={styles.heroTop}>
@@ -692,6 +762,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </TouchableOpacity>
                     <TouchableOpacity
                         activeOpacity={0.86}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Activity. ${stepValueText} of ${stepGoalText} steps today. ${lastActivityText}`}
                         style={[
                             styles.activityCard,
                             styles.planActivitySurface,
@@ -703,42 +775,63 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         onPress={handleStepsPress}
                     >
                         <View style={styles.activityArtworkGlow} />
-                        <View style={styles.stepsCircleArtwork}>
-                            <CircularProgress
-                                progress={stepPercent}
-                                size={86}
-                                strokeWidth={3}
-                                progressColor={colors.accent}
-                                trackColor={colors.border}
-                            >
-                                <Text style={styles.stepsCircleValue}>{stepValueText}</Text>
-                                <Text style={styles.stepsCircleLabel}>steps</Text>
-                            </CircularProgress>
-                        </View>
                         <View style={styles.activityHeader}>
                             <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
-                                <Ionicons name="footsteps-outline" size={20} color={colors.accent} />
+                                <Ionicons name="pulse" size={20} color={colors.accent} />
                             </View>
-                            <Text style={styles.activityTitle} numberOfLines={1}>Steps</Text>
+                            <Text style={styles.activityTitle} numberOfLines={1}>Activity</Text>
                         </View>
 
-                        <View style={styles.nutritionDivider} />
-                        <View style={styles.stepsMetricCopy}>
-                            <Text style={styles.stepsCopyLabel}>Progress</Text>
-                            <Text style={styles.nutritionRemainingValue}>{Math.round(stepPercent)}%</Text>
-                            <Text style={styles.nutritionRemainingUnit}>Goal {stepGoalText}</Text>
+                        <View style={styles.activityStepsBlock}>
+                            <View style={styles.activityStepsRow}>
+                                <Text style={styles.nutritionRemainingValue} numberOfLines={1}>
+                                    {stepValueText}
+                                </Text>
+                                <Text style={styles.activityStepsGoal} numberOfLines={1}>
+                                    / {stepGoalText} steps
+                                </Text>
+                            </View>
                             <View style={styles.stepsProgressTrack}>
                                 <View style={[styles.stepsProgressFill, { width: `${stepPercent}%` }]} />
                             </View>
+                            <Text style={styles.activityLastText} numberOfLines={1}>
+                                {lastActivityText}
+                            </Text>
                         </View>
 
-                        <View style={styles.activityFooter}>
-                            <View style={styles.nutritionDiaryButton}>
-                                <View style={styles.nutritionDiaryButtonIcon}>
-                                    <Ionicons name="footsteps-outline" size={14} color={colors.inverseText} />
-                                </View>
-                                <Text style={styles.nutritionDiaryButtonText}>View steps</Text>
-                            </View>
+                        <View style={styles.activityModeSelector}>
+                            {ACTIVITY_MODES.map((option) => {
+                                const isActive = option.key === "steps";
+
+                                return (
+                                    <TouchableOpacity
+                                        key={option.key}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Open ${option.label.toLowerCase()}`}
+                                        activeOpacity={0.85}
+                                        style={[
+                                            styles.activityModeOption,
+                                            isActive && styles.activityModeOptionActive,
+                                        ]}
+                                        onPress={() => handleActivityModePress(option.key)}
+                                    >
+                                        <Ionicons
+                                            name={option.icon}
+                                            size={13}
+                                            color={isActive ? colors.onAccent : colors.textMuted}
+                                        />
+                                        <Text
+                                            style={[
+                                                styles.activityModeLabel,
+                                                isActive && styles.activityModeLabelActive,
+                                            ]}
+                                            numberOfLines={1}
+                                        >
+                                            {option.label}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
                     </TouchableOpacity>
 
