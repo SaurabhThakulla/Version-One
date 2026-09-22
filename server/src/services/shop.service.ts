@@ -834,6 +834,20 @@ export const createMembershipOrder = async (
         );
     }
 
+    // Premium plans renew on their own. A second checkout while one is still
+    // renewing would open a second Paddle subscription and bill the user twice
+    // every period, so switching goes through cancel first -- which keeps the
+    // time already paid for (see cancelOwnPaddleSubscription).
+    if (process.env.PADDLE_DEMO_MODE !== "true") {
+        const renewing = await getActivePaddleSubscription(userId);
+        if (renewing?.autoRenew) {
+            throw new ShopServiceError(
+                "Your plan already renews automatically. To switch plans, cancel it in Settings first -- you keep the time you've already paid for -- then choose the new plan.",
+                409
+            );
+        }
+    }
+
     const { order, plan } = await db.transaction(async (tx) => {
         const [existingOrder] = await tx
             .select()

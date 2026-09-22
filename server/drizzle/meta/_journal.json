@@ -603,6 +603,20 @@
       "when": 1788187973305,
       "tag": "0085_meal_scan_codecraft_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1788188973305,
+      "tag": "0086_ensure_weekly_aura_reward_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1788189973305,
+      "tag": "0087_user_completed_tutorials",
+      "breakpoints": true
     }
   ]
 }
