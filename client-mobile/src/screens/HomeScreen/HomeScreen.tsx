@@ -41,9 +41,6 @@ import { colors } from "../../styling/theme";
 import type { ActivityMode, MainTabKey, RootStackParamList } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { StepTrackingService } from "../../services/health/StepTrackingService";
-import { TUTORIALS } from "../../components/tutorial/tutorials";
-import { useTutorialProgressMutation } from "../../hooks/mutations/useProfileMutation";
-import { useTutorialStore } from "../../store/tutorialStore";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -277,8 +274,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const activitiesQuery = useActivitiesQuery();
     const challengesQuery = useChallengesQuery(todayDate);
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
-    const tutorialProgress = useTutorialProgressMutation();
-    const [tutorialTestMessage, setTutorialTestMessage] = useState<string | null>(null);
     const [todaySteps, setTodaySteps] = useState<number | null>(null);
     const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [currentTime, setCurrentTime] = useState(() => new Date());
@@ -408,21 +403,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const handleNutritionPress = () => {
         onTabPress?.("Meal");
     };
-    // TEMP (testing): clears every tutorial so each plays again on its tab.
-    const handleResetTutorials = async () => {
-        try {
-            // One at a time, so the last response carries the final list.
-            for (const tutorial of TUTORIALS) {
-                await tutorialProgress.mutateAsync({ tutorialId: tutorial.id, completed: false });
-            }
-            // Also forget this session's offers, so either tab starts its
-            // tutorial straight away, in any order.
-            useTutorialStore.getState().resetSession();
-            setTutorialTestMessage("Tutorials reset. They start again in order.");
-        } catch {
-            setTutorialTestMessage("Could not reset tutorials. Check your connection.");
-        }
-    };
     const handleOnboardingPress = () => {
         navigation.navigate('PreSignup', { adminEntry: true });
     };
@@ -536,42 +516,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     </Text>
 
                 </View>
-
-                {/* TEMP (testing): remove before release. */}
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    activeOpacity={0.86}
-                    disabled={tutorialProgress.isPending}
-                    onPress={() => void handleResetTutorials()}
-                    style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 8,
-                        minHeight: 44,
-                        marginBottom: 12,
-                        borderRadius: 12,
-                        borderWidth: 1,
-                        borderStyle: "dashed",
-                        borderColor: colors.warning,
-                    }}
-                >
-                    {tutorialProgress.isPending ? (
-                        <ActivityIndicator size="small" color={colors.warning} />
-                    ) : (
-                        <Ionicons name="school-outline" size={16} color={colors.warning} />
-                    )}
-                    <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>
-                        Test tutorials
-                    </Text>
-                </TouchableOpacity>
-                {tutorialTestMessage ? (
-                    <Text
-                        style={{ color: colors.textMuted, fontSize: 12, textAlign: "center", marginBottom: 12 }}
-                    >
-                        {tutorialTestMessage}
-                    </Text>
-                ) : null}
 
                 <View style={styles.heroCard}>
                     <View style={styles.heroTop}>
