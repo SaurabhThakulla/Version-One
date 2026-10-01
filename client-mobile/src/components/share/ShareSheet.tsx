@@ -9,16 +9,20 @@ import {
     useWindowDimensions,
 } from "react-native";
 import type Svg from "react-native-svg";
+import CheckerSvg, { Pattern, Rect } from "react-native-svg";
 
 import SequencedBottomSheetModal from "../ui/SequencedBottomSheetModal";
 import ShareCard from "./ShareCard";
 import type { SharePayload, ShareTemplate } from "./shareTypes";
 import {
     exportCardImage,
+    getStoryTargets,
     rasteriseCard,
     saveToLibrary,
     shareCard,
     shareFile,
+    shareToStory,
+    type StoryTargetId,
 } from "../../services/share/shareService";
 import { GIF_SIZE, buildRouteGif } from "../../services/share/shareGif";
 import { useAuthStore } from "../../store/authStore";
@@ -85,6 +89,24 @@ export default function ShareSheet({
      */
     const [captureProgress, setCaptureProgress] = useState(1);
     const [gifProgress, setGifProgress] = useState(0);
+    const [storyTargets, setStoryTargets] = useState<StoryTargetId[]>([]);
+    const [storySharing, setStorySharing] = useState<StoryTargetId | null>(null);
+
+    // Checked on every open: the user may have installed Instagram since.
+    useEffect(() => {
+        if (!visible || downloadOnly) {
+            return;
+        }
+
+        let cancelled = false;
+        void getStoryTargets().then((targets) => {
+            if (!cancelled) setStoryTargets(targets);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [downloadOnly, visible]);
 
     // Reset whenever a different thing is being shared, so yesterday's
     // selection cannot leak onto today's card.
@@ -302,6 +324,35 @@ export default function ShareSheet({
         }
     }, [exportFile, format, isSaving, isSharing, onError, onSaved, payload]);
 
+    /**
+     * Sends the still card to a Stories composer as a sticker.
+     *
+     * Always the PNG, even with GIF selected: Stories stickers are images, and
+     * this is the only path that keeps the transparent templates see-through.
+     */
+    const handleStory = useCallback(async (target: StoryTargetId) => {
+        if (!payload || isBusy(isSharing, isSaving, storySharing)) {
+            return;
+        }
+
+        setStorySharing(target);
+        try {
+            const uri = await exportCardImage(svgRef.current);
+            const opened = uri ? await shareToStory(target, uri) : false;
+
+            if (!opened) {
+                onError?.(`Could not open ${STORY_LABELS[target]}. Please try again.`);
+                return;
+            }
+
+            onShared?.("image");
+            onClose();
+        } finally {
+            setStorySharing(null);
+        }
+    }, [isSaving, isSharing, onClose, onError, onShared, payload, storySharing]);
+
+    const busy = isBusy(isSharing, isSaving, storySharing);
     const previewSize = Math.min(width - spacing.xl * 4, 260);
 
     return (
@@ -350,6 +401,31 @@ export default function ShareSheet({
                             showsVerticalScrollIndicator={false}
                         >
                             <View style={styles.previewWrap}>
+                                {template.transparent ? (
+                                    // Shows the card is see-through, so the
+                                    // exported PNG's empty areas are no surprise.
+                                    <CheckerSvg
+                                        width={previewSize}
+                                        height={previewSize}
+                                        style={styles.checker}
+                                    >
+                                        <Pattern
+                                            id="checker"
+                                            width={16}
+                                            height={16}
+                                            patternUnits="userSpaceOnUse"
+                                        >
+                                            <Rect width={16} height={16} fill={colors.surface} />
+                                            <Rect width={8} height={8} fill={colors.surfaceMuted} />
+                                            <Rect x={8} y={8} width={8} height={8} fill={colors.surfaceMuted} />
+                                        </Pattern>
+                                        <Rect
+                                            width={previewSize}
+                                            height={previewSize}
+                                            fill="url(#checker)"
+                                        />
+                                    </CheckerSvg>
+                                ) : null}
                                 <ShareCard
                                     ref={svgRef}
                                     template={template}
@@ -504,7 +580,7 @@ export default function ShareSheet({
                                                 : "Share as a still image"
                                         }
                                         activeOpacity={0.85}
-                                        disabled={isSharing || isSaving}
+                                        disabled={busy}
                                         style={[
                                             styles.formatOption,
                                             isActive && styles.formatOptionActive,
@@ -551,6 +627,45 @@ export default function ShareSheet({
                         </View>
                     ) : null}
 
+                    {!downloadOnly && storyTargets.length > 0 ? (
+                        <View style={styles.storyRow}>
+                            {storyTargets.map((target) => (
+                                <TouchableOpacity
+                                    key={target}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Share to ${STORY_LABELS[target]}`}
+                                    activeOpacity={0.88}
+                                    disabled={!payload || selectedFields.length === 0 || busy}
+                                    style={[
+                                        styles.storyButton,
+                                        (!payload || selectedFields.length === 0 || busy) &&
+                                            styles.shareButtonDisabled,
+                                    ]}
+                                    onPress={() => void handleStory(target)}
+                                >
+                                    {storySharing === target ? (
+                                        <ActivityIndicator size="small" color={colors.text} />
+                                    ) : (
+                                        <>
+                                            <Ionicons
+                                                name={
+                                                    target === "instagram"
+                                                        ? "logo-instagram"
+                                                        : "logo-facebook"
+                                                }
+                                                size={18}
+                                                color={colors.text}
+                                            />
+                                            <Text style={styles.saveButtonText}>
+                                                {STORY_LABELS[target]}
+                                            </Text>
+                                        </>
+                                    )}
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    ) : null}
+
                     <View style={styles.actionRow}>
                         <TouchableOpacity
                             accessibilityRole="button"
@@ -563,16 +678,14 @@ export default function ShareSheet({
                             disabled={
                                 !payload ||
                                 selectedFields.length === 0 ||
-                                isSharing ||
-                                isSaving
+                                busy
                             }
                             style={[
                                 styles.saveButton,
                                 downloadOnly && styles.shareButtonGrow,
                                 (!payload ||
                                     selectedFields.length === 0 ||
-                                    isSharing ||
-                                    isSaving) &&
+                                    busy) &&
                                     styles.shareButtonDisabled,
                             ]}
                             onPress={() => void handleSave()}
@@ -601,16 +714,14 @@ export default function ShareSheet({
                         disabled={
                             !payload ||
                             selectedFields.length === 0 ||
-                            isSharing ||
-                            isSaving
+                            busy
                         }
                         style={[
                             styles.shareButton,
                             styles.shareButtonGrow,
                             (!payload ||
                                 selectedFields.length === 0 ||
-                                isSharing ||
-                                isSaving) &&
+                                busy) &&
                                 styles.shareButtonDisabled,
                         ]}
                         onPress={() => void handleShare()}
@@ -634,6 +745,19 @@ export default function ShareSheet({
             )}
         </SequencedBottomSheetModal>
     );
+}
+
+const STORY_LABELS: Record<StoryTargetId, string> = {
+    instagram: "Instagram Story",
+    facebook: "Facebook Story",
+};
+
+function isBusy(
+    isSharing: boolean,
+    isSaving: boolean,
+    storySharing: StoryTargetId | null
+): boolean {
+    return isSharing || isSaving || storySharing !== null;
 }
 
 const styles = createThemedStyles((colors) => ({
@@ -697,7 +821,13 @@ const styles = createThemedStyles((colors) => ({
     },
     previewWrap: {
         alignItems: "center",
+        justifyContent: "center",
         paddingVertical: spacing.sm,
+    },
+    checker: {
+        position: "absolute",
+        borderRadius: radii.card,
+        overflow: "hidden",
     },
     sectionLabel: {
         marginTop: spacing.lg,
@@ -877,6 +1007,24 @@ const styles = createThemedStyles((colors) => ({
         height: "100%",
         borderRadius: radii.pill,
         backgroundColor: colors.accent,
+    },
+    storyRow: {
+        marginTop: spacing.lg,
+        flexDirection: "row",
+        gap: spacing.sm,
+    },
+    storyButton: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        minHeight: 48,
+        paddingHorizontal: spacing.md,
+        borderRadius: radii.button,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     actionRow: {
         flexDirection: "row",
