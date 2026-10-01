@@ -3,6 +3,10 @@ import * as Sharing from "expo-sharing";
 import { Share } from "react-native";
 import type Svg from "react-native-svg";
 
+import StoryShare, { type StoryTargetId } from "../../../modules/story-share";
+
+export type { StoryTargetId };
+
 /**
  * Turns a rendered share card into something the OS share sheet will accept.
  *
@@ -17,6 +21,15 @@ import type Svg from "react-native-svg";
 /** Rasterised export size. Square, which every social target accepts. */
 const EXPORT_SIZE = 1080;
 const SHARE_DIRECTORY_NAME = "aurax-share";
+
+/**
+ * Meta requires a Facebook App ID on Stories shares. Instagram still accepts
+ * one without it on many builds, so it falls back to the package name there.
+ */
+const FACEBOOK_APP_ID = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || null;
+/** Shown behind the sticker until the user picks a photo of their own. */
+const STORY_BACKGROUND_TOP = "#0B1220";
+const STORY_BACKGROUND_BOTTOM = "#1D4ED8";
 
 export type ShareResult =
     | { ok: true; medium: "image" | "gif" | "text" }
@@ -121,6 +134,52 @@ export async function shareFile(input: {
         return { ok: true, medium: input.medium };
     } catch {
         return shareText(input.fallbackText);
+    }
+}
+
+/**
+ * Stories apps that can take the card as a sticker, installed on this device.
+ *
+ * Only these keep the PNG's transparency: the card lands as a movable layer
+ * over the user's own photo. Everything else goes through the share sheet as a
+ * flat image. Facebook refuses the intent without an app ID, so it is only
+ * offered when one is configured.
+ */
+export async function getStoryTargets(): Promise<StoryTargetId[]> {
+    if (!StoryShare) {
+        return [];
+    }
+
+    try {
+        const targets = await StoryShare.getAvailableTargetsAsync();
+        return FACEBOOK_APP_ID
+            ? targets
+            : targets.filter((target) => target !== "facebook");
+    } catch {
+        return [];
+    }
+}
+
+/** Opens the Stories composer with the exported card as a sticker. */
+export async function shareToStory(
+    target: StoryTargetId,
+    uri: string
+): Promise<boolean> {
+    if (!StoryShare) {
+        return false;
+    }
+
+    try {
+        return await StoryShare.shareStickerAsync(
+            target,
+            uri,
+            FACEBOOK_APP_ID,
+            STORY_BACKGROUND_TOP,
+            STORY_BACKGROUND_BOTTOM
+        );
+    } catch (error) {
+        console.warn(`[share] ${target} story failed:`, error);
+        return false;
     }
 }
 
