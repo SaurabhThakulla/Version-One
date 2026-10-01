@@ -2060,68 +2060,66 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
-    const handleShareExerciseDetail = useCallback(
-        (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
-            const todayKey = getLocalDateKey();
-            const days =
-                timeframe === "Lifetime"
-                    ? null
-                    : RANGED_DETAIL_TIMEFRAME_DAYS[timeframe];
-            const startKey = days
-                ? (() => {
-                      const d = new Date();
-                      d.setDate(d.getDate() - (days - 1));
-                      return getLocalDateKey(d);
-                  })()
-                : null;
+    // Plain functions, not useCallback: this runs after the loading/error early
+    // returns, and a hook here changes the hook count once the profile loads,
+    // which crashes the screen ("Rendered more hooks than during the previous
+    // render").
+    const handleShareExerciseDetail = (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+        const todayKey = getLocalDateKey();
+        const days =
+            timeframe === "Lifetime"
+                ? null
+                : RANGED_DETAIL_TIMEFRAME_DAYS[timeframe];
+        const startKey = days
+            ? (() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (days - 1));
+                  return getLocalDateKey(d);
+              })()
+            : null;
 
-            const filteredSessions = workoutSessions.filter((session) => {
-                if (!startKey) return true;
-                const dateKey = getSessionDateKey(session);
-                return dateKey !== null && dateKey >= startKey && dateKey <= todayKey;
-            });
+        const filteredSessions = workoutSessions.filter((session) => {
+            if (!startKey) return true;
+            const dateKey = getSessionDateKey(session);
+            return dateKey !== null && dateKey >= startKey && dateKey <= todayKey;
+        });
 
-            const topMuscle = (graphMetrics ?? [])
-                .slice()
-                .sort((left, right) => right.value - left.value)[0]?.label ?? null;
+        const topMuscle = (graphMetrics ?? [])
+            .slice()
+            .sort((left, right) => right.value - left.value)[0]?.label ?? null;
 
-            const payload = buildExerciseSharePayload({
-                sessions: filteredSessions,
-                periodLabel: timeframe,
-                streakDays: calculateStreakStatus(workoutSessions).streak || null,
-                topMuscle,
-                defaultTemplateId: "web_graph",
-                radar: {
-                    visualization: "workout-radar",
-                    metrics: graphMetrics,
-                },
-            });
+        const payload = buildExerciseSharePayload({
+            sessions: filteredSessions,
+            periodLabel: timeframe,
+            streakDays: calculateStreakStatus(workoutSessions).streak || null,
+            topMuscle,
+            defaultTemplateId: "web_graph",
+            radar: {
+                visualization: "workout-radar",
+                metrics: graphMetrics,
+            },
+        });
 
+        setActiveSharePayload(payload);
+    };
+
+    const handleShareDietDetail = (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+        const payload = buildDietSharePayload({
+            summary: nutritionSummaryQuery.data,
+            meals: foodDiaryQuery.data?.meals ?? [],
+            dateKey: todayDate,
+            periodLabel: timeframe,
+            defaultTemplateId: "web_graph",
+            radar: {
+                visualization: "nutrition-radar",
+                metrics: graphMetrics,
+            },
+        });
+
+        if (payload) {
             setActiveSharePayload(payload);
-        },
-        [workoutSessions]
-    );
-
-    const handleShareDietDetail = useCallback(
-        (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
-            const payload = buildDietSharePayload({
-                summary: nutritionSummaryQuery.data,
-                meals: foodDiaryQuery.data?.meals ?? [],
-                dateKey: todayDate,
-                periodLabel: timeframe,
-                defaultTemplateId: "web_graph",
-                radar: {
-                    visualization: "nutrition-radar",
-                    metrics: graphMetrics,
-                },
-            });
-
-            if (payload) {
-                setActiveSharePayload(payload);
-            }
-        },
-        [foodDiaryQuery.data?.meals, nutritionSummaryQuery.data, todayDate]
-    );
+        }
+    };
 
     const handleUpgradePress = () => {
         if (onTabPress) {
