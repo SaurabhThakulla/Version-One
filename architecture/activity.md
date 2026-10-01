@@ -52,9 +52,11 @@ the whole area below it:
   step screen in full -- chart, range picker, calendar and goal editing -- with
   only its own safe area, back button and title suppressed because the hub
   already draws them. There is no second, smaller summary of steps anywhere.
-- **RUN** and **RIDE** each show a live map centred on the current position,
-  with the most recent route of that type drawn under it, the start button
-  below, and lifetime totals under that.
+- **RUN** and **RIDE** each show a live map centred on the current position, the
+  start button below, and lifetime totals under that. The map draws no route of
+  its own: it used to trace the most recent run or ride of the mode being viewed,
+  which put a finished route on the map where it read as the user's present
+  position. History is one tap away and is where a completed route belongs.
 
 Activity history covers runs and rides only. Workouts have their own history and
 are reached from the workout surface; duplicating them here made the same
