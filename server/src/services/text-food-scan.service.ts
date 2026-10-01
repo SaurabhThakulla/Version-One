@@ -21,11 +21,6 @@ import {
 // quota (freemium 2 / premium 10), counted in the ai_text_scans table so it is
 // independent of the photo-scan budget.
 //
-// Groq is used here specifically because none of the models available on a
-// typical Groq key accept image input (verified against the account's own
-// /v1/models list), so it cannot serve meal-scan's photo path - but it works
-// well, and cheaply, for plain text.
-//
 // Verified on this account against Groq's /models list: fast (~1.2s) and more
 // accurate for nutrition JSON than llama-3.3-70b (120 vs 75 kcal for a roti),
 // while staying cheap and returning strict JSON. Overridable via GROQ_TEXT_MODEL.

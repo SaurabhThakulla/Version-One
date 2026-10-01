@@ -16,11 +16,15 @@ import { countUnlocks } from "./usage-credits.service.js";
 const DEFAULT_DAILY_SCAN_LIMIT = 5;
 const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 1;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-// Verified against OpenRouter's own model list: accepts image input, cheap
-// ($0.15 / $0.60 per 1M prompt/completion tokens), and backed by OpenAI's
-// uptime rather than a single smaller host - a reasonable choice for a
-// fallback that only has to run when Gemini itself is down.
-const DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini";
+// Ministral 14B accepts image input and returned a full nutrient breakdown in
+// ~14s on a real meal photo. mistral-small/medium are not on this account's
+// plan (their per-minute request limit is 0, so every call is a 429).
+// Overridable via MISTRAL_MODEL.
+const DEFAULT_MISTRAL_MODEL = "ministral-14b-latest";
+// Groq's text default (GROQ_TEXT_MODEL) is text-only, so the photo path needs
+// its own vision model; qwen3.8-27b is the only one on this account's
+// /openai/v1/models list and scans in ~2s. Overridable via GROQ_VISION_MODEL.
+const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
 // CodeCraft (https://codecraftapi.com) is an OpenAI-compatible gateway and the
 // primary provider. gemini-3.7-flash accepts image input on it (checked against
 // its /v1/models list) and is fast and cheap enough for a per-photo call.
@@ -46,12 +50,7 @@ const CLIENT_TIMEOUT_MARGIN_MS = 3000;
 const MIN_PROVIDER_BUDGET_MS = 4000;
 const HISTORY_LIMIT = 20;
 
-// Groq is intentionally not a provider here: none of the models on this
-// account's Groq key accept image input (confirmed against Groq's /models
-// list), so it can never succeed in this photo-scanning path. It remains
-// available separately for the text-based food lookup in
-// text-food-scan.service.ts, where it works well.
-type MealScanProvider = "codecraft" | "gemini" | "openrouter";
+type MealScanProvider = "codecraft" | "mistral" | "groq" | "gemini";
 type UserRole = typeof users.$inferSelect["role"];
 
 export class DailyScanLimitError extends Error {
@@ -236,7 +235,8 @@ const PROCESSING_LEVELS = ["whole", "processed", "ultra_processed"];
  * every nutrient is required, and two hand-maintained copies would drift until
  * one provider quietly stopped asking for something.
  *
- * Gemini spells its types in upper case; OpenRouter takes standard JSON Schema,
+ * Gemini spells its types in upper case; the OpenAI-compatible providers take
+ * standard JSON Schema,
  * where strict mode additionally demands every property be listed in `required`
  * and additionalProperties be false.
  */
@@ -504,7 +504,7 @@ type OpenAICompatibleProvider = {
     model: string;
 };
 
-// OpenRouter and CodeCraft both speak OpenAI's chat-completions format, so
+// CodeCraft, Mistral and Groq all speak OpenAI's chat-completions format, so
 // they share one caller and differ only in endpoint, key and model.
 const callOpenAICompatible = async (
     provider: OpenAICompatibleProvider,
@@ -611,14 +611,28 @@ const callCodeCraft = (mimeType: string, base64: string, prompt: string) =>
         prompt
     );
 
-const callOpenRouter = (mimeType: string, base64: string, prompt: string) =>
+const callMistral = (mimeType: string, base64: string, prompt: string) =>
     callOpenAICompatible(
         {
-            name: "OpenRouter",
-            logKey: "openrouter",
-            url: "https://openrouter.ai/api/v1/chat/completions",
-            apiKey: process.env.OPENROUTER_API_KEY,
-            model: process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL,
+            name: "Mistral",
+            logKey: "mistral",
+            url: "https://api.mistral.ai/v1/chat/completions",
+            apiKey: process.env.MISTRAL_API_KEY,
+            model: process.env.MISTRAL_MODEL?.trim() || DEFAULT_MISTRAL_MODEL,
+        },
+        mimeType,
+        base64,
+        prompt
+    );
+
+const callGroq = (mimeType: string, base64: string, prompt: string) =>
+    callOpenAICompatible(
+        {
+            name: "Groq",
+            logKey: "groq",
+            url: "https://api.groq.com/openai/v1/chat/completions",
+            apiKey: process.env.GROQ_API_KEY,
+            model: process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL,
         },
         mimeType,
         base64,
@@ -630,25 +644,25 @@ const PROVIDER_CALLERS: Record<
     (mimeType: string, base64: string, prompt: string) => Promise<ProviderResponse>
 > = {
     codecraft: callCodeCraft,
+    mistral: callMistral,
+    groq: callGroq,
     gemini: callGemini,
-    openrouter: callOpenRouter,
 };
 
-// Providers are tried in order; the first to return a valid response wins, the
-// rest act as fallbacks. Only providers with a configured API key are attempted.
-const getProviderOrder = (): MealScanProvider[] => {
-    const order: MealScanProvider[] = [];
-    if (process.env.CODE_CRAFT_API_KEY?.trim()) {
-        order.push("codecraft");
-    }
-    if (process.env.GEMINI_API_KEY?.trim()) {
-        order.push("gemini");
-    }
-    if (process.env.OPENROUTER_API_KEY?.trim()) {
-        order.push("openrouter");
-    }
-    return order;
-};
+// Tried in this order; the first to return a valid response wins, the rest act
+// as fallbacks.
+const PROVIDER_PRIORITY: { provider: MealScanProvider; apiKeyEnv: string }[] = [
+    { provider: "codecraft", apiKeyEnv: "CODE_CRAFT_API_KEY" },
+    { provider: "mistral", apiKeyEnv: "MISTRAL_API_KEY" },
+    { provider: "groq", apiKeyEnv: "GROQ_API_KEY" },
+    { provider: "gemini", apiKeyEnv: "GEMINI_API_KEY" },
+];
+
+// Only providers with a configured API key are attempted.
+export const getProviderOrder = (): MealScanProvider[] =>
+    PROVIDER_PRIORITY
+        .filter(({ apiKeyEnv }) => process.env[apiKeyEnv]?.trim())
+        .map(({ provider }) => provider);
 
 export const getDailyScanUsage = async (
     userId: string,
