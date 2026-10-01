@@ -7,6 +7,7 @@ import {
     deleteWorkoutSplit,
     updateWorkoutExercise,
     updateWorkoutSet,
+    updateWorkoutSplit,
 } from "../../api/workout";
 import {
     applyServerId,
@@ -90,6 +91,17 @@ async function pushEdit(
             }
             return;
         }
+
+        case "update_split":
+            // Only the fields the edit carries are sent, so the server fills the
+            // rest from the row it already holds rather than from this payload.
+            await updateWorkoutSplit(token, targetId, {
+                ...(payload.title !== undefined ? { title: asString(payload.title) } : {}),
+                ...(payload.description !== undefined
+                    ? { description: asString(payload.description) }
+                    : {}),
+            });
+            return;
 
         case "delete_split":
             await deleteWorkoutSplit(token, targetId);
