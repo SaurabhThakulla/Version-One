@@ -114,7 +114,7 @@ class AuraStepTrackingModule : Module(), SensorEventListener {
     AsyncFunction("setBackgroundTrackingEnabledAsync") { enabled: Boolean ->
       val intent = android.content.Intent(
         context,
-        com.aurax.fit.StepTrackingForegroundService::class.java
+        StepTrackingForegroundService::class.java
       )
       if (enabled) {
         // Android 8+ refuses a foreground service started from the background,
