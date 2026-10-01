@@ -111,6 +111,26 @@ class AuraStepTrackingModule : Module(), SensorEventListener {
       }
     }
 
+    AsyncFunction("setBackgroundTrackingEnabledAsync") { enabled: Boolean ->
+      val intent = android.content.Intent(
+        context,
+        com.aurax.fit.StepTrackingForegroundService::class.java
+      )
+      if (enabled) {
+        // Android 8+ refuses a foreground service started from the background,
+        // so this is only ever called while the app is visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          context.startForegroundService(intent)
+        } else {
+          context.startService(intent)
+        }
+        true
+      } else {
+        context.stopService(intent)
+        false
+      }
+    }
+
     OnStartObserving {
       startStepCounter()
     }
@@ -125,9 +145,14 @@ class AuraStepTrackingModule : Module(), SensorEventListener {
       }
     }
 
-    OnActivityEntersBackground {
-      unregisterStepCounterListener()
-    }
+    // Deliberately no OnActivityEntersBackground teardown.
+    //
+    // TYPE_STEP_COUNTER is a hardware cumulative counter that keeps counting
+    // whether or not the app is listening, so unregistering on background threw
+    // away the events for the rest of the day and made step tracking stop the
+    // moment the phone was put down. The registration is now held until the
+    // module stops being observed, and the listener is re-registered when the app
+    // returns to the foreground in case the process was restarted meanwhile.
 
     OnDestroy {
       stopStepCounter()
