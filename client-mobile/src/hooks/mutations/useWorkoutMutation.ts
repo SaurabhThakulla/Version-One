@@ -16,6 +16,7 @@ import {
     deleteSplitLocal,
     updateExerciseLocal,
     updateSetLocal,
+    updateSplitLocal,
 } from "../../db/workoutPlanEdits";
 import { requestOfflineWorkoutSync } from "../../db/offlineWorkout";
 import { useAuthStore } from "../../store/authStore";
@@ -111,6 +112,34 @@ export function useCreateWorkoutSplitMutation() {
         },
         onSuccess: function () {
             invalidateWorkoutData(queryClient);
+            pushInBackground();
+        },
+    });
+}
+
+export function useUpdateWorkoutSplitMutation() {
+    const userId = useAuthStore(function (state) {
+        return state.user?.id ?? null;
+    });
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async function (payload: {
+            splitId: string;
+            title?: string;
+            description?: string;
+        }) {
+            const split = await updateSplitLocal({
+                userId: requireUserId(userId),
+                splitId: payload.splitId,
+                title: payload.title,
+                description: payload.description,
+            });
+
+            return ok("Routine renamed", { split });
+        },
+        onSuccess: function (_response, payload) {
+            invalidateWorkoutData(queryClient, payload.splitId);
             pushInBackground();
         },
     });

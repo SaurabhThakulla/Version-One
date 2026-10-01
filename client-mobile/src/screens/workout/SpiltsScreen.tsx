@@ -9,6 +9,7 @@ import {
     Modal,
     Pressable,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
@@ -39,6 +40,7 @@ import {
     useCreateWorkoutSetMutation,
     useCreateWorkoutSplitMutation,
     useDeleteWorkoutSplitMutation,
+    useUpdateWorkoutSplitMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { useRevenueCat } from "../../hooks/useRevenueCat";
@@ -193,6 +195,7 @@ export default function WorkoutScreen() {
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const createSetMutation = useCreateWorkoutSetMutation();
     const updateSetMutation = useUpdateWorkoutSetMutation();
+    const updateSplitMutation = useUpdateWorkoutSplitMutation();
     const deleteSplitMutation = useDeleteWorkoutSplitMutation();
 
     const splits = splitsQuery.data?.splits ?? EMPTY_SPLITS;
@@ -230,6 +233,8 @@ export default function WorkoutScreen() {
     const [exploreModalVisible, setExploreModalVisible] = useState(false);
     const [activeMenuSplit, setActiveMenuSplit] = useState<WorkoutSplit | null>(null);
     const [pendingDeleteSplit, setPendingDeleteSplit] = useState<WorkoutSplit | null>(null);
+    const [pendingRenameSplit, setPendingRenameSplit] = useState<WorkoutSplit | null>(null);
+    const [renameValue, setRenameValue] = useState("");
     const [pendingStartSplit, setPendingStartSplit] = useState<WorkoutSplit | null>(null);
     const [viewingTemplate, setViewingTemplate] = useState<WorkoutPlanTemplate | null>(null);
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
@@ -475,6 +480,36 @@ export default function WorkoutScreen() {
         } catch (deleteError) {
             console.error("Failed to delete split:", deleteError);
             setError("Failed to delete split");
+        }
+    };
+
+    const openRenameSplit = (split: WorkoutSplit) => {
+        setActiveMenuSplit(null);
+        setRenameValue(split.title ?? "");
+        setPendingRenameSplit(split);
+    };
+
+    const handleRenameSplit = async () => {
+        const splitToRename = pendingRenameSplit;
+        const nextTitle = renameValue.trim();
+
+        if (!splitToRename) return;
+        // Unchanged is not an edit: sending it would queue a pointless write and
+        // invalidate every workout query for a title that reads the same.
+        if (!nextTitle || nextTitle === splitToRename.title) {
+            setPendingRenameSplit(null);
+            return;
+        }
+
+        try {
+            await updateSplitMutation.mutateAsync({
+                splitId: splitToRename.id,
+                title: nextTitle,
+            });
+            setPendingRenameSplit(null);
+        } catch (renameError) {
+            console.error("Failed to rename split:", renameError);
+            setError("Failed to rename routine");
         }
     };
 
@@ -787,6 +822,16 @@ export default function WorkoutScreen() {
                             </TouchableOpacity>
 
                             <TouchableOpacity
+                                style={styles.sheetItem}
+                                onPress={() => {
+                                    if (activeMenuSplit) openRenameSplit(activeMenuSplit);
+                                }}
+                            >
+                                <Ionicons name="create-outline" size={20} color="#FFFFFF" />
+                                <Text style={styles.sheetItemText}>Rename Routine</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
                                 style={[styles.sheetItem, styles.sheetItemLast]}
                                 onPress={() => {
                                     if (activeMenuSplit) {
@@ -1027,6 +1072,63 @@ export default function WorkoutScreen() {
                                     style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.danger }}
                                 >
                                     <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Delete</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* ── Rename Routine Modal ── */}
+                <Modal
+                    visible={!!pendingRenameSplit}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setPendingRenameSplit(null)}
+                >
+                    <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
+                        <View style={{ backgroundColor: "#1C1C1E", borderRadius: 18, borderWidth: 1, borderColor: "#2C2C2E", padding: 20 }}>
+                            <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700", marginBottom: 16 }}>
+                                Rename Routine
+                            </Text>
+                            <TextInput
+                                value={renameValue}
+                                onChangeText={setRenameValue}
+                                placeholder="Routine name"
+                                placeholderTextColor="#8E8E93"
+                                autoFocus
+                                selectTextOnFocus
+                                returnKeyType="done"
+                                onSubmitEditing={() => void handleRenameSplit()}
+                                style={{
+                                    backgroundColor: "#27272A",
+                                    borderRadius: 10,
+                                    paddingHorizontal: 14,
+                                    paddingVertical: 12,
+                                    color: "#FFFFFF",
+                                    fontSize: 16,
+                                    marginBottom: 20,
+                                }}
+                            />
+                            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                                <TouchableOpacity
+                                    onPress={() => setPendingRenameSplit(null)}
+                                    style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: "#27272A" }}
+                                >
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "600" }}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => void handleRenameSplit()}
+                                    disabled={updateSplitMutation.isPending}
+                                    style={{
+                                        paddingHorizontal: 16,
+                                        paddingVertical: 10,
+                                        borderRadius: 10,
+                                        backgroundColor: renameValue.trim()
+                                            ? colors.accent
+                                            : "#3A3A3C",
+                                    }}
+                                >
+                                    <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Save</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
