@@ -617,6 +617,13 @@
       "when": 1788189973305,
       "tag": "0087_user_completed_tutorials",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1788190973305,
+      "tag": "0088_meal_scan_mistral_provider",
+      "breakpoints": true
     }
   ]
 }
