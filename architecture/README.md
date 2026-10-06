@@ -62,9 +62,7 @@ client-mobile/
 | `notifications.md` | Expo push token registration and admin broadcast |
 | `admin.md` | Admin dashboard, moderation, user role management |
 | `system-health.md` | Health endpoint and dashboard deploys/system page |
-| `activity.md` | GPS runs and rides, activity hub, history, recording rules |
 | `sharing.md` | Share sheet, share cards, and what may leave the app |
-| `step-counter.md` | Client-only step counter surface |
 | `data-model.md` | Database tables by domain |
 | `database-security.md` | Row-level security, anon-key exposure, auto-RLS enforcement |
 

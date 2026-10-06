@@ -60,13 +60,11 @@ Main tabs stay mounted to preserve scroll position and local form state:
 - Shop
 
 Overlay screens handle feature workflows such as diary, barcode scanner,
-workouts, activity (steps, runs and rides), hydration, tasks, and public user
+workouts, hydration, tasks, and public user
 profiles.
 
-Two overlay screens disable the back gesture on purpose: `ActivityTrackingScreen`
-(a swipe must not be able to abandon a run in progress, so leaving goes through
-its own discard confirmation) and the two completion screens (the screen behind
-them is the session that has just finished).
+The workout completion screen disables the back gesture on purpose: the screen
+behind it is the session that has just finished.
 
 ## API Flow
 
