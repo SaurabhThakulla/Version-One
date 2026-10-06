@@ -503,6 +503,17 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accentSoft,
     },
 
+    // The map sits behind the card's text on the right, like the photos on
+    // the Workout and Nutrition cards.
+    activityMapArt: {
+        position: "absolute",
+        right: -18,
+        top: 30,
+        width: 176,
+        height: 176,
+        opacity: 0.95,
+    },
+
     stepsCircleArtwork: {
         position: "absolute",
         right: 12,
@@ -671,25 +682,72 @@ export const styles = createThemedStyles((colors) => ({
         textTransform: "uppercase",
     },
 
-    stepsProgressTrack: {
-        width: "100%",
-        height: 7,
-        borderRadius: 999,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-        marginTop: 10,
+
+
+
+
+    activityStepsBlock: {
+        zIndex: 1,
+        marginTop: 14,
     },
 
-    stepsProgressFill: {
-        width: "48%",
-        height: "100%",
-        borderRadius: 999,
+    activityStepsRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        gap: 6,
+    },
+
+    activityStepsGoal: {
+        flexShrink: 1,
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    activityLastText: {
+        marginTop: 10,
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 11,
+    },
+
+    // Same segmented control as the Activity screen's mode selector, scaled down.
+    activityModeSelector: {
+        zIndex: 1,
+        marginTop: 14,
+        flexDirection: "row",
+        gap: 4,
+        padding: 4,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+
+    activityModeOption: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        minHeight: 32,
+        borderRadius: radii.pill,
+    },
+
+    activityModeOptionActive: {
         backgroundColor: colors.accent,
     },
 
+    activityModeLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 10,
+        letterSpacing: 0.6,
+    },
 
-
-
+    activityModeLabelActive: {
+        color: colors.onAccent,
+    },
 
     activityFooter: {
         minHeight: 24,

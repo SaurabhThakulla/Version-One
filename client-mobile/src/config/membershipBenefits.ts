@@ -35,12 +35,8 @@ export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
         ],
     },
     premium: {
-        // The paid product is a Gold Pass: a one-time purchase that runs for a
-        // fixed length and then ends. Nothing here renews, so the copy never
-        // promises a subscription. The tier id stays "premium" because it is
-        // written into the database enums and the store entitlements.
         name: "Gold Pass",
-        tagline: "One payment, no auto-renewal",
+        tagline: "For serious fitness enthusiasts",
         badge: "MOST POPULAR",
         highlights: [
             "Everything in Starter",

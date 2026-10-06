@@ -285,6 +285,65 @@ export const styles = createThemedStyles((colors) => ({
         padding: 16,
     },
 
+    streakLabelRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginBottom: 8,
+    },
+
+    streakLabelText: {
+        marginBottom: 0,
+    },
+
+    streakInfoRow: {
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 12,
+        paddingVertical: 10,
+    },
+
+    streakInfoIcon: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accentSoft,
+    },
+
+    streakInfoCopy: {
+        flex: 1,
+    },
+
+    streakInfoTitle: {
+        color: colors.text,
+        fontSize: 14,
+        fontWeight: "700",
+    },
+
+    streakInfoBody: {
+        marginTop: 2,
+        color: colors.textMuted,
+        fontSize: 12,
+        lineHeight: 17,
+    },
+
+    streakInfoButton: {
+        marginTop: 14,
+        minHeight: 48,
+        borderRadius: 24,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.accent,
+    },
+
+    streakInfoButtonText: {
+        color: colors.onAccent,
+        fontSize: 15,
+        fontWeight: "700",
+    },
+
     cardLabel: {
         color: colors.success,
         fontSize: 9,

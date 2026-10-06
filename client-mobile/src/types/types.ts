@@ -107,8 +107,9 @@ export type RootStackParamList = {
         mode?: "active" | "view";
     };
     WorkoutExerciseSelectScreen: {
-        splitId: string;
-        splitTitle: string;
+        splitId?: string;
+        splitTitle?: string;
+        newRoutine?: boolean;
         replaceExerciseId?: string;
         replaceExerciseTitle?: string;
         replaceOrderIndex?: number;

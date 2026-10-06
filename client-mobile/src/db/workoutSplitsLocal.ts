@@ -164,6 +164,75 @@ export async function saveWorkoutSplitsLocal(userId: string, splits: WorkoutSpli
     });
 }
 
+/**
+ * Upserts a single split into local cache without wiping other splits.
+ * Essential for single-split server fallback responses and background refreshes.
+ */
+export async function upsertWorkoutSplitLocal(userId: string, split: WorkoutSplit) {
+    const db = await getSQLiteDb();
+    const updatedAt = nowIso();
+
+    await db.withTransactionAsync(async () => {
+        await db.runAsync(
+            "DELETE FROM workout_split_sets_local WHERE userId = ? AND splitId = ?",
+            [userId, split.id]
+        );
+        await db.runAsync(
+            "DELETE FROM workout_split_exercises_local WHERE userId = ? AND splitId = ?",
+            [userId, split.id]
+        );
+        await db.runAsync(
+            `INSERT OR REPLACE INTO workout_splits_local (
+                id, userId, title, description, orderIndex, updatedAt
+            ) VALUES (
+                ?, ?, ?, ?,
+                COALESCE((SELECT orderIndex FROM workout_splits_local WHERE userId = ? AND id = ?), 0),
+                ?
+            )`,
+            [split.id, userId, split.title, split.description ?? "", userId, split.id, updatedAt]
+        );
+
+        for (const exercise of split.exercises ?? []) {
+            await db.runAsync(
+                `INSERT OR REPLACE INTO workout_split_exercises_local (
+                    id, userId, splitId, exerciseCatalogId, trackingType,
+                    title, targetMuscle, orderIndex
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    exercise.id,
+                    userId,
+                    split.id,
+                    exercise.exerciseCatalogId ?? null,
+                    exercise.trackingType ?? "strength",
+                    exercise.title,
+                    exercise.targetMuscle ?? "",
+                    exercise.orderIndex ?? 0,
+                ]
+            );
+
+            for (const set of exercise.sets ?? []) {
+                await db.runAsync(
+                    `INSERT OR REPLACE INTO workout_split_sets_local (
+                        id, userId, splitId, exerciseId, setNumber,
+                        reps, weight, distanceKm, durationMinutes
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        set.id,
+                        userId,
+                        split.id,
+                        exercise.id,
+                        set.setNumber,
+                        set.reps ?? 0,
+                        set.weight ?? 0,
+                        set.distanceKm ?? 0,
+                        set.durationMinutes ?? 0,
+                    ]
+                );
+            }
+        }
+    });
+}
+
 export async function getWorkoutSplitsLocal(userId: string): Promise<WorkoutSplit[]> {
     const db = await getSQLiteDb();
 

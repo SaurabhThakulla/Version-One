@@ -61,6 +61,8 @@ export type Profile = {
     xp: number;
     level: number;
     isPrivate: boolean;
+    /** Tutorial ids already finished or skipped. Missing on older servers. */
+    completedTutorials?: string[];
     xpForNextLevel: number;
     currentStreak: number;
     longestStreak: number;
@@ -180,6 +182,24 @@ export const updatePrivacy = async (
     const response = await api.patch(
         "/profile/me/privacy",
         { isPrivate },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
+export type TutorialProgressResponse = {
+    success: boolean;
+    completedTutorials: string[];
+};
+
+export const updateTutorialProgress = async (
+    token: string,
+    tutorialId: string,
+    completed: boolean
+): Promise<TutorialProgressResponse> => {
+    const response = await api.patch(
+        "/profile/me/tutorials",
+        { tutorialId, completed },
         { headers: { Authorization: `Bearer ${token}` } }
     );
     return response.data;

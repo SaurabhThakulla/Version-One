@@ -17,6 +17,8 @@ import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling
 export type ActivityHistoryCardProps = {
     activity: Activity;
     onPress: () => void;
+    /** Opens the share sheet for this activity without leaving the list. */
+    onSharePress: () => void;
 };
 
 const PREVIEW_WIDTH = 76;
@@ -39,6 +41,7 @@ const formatDate = (value: string) =>
 export default function ActivityHistoryCard({
     activity,
     onPress,
+    onSharePress,
 }: ActivityHistoryCardProps) {
     const routeSegments = useMemo(
         () => getActivityRouteSegments(activity),
@@ -121,7 +124,16 @@ export default function ActivityHistoryCard({
                 </View>
             </View>
 
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Share this ${isRun ? "run" : "ride"}`}
+                activeOpacity={0.82}
+                hitSlop={8}
+                style={styles.shareButton}
+                onPress={onSharePress}
+            >
+                <Ionicons name="share-social-outline" size={18} color={colors.text} />
+            </TouchableOpacity>
         </TouchableOpacity>
     );
 }
@@ -136,6 +148,16 @@ function Metric({ value, label }: { value: string; label: string }) {
 }
 
 const styles = createThemedStyles((colors) => ({
+    shareButton: {
+        width: 36,
+        height: 36,
+        borderRadius: radii.pill,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
     card: {
         flexDirection: "row",
         alignItems: "center",

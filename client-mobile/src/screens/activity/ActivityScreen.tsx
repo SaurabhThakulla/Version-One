@@ -27,7 +27,6 @@ import { OPEN_ACTIVITY_START_GATE } from "../../api/activity";
 import { useRewardedAd } from "../../components/ads/useRewardedAd";
 import TopToast from "../../components/TopToast";
 import type { GeoPoint } from "../../services/activity/activityMath";
-import { getActivityRouteSegments } from "../../services/activity/activityRoute";
 import {
     getCurrentLocation,
     getDisplayLocation,
@@ -236,27 +235,13 @@ export default function ActivityScreen() {
     );
 
     /**
-     * The most recent route of the mode being viewed, drawn faintly under the
-     * live position so the map is not an empty grid before the first run.
+     * The hub map draws no route under the live position.
+     *
+     * It used to draw the most recent run or ride of whichever mode was being
+     * viewed, which meant a user's last activity sat on the map looking like
+     * where they were now. Activity history is still one tap away and is where a
+     * finished route belongs.
      */
-    const lastRouteSegments = useMemo(() => {
-        if (!gpsMode) {
-            return [];
-        }
-
-        const latest = activities
-            .filter((activity) => activity.type === mode && activity.routePolyline)
-            .sort(
-                (left, right) =>
-                    Date.parse(right.startedAt) - Date.parse(left.startedAt)
-            )[0];
-
-        if (!latest) {
-            return [];
-        }
-
-        return getActivityRouteSegments(latest);
-    }, [activities, gpsMode, mode]);
 
 
 
@@ -576,7 +561,7 @@ export default function ActivityScreen() {
                     over. */}
                 <View style={styles.mapLayer}>
                     <RouteMap
-                        segments={lastRouteSegments}
+                        segments={[]}
                         currentPoint={currentPoint}
                         interactive
                         followCurrent

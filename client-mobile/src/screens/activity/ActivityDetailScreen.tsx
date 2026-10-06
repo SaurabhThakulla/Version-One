@@ -11,8 +11,6 @@ import {
     buildPaceStops,
     buildSplitMarkers,
 } from "../../components/map/routeGeometry";
-import ShareSheet from "../../components/share/ShareSheet";
-import { buildActivitySharePayload } from "../../components/share/sharePayloads";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import TopToast from "../../components/TopToast";
@@ -55,7 +53,6 @@ export default function ActivityDetailScreen() {
     const activityQuery = useActivityQuery(activityId);
     const deleteActivity = useDeleteActivityMutation();
 
-    const [isShareOpen, setIsShareOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
 
@@ -88,14 +85,6 @@ export default function ActivityDetailScreen() {
     const splitMarkers = useMemo(
         () => buildSplitMarkers(routePoints, activity?.splits ?? []),
         [activity?.splits, routePoints]
-    );
-
-    const sharePayload = useMemo(
-        () =>
-            activity
-                ? buildActivitySharePayload({ activity, segments: routeSegments })
-                : null,
-        [activity, routeSegments]
     );
 
     const handleDelete = useCallback(async () => {
@@ -197,18 +186,8 @@ export default function ActivityDetailScreen() {
                     </Text>
                 </View>
 
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Share this activity"
-                    style={styles.headerButton}
-                    onPress={() => setIsShareOpen(true)}
-                >
-                    <Ionicons
-                        name="share-social-outline"
-                        size={20}
-                        color={colors.text}
-                    />
-                </TouchableOpacity>
+                {/* Keeps the title centred; sharing lives on the history list. */}
+                <View style={styles.headerButton} />
             </View>
 
             <SmoothScrollView contentContainerStyle={styles.content}>
@@ -353,21 +332,6 @@ export default function ActivityDetailScreen() {
                     </TouchableOpacity>
                 ) : null}
             </SmoothScrollView>
-
-            <ShareSheet
-                visible={isShareOpen}
-                onClose={() => setIsShareOpen(false)}
-                payload={sharePayload}
-                onShared={() => setToast("Shared from Aurax")}
-                onSaved={(medium) =>
-                    setToast(
-                        medium === "gif"
-                            ? "GIF saved to your photos"
-                            : "Image saved to your photos"
-                    )
-                }
-                onError={setToast}
-            />
 
             <SequencedBottomSheetModal
                 visible={confirmDelete}

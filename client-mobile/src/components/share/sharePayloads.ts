@@ -73,100 +73,184 @@ export function getNutritionGoalCompletion(
     return Math.round(total / scored.length);
 }
 
-export function buildDietSharePayload(input: {
-    summary: NutritionSummaryResponse | undefined;
-    meals: FoodDiaryMeal[];
-    dateKey: string;
+export type DietShareInput = {
+    summary?: NutritionSummaryResponse | undefined;
+    meals?: FoodDiaryMeal[];
+    dateKey?: string;
+    periodLabel?: string;
     /** The nutrition-balance web, for the graph templates. */
     radar?: ShareRadar | null;
-}): SharePayload | null {
-    const { summary, meals, dateKey, radar = null } = input;
+    defaultTemplateId?: string;
+};
 
-    if (!summary) {
+export function buildDietSharePayload(
+    input: DietShareInput
+): SharePayload | null {
+    const {
+        summary,
+        meals = [],
+        dateKey,
+        periodLabel,
+        radar = null,
+        defaultTemplateId,
+    } = input;
+
+    if (!summary && (!radar || radar.metrics.length === 0) && meals.length === 0) {
         return null;
     }
+
+    const isMultiDay = Boolean(periodLabel && periodLabel !== "Today");
+    const label = periodLabel ?? (dateKey ? formatDate(dateKey) : "Nutrition");
 
     const mealsLogged = MEAL_TYPES.filter((mealType) =>
         meals.some((meal) => meal.mealType === mealType)
     ).length;
-    const caloriesRemaining =
-        summary.calorieGoal > 0
-            ? Math.max(0, summary.calorieGoal - summary.caloriesConsumed)
-            : null;
-    const goalCompletion = getNutritionGoalCompletion(summary);
 
-    const fields: ShareField[] = [
-        {
-            id: "calories",
-            label: "Calories",
-            value: round(summary.caloriesConsumed).toLocaleString(),
-            unit: "kcal",
-            emphasis: true,
-        },
-        {
-            id: "protein",
-            label: "Protein",
-            value: String(round(summary.proteinGrams)),
-            unit: "g",
-        },
-        {
-            id: "carbs",
-            label: "Carbs",
-            value: String(round(summary.carbsGrams)),
-            unit: "g",
-        },
-        {
-            id: "fat",
-            label: "Fat",
-            value: String(round(summary.fatGrams)),
-            unit: "g",
-        },
-        {
-            id: "meals",
-            label: "Meals logged",
-            value: `${mealsLogged}/${MEAL_TYPES.length}`,
-        },
-    ];
+    const fields: ShareField[] = [];
+    const defaultFieldIds: string[] = [];
 
-    if (caloriesRemaining !== null) {
-        fields.push({
-            id: "calories_remaining",
-            label: "Calories left",
-            value: round(caloriesRemaining).toLocaleString(),
-            unit: "kcal",
-        });
-    }
+    if (summary && !isMultiDay) {
+        const caloriesRemaining =
+            summary.calorieGoal > 0
+                ? Math.max(0, summary.calorieGoal - summary.caloriesConsumed)
+                : null;
+        const goalCompletion = getNutritionGoalCompletion(summary);
 
-    if (goalCompletion !== null) {
-        fields.push({
-            id: "nutrition_score",
-            label: "Goals met",
-            value: String(goalCompletion),
-            unit: "%",
-        });
-    }
+        fields.push(
+            {
+                id: "calories",
+                label: "Calories",
+                value: round(summary.caloriesConsumed).toLocaleString(),
+                unit: "kcal",
+                emphasis: true,
+            },
+            {
+                id: "protein",
+                label: "Protein",
+                value: String(round(summary.proteinGrams)),
+                unit: "g",
+            },
+            {
+                id: "carbs",
+                label: "Carbs",
+                value: String(round(summary.carbsGrams)),
+                unit: "g",
+            },
+            {
+                id: "fat",
+                label: "Fat",
+                value: String(round(summary.fatGrams)),
+                unit: "g",
+            },
+            {
+                id: "meals",
+                label: "Meals logged",
+                value: `${mealsLogged}/${MEAL_TYPES.length}`,
+            }
+        );
+        defaultFieldIds.push("calories", "protein", "carbs", "fat");
 
-    // The calorie goal reveals the user's target intake, which people commonly
-    // treat as private. Off by default; sharing it has to be chosen.
-    if (summary.calorieGoal > 0) {
-        fields.push({
-            id: "calorie_goal",
-            label: "Daily calorie goal",
-            value: round(summary.calorieGoal).toLocaleString(),
-            unit: "kcal",
-            sensitive: true,
-        });
+        if (caloriesRemaining !== null) {
+            fields.push({
+                id: "calories_remaining",
+                label: "Calories left",
+                value: round(caloriesRemaining).toLocaleString(),
+                unit: "kcal",
+            });
+        }
+
+        if (goalCompletion !== null) {
+            fields.push({
+                id: "nutrition_score",
+                label: "Goals met",
+                value: String(goalCompletion),
+                unit: "%",
+            });
+        }
+
+        if (summary.calorieGoal > 0) {
+            fields.push({
+                id: "calorie_goal",
+                label: "Daily calorie goal",
+                value: round(summary.calorieGoal).toLocaleString(),
+                unit: "kcal",
+                sensitive: true,
+            });
+        }
+    } else if (radar && radar.metrics.length > 0) {
+        const proteinMetric = radar.metrics.find((m) => m.label === "Protein");
+        const carbsMetric = radar.metrics.find((m) => m.label === "Carbs");
+        const fatMetric = radar.metrics.find((m) => m.label === "Fats" || m.label === "Fat");
+        const fiberMetric = radar.metrics.find((m) => m.label === "Fiber");
+        const sugarMetric = radar.metrics.find((m) => m.label === "Sugar");
+        const cholesterolMetric = radar.metrics.find((m) => m.label === "Cholesterol");
+
+        if (proteinMetric) {
+            fields.push({
+                id: "protein",
+                label: "Protein",
+                value: `${proteinMetric.value}%`,
+                unit: "cals",
+                emphasis: true,
+            });
+            defaultFieldIds.push("protein");
+        }
+        if (carbsMetric) {
+            fields.push({
+                id: "carbs",
+                label: "Carbs",
+                value: `${carbsMetric.value}%`,
+                unit: "cals",
+            });
+            defaultFieldIds.push("carbs");
+        }
+        if (fatMetric) {
+            fields.push({
+                id: "fat",
+                label: "Fat",
+                value: `${fatMetric.value}%`,
+                unit: "cals",
+            });
+            defaultFieldIds.push("fat");
+        }
+        if (fiberMetric) {
+            fields.push({
+                id: "fiber",
+                label: "Fiber",
+                value: `${fiberMetric.value}%`,
+                unit: "goal",
+            });
+            defaultFieldIds.push("fiber");
+        }
+        if (sugarMetric) {
+            fields.push({
+                id: "sugar",
+                label: "Sugar",
+                value: `${sugarMetric.value}%`,
+                unit: "limit",
+            });
+        }
+        if (cholesterolMetric) {
+            fields.push({
+                id: "cholesterol",
+                label: "Cholesterol",
+                value: `${cholesterolMetric.value}%`,
+                unit: "limit",
+            });
+        }
     }
 
     return {
         kind: "diet",
-        title: "Today's nutrition",
-        subtitle: formatDate(dateKey),
+        title: isMultiDay ? "Nutrition balance" : "Today's nutrition",
+        subtitle: label,
         fields,
-        defaultFieldIds: ["calories", "protein", "carbs", "fat"],
+        defaultFieldIds:
+            defaultFieldIds.length > 0 ? defaultFieldIds : ["protein", "carbs", "fat"],
         templates: DIET_TEMPLATES,
+        defaultTemplateId,
         radar,
-        shareText: `My Aurax nutrition for ${formatDate(dateKey)}`,
+        shareText: `My Aurax nutrition ${isMultiDay ? `balance: ${label}` : `for ${label}`}`,
     };
 }
 

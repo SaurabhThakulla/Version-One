@@ -269,7 +269,7 @@ export default function ActivityStartCostSheet({
                                     />
                                 </View>
                                 <View style={styles.progressInfoRow}>
-                                    <Text style={styles.progressInfoText}>
+                                    <Text style={styles.progressAmountText}>
                                         {balance} of {coinCost} coins
                                     </Text>
                                     <View style={styles.shortfallTag}>

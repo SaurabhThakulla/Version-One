@@ -11,6 +11,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { styles } from "../styling/Page/BottomNavbarStyles";
 import { MainTabKey } from "../types/types";
 import { colors } from "../styling/theme";
+import TutorialTarget from "./tutorial/TutorialTarget";
+import type { NavTargetId } from "./tutorial/tutorials";
+
+// Tabs a tutorial sends the user to. The rest are never pointed at.
+const TAB_TUTORIAL_TARGETS: Partial<Record<MainTabKey, NavTargetId>> = {
+    Workout: "nav.workout",
+    Meal: "nav.meal",
+};
 
 type BottomNavbarProps = {
     activeTab: MainTabKey;
@@ -140,15 +148,38 @@ export default function BottomNavbar({
                                 onPress={onCenterPress}
                             >
                                 <View style={styles.centerGlow} />
-                                <View style={styles.centerButton}>
-                                    {item.renderIcon()}
-                                </View>
+                                {/* Around the raised button rather than the
+                                    slot, so the spotlight covers all of it. */}
+                                <TutorialTarget id="nav.quickActions" style={styles.centerTarget}>
+                                    <View style={styles.centerButton}>
+                                        {item.renderIcon()}
+                                    </View>
+                                </TutorialTarget>
                             </Pressable>
                         );
                     }
 
                     const isActive = activeTab === item.key;
                     const badge = badges[item.key];
+                    const tutorialTarget = TAB_TUTORIAL_TARGETS[item.key];
+                    const tabContent = (
+                        <>
+                            <View style={isActive ? styles.activeIconWrap : styles.iconWrap}>
+                                {item.renderIcon(isActive)}
+                                {badge ? <View style={styles.badgeDot} /> : null}
+                            </View>
+
+                            <Text
+                                style={isActive ? styles.activeText : styles.inactiveText}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                minimumFontScale={0.7}
+                                ellipsizeMode="tail"
+                            >
+                                {item.label}
+                            </Text>
+                        </>
+                    );
 
                     return (
                         <Pressable
@@ -166,20 +197,13 @@ export default function BottomNavbar({
                             ]}
                             onPress={() => onTabPress(item.key)}
                         >
-                            <View style={isActive ? styles.activeIconWrap : styles.iconWrap}>
-                                {item.renderIcon(isActive)}
-                                {badge ? <View style={styles.badgeDot} /> : null}
-                            </View>
-
-                            <Text
-                                style={isActive ? styles.activeText : styles.inactiveText}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.7}
-                                ellipsizeMode="tail"
-                            >
-                                {item.label}
-                            </Text>
+                            {tutorialTarget ? (
+                                <TutorialTarget id={tutorialTarget} style={styles.tabTarget}>
+                                    {tabContent}
+                                </TutorialTarget>
+                            ) : (
+                                tabContent
+                            )}
                         </Pressable>
                     );
                 })}

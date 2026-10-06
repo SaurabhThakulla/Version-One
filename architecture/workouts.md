@@ -59,6 +59,10 @@ finished with no connection reaches the server, is in
 
 - Catalog writes are admin-only.
 - User splits, exercises, sets, and sessions are user-owned.
+- A split's title and description are editable (`PUT /workouts/splits/:splitId`),
+  offline like every other plan edit: the rename is written to the device and
+  queued. Renaming a split the server has not been told about yet folds into that
+  queued create rather than queueing an update against a device id.
 - Starting a session requires an owned split.
 - Finishing a session snapshots performed work, writes session exercises/sets,
   calculates totals, writes muscle impacts, and upserts daily summaries.

@@ -63,10 +63,15 @@ import {
 } from "./src/services/analytics";
 import { StepTrackingService } from "./src/services/health/StepTrackingService";
 import "./src/config/accessibilityText";
+import * as ExpoSplashScreen from "expo-splash-screen";
 import RevenueCatBridge from './src/components/RevenueCatBridge';
 import SubscriptionAccessBridge from './src/components/SubscriptionAccessBridge';
 import { useSubscriptionAccessStore } from './src/store/subscriptionAccessStore';
 import { getLocalOnboardingPlan } from './src/store/onboardingPlanStore';
+
+// Prevent the native splash from prematurely auto-hiding before React renders.
+// This allows a seamless handoff to our animated splash component.
+void ExpoSplashScreen.preventAutoHideAsync().catch(() => {});
 
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -422,6 +427,27 @@ function AppContent() {
     startupDateKey,
     token,
     user?.id,
+  ]);
+
+  useEffect(() => {
+    const isAppFullyReady =
+      appVersionGate.status !== "checking" &&
+      isReady &&
+      isHydrated &&
+      isThemeHydrated &&
+      soraLoaded &&
+      dmSansLoaded;
+
+    if (isAppFullyReady) {
+      void ExpoSplashScreen.hideAsync().catch(() => {});
+    }
+  }, [
+    appVersionGate.status,
+    dmSansLoaded,
+    isHydrated,
+    isReady,
+    isThemeHydrated,
+    soraLoaded,
   ]);
 
   if (

@@ -58,6 +58,14 @@ const updatePrivacySchema = z.object({
     isPrivate: z.boolean(),
 });
 
+// Kept in step with client-mobile/src/components/tutorial/tutorials.ts.
+const TUTORIAL_IDS = ["create_workout", "log_meal", "quick_actions"] as const;
+
+const updateTutorialSchema = z.object({
+    tutorialId: z.enum(TUTORIAL_IDS),
+    completed: z.boolean(),
+});
+
 const uploadProfileImageSchema = z.object({
     image: z.string().trim().min(1, "Image is required"),
     mimeType: z.string().trim().max(100).optional(),
@@ -879,6 +887,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
             xp: users.xp,
             level: users.level,
             isPrivate: users.isPrivate,
+            completedTutorials: users.completedTutorials,
             createdAt: users.createdAt,
         })
         .from(users)
@@ -918,6 +927,7 @@ export const getOwnProfilePayload = async (userId: string, dateKey: string = get
         xp: user.xp,
         level: user.level,
         isPrivate: user.isPrivate,
+        completedTutorials: user.completedTutorials ?? [],
         xpForNextLevel,
         currentStreak: streakResult.currentStreak,
         longestStreak: streakResult.longestStreak,
@@ -1094,6 +1104,50 @@ ProfileRouter.patch("/me", async (req: Request, res: Response) => {
         return res.status(500).json({
             success: false,
             message: "Failed to update profile",
+        });
+    }
+});
+
+// Marks a tutorial as finished (or clears it so it shows again). Stored as a
+// set: adding an id that is already there is a no-op.
+ProfileRouter.patch("/me/tutorials", async (req: Request, res: Response) => {
+    try {
+        const userId = req.userId!.id;
+        const { tutorialId, completed } = updateTutorialSchema.parse(req.body);
+
+        const [user] = await db
+            .update(users)
+            .set({
+                completedTutorials: completed
+                    ? sql`CASE
+                        WHEN ${users.completedTutorials} @> jsonb_build_array(${tutorialId}::text) THEN ${users.completedTutorials}
+                        ELSE ${users.completedTutorials} || jsonb_build_array(${tutorialId}::text)
+                    END`
+                    : sql`${users.completedTutorials} - ${tutorialId}::text`,
+            })
+            .where(eq(users.id, userId))
+            .returning({ completedTutorials: users.completedTutorials });
+
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
+        return res.status(200).json({
+            success: true,
+            completedTutorials: user.completedTutorials,
+        });
+    } catch (error) {
+        if (error instanceof ZodError) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid tutorial update",
+            });
+        }
+
+        console.error("Failed to update tutorials:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update tutorials",
         });
     }
 });

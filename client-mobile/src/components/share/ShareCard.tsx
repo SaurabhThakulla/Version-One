@@ -214,14 +214,15 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
             return [];
         }
 
-        const projected = projectRoute(
-            routeSegments,
-            { x: 80, y: 240, width: CARD_SIZE - 160, height: 420 },
-            40
-        );
+        // Without the card there is no title block or stat row to clear, so
+        // the route takes everything below the stats.
+        const box = template.transparent
+            ? { x: 80, y: 300, width: CARD_SIZE - 160, height: 720 }
+            : { x: 80, y: 240, width: CARD_SIZE - 160, height: 420 };
+        const projected = projectRoute(routeSegments, box, 40);
 
         return trimRoute(projected, routeProgress);
-    }, [routeProgress, routeSegments, template.layout]);
+    }, [routeProgress, routeSegments, template.layout, template.transparent]);
 
     // A transparent template exports the drawing and nothing else: no card, no
     // wordmark, no footer. Painting any of that would defeat the point, since
@@ -255,13 +256,15 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                         height={CARD_SIZE}
                         fill={palette.background}
                     />
-                    <Rect
-                        x={0}
-                        y={0}
-                        width={CARD_SIZE}
-                        height={CARD_SIZE}
-                        fill="url(#cardGlow)"
-                    />
+                    {template.noGlow ? null : (
+                        <Rect
+                            x={0}
+                            y={0}
+                            width={CARD_SIZE}
+                            height={CARD_SIZE}
+                            fill="url(#cardGlow)"
+                        />
+                    )}
                 </>
             ) : null}
 
@@ -356,6 +359,7 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                     palette={palette}
                     routePoints={routePoints}
                     fields={fields}
+                    chrome={chrome}
                 />
             ) : null}
 
@@ -754,11 +758,17 @@ function RouteLayout({
     palette,
     routePoints,
     fields,
+    chrome,
 }: {
     palette: Palette;
     routePoints: string[];
     fields: ShareField[];
+    chrome: boolean;
 }) {
+    if (!chrome) {
+        return <RouteStickerLayout palette={palette} routePoints={routePoints} fields={fields} />;
+    }
+
     const visible = fields.slice(0, 4);
     const columnWidth = (CARD_SIZE - 160) / Math.max(1, visible.length);
 
@@ -825,6 +835,82 @@ function RouteLayout({
                     </SvgText>
                 </G>
             ))}
+        </G>
+    );
+}
+
+/**
+ * The route as a sticker: stats across the top, the line below, and nothing
+ * else. Exported on a transparent background so it can be laid over a photo.
+ */
+function RouteStickerLayout({
+    palette,
+    routePoints,
+    fields,
+}: {
+    palette: Palette;
+    routePoints: string[];
+    fields: ShareField[];
+}) {
+    const visible = fields.slice(0, 3);
+    const columnWidth = (CARD_SIZE - 160) / Math.max(1, visible.length);
+
+    return (
+        <G>
+            {visible.map((field, index) => {
+                const x = 80 + columnWidth * index + columnWidth / 2;
+
+                return (
+                    <G key={field.id}>
+                        <SvgText
+                            x={x}
+                            y={110}
+                            fill={palette.muted}
+                            fontSize={26}
+                            fontFamily={FONT_SEMI}
+                            letterSpacing={2}
+                            textAnchor="middle"
+                        >
+                            {field.label.toUpperCase()}
+                        </SvgText>
+                        <SvgText
+                            x={x}
+                            y={186}
+                            fill={palette.text}
+                            fontSize={64}
+                            fontFamily={FONT_BOLD}
+                            textAnchor="middle"
+                        >
+                            {field.unit ? `${field.value} ${field.unit}` : field.value}
+                        </SvgText>
+                    </G>
+                );
+            })}
+
+            {routePoints.length > 0 ? (
+                routePoints.map((segment, index) => (
+                    <Polyline
+                        key={`route-${index}`}
+                        points={segment}
+                        fill="none"
+                        stroke={palette.accent}
+                        strokeWidth={12}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    />
+                ))
+            ) : (
+                <SvgText
+                    x={CARD_SIZE / 2}
+                    y={660}
+                    fill={palette.muted}
+                    fontSize={30}
+                    fontFamily={FONT_REGULAR}
+                    textAnchor="middle"
+                >
+                    No route recorded
+                </SvgText>
+            )}
         </G>
     );
 }

@@ -67,6 +67,12 @@ export const users = pgTable("users", {
         level: integer("level").notNull().default(1),
         isPrivate: boolean("is_private").notNull().default(false),
         onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+        // Tutorial ids the user has finished or skipped (see TUTORIAL_IDS in
+        // profile.controller). Client-writable through PATCH /profile/me/tutorials.
+        completedTutorials: jsonb("completed_tutorials")
+            .$type<string[]>()
+            .notNull()
+            .default(sql`'[]'::jsonb`),
         lastTaskResetDate: date("last_task_reset_date"),
         // Last day this user was served their challenge list. Doubles as the
         // watermark for the uncollected-Aura sweep and as the only proof that

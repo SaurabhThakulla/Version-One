@@ -36,7 +36,11 @@ mealScanRouter.post("/meal-scan", async (req: Request, res: Response) => {
         }
 
         const parsed = mealScanSchema.parse(req.body);
-        const result = await scanMeal(userId, parsed);
+        const clientTimeoutMs = Number(req.headers["x-client-timeout-ms"]);
+        const result = await scanMeal(userId, {
+            ...parsed,
+            clientTimeoutMs: Number.isFinite(clientTimeoutMs) ? clientTimeoutMs : undefined,
+        });
 
         return res.status(201).json({
             success: true,

@@ -17,6 +17,7 @@ import {
     getWorkoutSplitLocal,
     getWorkoutSplitsLocal,
     saveWorkoutSplitsLocal,
+    upsertWorkoutSplitLocal,
 } from "./workoutSplitsLocal";
 
 /** Legacy AsyncStorage documents, cleared once on upgrade. */
@@ -126,6 +127,10 @@ export async function getCachedCompletedWorkouts(userId: string) {
  */
 export async function saveWorkoutSplitsCache(userId: string, splits: WorkoutSplit[]) {
     await saveWorkoutSplitsLocal(userId, splits);
+}
+
+export async function saveWorkoutSplitCache(userId: string, split: WorkoutSplit) {
+    await upsertWorkoutSplitLocal(userId, split);
 }
 
 export async function getWorkoutSplitsCache(userId: string) {

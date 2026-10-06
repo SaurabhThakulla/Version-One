@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { and, count, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -15,20 +16,41 @@ import { countUnlocks } from "./usage-credits.service.js";
 const DEFAULT_DAILY_SCAN_LIMIT = 5;
 const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 1;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-// Verified against OpenRouter's own model list: accepts image input, cheap
-// ($0.15 / $0.60 per 1M prompt/completion tokens), and backed by OpenAI's
-// uptime rather than a single smaller host - a reasonable choice for a
-// fallback that only has to run when Gemini itself is down.
-const DEFAULT_OPENROUTER_MODEL = "openai/gpt-4o-mini";
-const DEFAULT_AI_TIMEOUT_MS = 20000;
+// Ministral 14B accepts image input and returned a full nutrient breakdown in
+// ~14s on a real meal photo. mistral-small/medium are not on this account's
+// plan (their per-minute request limit is 0, so every call is a 429).
+// Overridable via MISTRAL_MODEL.
+const DEFAULT_MISTRAL_MODEL = "ministral-14b-latest";
+// Groq's text default (GROQ_TEXT_MODEL) is text-only, so the photo path needs
+// its own vision model; qwen3.8-27b is the only one on this account's
+// /openai/v1/models list and scans in ~2s. Overridable via GROQ_VISION_MODEL.
+const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
+// CodeCraft (https://codecraftapi.com) is an OpenAI-compatible gateway and the
+// primary provider. gemini-3.7-flash accepts image input on it (checked against
+// its /v1/models list) and is fast and cheap enough for a per-photo call.
+// Overridable via CODE_CRAFT_MODEL.
+export const CODE_CRAFT_BASE_URL = "https://codecraftapi.com/v1";
+// qwen3.8-max was the fastest vision model on CodeCraft for a full nutrition
+// scan in a local benchmark (16-20s over the real prompt; gemini-3.7-flash and
+// gpt-5.6-luna took 20-29s), with every result passing the schema.
+const DEFAULT_CODE_CRAFT_MODEL = "qwen3.8-max";
+// Per-provider cap. The shared scan budget below is what actually bounds a
+// request; this only stops one provider from taking all of a long budget.
+const DEFAULT_AI_TIMEOUT_MS = 45000;
+// The whole scan -- every provider, retries included -- has to answer before
+// the app gives up. Past that the app has already shown an error while the
+// scan still succeeds and still spends one of the user's daily scans.
+// App builds that send X-Client-Timeout-Ms get a budget just under what they
+// will wait; older builds (30s timeout, no header) keep the 27s default.
+// MEAL_SCAN_TOTAL_BUDGET_MS overrides both.
+const DEFAULT_TOTAL_BUDGET_MS = 27000;
+const MAX_TOTAL_BUDGET_MS = 57000;
+const CLIENT_TIMEOUT_MARGIN_MS = 3000;
+// Below this, starting another provider cannot finish in time.
+const MIN_PROVIDER_BUDGET_MS = 4000;
 const HISTORY_LIMIT = 20;
 
-// Groq is intentionally not a provider here: none of the models on this
-// account's Groq key accept image input (confirmed against Groq's /models
-// list), so it can never succeed in this photo-scanning path. It remains
-// available separately for the text-based food lookup in
-// text-food-scan.service.ts, where it works well.
-type MealScanProvider = "gemini" | "openrouter";
+type MealScanProvider = "codecraft" | "mistral" | "groq" | "gemini";
 type UserRole = typeof users.$inferSelect["role"];
 
 export class DailyScanLimitError extends Error {
@@ -56,6 +78,20 @@ export type MealScanInput = {
     userHint?: string | undefined;
     usageDate?: string | undefined;
     timezoneOffsetMinutes?: number | undefined;
+    /** How long the calling app waits for this request, if it said. */
+    clientTimeoutMs?: number | undefined;
+};
+
+export const resolveScanBudgetMs = (clientTimeoutMs?: number) => {
+    const configured = Number(process.env.MEAL_SCAN_TOTAL_BUDGET_MS);
+    if (Number.isFinite(configured) && configured > 0) return configured;
+    if (clientTimeoutMs && Number.isFinite(clientTimeoutMs) && clientTimeoutMs > 0) {
+        return Math.max(
+            DEFAULT_TOTAL_BUDGET_MS,
+            Math.min(MAX_TOTAL_BUDGET_MS, clientTimeoutMs - CLIENT_TIMEOUT_MARGIN_MS)
+        );
+    }
+    return DEFAULT_TOTAL_BUDGET_MS;
 };
 
 // Shared by the photo scan and the text scan (text-food-scan.service.ts). The
@@ -199,7 +235,8 @@ const PROCESSING_LEVELS = ["whole", "processed", "ultra_processed"];
  * every nutrient is required, and two hand-maintained copies would drift until
  * one provider quietly stopped asking for something.
  *
- * Gemini spells its types in upper case; OpenRouter takes standard JSON Schema,
+ * Gemini spells its types in upper case; the OpenAI-compatible providers take
+ * standard JSON Schema,
  * where strict mode additionally demands every property be listed in `required`
  * and additionalProperties be false.
  */
@@ -383,9 +420,19 @@ export const extractJson = (text: string): unknown => {
     }
 };
 
+// Set once per scan and read by every provider request, so the shared budget
+// needs no extra parameter threaded through each provider.
+const scanDeadline = new AsyncLocalStorage<{ deadline: number }>();
+
+const remainingBudgetMs = () => {
+    const store = scanDeadline.getStore();
+    return store ? store.deadline - Date.now() : Number.POSITIVE_INFINITY;
+};
+
 const fetchWithTimeout = async (url: string, init: RequestInit) => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), getAiTimeout());
+    const timeoutMs = Math.max(0, Math.min(getAiTimeout(), remainingBudgetMs()));
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
         return await fetch(url, { ...init, signal: controller.signal });
     } finally {
@@ -449,17 +496,28 @@ const callGemini = async (
     return { text, raw };
 };
 
-const callOpenRouter = async (
+type OpenAICompatibleProvider = {
+    name: string;
+    logKey: string;
+    url: string;
+    apiKey: string | undefined;
+    model: string;
+};
+
+// CodeCraft, Mistral and Groq all speak OpenAI's chat-completions format, so
+// they share one caller and differ only in endpoint, key and model.
+const callOpenAICompatible = async (
+    provider: OpenAICompatibleProvider,
     mimeType: string,
     base64: string,
     prompt: string
 ): Promise<ProviderResponse> => {
-    const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+    const { name, logKey, url, model } = provider;
+    const apiKey = provider.apiKey?.trim();
     if (!apiKey) {
-        throw new MealScanProviderError("OpenRouter is not configured");
+        throw new MealScanProviderError(`${name} is not configured`);
     }
 
-    const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
     const messages = [
         {
             role: "user",
@@ -473,8 +531,8 @@ const callOpenRouter = async (
         },
     ];
 
-    const request = (responseFormat: unknown) =>
-        fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+    const send = (responseFormat: unknown) =>
+        fetchWithTimeout(url, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -488,11 +546,24 @@ const callOpenRouter = async (
             }),
         });
 
+    // Gateways like CodeCraft intermittently answer with a fast 5xx page
+    // (measured: roughly half of requests in a bad minute, each back in ~1s)
+    // while the next attempt succeeds. One quick retry turns most of those into
+    // a result instead of a fallback. Timeouts are not retried -- they already
+    // spent the full budget, and the next provider is the better bet.
+    const request = async (responseFormat: unknown) => {
+        const first = await send(responseFormat);
+        if (first.status < 500 || remainingBudgetMs() < MIN_PROVIDER_BUDGET_MS) return first;
+        logWarning(`meal-scan.${logKey}.retrying_after_5xx`, { model, status: first.status });
+        await first.body?.cancel().catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return send(responseFormat);
+    };
+
     // Same enforcement as Gemini: without a schema the model is free to drop
-    // the micronutrients, and it does. Not every model reachable through
-    // OpenRouter supports json_schema though, and this provider only runs when
-    // Gemini is already down -- so a rejection falls back to plain JSON rather
-    // than failing the scan outright. Fewer nutrients beats no result.
+    // the micronutrients, and it does. Not every model behind a gateway
+    // supports json_schema though, so a rejection falls back to plain JSON
+    // rather than failing the scan outright. Fewer nutrients beats no result.
     let response = await request({
         type: "json_schema",
         json_schema: {
@@ -504,7 +575,7 @@ const callOpenRouter = async (
     let raw = await response.json().catch(() => null);
 
     if (!response.ok && response.status >= 400 && response.status < 500) {
-        logWarning("meal-scan.openrouter.schema_rejected", {
+        logWarning(`meal-scan.${logKey}.schema_rejected`, {
             model,
             status: response.status,
             detail: (raw as any)?.error?.message,
@@ -515,37 +586,83 @@ const callOpenRouter = async (
 
     if (!response.ok) {
         const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new MealScanProviderError(`OpenRouter request failed (${response.status}): ${detail}`);
+        throw new MealScanProviderError(`${name} request failed (${response.status}): ${detail}`);
     }
 
     const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
     if (!text) {
-        throw new MealScanProviderError("OpenRouter returned an empty response");
+        throw new MealScanProviderError(`${name} returned an empty response`);
     }
 
     return { text, raw };
 };
 
+const callCodeCraft = (mimeType: string, base64: string, prompt: string) =>
+    callOpenAICompatible(
+        {
+            name: "CodeCraft",
+            logKey: "codecraft",
+            url: `${CODE_CRAFT_BASE_URL}/chat/completions`,
+            apiKey: process.env.CODE_CRAFT_API_KEY,
+            model: process.env.CODE_CRAFT_MODEL?.trim() || DEFAULT_CODE_CRAFT_MODEL,
+        },
+        mimeType,
+        base64,
+        prompt
+    );
+
+const callMistral = (mimeType: string, base64: string, prompt: string) =>
+    callOpenAICompatible(
+        {
+            name: "Mistral",
+            logKey: "mistral",
+            url: "https://api.mistral.ai/v1/chat/completions",
+            apiKey: process.env.MISTRAL_API_KEY,
+            model: process.env.MISTRAL_MODEL?.trim() || DEFAULT_MISTRAL_MODEL,
+        },
+        mimeType,
+        base64,
+        prompt
+    );
+
+const callGroq = (mimeType: string, base64: string, prompt: string) =>
+    callOpenAICompatible(
+        {
+            name: "Groq",
+            logKey: "groq",
+            url: "https://api.groq.com/openai/v1/chat/completions",
+            apiKey: process.env.GROQ_API_KEY,
+            model: process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL,
+        },
+        mimeType,
+        base64,
+        prompt
+    );
+
 const PROVIDER_CALLERS: Record<
     MealScanProvider,
     (mimeType: string, base64: string, prompt: string) => Promise<ProviderResponse>
 > = {
+    codecraft: callCodeCraft,
+    mistral: callMistral,
+    groq: callGroq,
     gemini: callGemini,
-    openrouter: callOpenRouter,
 };
 
-// Providers are tried in order; the first to return a valid response wins, the
-// rest act as fallbacks. Only providers with a configured API key are attempted.
-const getProviderOrder = (): MealScanProvider[] => {
-    const order: MealScanProvider[] = [];
-    if (process.env.GEMINI_API_KEY?.trim()) {
-        order.push("gemini");
-    }
-    if (process.env.OPENROUTER_API_KEY?.trim()) {
-        order.push("openrouter");
-    }
-    return order;
-};
+// Tried in this order; the first to return a valid response wins, the rest act
+// as fallbacks.
+const PROVIDER_PRIORITY: { provider: MealScanProvider; apiKeyEnv: string }[] = [
+    { provider: "codecraft", apiKeyEnv: "CODE_CRAFT_API_KEY" },
+    { provider: "mistral", apiKeyEnv: "MISTRAL_API_KEY" },
+    { provider: "groq", apiKeyEnv: "GROQ_API_KEY" },
+    { provider: "gemini", apiKeyEnv: "GEMINI_API_KEY" },
+];
+
+// Only providers with a configured API key are attempted.
+export const getProviderOrder = (): MealScanProvider[] =>
+    PROVIDER_PRIORITY
+        .filter(({ apiKeyEnv }) => process.env[apiKeyEnv]?.trim())
+        .map(({ provider }) => provider);
 
 export const getDailyScanUsage = async (
     userId: string,
@@ -665,9 +782,17 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
     let lastRaw: unknown = null;
     let lastError: unknown = null;
 
+    const deadline = Date.now() + resolveScanBudgetMs(input.clientTimeoutMs);
+
     for (const provider of providerOrder) {
+        if (deadline - Date.now() < MIN_PROVIDER_BUDGET_MS) {
+            logWarning("meal-scan.budget_exhausted", { skipped: provider });
+            break;
+        }
         try {
-            const { text, raw } = await PROVIDER_CALLERS[provider]!(mimeType, base64, prompt);
+            const { text, raw } = await scanDeadline.run({ deadline }, () =>
+                PROVIDER_CALLERS[provider]!(mimeType, base64, prompt)
+            );
             lastRaw = raw;
             const parsed = withDerivedTotals(
                 parsedResultSchema.parse(extractJson(text))

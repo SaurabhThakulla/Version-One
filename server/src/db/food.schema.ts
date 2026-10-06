@@ -10,7 +10,7 @@ export const servingUnit = pgEnum("serving_unit", ["g", "kg", "oz", "lb", "ml", 
 export const foodCategory = pgEnum("food_category", ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"]);
 export const mealType = pgEnum("meal_type", ["breakfast","lunch","dinner","snack",]);
 export const mealScanStatus = pgEnum("meal_scan_status", ["pending", "success", "failed"]);
-export const mealScanProvider = pgEnum("meal_scan_provider", ["gemini", "groq", "openrouter"]);
+export const mealScanProvider = pgEnum("meal_scan_provider", ["gemini", "groq", "openrouter", "codecraft", "mistral"]);
 type Nutrients = {
     macro: {
         calories: number;
