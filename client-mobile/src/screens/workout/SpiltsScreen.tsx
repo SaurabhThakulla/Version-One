@@ -26,6 +26,8 @@ import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
 import {
     CompletedWorkoutSession,
+    SPLIT_TITLE_MAX_LENGTH,
+    SPLIT_TITLE_MIN_LENGTH,
     TEMPORARY_WORKOUT_DESCRIPTION,
     WorkoutSplit,
 } from "../../api/workout";
@@ -498,6 +500,11 @@ export default function WorkoutScreen() {
         // invalidate every workout query for a title that reads the same.
         if (!nextTitle || nextTitle === splitToRename.title) {
             setPendingRenameSplit(null);
+            return;
+        }
+        // Too short for the server, which would reject the rename. Save stays
+        // greyed out until the name is long enough.
+        if (nextTitle.length < SPLIT_TITLE_MIN_LENGTH) {
             return;
         }
 
@@ -1097,6 +1104,7 @@ export default function WorkoutScreen() {
                                 placeholderTextColor="#8E8E93"
                                 autoFocus
                                 selectTextOnFocus
+                                maxLength={SPLIT_TITLE_MAX_LENGTH}
                                 returnKeyType="done"
                                 onSubmitEditing={() => void handleRenameSplit()}
                                 style={{
@@ -1123,7 +1131,7 @@ export default function WorkoutScreen() {
                                         paddingHorizontal: 16,
                                         paddingVertical: 10,
                                         borderRadius: 10,
-                                        backgroundColor: renameValue.trim()
+                                        backgroundColor: renameValue.trim().length >= SPLIT_TITLE_MIN_LENGTH
                                             ? colors.accent
                                             : "#3A3A3C",
                                     }}

@@ -202,6 +202,21 @@ export async function countPendingPlanEdits(userId: string): Promise<number> {
     return row?.total ?? 0;
 }
 
+/**
+ * Whether a split made on the device is still waiting for its create to reach
+ * the server. A workout finished on it has to wait too: uploading it now would
+ * land it in a throwaway "Workout" split instead of the plan it was done on.
+ */
+export async function hasPendingSplitCreate(userId: string, splitId: string) {
+    const db = await getSQLiteDb();
+    const row = await db.getFirstAsync<{ seq: number }>(
+        `SELECT seq FROM workout_plan_edits_local
+         WHERE userId = ? AND kind = 'create_split' AND localId = ? LIMIT 1`,
+        [userId, splitId]
+    );
+    return Boolean(row);
+}
+
 export async function deletePlanEdit(seq: number) {
     const db = await getSQLiteDb();
     await db.runAsync("DELETE FROM workout_plan_edits_local WHERE seq = ?", [seq]);

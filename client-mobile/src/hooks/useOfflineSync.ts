@@ -42,6 +42,7 @@ import {
     shouldDiscardUpload,
 } from "../services/sync/uploadFailure";
 import { pushWorkoutPlanEdits } from "../services/workout/planSync";
+import { hasPendingSplitCreate, isLocalPlanId } from "../db/workoutPlanEdits";
 import {
     getUnsyncedActivityUploads,
     markActivityUploadSynced,
@@ -250,6 +251,18 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         completion.payloadJson
                     ) as OfflineWorkoutCompletionPayload;
                     let sessionId = completion.serverSessionId ?? payload.sessionId;
+
+                    // The split was made on this device and its create has not
+                    // gone through yet (the plan push above failed or is backing
+                    // off). Left queued until it does: falling through would
+                    // record the workout against a throwaway "Workout" split.
+                    if (
+                        !sessionId &&
+                        isLocalPlanId(completion.splitId) &&
+                        (await hasPendingSplitCreate(userId, completion.splitId))
+                    ) {
+                        continue;
+                    }
 
                     if (!sessionId) {
                         if (isUuid(completion.splitId)) {

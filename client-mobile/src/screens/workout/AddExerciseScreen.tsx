@@ -22,7 +22,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
-import { WorkoutCatalogExercise, WorkoutExercise, WorkoutSplit } from "../../api/workout";
+import { SPLIT_TITLE_MIN_LENGTH, WorkoutCatalogExercise, WorkoutExercise, WorkoutSplit } from "../../api/workout";
 import {
     useCreateWorkoutExerciseMutation,
     useCreateWorkoutSplitMutation,
@@ -315,6 +315,13 @@ export default function AddExerciseScreen() {
         // no reason reads as a broken button.
         if (!isNewRoutine) {
             setToastMsg("Could not load this split. Go back and open it again.");
+            return;
+        }
+
+        // The server rejects a one-letter name, and a rejected create costs the
+        // user the routine the next time the plans refresh.
+        if (routineTitle.trim().length === 1) {
+            setToastMsg(`Routine name needs at least ${SPLIT_TITLE_MIN_LENGTH} characters`);
             return;
         }
 
