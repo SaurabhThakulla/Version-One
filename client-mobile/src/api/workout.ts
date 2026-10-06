@@ -306,6 +306,26 @@ export const deleteWorkoutSet = async (
     return response.data;
 };
 
+/**
+ * Renames a split, or edits its description.
+ *
+ * Only the fields passed are sent, so a caller editing one thing cannot blank
+ * the other by accident -- the server fills anything omitted from the row it
+ * already holds rather than from this payload.
+ */
+export const updateWorkoutSplit = async (
+    token: string,
+    splitId: string,
+    payload: { title?: string; description?: string }
+): Promise<WorkoutSplitResponse> => {
+    const response = await api.put(
+        `/workouts/splits/${splitId}`,
+        payload,
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+};
+
 export const deleteWorkoutSplit = async (
     token: string,
     splitId: string

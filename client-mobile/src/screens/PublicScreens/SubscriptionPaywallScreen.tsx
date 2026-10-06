@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Image,
     Keyboard,
     KeyboardAvoidingView,
@@ -19,8 +20,14 @@ import { getUserFriendlyApiErrorMessage } from "../../api/axios";
 import { TIER_COPY, TIER_HIGHLIGHTS } from "../../config/membershipBenefits";
 import {
     buildPlanPriceDisplay,
+    minorUnitExponent,
     type PlanPriceDisplay,
 } from "../../config/membershipPromo";
+import {
+    cancelPaddleSubscription,
+    getPaddleSubscription,
+    type ActivePaddleSubscription,
+} from "../../api/shop";
 import { usePaddleMembershipCheckout } from "../../hooks/usePaddleMembershipCheckout";
 import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { queryClient } from "../../lib/queryClient";
@@ -53,17 +60,17 @@ const ANDROID_CTA_LABEL = "Continue to payment";
 
 const statusCopy: Record<string, string> = {
     billing_issue:
-        "Your store could not take the payment. Update the payment method, then retry.",
+        "Your store could not renew the subscription. Update the payment method, then retry.",
     grace_period:
         "Your payment needs attention, but access remains available through the grace period.",
     account_hold:
-        "Your pass is on hold until the store resolves the payment issue.",
+        "Your subscription is on hold until the store resolves the payment issue.",
     expired: "Your previous access has expired. Choose a plan to continue.",
     refunded: "This purchase was refunded, so access has ended.",
     revoked:
         "The store revoked this purchase. Choose a plan or contact support.",
     cancelled:
-        "Your previous pass reached its expiry date. Choose a plan to continue.",
+        "Your previous subscription reached its expiry date. Choose a plan to continue.",
 };
 
 // Starter is never purchased here -- it's the free tier every account gets
@@ -82,6 +89,7 @@ export default function SubscriptionPaywallScreen() {
     const navigation = useNavigation();
     const scrollViewRef = useRef<ScrollView>(null);
     const userId = useAuthStore((state) => state.user?.id ?? null);
+    const accessToken = useAuthStore((state) => state.accessToken);
     const clearAuth = useAuthStore((state) => state.clearAuth);
     const access = useSubscriptionAccessStore((state) => state.access);
     const accessPhase = useSubscriptionAccessStore((state) => state.phase);
@@ -114,6 +122,15 @@ export default function SubscriptionPaywallScreen() {
     const [isContinuingFree, setContinuingFree] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
+    // Someone whose access has lapsed can reach nothing but this screen -- the
+    // paywall gate is the whole navigator (see AppNavigator). Without this they
+    // would have no way to stop a Paddle subscription that keeps billing, short
+    // of signing out, so the cancel action has to exist here too rather than
+    // only in Settings.
+    const [paddleSubscription, setPaddleSubscription] =
+        useState<ActivePaddleSubscription | null>(null);
+    const [isCancellingSubscription, setCancellingSubscription] =
+        useState(false);
 
     const scrollToBottom = (delay = 100) => {
         setTimeout(() => {
@@ -149,6 +166,26 @@ export default function SubscriptionPaywallScreen() {
         }
     }, [isCodeVisible]);
 
+    useEffect(() => {
+        if (!isAndroid || !accessToken) return;
+
+        let cancelled = false;
+
+        (async () => {
+            try {
+                const result = await getPaddleSubscription(accessToken);
+                if (!cancelled) setPaddleSubscription(result.subscription);
+            } catch {
+                // The purchase options below are the point of this screen and
+                // must render regardless; a missing cancel link is recoverable
+                // from Settings once access is restored.
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accessToken]);
 
     const isInitializing = isAndroid
         ? paddle.isLoadingPlans
@@ -185,11 +222,10 @@ export default function SubscriptionPaywallScreen() {
     ): PlanPriceDisplay | null => {
         const months = forPeriod === "yearly" ? 12 : 1;
 
+        // Android pricing depends on region (India/Nepal/elsewhere) -- the
+        // hook owns that choice.
         if (isAndroid) {
-            const plan = paddle.planFor(forTier, forPeriod);
-            return plan
-                ? buildPlanPriceDisplay(plan.priceMinor, plan.currency, months)
-                : null;
+            return paddle.displayFor(forTier, forPeriod);
         }
 
         const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
@@ -199,8 +235,9 @@ export default function SubscriptionPaywallScreen() {
         if (!match) return null;
 
         // RevenueCat reports price in major units; the formatter works in minor.
+        // Not a flat x100: yen has no minor unit, so ¥500 became ¥50,000.
         return buildPlanPriceDisplay(
-            Math.round(match.product.price * 100),
+            Math.round(match.product.price * 10 ** minorUnitExponent(match.product.currencyCode)),
             match.product.currencyCode,
             months
         );
@@ -244,7 +281,11 @@ export default function SubscriptionPaywallScreen() {
         try {
             if (isAndroid) {
                 const result = await paddle.purchase(tier, period);
-                if (result.status === "pending") {
+                if (result.status === "redirected") {
+                    setMessage(
+                        "Finish your purchase on aurax.fit. Your access updates once the payment is confirmed."
+                    );
+                } else if (result.status === "pending") {
                     setMessage(
                         "Payment wasn't completed yet. If you already paid, access will update automatically in a moment."
                     );
@@ -370,7 +411,7 @@ export default function SubscriptionPaywallScreen() {
                     return;
                 }
                 setMessage(
-                    `${nextAccess.tier === "premium" ? "Gold Pass" : "Starter Pack"} access granted.`
+                    `${nextAccess.tier === "premium" ? "Premium" : "Starter Pack"} access granted.`
                 );
             } else {
                 setMessage("The code did not grant active access.");
@@ -385,6 +426,48 @@ export default function SubscriptionPaywallScreen() {
         } finally {
             setRedeeming(false);
         }
+    };
+
+    const runCancelSubscription = async () => {
+        if (!accessToken) {
+            setMessage("Sign in again to manage your subscription.");
+            return;
+        }
+
+        setCancellingSubscription(true);
+        setMessage(null);
+        try {
+            const result = await cancelPaddleSubscription(accessToken);
+            setPaddleSubscription((current) =>
+                current
+                    ? { ...current, autoRenew: false, cancellable: false }
+                    : current
+            );
+            setMessage(result.message);
+        } catch (error) {
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Your subscription could not be cancelled. Please try again."
+            );
+        } finally {
+            setCancellingSubscription(false);
+        }
+    };
+
+    const confirmCancelSubscription = () => {
+        Alert.alert(
+            "Cancel subscription?",
+            "You will not be charged again. Any time you have already paid for stays yours.",
+            [
+                { text: "Keep subscription", style: "cancel" },
+                {
+                    text: "Cancel subscription",
+                    style: "destructive",
+                    onPress: () => void runCancelSubscription(),
+                },
+            ]
+        );
     };
 
     const manage = async () => {
@@ -431,9 +514,9 @@ export default function SubscriptionPaywallScreen() {
                 {display ? (
                     <>
                         <View style={styles.planPriceRow}>
-                            {display.wasPerMonth ? (
+                            {display.wasPrice ? (
                                 <Text style={styles.planWasPrice}>
-                                    {display.wasPerMonth}
+                                    {display.wasPrice}
                                 </Text>
                             ) : null}
                             <Text
@@ -442,9 +525,9 @@ export default function SubscriptionPaywallScreen() {
                                     isSelected && styles.planPriceSelected,
                                 ]}
                             >
-                                {display.perMonth}
+                                {display.price}
                             </Text>
-                            <Text style={styles.planPriceUnit}>/ month</Text>
+                            <Text style={styles.planPriceUnit}>{display.unit}</Text>
                         </View>
                         {display.badge ? (
                             <View style={styles.promoBadge}>
@@ -500,12 +583,12 @@ export default function SubscriptionPaywallScreen() {
                 >
                 <Image source={logo} style={styles.logo} />
                 <Text style={styles.title}>
-                    {isUserPremium ? "Extend your Gold Pass" : "Train for real this time."}
+                    {isUserPremium ? "Renew or switch your Gold Pass" : "Train for real this time."}
                 </Text>
                 <Text style={styles.subtitle}>
                     {lifecycleMessage ??
                         (isUserPremium
-                            ? "Add more time to your Aurax Fit Gold Pass. Paid once -- it never renews on its own."
+                            ? "Renew your Gold Pass or switch between monthly and yearly."
                             : "Unlock the full Aurax Fit experience.")}
                 </Text>
 
@@ -519,7 +602,7 @@ export default function SubscriptionPaywallScreen() {
                 <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
                 <Text style={styles.tierTagline}>
                     {isUserPremium
-                        ? "Add more time to your Gold Pass benefits"
+                        ? "Keep your Gold Pass benefits going"
                         : TIER_COPY[tier].tagline}
                 </Text>
 
@@ -575,7 +658,7 @@ export default function SubscriptionPaywallScreen() {
                     ) : (
                         <Text style={styles.primaryText}>
                             {isUserPremium
-                                ? "Extend your Gold Pass"
+                                ? "Renew or switch your Gold Pass"
                                 : isAndroid
                                   ? ANDROID_CTA_LABEL
                                   : TRIAL_CTA_LABEL}
@@ -674,6 +757,23 @@ export default function SubscriptionPaywallScreen() {
                     <Text accessibilityRole="alert" style={styles.message}>
                         {message ?? accessError ?? revenueCatError?.message}
                     </Text>
+                ) : null}
+
+                {paddleSubscription?.cancellable ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel your Aurax Fit subscription"
+                        accessibilityState={{ disabled: isCancellingSubscription }}
+                        disabled={isCancellingSubscription}
+                        style={styles.linkButton}
+                        onPress={confirmCancelSubscription}
+                    >
+                        <Text style={styles.footerLink}>
+                            {isCancellingSubscription
+                                ? "Cancelling..."
+                                : "Cancel subscription"}
+                        </Text>
+                    </TouchableOpacity>
                 ) : null}
 
                 {isCustomerCenterSupported && hasPurchaseHistory ? (

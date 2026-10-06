@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import TutorialLayer from "../../components/tutorial/TutorialLayer";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { completeTutorialTarget } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     FlatList,
@@ -19,9 +22,10 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 
 import TopToast from "../../components/TopToast";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
-import { WorkoutCatalogExercise, WorkoutExercise } from "../../api/workout";
+import { WorkoutCatalogExercise, WorkoutExercise, WorkoutSplit } from "../../api/workout";
 import {
     useCreateWorkoutExerciseMutation,
+    useCreateWorkoutSplitMutation,
     useUpdateWorkoutExerciseMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
@@ -41,9 +45,12 @@ const PAGE_SIZE = 10;
 
 const logo = require("../../../assets/logo.png");
 
+// "New Routine" arrives with no split: the routine is named here and only
+// created once exercises are added, so backing out leaves nothing behind.
 type RouteParams = {
-    splitId: string;
-    splitTitle: string;
+    splitId?: string;
+    splitTitle?: string;
+    newRoutine?: boolean;
     replaceExerciseId?: string;
     replaceExerciseTitle?: string;
     replaceOrderIndex?: number;
@@ -150,6 +157,10 @@ export default function AddExerciseScreen() {
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const createExerciseMutation = useCreateWorkoutExerciseMutation();
     const updateExerciseMutation = useUpdateWorkoutExerciseMutation();
+    const createSplitMutation = useCreateWorkoutSplitMutation();
+    const isNewRoutine = Boolean(params.newRoutine && !params.splitId);
+    const [routineTitle, setRoutineTitle] = useState("");
+    const [createdSplit, setCreatedSplit] = useState<WorkoutSplit | null>(null);
     const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const updateWorkoutDraft = useActiveWorkoutDraftStore((state) => state.updateWorkoutDraft);
     const [search, setSearch] = useState("");
@@ -206,7 +217,7 @@ export default function AddExerciseScreen() {
     const draftSplit = activeDraft && activeDraft.userId === userId && activeDraft.splitId === params.splitId
         ? activeDraft.split
         : null;
-    const split = splitQuery.data?.split ?? draftSplit;
+    const split = splitQuery.data?.split ?? draftSplit ?? createdSplit;
     const isReplaceMode = Boolean(params.replaceExerciseId);
     const exerciseBeingReplaced = useMemo(() => {
         if (!params.replaceExerciseId) {
@@ -295,13 +306,40 @@ export default function AddExerciseScreen() {
             return;
         }
 
+        if (split) {
+            await addSelectedToSplit(split);
+            return;
+        }
+
         // Say so rather than doing nothing: a tap that produces no exercise and
         // no reason reads as a broken button.
-        if (!split) {
+        if (!isNewRoutine) {
             setToastMsg("Could not load this split. Go back and open it again.");
             return;
         }
 
+        try {
+            setIsAdding(true);
+            const response = await createSplitMutation.mutateAsync({
+                title: routineTitle.trim() || "New Routine",
+                description: "",
+            });
+            if (!response.success || !response.split) {
+                throw new Error(response.message || "Failed to create routine");
+            }
+            // Kept so a retry after a failed exercise adds to this routine
+            // instead of creating a second one.
+            setCreatedSplit(response.split);
+            await addSelectedToSplit(response.split);
+        } catch (error) {
+            console.error("Failed to create routine:", error);
+            setToastMsg(error instanceof Error ? error.message : "Failed to create routine");
+        } finally {
+            setIsAdding(false);
+        }
+    };
+
+    const addSelectedToSplit = async (split: WorkoutSplit) => {
         try {
             setIsAdding(true);
             if (isReplaceMode && params.replaceExerciseId) {
@@ -329,7 +367,7 @@ export default function AddExerciseScreen() {
                     }
 
                     const currentSplit = draft.split ?? split;
-                    const splitTitle = currentSplit.title || params.splitTitle;
+                    const splitTitle = currentSplit.title || split.title;
 
                     return {
                         splitId: currentSplit.id,
@@ -363,7 +401,7 @@ export default function AddExerciseScreen() {
                 }
 
                 const currentSplit = draft.split ?? split;
-                const splitTitle = currentSplit.title || params.splitTitle;
+                const splitTitle = currentSplit.title || split.title;
                 const optimisticIds = new Set(
                     optimisticExercises.map((item) => item.tempExercise.id)
                 );
@@ -427,7 +465,7 @@ export default function AddExerciseScreen() {
                 }
 
                 const currentSplit = draft.split ?? split;
-                const splitTitle = currentSplit.title || params.splitTitle;
+                const splitTitle = currentSplit.title || split.title;
                 const successByTempId = new Map(
                     successes.map((item) => [item.tempExercise.id, item.exercise])
                 );
@@ -493,6 +531,8 @@ export default function AddExerciseScreen() {
                 return;
             }
 
+            // Tells the Workout tab which routine to point at next.
+            completeTutorialTarget("workout.addExercises", { splitId: split.id });
             navigation.goBack();
         } catch (error) {
             console.error("Failed to add selected exercises:", error);
@@ -512,15 +552,37 @@ export default function AddExerciseScreen() {
                 </TouchableOpacity>
                 <View style={styles.headerCopy}>
                     <Text style={styles.headerTitle}>
-                        {isReplaceMode ? "Replace Exercise" : "Add Exercise"}
+                        {isReplaceMode ? "Replace Exercise" : isNewRoutine ? "New Routine" : "Add Exercise"}
                     </Text>
                     <Text style={styles.headerSubtitle}>
                         {isReplaceMode
                             ? `Swap ${params.replaceExerciseTitle ?? exerciseBeingReplaced?.title ?? "exercise"} in ${params.splitTitle}`
-                            : params.splitTitle}
+                            : isNewRoutine
+                                ? "Name it, then pick exercises"
+                                : params.splitTitle}
                     </Text>
                 </View>
             </View>
+
+            {isNewRoutine ? (
+                <TutorialTarget id="workout.routineTitle">
+                <View style={styles.titleWrap}>
+                    <Text style={styles.titleLabel}>Routine title</Text>
+                    <TextInput
+                        value={createdSplit?.title ?? routineTitle}
+                        onChangeText={setRoutineTitle}
+                        placeholder="e.g., Back and forearms, Chest Day..."
+                        placeholderTextColor={colors.textMuted}
+                        style={styles.titleInput}
+                        editable={!createdSplit && !isAdding}
+                        returnKeyType="done"
+                        maxLength={60}
+                    />
+                </View>
+                </TutorialTarget>
+            ) : null}
+
+            <TutorialTarget id="workout.exercisePicker" style={styles.tutorialPickerTarget}>
 
             <View style={styles.searchWrap}>
                 <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
@@ -589,7 +651,7 @@ export default function AddExerciseScreen() {
                                             <ExerciseDemoImage
                                                 exerciseId={item.id}
                                                 remoteUrl={item.workoutGif}
-                                                style={{ width: "100%", height: "100%", borderRadius: 10 }}
+                                                style={{ width: "100%", height: "100%", transform: [{ scale: 1.15 }] }}
                                                 contentFit="cover"
                                             />
                                         ) : (
@@ -630,7 +692,10 @@ export default function AddExerciseScreen() {
                 />
             )}
 
+            </TutorialTarget>
+
             <View style={styles.bottomBar}>
+                <TutorialTarget id="workout.addExercises">
                 <TouchableOpacity
                     activeOpacity={0.86}
                     style={[
@@ -657,6 +722,7 @@ export default function AddExerciseScreen() {
                         </>
                     )}
                 </TouchableOpacity>
+                </TutorialTarget>
             </View>
 
             <SequencedBottomSheetModal
@@ -778,11 +844,17 @@ export default function AddExerciseScreen() {
                     </>
                 )}
             </SequencedBottomSheetModal>
+            <TutorialLayer
+                targets={["workout.routineTitle", "workout.exercisePicker", "workout.addExercises"]}
+            />
         </SafeAreaView>
     );
 }
 
 const styles = createThemedStyles((colors) => ({
+    tutorialPickerTarget: {
+        flex: 1,
+    },
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -818,6 +890,30 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.body,
         fontSize: 13,
         marginTop: 2,
+    },
+    titleWrap: {
+        marginHorizontal: 16,
+        marginTop: 14,
+    },
+    titleLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.label,
+        fontSize: 12,
+        fontWeight: "600",
+        marginBottom: 8,
+        textTransform: "uppercase",
+        letterSpacing: 0.5,
+    },
+    titleInput: {
+        borderRadius: radii.input,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+        minHeight: 48,
+        paddingHorizontal: 14,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 15,
     },
     searchWrap: {
         marginHorizontal: 16,
@@ -871,12 +967,14 @@ const styles = createThemedStyles((colors) => ({
     exerciseRowDisabled: {
         opacity: 0.58,
     },
+    // Round, matching the exercise images in the split and workout views.
     exerciseIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: 10,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
         alignItems: "center",
         justifyContent: "center",
+        overflow: "hidden",
         backgroundColor: colors.elevated,
     },
     exerciseSelectArea: {
@@ -1015,7 +1113,8 @@ const styles = createThemedStyles((colors) => ({
         width: "100%",
         height: 220,
         overflow: "hidden",
-        borderRadius: radii.card,
+        // Softer than a card: the demo reads as media, not a panel.
+        borderRadius: 24,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: "#ffffff",

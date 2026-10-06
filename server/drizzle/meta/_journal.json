@@ -596,6 +596,34 @@
       "when": 1788186973305,
       "tag": "0084_exercise_catalog_updated_at_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1788187973305,
+      "tag": "0085_meal_scan_codecraft_provider",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1788188973305,
+      "tag": "0086_ensure_weekly_aura_reward_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1788189973305,
+      "tag": "0087_user_completed_tutorials",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1788190973305,
+      "tag": "0088_meal_scan_mistral_provider",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
         description: "Macros front and centre",
         layout: "grid",
         kicker: "FUEL CHECK",
+        noGlow: true,
     },
     {
         id: "daily_grind",
@@ -22,6 +23,7 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
         description: "Quiet daily summary",
         layout: "minimal",
         kicker: "TODAY",
+        noGlow: true,
     },
     {
         id: "web_graph",
@@ -40,6 +42,7 @@ export const EXERCISE_TEMPLATES: ShareTemplate[] = [
         description: "Bold and energetic",
         layout: "bold",
         kicker: "WORKOUT FLEX",
+        noGlow: true,
     },
     {
         id: "web_graph",
@@ -58,6 +61,7 @@ export const WORKOUT_TEMPLATES: ShareTemplate[] = [
         description: "Bold and energetic",
         layout: "bold",
         kicker: "WORKOUT FLEX",
+        noGlow: true,
     },
     {
         id: "todays_grind",
@@ -90,6 +94,16 @@ export const WORKOUT_TEMPLATES: ShareTemplate[] = [
     },
 ];
 
+/** Route and stats on a transparent background, Strava-sticker style. */
+export const ROUTE_STICKER_TEMPLATE: ShareTemplate = {
+    id: "route_sticker",
+    name: "Route Sticker",
+    description: "Route and stats, transparent background",
+    layout: "route",
+    kicker: "ROUTE",
+    transparent: true,
+};
+
 export const ACTIVITY_TEMPLATES: ShareTemplate[] = [
     {
         id: "route_flex",
@@ -98,6 +112,7 @@ export const ACTIVITY_TEMPLATES: ShareTemplate[] = [
         layout: "route",
         kicker: "ROUTE FLEX",
     },
+    ROUTE_STICKER_TEMPLATE,
     {
         id: "distance_done",
         name: "Distance Done",

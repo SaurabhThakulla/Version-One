@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TutorialLayer from "../../components/tutorial/TutorialLayer";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
     Keyboard,
@@ -27,8 +30,6 @@ import {
     Camera,
     CheckCircle,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
     ChevronUp,
     Cookie,
     Dumbbell,
@@ -81,6 +82,9 @@ import {
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
+import { useDiaryComposerStore } from "../../store/diaryComposerStore";
+import ScanProgress from "../../components/ui/ScanProgress";
+import AppCalendarModal from "../../components/ui/AppCalendarModal";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
 import styles from "../../styling/fooddiary/DiaryScreen.css";
@@ -111,6 +115,13 @@ const FOOD_DESCRIPTION_PLACEHOLDERS = [
     "Black coffee 1 cup",
 ];
 const FOOD_PLACEHOLDER_INTERVAL_MS = 2500;
+// Text logs usually answer in a few seconds (Groq), longer on the fallback.
+const TEXT_SCAN_EXPECTED_MS = 6000;
+const TEXT_SCAN_STEPS = [
+    "Understanding your meal",
+    "Estimating portions",
+    "Calculating nutrients",
+];
 // Breathing room left between the open composer and the top of the keyboard.
 const COMPOSER_KEYBOARD_GAP = 60;
 // Long enough for the card to finish growing around the composer before its
@@ -119,7 +130,6 @@ const COMPOSER_SCROLL_DELAY_MS = 120;
 
 const CALORIE_RING_SIZE = 86;
 const CALORIE_RING_STROKE = 8;
-const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // Everything the edit sheet can change on a logged food. `core` values live on
 // the diary row itself; the rest only exist inside its nutrient snapshot.
@@ -176,6 +186,17 @@ const MEAL_SECTIONS: MealSection[] = [
     { type: "snack", title: "Snack / other", recommendedCalories: 180, icon: Cookie },
 ];
 
+// Device-local time, so it follows the user's own timezone. Late night
+// counts as a snack rather than rolling back to breakfast.
+const getMealTypeForTime = (date = new Date()): MealType => {
+    const hour = date.getHours();
+    if (hour >= 5 && hour < 11) return "breakfast";
+    if (hour >= 11 && hour < 15) return "lunch";
+    if (hour >= 15 && hour < 18) return "snack";
+    if (hour >= 18 && hour < 22) return "dinner";
+    return "snack";
+};
+
 const padDatePart = (value: number) => String(value).padStart(2, "0");
 
 const getLocalDateKey = (date = new Date()) =>
@@ -198,11 +219,6 @@ const formatDateLabel = (dateKey: string) => {
     });
 };
 
-const formatMonthLabel = (date: Date) =>
-    date.toLocaleDateString(undefined, {
-        month: "long",
-        year: "numeric",
-    });
 
 const getCalendarMonthKey = (date: Date) =>
     `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}`;
@@ -287,26 +303,6 @@ const getMealCalories = (meals: FoodDiaryMeal[]) =>
 const shiftMonth = (date: Date, numberOfMonths: number) =>
     new Date(date.getFullYear(), date.getMonth() + numberOfMonths, 1);
 
-const getCalendarDays = (visibleMonth: Date, selectedDate: string) => {
-    const monthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
-    const gridStart = new Date(monthStart);
-    gridStart.setDate(monthStart.getDate() - monthStart.getDay());
-    const todayKey = getLocalDateKey();
-
-    return Array.from({ length: 42 }, (_item, index) => {
-        const date = new Date(gridStart);
-        date.setDate(gridStart.getDate() + index);
-        const dateKey = getLocalDateKey(date);
-
-        return {
-            dateKey,
-            dayNumber: date.getDate(),
-            isCurrentMonth: date.getMonth() === visibleMonth.getMonth(),
-            isSelected: dateKey === selectedDate,
-            isToday: dateKey === todayKey,
-        };
-    });
-};
 
 const getCalorieGoalErrorMessage = (error: unknown) => {
     if (axios.isAxiosError<{ message?: string }>(error)) {
@@ -355,7 +351,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const [isCalendarVisible, setIsCalendarVisible] = useState(false);
     // The composer collects a free-text description ("banana shake 1 glass"),
     // sends it to the AI text-scan endpoint, and logs the estimated items.
-    const [describeMealType, setDescribeMealType] = useState<MealType | null>(null);
+    const [describeMealType, setDescribeMealType] = useState<MealType | null>(() => getMealTypeForTime());
     const [foodDescription, setFoodDescription] = useState("");
     const [isSubmittingDescription, setIsSubmittingDescription] = useState(false);
     const [descriptionScanUsage, setDescriptionScanUsage] = useState<TextFoodScanUsage | null>(null);
@@ -365,10 +361,19 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     // composer's own context behind it.
     const pendingDescriptionRef = useRef<{ description: string; mealType: MealType } | null>(null);
     const [placeholderIndex, setPlaceholderIndex] = useState(0);
+    // The composer is open by default now, so "open" no longer means "in use".
+    // Focus does: it gates the placeholder rotation, which re-renders the whole
+    // screen and would otherwise tick forever on a tab nobody is looking at.
+    const [isComposerFocused, setIsComposerFocused] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
-    const [scrollViewHeight, setScrollViewHeight] = useState(0);
+    const keyboardHeightRef = useRef(0);
     const scrollViewRef = useRef<ScrollToHandle | null>(null);
     const mealsListTopRef = useRef(0);
+    // Read at scroll time rather than from state, which can still hold the
+    // pre-keyboard height on the first open. The full height is the tallest
+    // seen with no keyboard up, to tell whether the window already shrank.
+    const scrollViewHeightRef = useRef(0);
+    const fullScrollViewHeightRef = useRef(0);
     const mealCardLayoutsRef = useRef<
         Partial<Record<MealType, { y: number; height: number }>>
     >({});
@@ -475,10 +480,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const calorieProgress = Math.round(calorieProgressPercent);
     const isLoading = diaryQuery.isLoading || nutritionQuery.isLoading;
     const hasError = diaryQuery.isError || nutritionQuery.isError;
-    const calendarDays = useMemo(
-        () => getCalendarDays(visibleCalendarMonth, selectedDate),
-        [selectedDate, visibleCalendarMonth]
-    );
     const loggedDateSet = useMemo(() => {
         const dates = new Set(loggedDatesQuery.data?.dates ?? []);
 
@@ -583,7 +584,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     // Only runs while the composer is open and the field is untouched, so a
     // user mid-sentence never has the example shift under them.
     useEffect(() => {
-        if (!describeMealType || foodDescription.length > 0) return;
+        if (!describeMealType || !isComposerFocused || foodDescription.length > 0) return;
 
         const timer = setInterval(() => {
             setPlaceholderIndex((current) =>
@@ -592,7 +593,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
         }, FOOD_PLACEHOLDER_INTERVAL_MS);
 
         return () => clearInterval(timer);
-    }, [describeMealType, foodDescription.length]);
+    }, [describeMealType, isComposerFocused, foodDescription.length]);
 
     const scrollComposerIntoView = useCallback(
         (mealType: MealType, currentKeyboardHeight = keyboardHeight, delay = 60) => {
@@ -602,14 +603,21 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
             scrollTimeoutRef.current = setTimeout(() => {
                 const cardLayout = mealCardLayoutsRef.current[mealType];
-                if (!cardLayout || scrollViewHeight === 0) {
+                const currentHeight = scrollViewHeightRef.current;
+                if (!cardLayout || currentHeight === 0) {
                     return;
                 }
 
-                // On both Android and iOS, the keyboard overlays the bottom portion
-                // of the screen. We subtract the keyboard height to compute the true visible viewport.
+                // Android resizes the window for the keyboard, so the scroll
+                // view has often shrunk already -- subtracting the keyboard
+                // again scrolled far past the composer. Only subtract when the
+                // view is still at its full height (iOS, or before the resize).
+                const fullHeight = fullScrollViewHeightRef.current || currentHeight;
+                const alreadyResized = currentHeight < fullHeight - 80;
                 const effectiveKeyboardHeight = currentKeyboardHeight > 0 ? currentKeyboardHeight : 320;
-                const visibleHeight = Math.max(120, scrollViewHeight - effectiveKeyboardHeight);
+                const visibleHeight = alreadyResized
+                    ? currentHeight
+                    : Math.max(120, currentHeight - effectiveKeyboardHeight);
                 const cardBottom = mealsListTopRef.current + cardLayout.y + cardLayout.height;
                 const targetY = cardBottom + COMPOSER_KEYBOARD_GAP - visibleHeight;
 
@@ -619,7 +627,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 });
             }, delay);
         },
-        [keyboardHeight, scrollViewHeight]
+        [keyboardHeight]
     );
 
     useEffect(() => {
@@ -628,12 +636,16 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
         const showSubscription = Keyboard.addListener(showEvent, (event) => {
             const height = event.endCoordinates?.height ?? 0;
+            keyboardHeightRef.current = height;
             setKeyboardHeight(height);
-            if (describeMealType) {
+            // Only for this screen's own input: the diary stays mounted as a
+            // tab, and a keyboard opened anywhere else must not scroll it.
+            if (describeMealType && composerInputRefs.current[describeMealType]?.isFocused()) {
                 scrollComposerIntoView(describeMealType, height, 40);
             }
         });
         const hideSubscription = Keyboard.addListener(hideEvent, () => {
+            keyboardHeightRef.current = 0;
             setKeyboardHeight(0);
         });
 
@@ -723,6 +735,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
             }
 
             setToastMsg(items.length === 1 ? "Added 1 item." : `Added ${items.length} items.`);
+            // Logged a meal while the tutorial was on this step: that was the point.
+            useTutorialStore.getState().finishFrom("meal.describe");
             closeDescribeFood();
         } catch (error) {
             // The daily cap opens the coin sheet; anything else is a real error.
@@ -760,12 +774,40 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
 
     // The composer lives inside the meal card, so the same control that opens
     // it also closes it. Only one meal composes at a time.
+    // The log-a-meal tutorial always works on Breakfast: the first card, so it
+    // is on screen without scrolling. While it runs, the time-of-day opening
+    // (initial state above, "Text to Log" below) is switched off so the two
+    // never open different meals; when it ends, the current meal opens again.
+    const tutorialMealType: MealType = "breakfast";
+    const isMealTutorialRunning = useTutorialStore((state) => state.activeId === "log_meal");
+    const wasMealTutorialRunning = useRef(false);
+    useEffect(() => {
+        if (isMealTutorialRunning) {
+            wasMealTutorialRunning.current = true;
+            setSelectedDate(getLocalDateKey());
+            setFoodDescription("");
+            setPlaceholderIndex(0);
+            // Opened without focusing: the keyboard would cover the tutorial.
+            setDescribeMealType(tutorialMealType);
+            return;
+        }
+        if (wasMealTutorialRunning.current) {
+            wasMealTutorialRunning.current = false;
+            setFoodDescription("");
+            setDescribeMealType(getMealTypeForTime());
+        }
+    }, [isMealTutorialRunning]);
+
     const handleToggleAddFood = (mealType: MealType) => {
         if (describeMealType === mealType) {
             closeDescribeFood();
             return;
         }
 
+        openComposer(mealType);
+    };
+
+    const openComposer = (mealType: MealType) => {
         setFoodDescription("");
         setPlaceholderIndex(0);
         setDescribeMealType(mealType);
@@ -791,6 +833,51 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 .catch(() => undefined);
         }
     };
+
+    // The composer starts open on the meal for the current time of day, so
+    // load the scan usage it shows without waiting for a tap.
+    useEffect(() => {
+        if (!token) return;
+        void getTextFoodScanUsage(token)
+            .then((response) => setDescriptionScanUsage(response.data))
+            .catch(() => undefined);
+    }, [token]);
+
+    // Set by the "Text to Log" quick action. A single timed focus() was lost:
+    // the quick-action modal is still dismissing, and on a fresh mount the
+    // diary is behind a loader, so the input may not exist yet. Keep trying
+    // until the input actually holds focus (or give up after ~3s).
+    const isComposerFocusRequested = useDiaryComposerStore((state) => state.isFocusRequested);
+    const focusRetryRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    useEffect(() => {
+        if (!isComposerFocusRequested) return;
+        useDiaryComposerStore.getState().consumeComposerFocus();
+        // Breakfast stays open for the tutorial; the time of day waits.
+        if (useTutorialStore.getState().activeId === "log_meal") return;
+
+        const mealType = getMealTypeForTime();
+        setSelectedDate(getLocalDateKey());
+        setFoodDescription("");
+        setPlaceholderIndex(0);
+        setDescribeMealType(mealType);
+
+        if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+        let attempts = 0;
+        focusRetryRef.current = setInterval(() => {
+            attempts += 1;
+            const input = composerInputRefs.current[mealType];
+            if (input?.isFocused() || attempts > 20) {
+                if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+                focusRetryRef.current = null;
+                return;
+            }
+            input?.focus();
+        }, 150);
+    }, [isComposerFocusRequested]);
+
+    useEffect(() => () => {
+        if (focusRetryRef.current) clearInterval(focusRetryRef.current);
+    }, []);
 
     const handleOpenCalendar = () => {
         setVisibleCalendarMonth(parseDateKey(selectedDate));
@@ -1149,7 +1236,13 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 scrollRef={(node: ScrollToHandle | null) => {
                     scrollViewRef.current = node;
                 }}
-                onLayout={(event) => setScrollViewHeight(event.nativeEvent.layout.height)}
+                onLayout={(event) => {
+                    const { height } = event.nativeEvent.layout;
+                    scrollViewHeightRef.current = height;
+                    if (keyboardHeightRef.current === 0) {
+                        fullScrollViewHeightRef.current = Math.max(fullScrollViewHeightRef.current, height);
+                    }
+                }}
                 // The composer is part of the list, so a tap on its send button
                 // has to land instead of only dismissing the keyboard.
                 keyboardShouldPersistTaps="handled"
@@ -1366,16 +1459,22 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         </Text>
                                     </View>
 
+                                    <TutorialTarget id="meal.describe" disabled={section.type !== tutorialMealType}>
                                     <View style={styles.foodComposer}>
                                         <TextInput
                                             ref={(node) => {
                                                 composerInputRefs.current[section.type] = node;
                                             }}
-                                            autoFocus
                                             value={foodDescription}
                                             onChangeText={setFoodDescription}
+                                            onBlur={() => setIsComposerFocused(false)}
                                             onFocus={() => {
-                                                scrollComposerIntoView(section.type, keyboardHeight, 40);
+                                                setIsComposerFocused(true);
+                                                // Keyboard not up yet: its show event scrolls with the
+                                                // real height instead of a guessed one.
+                                                if (keyboardHeightRef.current > 0) {
+                                                    scrollComposerIntoView(section.type, keyboardHeightRef.current, 40);
+                                                }
                                             }}
                                             placeholder={FOOD_DESCRIPTION_PLACEHOLDERS[placeholderIndex]}
                                             placeholderTextColor={colors.textMuted}
@@ -1416,12 +1515,22 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             )}
                                         </TouchableOpacity>
                                     </View>
+                                    </TutorialTarget>
+
+                                    {isSubmittingDescription ? (
+                                        <ScanProgress
+                                            compact
+                                            expectedMs={TEXT_SCAN_EXPECTED_MS}
+                                            steps={TEXT_SCAN_STEPS}
+                                        />
+                                    ) : null}
 
                                     {/* The other ways into this meal, sitting under
                                         the box rather than beside the hint: typing
                                         a description is one option of three, and
                                         the scanners were previously reachable only
                                         from elsewhere in the app. */}
+                                    <TutorialTarget id="meal.scanOptions" disabled={section.type !== tutorialMealType}>
                                     <View style={styles.composerActions}>
                                         {[
                                             {
@@ -1480,6 +1589,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             </TouchableOpacity>
                                         ))}
                                     </View>
+                                    </TutorialTarget>
 
                                     {descriptionScanUsage ? (
                                         <Text style={styles.composerUsageHint}>
@@ -1672,110 +1782,20 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 )}
             </SmoothScrollView>
 
-            <Modal
+            <AppCalendarModal
                 visible={isCalendarVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setIsCalendarVisible(false)}
-            >
-                <View style={styles.calendarBackdrop}>
-                    <View style={styles.calendarCard}>
-                        <View style={styles.calendarHeader}>
-                            <View>
-                                <Text style={styles.calendarEyebrow}>Diary history</Text>
-                                <Text style={styles.calendarTitle}>
-                                    {formatMonthLabel(visibleCalendarMonth)}
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Close calendar"
-                                style={styles.calendarCloseBtn}
-                                onPress={() => setIsCalendarVisible(false)}
-                                activeOpacity={0.78}
-                                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                            >
-                                <X color={colors.textSecondary} size={18} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.calendarControls}>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Previous month"
-                                style={styles.calendarNavBtn}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
-                            >
-                                <ChevronLeft color={colors.text} size={18} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Go to today"
-                                style={styles.calendarTodayBtn}
-                                onPress={handleJumpToToday}
-                            >
-                                <Text style={styles.calendarTodayText}>Today</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Next month"
-                                style={styles.calendarNavBtn}
-                                onPress={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
-                            >
-                                <ChevronRight color={colors.text} size={18} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.weekdayRow}>
-                            {WEEKDAY_LABELS.map((weekday) => (
-                                <Text key={weekday} style={styles.weekdayText}>
-                                    {weekday}
-                                </Text>
-                            ))}
-                        </View>
-
-                        <View style={styles.calendarGrid}>
-                            {calendarDays.map((day) => {
-                                const isLoggedDate = day.isCurrentMonth
-                                    && loggedDateSet.has(day.dateKey);
-
-                                return (
-                                    <TouchableOpacity
-                                        key={day.dateKey}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Open diary for ${day.dateKey}${isLoggedDate ? ", logged" : ""}`}
-                                        activeOpacity={0.82}
-                                        style={[
-                                            styles.calendarDay,
-                                            !day.isCurrentMonth && styles.calendarDayMuted,
-                                            day.isToday && styles.calendarDayToday,
-                                            isLoggedDate && styles.calendarDayLogged,
-                                            day.isSelected && styles.calendarDaySelected,
-                                        ]}
-                                        onPress={() => handleSelectCalendarDate(day.dateKey)}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.calendarDayText,
-                                                !day.isCurrentMonth && styles.calendarDayMutedText,
-                                                isLoggedDate && styles.calendarDayLoggedText,
-                                                day.isSelected && styles.calendarDaySelectedText,
-                                            ]}
-                                            numberOfLines={1}
-                                            ellipsizeMode="tail"
-                                        >
-                                            {day.dayNumber}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+                eyebrow="Diary history"
+                visibleMonth={visibleCalendarMonth}
+                selectedDateKey={selectedDate}
+                highlightedDateKeys={loggedDateSet}
+                selectLabel="Open diary for"
+                summaryLabel="days logged"
+                onClose={() => setIsCalendarVisible(false)}
+                onPreviousMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, -1))}
+                onNextMonth={() => setVisibleCalendarMonth((month) => shiftMonth(month, 1))}
+                onToday={handleJumpToToday}
+                onSelectDate={handleSelectCalendarDate}
+            />
 
 
             <SequencedBottomSheetModal
@@ -2179,6 +2199,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 onClose={textScanUnlock.closeSheet}
                 onUnlock={() => void handleUnlockDescriptionScan()}
             />
+            <TutorialLayer targets={["meal.describe", "meal.scanOptions"]} />
         </SafeAreaView>
     );
 };

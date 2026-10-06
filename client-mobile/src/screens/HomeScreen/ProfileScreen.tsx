@@ -122,11 +122,9 @@ type DetailChartCardProps = {
     showOnlyExpandedMetricsWhenExpanded?: boolean;
     hideDetailsButton?: boolean;
     /**
-     * Opens the share sheet for this card. Omitted when there is nothing to
-     * share yet, which is why the button is conditional rather than disabled --
-     * a share button that does nothing is worse than no share button.
+     * Opens the share sheet for this card with the selected timeframe and metrics.
      */
-    onSharePress?: () => void;
+    onSharePress?: (timeframe: DetailTimeframe, metrics: ProfileMetric[]) => void;
 };
 
 type ProfileScreenProps = {
@@ -1060,10 +1058,10 @@ export function DetailChartCard({
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityLabel={`Share ${title}`}
-                            accessibilityHint="Opens share options so you can choose what to include."
+                            accessibilityHint="Opens a preview of the card so you can download it."
                             activeOpacity={0.82}
                             style={styles.collapseCardButton}
-                            onPress={onSharePress}
+                            onPress={() => onSharePress(selectedTimeframe, graphMetrics)}
                         >
                             <Ionicons
                                 name="share-social-outline"
@@ -1730,7 +1728,7 @@ export function DetailChartCard({
                                                 <Text style={styles.premiumTimeframePillText}>
                                                     {requiredTier === "starter"
                                                         ? "Starter"
-                                                        : "Premium"}
+                                                        : "Gold Pass"}
                                                 </Text>
                                             </View>
                                         ) : null}
@@ -1793,6 +1791,13 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const [isAuraTimeframePickerOpen, setIsAuraTimeframePickerOpen] = useState(false);
     const [followListKind, setFollowListKind] = useState<FollowKind | null>(null);
     const [activeSharePayload, setActiveSharePayload] = useState<SharePayload | null>(null);
+    const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false);
+    // Kept after closing so the sheet does not swap content while it slides out.
+    const [infoSheetKind, setInfoSheetKind] = useState<"streak" | "recovery">("streak");
+    const openInfoSheet = (kind: "streak" | "recovery") => {
+        setInfoSheetKind(kind);
+        setIsInfoSheetOpen(true);
+    };
     const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
     const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
@@ -2055,44 +2060,66 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const dietDetail = profile?.dietDetail ?? fallbackDietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile?.dietDetailsByTimeframe);
 
-    // Sharing is opt-in twice over: the card's share button opens the sheet, and
-    // the sheet only puts on the card what the user ticks. Nothing here is sent
-    // anywhere until they choose a target in the OS share sheet.
-    const dietSharePayload = buildDietSharePayload({
-        summary: nutritionSummaryQuery.data,
-        meals: foodDiaryQuery.data?.meals ?? [],
-        dateKey: todayDate,
-        radar: {
-            visualization: "nutrition-radar",
-            metrics: dietDetail.metrics,
-        },
-    });
+    // Plain functions, not useCallback: this runs after the loading/error early
+    // returns, and a hook here changes the hook count once the profile loads,
+    // which crashes the screen ("Rendered more hooks than during the previous
+    // render").
+    const handleShareExerciseDetail = (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+        const todayKey = getLocalDateKey();
+        const days =
+            timeframe === "Lifetime"
+                ? null
+                : RANGED_DETAIL_TIMEFRAME_DAYS[timeframe];
+        const startKey = days
+            ? (() => {
+                  const d = new Date();
+                  d.setDate(d.getDate() - (days - 1));
+                  return getLocalDateKey(d);
+              })()
+            : null;
 
-    const exerciseSharePayload = (() => {
-        // Last seven days, matching the free timeframe the card opens on, so the
-        // shared numbers are the ones the user was just looking at.
-        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-        const recentSessions = workoutSessions.filter((session) => {
-            // A session with an unparseable date cannot be placed in the window,
-            // so it is left out rather than counted at the epoch.
-            const completedAt = getWorkoutCompletedAt(session);
-            return completedAt !== null && completedAt.getTime() >= cutoff;
+        const filteredSessions = workoutSessions.filter((session) => {
+            if (!startKey) return true;
+            const dateKey = getSessionDateKey(session);
+            return dateKey !== null && dateKey >= startKey && dateKey <= todayKey;
         });
-        const topMuscle = (exerciseDetail?.metrics ?? [])
+
+        const topMuscle = (graphMetrics ?? [])
             .slice()
             .sort((left, right) => right.value - left.value)[0]?.label ?? null;
 
-        return buildExerciseSharePayload({
-            sessions: recentSessions,
-            periodLabel: "Last 7 days",
+        const payload = buildExerciseSharePayload({
+            sessions: filteredSessions,
+            periodLabel: timeframe,
             streakDays: calculateStreakStatus(workoutSessions).streak || null,
             topMuscle,
+            defaultTemplateId: "web_graph",
             radar: {
                 visualization: "workout-radar",
-                metrics: exerciseDetail?.metrics ?? [],
+                metrics: graphMetrics,
             },
         });
-    })();
+
+        setActiveSharePayload(payload);
+    };
+
+    const handleShareDietDetail = (timeframe: DetailTimeframe, graphMetrics: ProfileMetric[]) => {
+        const payload = buildDietSharePayload({
+            summary: nutritionSummaryQuery.data,
+            meals: foodDiaryQuery.data?.meals ?? [],
+            dateKey: todayDate,
+            periodLabel: timeframe,
+            defaultTemplateId: "web_graph",
+            radar: {
+                visualization: "nutrition-radar",
+                metrics: graphMetrics,
+            },
+        });
+
+        if (payload) {
+            setActiveSharePayload(payload);
+        }
+    };
 
     const handleUpgradePress = () => {
         if (onTabPress) {
@@ -2262,7 +2289,21 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <View style={styles.miniGrid}>
                     <View style={styles.miniCard}>
-                        <Text style={styles.cardLabel}>Recovery Score</Text>
+                        <View style={styles.streakLabelRow}>
+                            <Text style={[styles.cardLabel, styles.streakLabelText]}>Recovery Score</Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="How the recovery score works"
+                                hitSlop={10}
+                                onPress={() => openInfoSheet("recovery")}
+                            >
+                                <Ionicons
+                                    name="information-circle-outline"
+                                    size={16}
+                                    color={colors.textMuted}
+                                />
+                            </TouchableOpacity>
+                        </View>
                         <Text style={styles.cardValue}>{recoveryScore}</Text>
                         <View style={styles.miniTrack}>
                             <View style={[styles.miniFill, { width: `${recoveryScore}%` as any }]} />
@@ -2270,7 +2311,21 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                         <Text style={styles.subText}>workout + food recovery</Text>
                     </View>
                     <View style={styles.miniCard}>
-                        <Text style={styles.cardLabel}>Daily Streak</Text>
+                        <View style={styles.streakLabelRow}>
+                            <Text style={[styles.cardLabel, styles.streakLabelText]}>Daily Streak</Text>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="How streaks work"
+                                hitSlop={10}
+                                onPress={() => openInfoSheet("streak")}
+                            >
+                                <Ionicons
+                                    name="information-circle-outline"
+                                    size={16}
+                                    color={colors.textMuted}
+                                />
+                            </TouchableOpacity>
+                        </View>
                         <Text style={styles.cardValue}>{currentStreakDays}</Text>
                         <Text style={styles.subText}>days in a row</Text>
                         <Text style={styles.subText}>
@@ -2293,7 +2348,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
                     showOnlyExpandedMetricsWhenExpanded
-                    onSharePress={() => setActiveSharePayload(exerciseSharePayload)}
+                    onSharePress={handleShareExerciseDetail}
                 />
 
                 <DetailChartCard
@@ -2309,12 +2364,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     onToggleExpanded={() => setIsDietDetailsExpanded((current) => !current)}
                     accessTier={detailAccessTier}
                     onUpgradePress={handleUpgradePress}
-                    {...(dietSharePayload
-                        ? {
-                            onSharePress: () =>
-                                setActiveSharePayload(dietSharePayload),
-                        }
-                        : {})}
+                    onSharePress={handleShareDietDetail}
                 />
 
                 <View style={styles.chartCard}>
@@ -2371,7 +2421,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 visible={activeSharePayload !== null}
                 onClose={() => setActiveSharePayload(null)}
                 payload={activeSharePayload}
-                onShared={() => setToastMsg("Shared from Aurax")}
+                downloadOnly
                 onSaved={(medium) =>
                     setToastMsg(
                         medium === "gif"
@@ -2400,6 +2450,92 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     }}
                 />
             ) : null}
+
+            <SequencedBottomSheetModal
+                visible={isInfoSheetOpen}
+                onClose={() => setIsInfoSheetOpen(false)}
+                sheetStyle={[styles.timeframeSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
+            >
+                {(close) => (
+                    <>
+                        <View style={styles.timeframeHandle} />
+                        <Text style={styles.timeframeSheetTitle}>
+                            {infoSheetKind === "recovery" ? "How recovery score works" : "How streaks work"}
+                        </Text>
+                        {(infoSheetKind === "recovery"
+                            // Mirrors calculateProfileRecoveryScore above.
+                            ? [
+                                {
+                                    icon: "speedometer-outline" as const,
+                                    title: "A score from 30 to 100",
+                                    body: "Higher means your body is more ready to train hard again. It mixes how rested you are with how well you ate today.",
+                                },
+                                {
+                                    icon: "barbell-outline" as const,
+                                    title: "Rest counts most (65%)",
+                                    body: "The longer since your last workout, the higher it climbs, up to 3 days. Lots of heavy volume in the last 7 days pulls it down.",
+                                },
+                                {
+                                    icon: "restaurant-outline" as const,
+                                    title: "Today's food (35%)",
+                                    body: "Eating close to your calorie goal, hitting your protein goal and getting enough fiber all raise it. Protein matters most.",
+                                },
+                                {
+                                    icon: "trending-up-outline" as const,
+                                    title: "How to raise it",
+                                    body: "Take a rest day after hard sessions, and log your meals so protein and calories are counted.",
+                                },
+                            ]
+                            // Mirrors the server rules in user-streak.service.ts.
+                            : [
+                            {
+                                icon: "checkmark-circle-outline" as const,
+                                title: "Complete the day",
+                                body: "A day counts when you log at least one workout and at least one meal on the same day.",
+                            },
+                            {
+                                icon: "shield-checkmark-outline" as const,
+                                title: "2 resets every week",
+                                body: "Miss a day and a reset covers it automatically, so your streak keeps going. Covered days still count toward it.",
+                            },
+                            {
+                                icon: "close-circle-outline" as const,
+                                title: "A third miss ends it",
+                                body: "If you miss a third day in the same week, your streak goes back to 0.",
+                            },
+                            {
+                                icon: "refresh-outline" as const,
+                                title: "Refills on Sunday",
+                                body: `Your resets go back to 2 every Sunday. You have ${streakResetsRemaining} left this week.`,
+                            },
+                            {
+                                icon: "time-outline" as const,
+                                title: "Today is still open",
+                                body: "Until you log both today, today is held by a reset. Finish it and the reset comes back.",
+                            },
+                            ]
+                        ).map((rule) => (
+                            <View key={rule.title} style={styles.streakInfoRow}>
+                                <View style={styles.streakInfoIcon}>
+                                    <Ionicons name={rule.icon} size={18} color={colors.accent} />
+                                </View>
+                                <View style={styles.streakInfoCopy}>
+                                    <Text style={styles.streakInfoTitle}>{rule.title}</Text>
+                                    <Text style={styles.streakInfoBody}>{rule.body}</Text>
+                                </View>
+                            </View>
+                        ))}
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.86}
+                            style={styles.streakInfoButton}
+                            onPress={close}
+                        >
+                            <Text style={styles.streakInfoButtonText}>Got it</Text>
+                        </TouchableOpacity>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
 
             <SequencedBottomSheetModal
                 visible={isAuraTimeframePickerOpen}

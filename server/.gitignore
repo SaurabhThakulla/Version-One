@@ -46,3 +46,8 @@ coverage/
 /fix_*.cjs
 /test_*.cjs
 /*.local.cjs
+
+# scripts
+scripts/
+
+

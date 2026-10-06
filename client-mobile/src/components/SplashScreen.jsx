@@ -1,14 +1,19 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
+import * as ExpoSplashScreen from "expo-splash-screen";
 
 export default function SplashScreen() {
     const logo = require("../../assets/splash-icon.png");
 
-    // Single, slow zoom that gently breathes in and out — nothing else.
+    // Single, slow zoom that gently breathes in and out — seamless takeover from native splash
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     useEffect(function () {
-        Animated.loop(
+        // Native splash is held until this React view mounts. Dismiss it now
+        // so the transition to the animated logo is instantaneous with zero flicker.
+        ExpoSplashScreen.hideAsync().catch(() => {});
+
+        const animation = Animated.loop(
             Animated.sequence([
                 Animated.timing(scaleAnim, {
                     toValue: 1.14,
@@ -23,7 +28,13 @@ export default function SplashScreen() {
                     useNativeDriver: true,
                 }),
             ])
-        ).start();
+        );
+
+        animation.start();
+
+        return () => {
+            animation.stop();
+        };
     }, [scaleAnim]);
 
     return (
@@ -44,8 +55,13 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         backgroundColor: "#050B17",
     },
+    // Matches the Android 12+ / iOS native splash icon dimensions (~160-180dp)
+    // so there is no jarring jump between the OS splash and the React animated splash.
     logo: {
-        width: "62%",
-        height: "62%",
+        width: 175,
+        height: 175,
+        maxWidth: "46%",
+        maxHeight: "46%",
     },
 });
+

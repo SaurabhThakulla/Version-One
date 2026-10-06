@@ -87,6 +87,8 @@ export type MealScanPayload = {
     timezoneOffsetMinutes?: number;
 };
 
+const MEAL_SCAN_TIMEOUT_MS = 60000;
+
 export async function scanMeal(
     token: string,
     payload: MealScanPayload
@@ -96,9 +98,13 @@ export async function scanMeal(
         usageDate: payload.usageDate ?? getLocalDateKey(),
         timezoneOffsetMinutes: payload.timezoneOffsetMinutes ?? new Date().getTimezoneOffset(),
     }, {
-        headers: { Authorization: `Bearer ${token}` },
-        // AI analysis can take longer than the client's default 10s timeout.
-        timeout: 30000,
+        // The server sizes its AI budget to finish just inside this wait, so the
+        // two stay in step; a full nutrition scan commonly takes 15-25s.
+        headers: {
+            Authorization: `Bearer ${token}`,
+            "X-Client-Timeout-Ms": String(MEAL_SCAN_TIMEOUT_MS),
+        },
+        timeout: MEAL_SCAN_TIMEOUT_MS,
     });
 
     return response.data;

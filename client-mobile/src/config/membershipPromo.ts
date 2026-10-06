@@ -18,18 +18,23 @@ export const MEMBERSHIP_PROMO = {
 } as const;
 
 export type PlanPriceDisplay = {
-    /** Discounted price, expressed per month for both billing periods. */
-    perMonth: string;
-    /** Struck-through per-month price; null when the promo is off. */
-    wasPerMonth: string | null;
+    /** The headline price, per `unit`. */
+    price: string;
+    /** "/ month" or "/ year". */
+    unit: string;
+    /** Struck-through price; null when the promo is off. */
+    wasPrice: string | null;
     /** "Billed monthly" / "Billed ₹799 yearly (was ₹1,598)". */
     billingNote: string;
     badge: string | null;
 };
 
-// Most currencies split into 100; a few have no minor unit at all.
-const minorUnitExponent = (currency: string) =>
-    currency === "JPY" || currency === "KRW" ? 0 : 2;
+// Most currencies split into 100; a few have no minor unit at all. These are
+// the zero-decimal currencies Paddle charges in -- missing VND showed Vietnam's
+// ₫25,000 as ₫250.
+const ZERO_DECIMAL_CURRENCIES = new Set(["CLP", "JPY", "KRW", "VND"]);
+export const minorUnitExponent = (currency: string) =>
+    ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
 
 const formatMajor = (amountMajor: number, currency: string) => {
     try {
@@ -52,7 +57,9 @@ const formatMajor = (amountMajor: number, currency: string) => {
 export const buildPlanPriceDisplay = (
     amountMinor: number,
     currency: string,
-    months: number
+    months: number,
+    // Paddle prices auto-renew; the note has to say so at the point of sale.
+    renews = false
 ): PlanPriceDisplay => {
     const unit = 10 ** minorUnitExponent(currency);
     const totalMajor = Math.round(amountMinor / unit);
@@ -68,17 +75,60 @@ export const buildPlanPriceDisplay = (
     const listPerMonthMajor = perMonthMajor * listPriceMultiplier;
     const listTotalMajor = totalMajor * listPriceMultiplier;
 
+    const billed = renews ? "Renews" : "Billed";
     const billingNote =
-        months === 1
-            ? "Billed monthly"
+        (months === 1
+            ? `${billed} monthly`
             : enabled
-              ? `Billed ${formatMajor(totalMajor, currency)} yearly (was ${formatMajor(listTotalMajor, currency)})`
-              : `Billed ${formatMajor(totalMajor, currency)} yearly`;
+              ? `${billed} ${formatMajor(totalMajor, currency)} yearly (was ${formatMajor(listTotalMajor, currency)})`
+              : `${billed} ${formatMajor(totalMajor, currency)} yearly`) +
+        (renews ? ", cancel anytime" : "");
 
     return {
-        perMonth: formatMajor(perMonthMajor, currency),
-        wasPerMonth: enabled ? formatMajor(listPerMonthMajor, currency) : null,
+        price: formatMajor(perMonthMajor, currency),
+        unit: "/ month",
+        wasPrice: enabled ? formatMajor(listPerMonthMajor, currency) : null,
         billingNote,
         badge: enabled ? badge : null,
+    };
+};
+
+// Fixed regional prices have cents (4.99), so they cannot use formatMajor's
+// whole-unit rounding -- that would advertise $5 and charge $4.99.
+const formatExact = (amountMajor: number, currency: string) => {
+    const fractionDigits = Number.isInteger(amountMajor) ? 0 : 2;
+    try {
+        return new Intl.NumberFormat(undefined, {
+            style: "currency",
+            currency,
+            minimumFractionDigits: fractionDigits,
+            maximumFractionDigits: fractionDigits,
+        }).format(amountMajor);
+    } catch {
+        return `${currency} ${amountMajor.toFixed(fractionDigits)}`;
+    }
+};
+
+/**
+ * Plain price for the fixed-price regions (see pricingRegion.ts): the amount
+ * charged for the period, shown as-is -- yearly reads "per year" rather than
+ * a derived monthly figure -- and no promotional framing.
+ */
+export const buildFixedPlanPriceDisplay = (
+    amountMinor: number,
+    currency: string,
+    months: number,
+    renews = false
+): PlanPriceDisplay => {
+    const amountMajor = amountMinor / 10 ** minorUnitExponent(currency);
+    const period = months === 1 ? "monthly" : "yearly";
+    return {
+        price: formatExact(amountMajor, currency),
+        unit: months === 1 ? "/ month" : "/ year",
+        wasPrice: null,
+        billingNote: renews
+            ? `Renews ${period}, cancel anytime`
+            : `Billed ${period}`,
+        badge: null,
     };
 };

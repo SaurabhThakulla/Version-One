@@ -4,6 +4,7 @@ import type {
     WorkoutTrackingType,
 } from "../api/workout";
 import { createLocalId, getSQLiteDb, nowIso } from "./sqlite";
+import { getWorkoutSplitLocal } from "./workoutSplitsLocal";
 
 /** What SQLite will accept as a bound parameter. */
 type BindValue = string | number | null;
@@ -31,6 +32,7 @@ type BindValue = string | number | null;
 
 export type WorkoutPlanEditKind =
     | "create_split"
+    | "update_split"
     | "delete_split"
     | "create_exercise"
     | "update_exercise"
@@ -342,6 +344,96 @@ export async function createSplitLocal(input: {
     });
 
     return { id, title: input.title, description, exercises: [] };
+}
+
+/**
+ * Renames a split, or edits its description, on the device.
+ *
+ * Built like `updateExerciseLocal`: the assignment list is assembled from the
+ * fields actually passed, so editing a title cannot blank a description.
+ *
+ * A split the server has never been told about is the awkward case. Its
+ * `create_split` is still queued carrying the old title, and an `update_split`
+ * aimed at a device id would be dropped by the sync worker's unresolved-reference
+ * check -- taking the rename with it. So for a local id the rename is folded
+ * into that pending create instead, and the server is only ever told about the
+ * split once, already carrying its current name.
+ */
+export async function updateSplitLocal(input: {
+    userId: string;
+    splitId: string;
+    title?: string;
+    description?: string;
+}): Promise<WorkoutSplit | null> {
+    const db = await getSQLiteDb();
+    const assignments: string[] = [];
+    const values: BindValue[] = [];
+    const payload: Record<string, unknown> = {};
+
+    if (input.title !== undefined) {
+        assignments.push("title = ?");
+        values.push(input.title);
+        payload.title = input.title;
+    }
+    if (input.description !== undefined) {
+        assignments.push("description = ?");
+        values.push(input.description);
+        payload.description = input.description;
+    }
+
+    if (assignments.length === 0) {
+        return getWorkoutSplitLocal(input.userId, input.splitId);
+    }
+
+    await db.runAsync(
+        `UPDATE workout_splits_local SET ${assignments.join(", ")}, updatedAt = ?
+         WHERE userId = ? AND id = ?`,
+        [...values, nowIso(), input.userId, input.splitId]
+    );
+
+    if (isLocalPlanId(input.splitId)) {
+        // Fold into the queued create rather than queueing an update that would
+        // be discarded. The existing payload is read first and merged into: it
+        // also carries the description, and overwriting it with only the fields
+        // this rename touched would send a blank description to the server.
+        const pending = await db.getFirstAsync<WorkoutPlanEditRow>(
+            `SELECT * FROM workout_plan_edits_local
+             WHERE userId = ? AND kind = 'create_split' AND localId = ?`,
+            [input.userId, input.splitId]
+        );
+
+        if (pending) {
+            let existing: Record<string, unknown> = {};
+            try {
+                const parsed = JSON.parse(pending.payloadJson) as Record<string, unknown>;
+                if (parsed && typeof parsed === "object") {
+                    existing = parsed;
+                }
+            } catch {
+                // A payload that will not parse is replaced rather than merged;
+                // the create still carries the fields this edit supplies.
+            }
+
+            await db.runAsync(
+                `UPDATE workout_plan_edits_local
+                 SET payloadJson = ?, updatedAt = ? WHERE seq = ?`,
+                [
+                    JSON.stringify({ ...existing, ...payload }),
+                    nowIso(),
+                    pending.seq,
+                ]
+            );
+        }
+    } else {
+        await enqueueUpdate({
+            userId: input.userId,
+            kind: "update_split",
+            targetId: input.splitId,
+            payload,
+        });
+    }
+
+    return getWorkoutSplitLocal(input.userId, input.splitId);
 }
 
 export async function deleteSplitLocal(userId: string, splitId: string) {

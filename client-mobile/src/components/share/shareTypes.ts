@@ -59,6 +59,8 @@ export type ShareTemplate = {
      * dark-on-light feed post both work from the same PNG.
      */
     transparent?: boolean;
+    /** Paints the plain card colour without the accent glow gradient. */
+    noGlow?: boolean;
 };
 
 export type ShareKind = "diet" | "exercise" | "workout" | "activity";

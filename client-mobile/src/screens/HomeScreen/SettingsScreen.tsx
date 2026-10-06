@@ -50,6 +50,8 @@ import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
 import OfflineModeSettingsSection from '../../components/OfflineModeSettingsSection';
+import { TUTORIALS } from "../../components/tutorial/tutorials";
+import { useTutorialStore } from "../../store/tutorialStore";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -420,6 +422,13 @@ export default function SettingsScreen() {
         "pending uploads",
         "connection"
     );
+    const showTutorialsSetting = matchesSettingsSearch(
+        "help",
+        "tutorials",
+        "how to",
+        "guide",
+        ...TUTORIALS.map((tutorial) => tutorial.title)
+    );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
         "account ownership and control",
@@ -433,6 +442,7 @@ export default function SettingsScreen() {
         showAuraReminderSetting,
         showPrivateAccountSetting,
         showOfflineModeSetting,
+        showTutorialsSetting,
         showLogoutSetting,
         showDeleteAccountSetting,
     ].some(Boolean);
@@ -681,6 +691,38 @@ export default function SettingsScreen() {
                     ) : null}
 
                     {showOfflineModeSetting ? <OfflineModeSettingsSection /> : null}
+
+                    {showTutorialsSetting ? (
+                        <>
+                            <Text style={styles.settingsSectionTitle}>Help</Text>
+                            {TUTORIALS.map((tutorial) => (
+                                <TouchableOpacity
+                                    key={tutorial.id}
+                                    activeOpacity={0.84}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Tutorial: ${tutorial.title}`}
+                                    style={styles.settingsAction}
+                                    onPress={() => {
+                                        // Runs on the real screen: start it, then
+                                        // take the user to the tab it lives on.
+                                        useTutorialStore.getState().start(tutorial.id);
+                                        navigation.navigate("Main", { initialTab: tutorial.tab });
+                                    }}
+                                >
+                                    <View style={styles.settingsActionIcon}>
+                                        <Ionicons name={tutorial.icon} size={22} color={colors.text} />
+                                    </View>
+                                    <View style={styles.settingsActionCopy}>
+                                        <Text style={styles.settingsActionTitle}>{tutorial.title}</Text>
+                                        <Text style={styles.settingsActionSubtitle}>
+                                            {tutorial.summary}
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
+                                </TouchableOpacity>
+                            ))}
+                        </>
+                    ) : null}
 
                     {showLogoutSetting ? (
                         <>

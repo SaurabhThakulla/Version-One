@@ -3,6 +3,10 @@ import * as Sharing from "expo-sharing";
 import { Share } from "react-native";
 import type Svg from "react-native-svg";
 
+import StoryShare, { type StoryTargetId } from "../../../modules/story-share";
+
+export type { StoryTargetId };
+
 /**
  * Turns a rendered share card into something the OS share sheet will accept.
  *
@@ -17,6 +21,15 @@ import type Svg from "react-native-svg";
 /** Rasterised export size. Square, which every social target accepts. */
 const EXPORT_SIZE = 1080;
 const SHARE_DIRECTORY_NAME = "aurax-share";
+
+/**
+ * Meta requires a Facebook App ID on Stories shares. Instagram still accepts
+ * one without it on many builds, so it falls back to the package name there.
+ */
+const FACEBOOK_APP_ID = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || null;
+/** Shown behind the sticker until the user picks a photo of their own. */
+const STORY_BACKGROUND_TOP = "#0B1220";
+const STORY_BACKGROUND_BOTTOM = "#1D4ED8";
 
 export type ShareResult =
     | { ok: true; medium: "image" | "gif" | "text" }
@@ -40,18 +53,23 @@ function toDataUrlAsync(
     return new Promise((resolve) => {
         // The native call takes a callback and has no error channel, so a
         // rasteriser that never calls back would hang the share button forever.
-        const timeout = setTimeout(() => resolve(null), 8000);
+        const timeout = setTimeout(() => {
+            console.warn("[share] rasterise timed out after 8s");
+            resolve(null);
+        }, 8000);
 
         try {
             svg.toDataURL(
                 (base64) => {
                     clearTimeout(timeout);
+                    if (!base64) console.warn("[share] rasterise: toDataURL returned nothing");
                     resolve(base64 ?? null);
                 },
                 options
             );
-        } catch {
+        } catch (error) {
             clearTimeout(timeout);
+            console.warn("[share] rasterise failed:", error);
             resolve(null);
         }
     });
@@ -71,7 +89,8 @@ async function writeCardToCache(base64: string): Promise<string | null> {
         file.write(base64, { encoding: "base64" });
 
         return file.uri;
-    } catch {
+    } catch (error) {
+        console.warn("[share] writing the PNG to cache failed:", error);
         return null;
     }
 }
@@ -119,6 +138,52 @@ export async function shareFile(input: {
 }
 
 /**
+ * Stories apps that can take the card as a sticker, installed on this device.
+ *
+ * Only these keep the PNG's transparency: the card lands as a movable layer
+ * over the user's own photo. Everything else goes through the share sheet as a
+ * flat image. Facebook refuses the intent without an app ID, so it is only
+ * offered when one is configured.
+ */
+export async function getStoryTargets(): Promise<StoryTargetId[]> {
+    if (!StoryShare) {
+        return [];
+    }
+
+    try {
+        const targets = await StoryShare.getAvailableTargetsAsync();
+        return FACEBOOK_APP_ID
+            ? targets
+            : targets.filter((target) => target !== "facebook");
+    } catch {
+        return [];
+    }
+}
+
+/** Opens the Stories composer with the exported card as a sticker. */
+export async function shareToStory(
+    target: StoryTargetId,
+    uri: string
+): Promise<boolean> {
+    if (!StoryShare) {
+        return false;
+    }
+
+    try {
+        return await StoryShare.shareStickerAsync(
+            target,
+            uri,
+            FACEBOOK_APP_ID,
+            STORY_BACKGROUND_TOP,
+            STORY_BACKGROUND_BOTTOM
+        );
+    } catch (error) {
+        console.warn(`[share] ${target} story failed:`, error);
+        return false;
+    }
+}
+
+/**
  * Saves an exported card to the device's photo library.
  *
  * Sharing and saving are different intents and the share sheet is a poor way to
@@ -129,9 +194,12 @@ export async function shareFile(input: {
  * Write-only permission where the platform offers it -- saving a card is no
  * reason to be able to read someone's photos.
  */
-type MediaLibraryModule = typeof import("expo-media-library");
+// The package root now exports the new API, and its saveToLibraryAsync is a
+// stub that always throws ("legacy method") -- which made every save fail. The
+// permission + save functions this uses live under /legacy.
+type MediaLibraryModule = typeof import("expo-media-library/legacy");
 function loadMediaLibrary(): MediaLibraryModule {
-    return require("expo-media-library") as MediaLibraryModule;
+    return require("expo-media-library/legacy") as MediaLibraryModule;
 }
 
 export async function saveToLibrary(uri: string): Promise<SaveResult> {
@@ -143,12 +211,16 @@ export async function saveToLibrary(uri: string): Promise<SaveResult> {
             : await MediaLibrary.requestPermissionsAsync(true);
 
         if (!permission.granted) {
+            console.warn("[share] photo library permission not granted:", permission.status);
             return { ok: false, reason: "denied" };
         }
 
         await MediaLibrary.saveToLibraryAsync(uri);
         return { ok: true };
-    } catch {
+    } catch (error) {
+        // Surfaced so a failed save can be diagnosed from the device log; the
+        // user still gets the friendly message from the share sheet.
+        console.warn("[share] saving to the photo library failed:", error);
         return { ok: false, reason: "failed" };
     }
 }

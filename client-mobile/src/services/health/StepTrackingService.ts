@@ -594,6 +594,14 @@ export const StepTrackingService = {
         }
 
         if (Platform.OS === "android" && AuraStepTrackingModule) {
+            // Holding the sensor listener open does not survive the process being
+            // killed, and Android is free to kill a backgrounded one. The
+            // foreground service is what makes the system keep us alive, so it
+            // goes up alongside the listener rather than only when the user opens
+            // the step screen.
+            await AuraStepTrackingModule.setBackgroundTrackingEnabledAsync(true)
+                .catch(() => false);
+
             let lastSensorSession: string | null = null;
             const subscription = AuraStepTrackingModule.addListener(
                 "onRawStepCounter",

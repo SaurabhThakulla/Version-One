@@ -12,6 +12,9 @@ export const queryKeys = {
         },
     },
     profile: ["profile", "detail-timeframes-v3"] as const,
+    localTutorials: function (userId?: string | null) {
+        return ["tutorials", "local", userId ?? "anonymous"] as const;
+    },
     offlineQueue: function (userId?: string | null) {
         return ["offline-queue", userId ?? "anonymous"] as const;
     },

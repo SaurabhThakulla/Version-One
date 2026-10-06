@@ -18,15 +18,16 @@ import {
 } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
-import type { ActivityTypeSummary } from "../api/activity";
-import { useActivitySummaryQuery } from "../hooks/queries/useActivityQuery";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
-import { formatDistanceKm } from "../services/activity/activityMath";
 import { useAuthStore } from "../store/authStore";
 import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
 import { colors, fonts, radii, spacing, type } from "../styling/theme";
 import { getLocalDateKey } from "../utils/date";
 import { StepTrackingService } from "../services/health/StepTrackingService";
+import TutorialLayer from "./tutorial/TutorialLayer";
+import TutorialTarget from "./tutorial/TutorialTarget";
+import type { TutorialTargetId } from "./tutorial/tutorials";
+import { useTutorialStore } from "../store/tutorialStore";
 
 type MaterialIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -37,8 +38,6 @@ type QuickActionModalProps = {
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
     onOpenActivity: () => void;
-    onOpenRun: () => void;
-    onOpenRide: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
@@ -46,6 +45,7 @@ type QuickActionModalProps = {
 };
 
 type PrimaryAction = {
+    tutorialTarget: TutorialTargetId;
     title: string;
     subtitle: string;
     icon: MaterialIconName;
@@ -55,6 +55,7 @@ type PrimaryAction = {
 };
 
 type TrackerAction = {
+    tutorialTarget: TutorialTargetId;
     title: string;
     subtitle: string;
     value: string;
@@ -79,32 +80,12 @@ const formatLiters = (milliliters: number) => {
 const formatScanCount = (count: number) =>
     `${count} scan${count === 1 ? "" : "s"} left`;
 
-/**
- * What a run or ride row says under its title.
- *
- * Lifetime totals rather than the last one: the row is a way in to the tracker,
- * and someone who has never recorded one needs to be told what it does, not
- * shown an empty statistic.
- */
-const formatActivityTotals = (
-    summary: ActivityTypeSummary | undefined,
-    noun: "run" | "ride"
-) => {
-    if (!summary || summary.count === 0) {
-        return `Track a ${noun} with GPS`;
-    }
-
-    return `${summary.count} ${noun}${summary.count === 1 ? "" : "s"} | ${formatDistanceKm(summary.totalDistanceMeters)} km total`;
-};
-
 export default function QuickActionModal({
     visible,
     onClose,
     onOpenDiary,
     onOpenWorkout,
     onOpenActivity,
-    onOpenRun,
-    onOpenRide,
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
@@ -116,11 +97,6 @@ export default function QuickActionModal({
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
-    // Only while the sheet is open: the modal is mounted with the shell, and an
-    // ungated query here would cost every session a request for a panel most
-    // opens never show. The Activity hub reads the same key, so a user who has
-    // been there already has the answer cached.
-    const activitySummaryQuery = useActivitySummaryQuery(visible);
     const mealScanUsageQuery = useQuery({
         queryKey: ["meal-scan", "usage", todayDate],
         enabled: Boolean(token),
@@ -254,11 +230,35 @@ export default function QuickActionModal({
         });
     };
 
+    // When the quick action tour ends (finished or skipped), the menu closes
+    // itself, so the next tutorial can point at the Workout tab behind it.
+    const isQuickTourRunning = useTutorialStore((state) => state.activeId === "quick_actions");
+    const wasQuickTourRunning = useRef(false);
+    useEffect(() => {
+        if (isQuickTourRunning) {
+            wasQuickTourRunning.current = true;
+            return;
+        }
+        if (!wasQuickTourRunning.current) return;
+        wasQuickTourRunning.current = false;
+        if (visible) closeSheet();
+    }, [isQuickTourRunning]);
+
+    // Back button or a tap outside the sheet. Ignored during the tour: one
+    // stray tap would end it and jump the user on to the Workout tutorial.
+    // Skip in the bubble is the way out.
+    const closeByUser = () => {
+        if (useTutorialStore.getState().activeId === "quick_actions") return;
+        closeSheet();
+    };
+
     const runAction = (action: () => void) => {
+        // The quick action tour only explains the shortcuts; a tap through
+        // the spotlight must not leave the menu mid-tour.
+        if (useTutorialStore.getState().activeId === "quick_actions") return;
         closeSheet(action);
     };
 
-    const activitySummary = activitySummaryQuery.data?.summary;
     const mealsToday = foodDiaryQuery.data?.meals ?? [];
     const nutritionSummary = nutritionSummaryQuery.data;
     const mealScanUsage = mealScanUsageQuery.data?.data;
@@ -278,6 +278,7 @@ export default function QuickActionModal({
 
     const primaryActions: PrimaryAction[] = [
         {
+            tutorialTarget: "quick.textToLog",
             title: "Text to Log",
             subtitle: mealsToday.length > 0
                 ? `${mealsToday.length} meals | ${formatNumber(consumedCalories)} kcal today`
@@ -288,6 +289,7 @@ export default function QuickActionModal({
             action: onOpenDiary,
         },
         {
+            tutorialTarget: "quick.barcodeScan",
             title: "Barcode Scan",
             subtitle: calorieGoal > 0
                 ? `${caloriesLeftText} today`
@@ -298,6 +300,7 @@ export default function QuickActionModal({
             action: onOpenBarcodeScan,
         },
         {
+            tutorialTarget: "quick.workout",
             title: "Workout",
             subtitle: "Open your split screen",
             icon: "dumbbell",
@@ -306,6 +309,7 @@ export default function QuickActionModal({
             action: onOpenWorkout,
         },
         {
+            tutorialTarget: "quick.mealScan",
             title: "Meal Scan",
             subtitle: calorieGoal > 0
                 ? `${mealScanLeftText} | ${caloriesLeftText}`
@@ -319,6 +323,7 @@ export default function QuickActionModal({
 
     const trackerActions: TrackerAction[] = [
         {
+            tutorialTarget: "quick.activity",
             title: "Activity",
             subtitle: `Steps, Runs and Rides`,
             value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
@@ -327,6 +332,7 @@ export default function QuickActionModal({
             action: onOpenActivity,
         },
         {
+            tutorialTarget: "quick.dailyRanking",
             title: "Daily Ranking",
             subtitle: "See where you stand today",
             value: "View",
@@ -335,22 +341,7 @@ export default function QuickActionModal({
             action: onOpenDailyRanking,
         },
         {
-            title: "Run",
-            subtitle: formatActivityTotals(activitySummary?.run, "run"),
-            value: "Start",
-            icon: "walk",
-            color: colors.accent,
-            action: onOpenRun,
-        },
-        {
-            title: "Ride",
-            subtitle: formatActivityTotals(activitySummary?.ride, "ride"),
-            value: "Start",
-            icon: "bicycle",
-            color: colors.accent,
-            action: onOpenRide,
-        },
-        {
+            tutorialTarget: "quick.watchAds",
             title: "Watch Ads",
             subtitle: "Earn coins for passes and profile items",
             value: "Earn",
@@ -367,7 +358,7 @@ export default function QuickActionModal({
             animationType="none"
             statusBarTranslucent
             navigationBarTranslucent
-            onRequestClose={() => closeSheet()}
+            onRequestClose={closeByUser}
         >
             <Animated.View
                 style={[
@@ -376,7 +367,7 @@ export default function QuickActionModal({
                     { opacity: backdropOpacity },
                 ]}
             >
-                <Pressable style={StyleSheet.absoluteFill} onPress={() => closeSheet()} />
+                <Pressable style={StyleSheet.absoluteFill} onPress={closeByUser} />
 
                 <Animated.View
                     style={[
@@ -386,10 +377,14 @@ export default function QuickActionModal({
                 >
                     <View style={styles.actionGrid}>
                         {primaryActions.map((item) => (
-                            <TouchableOpacity
+                            <TutorialTarget
                                 key={item.title}
+                                id={item.tutorialTarget}
+                                style={styles.primaryCardSlot}
+                            >
+                            <TouchableOpacity
                                 activeOpacity={0.86}
-                                style={styles.primaryCard}
+                                style={[styles.primaryCard, styles.primaryCardFill]}
                                 onPress={() => runAction(item.action)}
                             >
                                 <View style={[styles.primaryIcon, { backgroundColor: item.glow }]}>
@@ -401,13 +396,14 @@ export default function QuickActionModal({
                                     <Text style={styles.primarySubtitle}>{item.subtitle}</Text>
                                 </View>
                             </TouchableOpacity>
+                            </TutorialTarget>
                         ))}
                     </View>
 
                     <View style={styles.trackerCard}>
                         {trackerActions.map((item, index) => (
+                            <TutorialTarget key={item.title} id={item.tutorialTarget}>
                             <TouchableOpacity
-                                key={item.title}
                                 activeOpacity={0.86}
                                 style={[
                                     styles.trackerRow,
@@ -448,10 +444,23 @@ export default function QuickActionModal({
                                     <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
                                 </View>
                             </TouchableOpacity>
+                            </TutorialTarget>
                         ))}
                     </View>
 
                 </Animated.View>
+
+                <TutorialLayer
+                    targets={[
+                        "quick.textToLog",
+                        "quick.barcodeScan",
+                        "quick.workout",
+                        "quick.mealScan",
+                        "quick.activity",
+                        "quick.dailyRanking",
+                        "quick.watchAds",
+                    ]}
+                />
             </Animated.View>
         </Modal>
     );
@@ -484,6 +493,14 @@ const styles = createThemedStyles((colors) => ({
         gap: spacing.sm,
     },
 
+    // The card sits inside a TutorialTarget, which takes the grid width.
+    primaryCardSlot: {
+        width: "48.3%",
+    },
+    primaryCardFill: {
+        width: "100%",
+        flexGrow: 1,
+    },
     primaryCard: {
         width: "48.3%",
         minHeight: 100,

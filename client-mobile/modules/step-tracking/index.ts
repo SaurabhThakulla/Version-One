@@ -25,6 +25,14 @@ type AuraStepTrackingEvents = {
 export class AuraStepTrackingNativeModule extends NativeModule<AuraStepTrackingEvents> {
     getCapabilitiesAsync!: () => Promise<NativeStepCapabilities>;
     ensureRecordingSubscriptionAsync!: () => Promise<boolean>;
+    /**
+     * Holds a foreground service so the process survives being backgrounded.
+     *
+     * Required on Android for step counting to continue once the app is not in
+     * front -- holding the sensor listener open is not enough on its own,
+     * because the system may kill a backgrounded process outright.
+     */
+    setBackgroundTrackingEnabledAsync!: (enabled: boolean) => Promise<boolean>;
     readRecordingStepsAsync!: (
         startTimeMs: number,
         endTimeMs: number

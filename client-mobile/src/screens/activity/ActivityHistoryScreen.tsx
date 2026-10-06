@@ -7,6 +7,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import ActivityHistoryCard from "../../components/activity/ActivityHistoryCard";
 import ActivityStatTile from "../../components/activity/ActivityStatTile";
+import ShareSheet from "../../components/share/ShareSheet";
+import { buildActivitySharePayload } from "../../components/share/sharePayloads";
+import { ROUTE_STICKER_TEMPLATE } from "../../components/share/shareTemplates";
+import type { SharePayload } from "../../components/share/shareTypes";
+import TopToast from "../../components/TopToast";
 import { SkeletonBlock, SkeletonPulse } from "../../components/ui/Skeleton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import {
@@ -41,6 +46,8 @@ export default function ActivityHistoryScreen() {
     const navigation = useNavigation<NavigationProp>();
     const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
     const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
+    const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
+    const [toast, setToast] = useState<string | null>(null);
 
     const activitiesQuery = useActivitiesQuery();
     const summaryQuery = useActivitySummaryQuery();
@@ -85,6 +92,8 @@ export default function ActivityHistoryScreen() {
 
     return (
         <SafeAreaView style={styles.root} edges={["top", "left", "right"]}>
+            <TopToast message={toast} onHide={() => setToast(null)} />
+
             <View style={styles.header}>
                 <TouchableOpacity
                     accessibilityRole="button"
@@ -195,6 +204,13 @@ export default function ActivityHistoryScreen() {
                                             activityId: activity.id,
                                         })
                                     }
+                                    onSharePress={() =>
+                                        setSharePayload({
+                                            ...buildActivitySharePayload({ activity }),
+                                            templates: [ROUTE_STICKER_TEMPLATE],
+                                            defaultTemplateId: ROUTE_STICKER_TEMPLATE.id,
+                                        })
+                                    }
                                 />
                             ))}
                         </View>
@@ -216,6 +232,21 @@ export default function ActivityHistoryScreen() {
                     </>
                 )}
             </SmoothScrollView>
+
+            <ShareSheet
+                visible={sharePayload !== null}
+                onClose={() => setSharePayload(null)}
+                payload={sharePayload}
+                downloadOnly
+                onSaved={(medium) =>
+                    setToast(
+                        medium === "gif"
+                            ? "GIF saved to your photos"
+                            : "Image saved to your photos"
+                    )
+                }
+                onError={setToast}
+            />
         </SafeAreaView>
     );
 }
