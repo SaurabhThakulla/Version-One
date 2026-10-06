@@ -29,7 +29,6 @@ import type {
     OpenFoodFactsProductResponse,
     OpenFoodFactsSearchResponse,
     SearchAddInput,
-    ServingUnit,
 } from "./search-add.types.js";
 
 const DEFAULT_OPEN_FOOD_FACTS_BASE_URL = "https://world.openfoodfacts.org";

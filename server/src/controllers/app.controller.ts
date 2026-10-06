@@ -1,9 +1,8 @@
 import type { Request, Response } from "express";
 
-import { db } from "../db/index.js";
 import { getNutritionSummaryPayload } from "./food/diary.controller.js";
 import { getOwnProfilePayload } from "./profile.controller.js";
-import { getTodayKey, resolveDateKey } from "../utils/date.js";
+import { resolveDateKey } from "../utils/date.js";
 
 // Startup sync deliberately awards no Aura. The daily_login challenge is the
 // user's to collect from the challenges screen, and sweepUncollectedAura()

@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import { users, posts, userFollows, userProfile } from "../db/schema.js";
+import { users, posts, userProfile } from "../db/schema.js";
 import { foodDiary, userNutritionGoals } from "../db/food.schema.js";
 import {
     muscleGroups,
@@ -8,7 +8,7 @@ import {
 } from "../db/workout.schema.js";
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, gte, lte, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, lte, notExists, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
@@ -40,7 +40,6 @@ import {
     type WorkoutSnapshot,
 } from "./workout/workout.service.js";
 import {
-    GLOBAL_DAILY_NUTRIENT_TARGETS,
     GLOBAL_MACRO_TARGET_SHARES,
     resolveNutrientTargets,
     type GlobalDailyNutrientTargetKey,

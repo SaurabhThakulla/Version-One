@@ -2,7 +2,6 @@ import express from "express";
 import type { Request, Response } from "express";
 import { z, ZodError } from "zod";
 
-import { db } from "../../db/index.js";
 import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
@@ -73,8 +72,6 @@ const addSelectedSchema = z.object({
     (data) => data.quantity !== undefined || data.servingSize !== undefined,
     { message: "Quantity is required" }
 );
-
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
 
 searchAddFoodRouter.get("/diary/search", async (req: Request, res: Response) => {
     try {

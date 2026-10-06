@@ -32,7 +32,6 @@ import {
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
 import { convertMassToGrams } from "./serving-options.js";
-import { getRequestDateKey } from "../../utils/task-security.js";
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
     NUTRIENT_TARGET_KEYS,
