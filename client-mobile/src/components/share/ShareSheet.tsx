@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     ScrollView,
@@ -17,34 +17,23 @@ import type { SharePayload, ShareTemplate } from "./shareTypes";
 import {
     exportCardImage,
     getStoryTargets,
-    rasteriseCard,
     saveToLibrary,
     shareCard,
     shareFile,
     shareToStory,
     type StoryTargetId,
 } from "../../services/share/shareService";
-import { GIF_SIZE, buildRouteGif } from "../../services/share/shareGif";
 import { useAuthStore } from "../../store/authStore";
 import { colors, createThemedStyles, fonts, radii, spacing } from "../../styling/theme";
 import { useThemeStore } from "../../store/themeStore";
-
-/**
- * What leaves the app.
- *
- * A GIF is only offered where there is a route to animate. On a card whose
- * layout is a stat block, an animated version would be the same picture
- * twenty-two times over -- a bigger file saying nothing extra.
- */
-export type ShareFormat = "image" | "gif";
 
 export type ShareSheetProps = {
     visible: boolean;
     onClose: () => void;
     payload: SharePayload | null;
     /** Reported so the caller can raise its own toast. */
-    onShared?: (medium: "image" | "gif" | "text") => void;
-    onSaved?: (medium: ShareFormat) => void;
+    onShared?: (medium: "image" | "text") => void;
+    onSaved?: () => void;
     onError?: (message: string) => void;
     /**
      * Save-only mode: no field picker and no Share button. The card carries
@@ -78,17 +67,6 @@ export default function ShareSheet({
     const [selectedFieldIds, setSelectedFieldIds] = useState<string[]>([]);
     const [isSharing, setIsSharing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [format, setFormat] = useState<ShareFormat>("image");
-    /*
-     * How much of the route the card is drawing right now.
-     *
-     * Held in state rather than passed straight down because the GIF export
-     * drives it: each frame is the real card re-rendered at a new value and
-     * rasterised. Outside an export it sits at 1 and the card is the finished
-     * one.
-     */
-    const [captureProgress, setCaptureProgress] = useState(1);
-    const [gifProgress, setGifProgress] = useState(0);
     const [storyTargets, setStoryTargets] = useState<StoryTargetId[]>([]);
     const [storySharing, setStorySharing] = useState<StoryTargetId | null>(null);
 
@@ -140,25 +118,6 @@ export default function ShareSheet({
         );
     }, [payload, templateId]);
 
-    /** A GIF needs a route with enough of it to be worth animating. */
-    const canAnimate = useMemo(() => {
-        // GIF has no partial transparency, so a see-through sticker stays a PNG.
-        if (template?.layout !== "route" || template.transparent) {
-            return false;
-        }
-
-        return (payload?.routeSegments ?? []).some(
-            (segment) => segment.length > 1
-        );
-    }, [payload?.routeSegments, template?.layout]);
-
-    // A template switch can take the route away underneath a chosen format.
-    useEffect(() => {
-        if (!canAnimate) {
-            setFormat("image");
-        }
-    }, [canAnimate]);
-
     const selectedFields = useMemo(() => {
         if (!payload) return [];
         // Ordered by the payload, not by tap order: the card layout assumes a
@@ -177,52 +136,11 @@ export default function ShareSheet({
         );
     }, []);
 
-    /**
-     * One frame of the animation.
-     *
-     * Setting state and rasterising in the same tick would capture the previous
-     * frame: React has not committed the new geometry yet, and the native SVG
-     * view has not laid it out. Two animation frames is the cheapest wait that
-     * reliably clears both.
-     */
-    const captureFrame = useCallback(async (progress: number) => {
-        await new Promise<void>((resolve) => {
-            setCaptureProgress(progress);
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        });
-
-        return rasteriseCard(svgRef.current, GIF_SIZE);
-    }, []);
-
-    /** Builds whichever file the chosen format needs, or null if it could not. */
+    /** Builds the PNG to share or save, or null if it could not. */
     const exportFile = useCallback(async () => {
-        if (format !== "gif") {
-            const uri = await exportCardImage(svgRef.current);
-            return uri ? { uri, mimeType: "image/png", uti: "public.png" } : null;
-        }
-
-        setGifProgress(0);
-
-        try {
-            const result = await buildRouteGif({
-                captureFrame,
-                onProgress: (completed, total) =>
-                    setGifProgress(completed / total),
-            });
-
-            return result.ok
-                ? {
-                      uri: result.uri,
-                      mimeType: "image/gif",
-                      uti: "com.compuserve.gif",
-                  }
-                : null;
-        } finally {
-            // Whatever happened, the preview goes back to the finished route.
-            setCaptureProgress(1);
-            setGifProgress(0);
-        }
-    }, [captureFrame, format]);
+        const uri = await exportCardImage(svgRef.current);
+        return uri ? { uri, mimeType: "image/png", uti: "public.png" } : null;
+    }, []);
 
     const handleShare = useCallback(async () => {
         if (!payload || !template || isSharing) {
@@ -251,7 +169,7 @@ export default function ShareSheet({
                       uri: exported.uri,
                       mimeType: exported.mimeType,
                       uti: exported.uti,
-                      medium: format === "gif" ? "gif" : "image",
+                      medium: "image",
                       fallbackText,
                       dialogTitle: template.name,
                   })
@@ -275,7 +193,6 @@ export default function ShareSheet({
         }
     }, [
         exportFile,
-        format,
         isSharing,
         onClose,
         onError,
@@ -290,8 +207,7 @@ export default function ShareSheet({
      *
      * A separate button rather than a share target, because "keep this" and
      * "send this" are different intentions and the share sheet answers the
-     * second one badly -- saving is buried behind a grid of chat apps, and some
-     * targets flatten a GIF into a still on the way through.
+     * second one badly -- saving is buried behind a grid of chat apps.
      */
     const handleSave = useCallback(async () => {
         if (!payload || isSharing || isSaving) {
@@ -310,7 +226,7 @@ export default function ShareSheet({
             const result = await saveToLibrary(exported.uri);
 
             if (result.ok) {
-                onSaved?.(format === "gif" ? "gif" : "image");
+                onSaved?.();
                 return;
             }
 
@@ -322,13 +238,13 @@ export default function ShareSheet({
         } finally {
             setIsSaving(false);
         }
-    }, [exportFile, format, isSaving, isSharing, onError, onSaved, payload]);
+    }, [exportFile, isSaving, isSharing, onError, onSaved, payload]);
 
     /**
      * Sends the still card to a Stories composer as a sticker.
      *
-     * Always the PNG, even with GIF selected: Stories stickers are images, and
-     * this is the only path that keeps the transparent templates see-through.
+     * Stories stickers are images, and this is the only path that keeps the
+     * transparent templates see-through.
      */
     const handleStory = useCallback(async (target: StoryTargetId) => {
         if (!payload || isBusy(isSharing, isSaving, storySharing)) {
@@ -432,8 +348,6 @@ export default function ShareSheet({
                                     title={payload.title}
                                     subtitle={payload.subtitle}
                                     fields={selectedFields}
-                                    routeSegments={payload.routeSegments ?? []}
-                                    routeProgress={captureProgress}
                                     radar={payload.radar ?? null}
                                     recordLine={payload.recordLine ?? null}
                                     streakLine={payload.streakLine ?? null}
@@ -564,69 +478,6 @@ export default function ShareSheet({
                         </ScrollView>
                     )}
 
-                    {canAnimate ? (
-                        <View style={styles.formatRow}>
-                            {(["image", "gif"] as const).map((option) => {
-                                const isActive = option === format;
-
-                                return (
-                                    <TouchableOpacity
-                                        key={option}
-                                        accessibilityRole="button"
-                                        accessibilityState={{ selected: isActive }}
-                                        accessibilityLabel={
-                                            option === "gif"
-                                                ? "Share as an animated GIF"
-                                                : "Share as a still image"
-                                        }
-                                        activeOpacity={0.85}
-                                        disabled={busy}
-                                        style={[
-                                            styles.formatOption,
-                                            isActive && styles.formatOptionActive,
-                                        ]}
-                                        onPress={() => setFormat(option)}
-                                    >
-                                        <Ionicons
-                                            name={
-                                                option === "gif"
-                                                    ? "play-circle-outline"
-                                                    : "image-outline"
-                                            }
-                                            size={15}
-                                            color={
-                                                isActive
-                                                    ? colors.onAccent
-                                                    : colors.textMuted
-                                            }
-                                        />
-                                        <Text
-                                            style={[
-                                                styles.formatLabel,
-                                                isActive && styles.formatLabelActive,
-                                            ]}
-                                        >
-                                            {option === "gif" ? "GIF" : "Image"}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-                    ) : null}
-
-                    {gifProgress > 0 ? (
-                        // Drawing the frames takes seconds, not milliseconds. A
-                        // bare spinner for that long reads as a hang.
-                        <View style={styles.gifProgressTrack}>
-                            <View
-                                style={[
-                                    styles.gifProgressFill,
-                                    { width: `${Math.round(gifProgress * 100)}%` },
-                                ]}
-                            />
-                        </View>
-                    ) : null}
-
                     {!downloadOnly && storyTargets.length > 0 ? (
                         <View style={styles.storyRow}>
                             {storyTargets.map((target) => (
@@ -669,11 +520,7 @@ export default function ShareSheet({
                     <View style={styles.actionRow}>
                         <TouchableOpacity
                             accessibilityRole="button"
-                            accessibilityLabel={
-                                format === "gif"
-                                    ? "Save the GIF to your photos"
-                                    : "Save the image to your photos"
-                            }
+                            accessibilityLabel="Save the image to your photos"
                             activeOpacity={0.88}
                             disabled={
                                 !payload ||
@@ -963,50 +810,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
         fontFamily: fonts.body,
         fontSize: 14,
-    },
-    formatRow: {
-        marginTop: spacing.lg,
-        flexDirection: "row",
-        alignSelf: "center",
-        gap: spacing.xs,
-        padding: spacing.xs,
-        borderRadius: radii.pill,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    formatOption: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 5,
-        minHeight: 34,
-        paddingHorizontal: spacing.md,
-        borderRadius: radii.pill,
-    },
-    formatOptionActive: {
-        backgroundColor: colors.accent,
-    },
-    formatLabel: {
-        color: colors.textMuted,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        letterSpacing: 0.8,
-    },
-    formatLabelActive: {
-        color: colors.onAccent,
-    },
-    gifProgressTrack: {
-        marginTop: spacing.md,
-        height: 4,
-        borderRadius: radii.pill,
-        overflow: "hidden",
-        backgroundColor: colors.surfaceMuted,
-    },
-    gifProgressFill: {
-        height: "100%",
-        borderRadius: radii.pill,
-        backgroundColor: colors.accent,
     },
     storyRow: {
         marginTop: spacing.lg,

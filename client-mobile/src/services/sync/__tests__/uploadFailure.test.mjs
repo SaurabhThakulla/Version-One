@@ -11,15 +11,15 @@ import {
 const withStatus = (status) => ({ response: { status } });
 
 test("an expired session is never discarded", () => {
-    // The bug this exists to stop: a ride recorded offline, uploaded against an
+    // The bug this exists to stop: a workout finished offline, uploaded against an
     // expired token, marked synced and deleted without ever reaching the server.
     assert.equal(classifyUploadFailure(withStatus(401)), "auth");
     assert.equal(shouldDiscardUpload(withStatus(401)), false);
 });
 
 test("a lapsed subscription is never discarded", () => {
-    // Activities sit behind requirePaidAccess. A trial ending between the ride
-    // and its upload must not cost the user the ride.
+    // Workouts sit behind requirePaidAccess. A trial ending between the workout
+    // and its upload must not cost the user the workout.
     assert.equal(classifyUploadFailure(withStatus(403)), "auth");
     assert.equal(shouldDiscardUpload(withStatus(403)), false);
 });

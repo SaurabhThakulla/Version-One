@@ -236,11 +236,6 @@ export default createThemedStyles((colors) => {
         borderColor: colors.successBorder,
     },
 
-    targetStatIconSteps: {
-        backgroundColor: colors.warningSoft,
-        borderColor: colors.warningBorder,
-    },
-
     targetStatLabel: {
         flex: 1,
         color: diaryColors.muted,

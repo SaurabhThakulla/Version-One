@@ -11,7 +11,7 @@
  *   401  the access token expired and the refresh did not land
  *   403  the account's paid access lapsed between recording and uploading
  *
- * -- and both are routine. A ride recorded on Sunday, uploaded on Monday
+ * -- and both are routine. A workout finished on Sunday, uploaded on Monday
  * against an expired token, was discarded and reported as synced: it vanished
  * from the pending list and had never reached the server. Worse, a failed
  * refresh clears the session, so every remaining item in that run 401'd too and

@@ -3,7 +3,7 @@ import { create } from "zustand";
 
 import { isExpoGo } from "../utils/runtimeEnvironment";
 
-export type DevPermissionKey = "camera" | "steps" | "notifications";
+export type DevPermissionKey = "camera" | "notifications";
 
 type DevPermissionState = {
     granted: Record<DevPermissionKey, boolean>;
@@ -13,21 +13,20 @@ type DevPermissionState = {
 
 const empty: Record<DevPermissionKey, boolean> = {
     camera: false,
-    steps: false,
     notifications: false,
 };
 
 /**
  * Test-only permission overrides for Expo Go.
  *
- * Expo Go cannot grant the native camera, Health Connect or step-sensor
+ * Expo Go cannot grant the native camera or notification
  * permissions, so onboarding skips those prompts there and every screen behind
  * them stays stuck on its "access needed" state -- which makes the rest of the
  * flow untestable without a dev build. Marking one allowed here lets the UI
  * behave as though the grant succeeded.
  *
- * It overrides nothing real: the OS still refuses, so a camera preview or a
- * live step feed will not work. It only gets you past the gate to review what
+ * It overrides nothing real: the OS still refuses, so a camera preview will
+ * not work. It only gets you past the gate to review what
  * sits behind it.
  *
  * Deliberately in memory only. It resets on reload, so a stale override cannot
@@ -54,10 +53,6 @@ const PROMPTS: Record<DevPermissionKey, { title: string; message: string }> = {
     camera: {
         title: "Allow Aurax Fit to use the camera?",
         message: "Used to photograph meals and estimate their nutrition.",
-    },
-    steps: {
-        title: "Allow Aurax Fit to read your steps?",
-        message: "Used to keep daily step totals and goals accurate.",
     },
     notifications: {
         title: "Allow Aurax Fit to send notifications?",

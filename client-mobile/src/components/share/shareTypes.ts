@@ -1,4 +1,3 @@
-import type { GeoPoint } from "../../services/activity/activityMath";
 import type {
     DetailVisualization,
     ProfileMetric,
@@ -34,8 +33,6 @@ export type ShareLayout =
     | "record"
     /** Streak/consistency spotlight. */
     | "streak"
-    /** Route drawing above the stats. */
-    | "route"
     /** The detail web graph on its own, with nothing behind it. */
     | "radar";
 
@@ -63,7 +60,7 @@ export type ShareTemplate = {
     noGlow?: boolean;
 };
 
-export type ShareKind = "diet" | "exercise" | "workout" | "activity";
+export type ShareKind = "diet" | "exercise" | "workout";
 
 /**
  * The detail web graph, packaged for the `radar` layout.
@@ -80,7 +77,7 @@ export type ShareRadar = {
 
 export type SharePayload = {
     kind: ShareKind;
-    /** e.g. "Push Day", "Morning Run", "Today's Nutrition". */
+    /** e.g. "Push Day", "Today's Nutrition". */
     title: string;
     /** e.g. a formatted date, or "Chest · Shoulders · Triceps". */
     subtitle: string;
@@ -96,8 +93,6 @@ export type SharePayload = {
      * when unset or unmatched.
      */
     defaultTemplateId?: string;
-    /** Drawn by the `route` layout. Omitted for non-GPS shares. */
-    routeSegments?: GeoPoint[][];
     /** Highlighted by the `record` layout, e.g. "Bench Press · 60 kg × 8". */
     recordLine?: string | null;
     /** Highlighted by the `streak` layout. */

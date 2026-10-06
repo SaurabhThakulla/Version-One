@@ -54,12 +54,12 @@ const AURA_REMINDER_TEST_NOTIFICATION_ID = "aura-reminder-test-notification";
 const AURA_WEEKLY_INACTIVE_NOTIFICATION_ID = "aura-weekly-inactive-reminder";
 
 const AURA_REMINDER_CATEGORY_ID = "auraReminderActions";
-const VIEW_STEPS_ACTION_ID = "AURA_VIEW_STEPS";
+const OPEN_APP_ACTION_ID = "AURA_OPEN_APP";
 const ENABLED_STORAGE_VALUE = "true";
 const DISABLED_STORAGE_VALUE = "false";
 const WEEKLY_INACTIVE_REMINDER_SECONDS = 7 * 24 * 60 * 60;
 
-export type AuraReminderAction = "view-steps";
+export type AuraReminderAction = "open-app";
 
 function isNotificationPermissionGranted(
     permissions: NotificationPermissionsStatus
@@ -121,7 +121,7 @@ export async function logScheduledAuraNotifications(): Promise<void> {
 function getAuraReminderContent(isTest = false, copy?: { title: string; body: string }): NotificationContentInput {
     return {
         title: copy?.title ?? "Aurax Fit Check-in",
-        body: copy?.body ?? "Log your meals, steps, or workout progress.",
+        body: copy?.body ?? "Log your meals or workout progress.",
         data: {
             type: "aura-reminder",
             isTest,
@@ -251,8 +251,8 @@ setNotificationHandler({
 async function createAuraReminderCategory(): Promise<void> {
     await setNotificationCategoryAsync(AURA_REMINDER_CATEGORY_ID, [
         {
-            identifier: VIEW_STEPS_ACTION_ID,
-            buttonTitle: "View steps",
+            identifier: OPEN_APP_ACTION_ID,
+            buttonTitle: "Open Aurax",
             options: { opensAppToForeground: true },
         },
     ]);
@@ -265,12 +265,11 @@ function getAuraReminderAction(
         return null;
     }
 
-    if (response.actionIdentifier === VIEW_STEPS_ACTION_ID) {
-        return "view-steps";
-    }
-
-    if (response.actionIdentifier === DEFAULT_ACTION_IDENTIFIER) {
-        return "view-steps";
+    if (
+        response.actionIdentifier === OPEN_APP_ACTION_ID ||
+        response.actionIdentifier === DEFAULT_ACTION_IDENTIFIER
+    ) {
+        return "open-app";
     }
 
     return null;

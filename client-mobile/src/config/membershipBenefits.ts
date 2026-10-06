@@ -28,7 +28,7 @@ export const TIER_COPY: Record<RevenueCatTier, TierCopy> = {
         tagline: "Included free with every account",
         highlights: [
             "Full app access, no locked screens",
-            "Track workouts, meals & steps",
+            "Track workouts & meals",
             "Offline logging, online or off",
             "Limited text food logs",
             "Limited AI meal scans",

@@ -34,7 +34,6 @@ import {
     Cookie,
     Dumbbell,
     Flag,
-    Footprints,
     Moon,
     Pencil,
     Plus,
@@ -81,7 +80,6 @@ import {
 } from "../../hooks/queries/useFoodDiaryQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
-import { useStepCaloriesQuery } from "../../hooks/queries/useStepsQuery";
 import { useDiaryComposerStore } from "../../store/diaryComposerStore";
 import ScanProgress from "../../components/ui/ScanProgress";
 import AppCalendarModal from "../../components/ui/AppCalendarModal";
@@ -124,9 +122,6 @@ const TEXT_SCAN_STEPS = [
 ];
 // Breathing room left between the open composer and the top of the keyboard.
 const COMPOSER_KEYBOARD_GAP = 60;
-// Long enough for the card to finish growing around the composer before its
-// measured height is used to scroll.
-const COMPOSER_SCROLL_DELAY_MS = 120;
 
 const CALORIE_RING_SIZE = 86;
 const CALORIE_RING_STROKE = 8;
@@ -422,14 +417,12 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
     const updateFoodMutation = useUpdateFoodDiaryMealMutation(selectedDate);
     const deleteFoodMutation = useDeleteFoodDiaryMealMutation(selectedDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
-    const stepCaloriesQuery = useStepCaloriesQuery(selectedDate);
     const meals = diaryQuery.data?.meals ?? [];
     const nutrition = nutritionQuery.data;
 
     useRefreshOnFocus(diaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(nutritionQuery.refetch, Boolean(token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
-    useRefreshOnFocus(stepCaloriesQuery.refetch, true);
 
     const mealsByType = useMemo(() => {
         const groupedMeals: Record<MealType, FoodDiaryMeal[]> = {
@@ -455,10 +448,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                 : total;
         }, 0);
     }, [selectedDate, workoutHistoryQuery.data?.sessions]);
-    const stepCalories = stepCaloriesQuery.data ?? 0;
-    const activityCalories = workoutCalories + stepCalories;
-    // Exercise and steps add to today's budget: remaining = goal - food + activity.
-    const adjustedCalorieGoal = calorieGoal > 0 ? calorieGoal + activityCalories : 0;
+    // Exercise adds to today's budget: remaining = goal - food + exercise.
+    const adjustedCalorieGoal = calorieGoal > 0 ? calorieGoal + workoutCalories : 0;
     const caloriesRemaining = Math.max(adjustedCalorieGoal - caloriesConsumed, 0);
     const proteinGrams = nutrition?.proteinGrams ?? meals.reduce((total, meal) => total + meal.proteinGrams, 0);
     const carbsGrams = nutrition?.carbsGrams ?? meals.reduce((total, meal) => total + meal.carbsGrams, 0);
@@ -506,10 +497,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
         : 1;
 
     useEffect(function () {
-        if (workoutHistoryQuery.isError || stepCaloriesQuery.isError) {
-            setToastMsg("Couldn't load your activity calories.");
+        if (workoutHistoryQuery.isError) {
+            setToastMsg("Couldn't load your exercise calories.");
         }
-    }, [workoutHistoryQuery.isError, stepCaloriesQuery.isError]);
+    }, [workoutHistoryQuery.isError]);
 
     useEffect(function () {
         let isMounted = true;
@@ -1345,15 +1336,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                 <Text style={styles.targetStatLabel}>Exercise</Text>
                                 <Text style={styles.targetStatValue}>
                                     +{formatRoundedNumber(workoutCalories)}
-                                </Text>
-                            </View>
-                            <View style={styles.targetStatRow}>
-                                <View style={[styles.targetStatIcon, styles.targetStatIconSteps]}>
-                                    <Footprints color={colors.warning} size={12} />
-                                </View>
-                                <Text style={styles.targetStatLabel}>Steps</Text>
-                                <Text style={styles.targetStatValue}>
-                                    +{formatRoundedNumber(stepCalories)}
                                 </Text>
                             </View>
                         </View>

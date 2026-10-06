@@ -1,4 +1,4 @@
-import React, { forwardRef, useMemo } from "react";
+import { forwardRef, useMemo } from "react";
 import Svg, {
     Circle,
     Defs,
@@ -6,15 +6,12 @@ import Svg, {
     Line,
     LinearGradient,
     Polygon,
-    Polyline,
     Rect,
     Stop,
     Text as SvgText,
 } from "react-native-svg";
 
-import { project } from "../map/mapProjection";
 import { getColors } from "../../styling/theme";
-import type { GeoPoint } from "../../services/activity/activityMath";
 import type { ShareField, ShareRadar, ShareTemplate } from "./shareTypes";
 import {
     NUTRITION_GOAL_RING_RATIO,
@@ -48,15 +45,6 @@ export type ShareCardProps = {
     title: string;
     subtitle: string;
     fields: ShareField[];
-    routeSegments?: GeoPoint[][];
-    /**
-     * How much of the route to draw, 0 to 1.
-     *
-     * Exists so the GIF export can render the same card at a series of progress
-     * values and get an animation out of it. Ordinary rendering leaves it at 1
-     * and pays nothing for the feature being there.
-     */
-    routeProgress?: number;
     radar?: ShareRadar | null;
     recordLine?: string | null;
     streakLine?: string | null;
@@ -111,91 +99,12 @@ function getPalette(light: boolean): Palette {
     };
 }
 
-/** Fits a route into a box, matching RoutePreview's projection exactly. */
-function projectRoute(
-    segments: GeoPoint[][],
-    box: { x: number; y: number; width: number; height: number },
-    padding: number
-): string[] {
-    const usable = segments.filter((segment) => segment.length > 1);
-    if (usable.length === 0) {
-        return [];
-    }
-
-    const world = usable.map((segment) =>
-        segment.map((point) => project(point, 14))
-    );
-    const flat = world.flat();
-    const minX = Math.min(...flat.map((point) => point.x));
-    const maxX = Math.max(...flat.map((point) => point.x));
-    const minY = Math.min(...flat.map((point) => point.y));
-    const maxY = Math.max(...flat.map((point) => point.y));
-
-    const extentX = Math.max(maxX - minX, 1e-6);
-    const extentY = Math.max(maxY - minY, 1e-6);
-    const scale = Math.min(
-        (box.width - padding * 2) / extentX,
-        (box.height - padding * 2) / extentY
-    );
-    const offsetX = box.x + (box.width - extentX * scale) / 2;
-    const offsetY = box.y + (box.height - extentY * scale) / 2;
-
-    return world.map((segment) =>
-        segment
-            .map((point) => {
-                const x = (point.x - minX) * scale + offsetX;
-                const y = (point.y - minY) * scale + offsetY;
-                return `${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(" ")
-    );
-}
-
-/**
- * The first `progress` of a projected route, by point count.
- *
- * Counting points rather than distance, which is what the map's draw-on reveal
- * does too: the animation only has to look like a line being drawn, and a route
- * is already sampled densely enough that the two are indistinguishable.
- *
- * The whole route is projected first and only then trimmed, so the framing does
- * not creep as the line grows -- trimming before projecting would refit the
- * visible part to the box on every frame and slide the finished route around
- * underneath it.
- */
-function trimRoute(segments: string[], progress: number): string[] {
-    if (progress >= 1) {
-        return segments;
-    }
-
-    const parsed = segments.map((segment) => segment.split(" "));
-    const total = parsed.reduce((sum, segment) => sum + segment.length, 0);
-    let allowed = Math.max(2, Math.round(total * Math.max(0, progress)));
-    const trimmed: string[] = [];
-
-    for (const segment of parsed) {
-        if (allowed <= 0) {
-            break;
-        }
-
-        const take = Math.min(segment.length, allowed);
-        if (take > 1) {
-            trimmed.push(segment.slice(0, take).join(" "));
-        }
-        allowed -= take;
-    }
-
-    return trimmed;
-}
-
 const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
     {
         template,
         title,
         subtitle,
         fields,
-        routeSegments = [],
-        routeProgress = 1,
         radar = null,
         recordLine,
         streakLine,
@@ -208,21 +117,6 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
         () => getPalette(Boolean(template.light)),
         [template.light]
     );
-
-    const routePoints = useMemo(() => {
-        if (template.layout !== "route") {
-            return [];
-        }
-
-        // Without the card there is no title block or stat row to clear, so
-        // the route takes everything below the stats.
-        const box = template.transparent
-            ? { x: 80, y: 300, width: CARD_SIZE - 160, height: 720 }
-            : { x: 80, y: 240, width: CARD_SIZE - 160, height: 420 };
-        const projected = projectRoute(routeSegments, box, 40);
-
-        return trimRoute(projected, routeProgress);
-    }, [routeProgress, routeSegments, template.layout, template.transparent]);
 
     // A transparent template exports the drawing and nothing else: no card, no
     // wordmark, no footer. Painting any of that would defeat the point, since
@@ -351,15 +245,6 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                     palette={palette}
                     streakLine={streakLine ?? null}
                     fields={fields}
-                />
-            ) : null}
-
-            {template.layout === "route" ? (
-                <RouteLayout
-                    palette={palette}
-                    routePoints={routePoints}
-                    fields={fields}
-                    chrome={chrome}
                 />
             ) : null}
 
@@ -754,176 +639,6 @@ function StreakLayout({
     );
 }
 
-function RouteLayout({
-    palette,
-    routePoints,
-    fields,
-    chrome,
-}: {
-    palette: Palette;
-    routePoints: string[];
-    fields: ShareField[];
-    chrome: boolean;
-}) {
-    if (!chrome) {
-        return <RouteStickerLayout palette={palette} routePoints={routePoints} fields={fields} />;
-    }
-
-    const visible = fields.slice(0, 4);
-    const columnWidth = (CARD_SIZE - 160) / Math.max(1, visible.length);
-
-    return (
-        <G>
-            <Rect
-                x={80}
-                y={310}
-                width={CARD_SIZE - 160}
-                height={420}
-                rx={36}
-                fill={palette.surface}
-                stroke={palette.border}
-                strokeWidth={2}
-            />
-
-            {routePoints.length > 0 ? (
-                routePoints.map((segment, index) => (
-                    <Polyline
-                        key={`route-${index}`}
-                        points={segment}
-                        fill="none"
-                        stroke={palette.accent}
-                        strokeWidth={10}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    />
-                ))
-            ) : (
-                // No recorded route means no drawing. A decorative squiggle here
-                // would be a picture of a run that never happened.
-                <SvgText
-                    x={CARD_SIZE / 2}
-                    y={530}
-                    fill={palette.muted}
-                    fontSize={30}
-                    fontFamily={FONT_REGULAR}
-                    textAnchor="middle"
-                >
-                    No route recorded
-                </SvgText>
-            )}
-
-            {visible.map((field, index) => (
-                <G key={field.id}>
-                    <SvgText
-                        x={80 + columnWidth * index}
-                        y={840}
-                        fill={palette.text}
-                        fontSize={56}
-                        fontFamily={FONT_BOLD}
-                    >
-                        {field.value}
-                    </SvgText>
-                    <SvgText
-                        x={80 + columnWidth * index}
-                        y={886}
-                        fill={palette.muted}
-                        fontSize={24}
-                        fontFamily={FONT_SEMI}
-                        letterSpacing={2}
-                    >
-                        {field.label.toUpperCase()}
-                    </SvgText>
-                </G>
-            ))}
-        </G>
-    );
-}
-
-/**
- * The route as a sticker: stats across the top, the line below, and nothing
- * else. Exported on a transparent background so it can be laid over a photo.
- */
-function RouteStickerLayout({
-    palette,
-    routePoints,
-    fields,
-}: {
-    palette: Palette;
-    routePoints: string[];
-    fields: ShareField[];
-}) {
-    const visible = fields.slice(0, 3);
-    const columnWidth = (CARD_SIZE - 160) / Math.max(1, visible.length);
-
-    return (
-        <G>
-            {visible.map((field, index) => {
-                const x = 80 + columnWidth * index + columnWidth / 2;
-
-                return (
-                    <G key={field.id}>
-                        <SvgText
-                            x={x}
-                            y={110}
-                            fill={palette.muted}
-                            fontSize={26}
-                            fontFamily={FONT_SEMI}
-                            letterSpacing={2}
-                            textAnchor="middle"
-                        >
-                            {field.label.toUpperCase()}
-                        </SvgText>
-                        <SvgText
-                            x={x}
-                            y={186}
-                            fill={palette.text}
-                            fontSize={64}
-                            fontFamily={FONT_BOLD}
-                            textAnchor="middle"
-                        >
-                            {field.unit ? `${field.value} ${field.unit}` : field.value}
-                        </SvgText>
-                    </G>
-                );
-            })}
-
-            {routePoints.length > 0 ? (
-                routePoints.map((segment, index) => (
-                    <Polyline
-                        key={`route-${index}`}
-                        points={segment}
-                        fill="none"
-                        stroke={palette.accent}
-                        strokeWidth={12}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    />
-                ))
-            ) : (
-                <SvgText
-                    x={CARD_SIZE / 2}
-                    y={660}
-                    fill={palette.muted}
-                    fontSize={30}
-                    fontFamily={FONT_REGULAR}
-                    textAnchor="middle"
-                >
-                    No route recorded
-                </SvgText>
-            )}
-        </G>
-    );
-}
-
-/**
- * The detail web graph, drawn the way the profile screen draws it.
- *
- * Scoring and geometry come from profileRadarGeometry rather than being
- * reimplemented here, so the shared web and the one the user was looking at
- * when they tapped share cannot drift apart. Over-target axes keep their red:
- * reading overshoot off the web is the whole point of the graph, and the web is
- * the one place that signal was asked to stay.
- */
 function RadarLayout({
     palette,
     radar,

@@ -40,7 +40,7 @@ import { useAutoCollectAura } from "../hooks/useAutoCollectAura";
 import { queryKeys } from "../hooks/queries/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import { getLocalDateKey } from "../utils/date";
-import { colors, spacing } from "../styling/theme";
+import { spacing } from "../styling/theme";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
 
@@ -390,10 +390,6 @@ export default function MainShell() {
         handleTabPress("Shop");
     }, [handleTabPress]);
 
-    const handleOpenActivity = useCallback(() => {
-        navigation.navigate("ActivityScreen");
-    }, [navigation]);
-
     const handleOpenBarcodeScan = useCallback(() => {
         // No meal context from Home: the scanner asks which meal before opening the
         // camera and defaults the diary date to today.
@@ -472,7 +468,6 @@ export default function MainShell() {
                 onClose={handleQuickActionsClose}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenActivity={handleOpenActivity}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}

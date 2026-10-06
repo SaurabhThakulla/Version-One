@@ -11,13 +11,6 @@ export type MainTabKey =
 
 export type RankingPeriod = "daily" | "weekly" | "monthly";
 
-/**
- * The three things the Activity hub tracks. Steps stay part of it: the step
- * counter was here first and is still the only metric that accumulates without
- * the user starting anything.
- */
-export type ActivityMode = "steps" | "run" | "ride";
-
 export type RootStackParamList = {
     AuthLanding: undefined;
     PreSignup: { adminEntry?: boolean } | undefined;
@@ -41,23 +34,6 @@ export type RootStackParamList = {
     WorkoutCompleteScreen: {
         sessionId?: string;
     } | undefined;
-    StepCounterScreen: undefined;
-    /** Activity hub: steps, runs, rides and their history. */
-    ActivityScreen: {
-        initialMode?: ActivityMode;
-    } | undefined;
-    /** Live run/ride recording. */
-    ActivityTrackingScreen: {
-        type: "run" | "ride";
-    };
-    /** Celebration shown when a run or ride is finished. */
-    ActivityCompleteScreen: {
-        activityId: string;
-    };
-    ActivityDetailScreen: {
-        activityId: string;
-    };
-    ActivityHistoryScreen: undefined;
     DiaryScreen: undefined;
     SelectMealScreen: {
         mealType: FoodDiaryMeal["mealType"];

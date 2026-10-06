@@ -2422,12 +2422,8 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 onClose={() => setActiveSharePayload(null)}
                 payload={activeSharePayload}
                 downloadOnly
-                onSaved={(medium) =>
-                    setToastMsg(
-                        medium === "gif"
-                            ? "GIF saved to your photos"
-                            : "Image saved to your photos"
-                    )
+                onSaved={() =>
+                    setToastMsg("Image saved to your photos")
                 }
                 onError={setToastMsg}
             />

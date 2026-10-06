@@ -907,12 +907,8 @@ export default function WorkoutBreakdownScreen() {
                 onClose={() => setIsShareOpen(false)}
                 payload={sharePayload}
                 onShared={() => setSavedMessage("Shared from Aurax")}
-                onSaved={(medium) =>
-                    setSavedMessage(
-                        medium === "gif"
-                            ? "GIF saved to your photos"
-                            : "Image saved to your photos"
-                    )
+                onSaved={() =>
+                    setSavedMessage("Image saved to your photos")
                 }
                 onError={setSavedMessage}
             />

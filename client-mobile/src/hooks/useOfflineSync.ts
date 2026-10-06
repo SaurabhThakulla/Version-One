@@ -24,7 +24,6 @@ import {
 } from "../db/syncQueue";
 import { useAuthStore } from "../store/authStore";
 import { queryKeys } from "./queries/queryKeys";
-import { syncLoggedDatesMonthCache } from "../utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "../utils/xpReward";
 import {
     clearWorkoutCompletionSessionId,
@@ -36,17 +35,12 @@ import {
     subscribeOfflineWorkoutSync,
     type OfflineWorkoutCompletionPayload,
 } from "../db/offlineWorkout";
-import { createActivity, type CreateActivityPayload } from "../api/activity";
 import {
     classifyUploadFailure,
     shouldDiscardUpload,
 } from "../services/sync/uploadFailure";
 import { pushWorkoutPlanEdits } from "../services/workout/planSync";
 import { hasPendingSplitCreate, isLocalPlanId } from "../db/workoutPlanEdits";
-import {
-    getUnsyncedActivityUploads,
-    markActivityUploadSynced,
-} from "../db/offlineActivity";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -183,7 +177,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     });
                 }
             } catch (error) {
-                // Never fatal to the run: the meals, workouts and activities
+                // Never fatal to the run: the meals and workouts
                 // below are unrelated to the plan and must still get their turn.
                 console.warn("Workout plan edit sync failed:", error);
             }
@@ -193,9 +187,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
             // cooling off stays queued and is picked up by a later trigger --
             // retrying it now is exactly what the backoff exists to stop.
             const workoutCompletions = await getDueWorkoutCompletions(userId);
-            const activityUploads = await getUnsyncedActivityUploads(userId);
-            pendingCount =
-                foodLogs.length + workoutCompletions.length + activityUploads.length;
+            pendingCount = foodLogs.length + workoutCompletions.length;
 
             if (pendingCount === 0) {
                 return;
@@ -435,51 +427,8 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                 }
             }
 
-            for (const upload of activityUploads) {
-                if (authFailed) {
-                    break;
-                }
-
-                try {
-                    const payload = JSON.parse(
-                        upload.payloadJson
-                    ) as CreateActivityPayload;
-                    const response = await createActivity(token, payload);
-                    // A replayed upload answers 200 with the activity already
-                    // stored, so both outcomes mean the same thing here: it is
-                    // on the server and can leave the queue.
-                    await markActivityUploadSynced(
-                        upload.clientMutationId,
-                        response.activity?.id ?? null
-                    );
-                    syncedCount += 1;
-                } catch (error: any) {
-                    console.warn("Activity offline sync failed:", error);
-
-                    // A rejected payload will be rejected identically forever,
-                    // and retrying it would block every activity queued behind
-                    // it. Everything else is temporary: a run recorded on a
-                    // Sunday and uploaded against an expired token used to be
-                    // destroyed here and reported as synced.
-                    if (shouldDiscardUpload(error)) {
-                        console.error(
-                            `Discarding rejected activity upload ${upload.clientMutationId}:`,
-                            error
-                        );
-                        await markActivityUploadSynced(upload.clientMutationId, null);
-                        continue;
-                    }
-
-                    if (classifyUploadFailure(error) === "auth") {
-                        authFailed = true;
-                    }
-                    break;
-                }
-            }
-
             void queryClient.invalidateQueries({ queryKey: queryKeys.home.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-            void queryClient.invalidateQueries({ queryKey: queryKeys.activities.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.all });
             void queryClient.invalidateQueries({ queryKey: queryKeys.foodDiary.nutritionSummaries });
             void queryClient.invalidateQueries({ queryKey: queryKeys.workouts.all });

@@ -2,7 +2,7 @@ import {
   createNavigationContainerRef,
   NavigationContainer,
 } from "@react-navigation/native";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import {
   initialWindowMetrics,
@@ -52,7 +52,6 @@ import { useAutoFinishWorkout } from "./src/hooks/useAutoFinishWorkout";
 import { RootStackParamList } from "./src/types/types";
 import { syncAuraPushNotifications } from "./src/services/notifications/auraPushNotifications";
 import { getLocalDateKey } from "./src/utils/date";
-import { syncLoggedDatesMonthCache } from "./src/utils/loggedDatesCache";
 import { applyXpRewardToProfileCache } from "./src/utils/xpReward";
 import { useToastStore } from "./src/store/toastStore";
 import {
@@ -61,7 +60,6 @@ import {
   setAnalyticsUserId,
   setAnalyticsUserProperties,
 } from "./src/services/analytics";
-import { StepTrackingService } from "./src/services/health/StepTrackingService";
 import "./src/config/accessibilityText";
 import * as ExpoSplashScreen from "expo-splash-screen";
 import RevenueCatBridge from './src/components/RevenueCatBridge';
@@ -162,7 +160,7 @@ function AppContent() {
       action,
     });
 
-    navigationRef.navigate("StepCounterScreen");
+    navigationRef.navigate("Main", { initialTab: "Home" });
   }, [serverAuthorized, token]);
 
   useEffect(() => {
@@ -276,27 +274,17 @@ function AppContent() {
     }
 
     void refreshAuraEngagementNotifications();
-    if (user?.id) {
-      void StepTrackingService.refresh(user.id).then(() =>
-        queryClient.invalidateQueries({ queryKey: queryKeys.steps.all })
-      ).catch(() => undefined);
-    }
 
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         setStartupDateKey(getLocalDateKey());
         void ensurePushRegistration();
         void refreshAuraEngagementNotifications();
-        if (user?.id) {
-          void StepTrackingService.refresh(user.id).then(() =>
-            queryClient.invalidateQueries({ queryKey: queryKeys.steps.all })
-          ).catch(() => undefined);
-        }
       }
     });
 
     return () => subscription.remove();
-  }, [isHydrated, serverAuthorized, token, user?.id, ensurePushRegistration]);
+  }, [isHydrated, serverAuthorized, token, ensurePushRegistration]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

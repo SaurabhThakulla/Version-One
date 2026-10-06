@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, Linking, Platform, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Image, Linking, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import type { ImageSourcePropType } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as StoreReview from "expo-store-review";
-import { Camera, useCameraPermissions } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RouteProp } from "@react-navigation/native";
@@ -17,7 +17,6 @@ import { useThemeStore } from "../../store/themeStore";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { enableAllNotifications } from "../../services/notifications/notificationPreferences";
-import { requestStepTrackingPermission } from "../../services/health/StepTrackingService";
 import {
     promptDevPermission,
     useDevPermissionStore,
@@ -28,10 +27,7 @@ import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../
 import type { ColorScheme } from "../../styling/theme";
 
 const appLogo = require("../../../assets/logo.png");
-const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
-const onboardingQuickActionImage = require("../../../assets/onboarding-quick-action.webp");
 const onboardingMealImage = require("../../../assets/onboarding-meal.webp");
-const onboardingStepsImage = require("../../../assets/onboarding-steps.webp");
 const onboardingWorkoutImage = require("../../../assets/onboarding-workout.webp");
 const PICKER_ITEM_HEIGHT = 44;
 const PICKER_VISIBLE_ITEMS = 5;
@@ -50,16 +46,8 @@ type StepKey =
     | "height"
     | "weight"
     | "activity"
-    | "fitness"
-    | "workouts"
-    | "diet"
-    | "tracking"
-    | "challenge"
-    | "usedApps"
-    | "frustration"
     | "mealShowcase"
     | "workoutShowcase"
-    | "stepsShowcase"
     | "reviews"
     | "notifications"
     | "building"
@@ -67,25 +55,8 @@ type StepKey =
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
 type SexKey = "male" | "female" | "prefer not to say";
 type ActivityKey = "sedentary" | "light" | "moderate" | "very";
-type FitnessLevelKey = "beginner" | "intermediate" | "advanced";
-type WorkoutTypeKey =
-    | "strengthTraining"
-    | "cardio"
-    | "yoga"
-    | "calisthenics"
-    | "homeWorkouts"
-    | "bodyweightTraining"
-    | "running"
-    | "cycling"
-    | "hiit"
-    | "swimming"
-    | "justGettingStarted";
-type DietKey = "noPreference" | "vegetarian" | "vegan" | "highProtein" | "keto" | "lowCarb" | "intermittentFasting";
-type TrackingPreferenceKey = "workouts" | "nutrition" | "weight" | "steps" | "sleep";
-type ChallengeKey = "consistency" | "time" | "mealPlanning" | "motivation" | "buildingMuscle" | "losingFat";
-type FrustrationKey = "complicated" | "expensive" | "missingFeatures" | "consistency" | "motivation";
 type IconName = keyof typeof Ionicons.glyphMap;
-type ProductShowcaseKey = "mealShowcase" | "workoutShowcase" | "stepsShowcase";
+type ProductShowcaseKey = "mealShowcase" | "workoutShowcase";
 type ProductShowcase = {
     label: string;
     title: string;
@@ -95,12 +66,6 @@ type ProductShowcase = {
     metric: string;
     metricLabel: string;
     chips: string[];
-};
-type ProductShowcaseVisual = {
-    progress: number;
-    heroCopy: string;
-    rows: Array<{ icon: IconName; label: string; value: string }>;
-    bars: number[];
 };
 
 const steps: StepKey[] = [
@@ -114,7 +79,6 @@ const steps: StepKey[] = [
     "activity",
     "mealShowcase",
     "workoutShowcase",
-    "stepsShowcase",
     "reviews",
     // Asked after the showcases, so the permission prompt lands once the user
     // has seen what the reminders are actually for.
@@ -146,16 +110,6 @@ const goals: Array<{ key: GoalKey; title: string; subtitle: string; icon: IconNa
     { key: "endurance", title: "Improve Endurance", subtitle: "Cardio, stamina, and recovery", icon: "pulse-outline" },
 ];
 
-const dietOptions: Array<{ key: DietKey; title: string; subtitle: string; icon: IconName }> = [
-    { key: "noPreference", title: "No Preference", subtitle: "Balanced recommendations", icon: "restaurant-outline" },
-    { key: "vegetarian", title: "Vegetarian", subtitle: "Plant-forward meals", icon: "leaf-outline" },
-    { key: "vegan", title: "Vegan", subtitle: "Fully plant-based", icon: "flower-outline" },
-    { key: "highProtein", title: "High Protein", subtitle: "Recovery and muscle support", icon: "barbell-outline" },
-    { key: "keto", title: "Keto", subtitle: "Low carb, higher fat", icon: "egg-outline" },
-    { key: "lowCarb", title: "Low Carb", subtitle: "Controlled carb intake", icon: "nutrition-outline" },
-    { key: "intermittentFasting", title: "Intermittent Fasting", subtitle: "Eating window support", icon: "time-outline" },
-];
-
 const activityOptions: Array<{ key: ActivityKey; title: string; subtitle: string; icon: IconName }> = [
     { key: "sedentary", title: "Not active", subtitle: "Mostly sitting day to day", icon: "desktop-outline" },
     { key: "light", title: "Lightly Active", subtitle: "Walks or light movement", icon: "walk-outline" },
@@ -163,54 +117,6 @@ const activityOptions: Array<{ key: ActivityKey; title: string; subtitle: string
     { key: "very", title: "Very Active", subtitle: "Hard training or active work", icon: "barbell-outline" },
 ];
 
-const fitnessLevelOptions: Array<{ key: FitnessLevelKey; title: string; subtitle: string; icon: IconName }> = [
-    { key: "beginner", title: "Beginner", subtitle: "Building the routine", icon: "sparkles-outline" },
-    { key: "intermediate", title: "Intermediate", subtitle: "Consistent and improving", icon: "trending-up-outline" },
-    { key: "advanced", title: "Advanced", subtitle: "Structured training already", icon: "trophy-outline" },
-];
-
-const workoutTypeOptions: Array<{ key: WorkoutTypeKey; title: string; icon: IconName }> = [
-    { key: "strengthTraining", title: "Strength Training", icon: "barbell-outline" },
-    { key: "cardio", title: "Cardio", icon: "pulse-outline" },
-    { key: "yoga", title: "Yoga", icon: "body-outline" },
-    { key: "calisthenics", title: "Calisthenics", icon: "accessibility-outline" },
-    { key: "homeWorkouts", title: "Home Workouts", icon: "home-outline" },
-    { key: "bodyweightTraining", title: "Bodyweight Training", icon: "fitness-outline" },
-    { key: "running", title: "Running", icon: "walk-outline" },
-    { key: "cycling", title: "Cycling", icon: "bicycle-outline" },
-    { key: "hiit", title: "HIIT", icon: "timer-outline" },
-    { key: "swimming", title: "Swimming", icon: "water-outline" },
-    { key: "justGettingStarted", title: "Just Getting Started", icon: "flag-outline" },
-];
-
-const trackingOptions: Array<{ key: TrackingPreferenceKey; title: string; icon: IconName; comingSoon?: boolean }> = [
-    { key: "workouts", title: "Workouts", icon: "barbell-outline" },
-    { key: "nutrition", title: "Nutrition", icon: "restaurant-outline" },
-    { key: "weight", title: "Weight", icon: "scale-outline" },
-    { key: "steps", title: "Steps", icon: "footsteps-outline" },
-    { key: "sleep", title: "Sleep", icon: "moon-outline", comingSoon: true },
-];
-
-const challengeOptions: Array<{ key: ChallengeKey; title: string; icon: IconName }> = [
-    { key: "consistency", title: "Staying Consistent", icon: "bar-chart-outline" },
-    { key: "time", title: "Finding Time", icon: "calendar-outline" },
-    { key: "mealPlanning", title: "Meal Planning", icon: "restaurant-outline" },
-    { key: "motivation", title: "Motivation", icon: "sparkles-outline" },
-    { key: "buildingMuscle", title: "Building Muscle", icon: "barbell-outline" },
-    { key: "losingFat", title: "Losing Fat", icon: "flame-outline" },
-];
-
-const frustrationOptions: Array<{ key: FrustrationKey; title: string; icon: IconName }> = [
-    { key: "complicated", title: "Too complicated", icon: "git-branch-outline" },
-    { key: "expensive", title: "Too expensive", icon: "card-outline" },
-    { key: "missingFeatures", title: "Missing features", icon: "construct-outline" },
-    { key: "consistency", title: "Hard to stay consistent", icon: "repeat-outline" },
-    { key: "motivation", title: "Did not keep me motivated", icon: "battery-dead-outline" },
-];
-
-
-
-// Real Google Play reviews.
 const reviewCards: Array<{ name: string; meta: string; quote: string; rating: string }> = [
     {
         name: "Vikesh Dass",
@@ -254,49 +160,6 @@ const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
         metricLabel: "tracked progress",
         chips: ["Sets", "Reps", "Progress"],
     },
-    stepsShowcase: {
-        label: "Steps tracking",
-        title: "Steps tracking",
-        subtitle: "Track steps, distance, calories, and daily progress from your activity screen.",
-        image: onboardingStepsImage,
-        icon: "footsteps-outline",
-        metric: "10k",
-        metricLabel: "daily goal",
-        chips: ["Goal", "Distance", "Insights"],
-    },
-};
-
-const productShowcaseVisuals: Record<ProductShowcaseKey, ProductShowcaseVisual> = {
-    mealShowcase: {
-        progress: 68,
-        heroCopy: "Meals log fast and stay easy to review.",
-        rows: [
-            { icon: "restaurant-outline", label: "Logged", value: "1,840 kcal" },
-            { icon: "flame-outline", label: "Remaining", value: "460 kcal" },
-            { icon: "nutrition-outline", label: "Protein", value: "128g" },
-        ],
-        bars: [58, 72, 64, 80],
-    },
-    workoutShowcase: {
-        progress: 72,
-        heroCopy: "Home and gym sessions stay organized.",
-        rows: [
-            { icon: "barbell-outline", label: "Workout", value: "Strength" },
-            { icon: "time-outline", label: "Duration", value: "45 min" },
-            { icon: "trending-up-outline", label: "Progress", value: "On track" },
-        ],
-        bars: [54, 78, 66, 92],
-    },
-    stepsShowcase: {
-        progress: 64,
-        heroCopy: "Daily movement becomes easy to follow.",
-        rows: [
-            { icon: "footsteps-outline", label: "Steps", value: "6,420" },
-            { icon: "flag-outline", label: "Goal", value: "8k" },
-            { icon: "flame-outline", label: "Streak", value: "3 days" },
-        ],
-        bars: [45, 62, 74, 58],
-    },
 };
 
 function AuraxFitLogo() {
@@ -338,98 +201,6 @@ function StepHeader({ index, label, title, subtitle }: { index: number; label: s
             </View>
             <Text style={styles.title}>{title}</Text>
             {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        </View>
-    );
-}
-
-function SelectCheck({ selected }: { selected: boolean }) {
-    return (
-        <View style={[styles.checkCircle, selected && styles.checkCircleSelected]}>
-            {selected ? <Ionicons name="checkmark" size={16} color={colors.onAccent} /> : null}
-        </View>
-    );
-}
-
-function ProductPhoneMockup({
-    showcase,
-    visual,
-}: {
-    showcase: ProductShowcase;
-    visual: ProductShowcaseVisual;
-}) {
-    return (
-        <View style={styles.productPhoneShell}>
-            <View style={styles.productPhoneSideButtonLeft} />
-            <View style={styles.productPhoneSideButtonRight} />
-            <View style={styles.productPhoneScreen}>
-                <View style={styles.productPhoneStatus}>
-                    <Text style={styles.productPhoneTime}>12:56</Text>
-                    <View style={styles.productPhoneSignal}>
-                        <View style={styles.productPhoneSignalBar} />
-                        <View style={[styles.productPhoneSignalBar, styles.productPhoneSignalBarTall]} />
-                        <View style={styles.productPhoneBattery} />
-                    </View>
-                </View>
-                <View style={styles.productPhoneNotch} />
-
-                <View style={styles.productPhoneHeader}>
-                    <View style={styles.productPhoneIcon}>
-                        <Ionicons name={showcase.icon} size={18} color={colors.accent} />
-                    </View>
-                    <View style={styles.productPhoneHeaderCopy}>
-                        <Text style={styles.productPhoneBrand}>Aurax Fit</Text>
-                        <Text style={styles.productPhoneTitle} numberOfLines={1}>
-                            {showcase.label}
-                        </Text>
-                    </View>
-                </View>
-
-                <View style={styles.productPhoneHero}>
-                    <View style={styles.productPhoneHeroTop}>
-                        <View>
-                            <Text style={styles.productPhoneMetricValue}>{showcase.metric}</Text>
-                            <Text style={styles.productPhoneMetricLabel}>{showcase.metricLabel}</Text>
-                        </View>
-                        <View style={styles.productPhoneRing}>
-                            <Text style={styles.productPhoneRingText}>{visual.progress}%</Text>
-                        </View>
-                    </View>
-                    <View style={styles.productPhoneProgressTrack}>
-                        <View style={[styles.productPhoneProgressFill, { width: `${visual.progress}%` }]} />
-                    </View>
-                    <Text style={styles.productPhoneHeroCopy}>{visual.heroCopy}</Text>
-                </View>
-
-                <View style={styles.productPhoneRows}>
-                    {visual.rows.map((row) => (
-                        <View key={row.label} style={styles.productPhoneRow}>
-                            <View style={styles.productPhoneRowIcon}>
-                                <Ionicons name={row.icon} size={12} color={colors.accent} />
-                            </View>
-                            <View style={styles.productPhoneRowCopy}>
-                                <Text style={styles.productPhoneRowLabel}>{row.label}</Text>
-                                <Text style={styles.productPhoneRowValue}>{row.value}</Text>
-                            </View>
-                        </View>
-                    ))}
-                </View>
-
-                <View style={styles.productPhoneBarChart}>
-                    {visual.bars.map((height, barIndex) => (
-                        <View key={`${showcase.label}-${barIndex}`} style={styles.productPhoneBarSlot}>
-                            <View style={[styles.productPhoneBar, { height: `${height}%` }]} />
-                        </View>
-                    ))}
-                </View>
-
-                <View style={styles.productPhoneChips}>
-                    {showcase.chips.map((chip) => (
-                        <View key={chip} style={styles.productPhoneChip}>
-                            <Text style={styles.productPhoneChipText}>{chip}</Text>
-                        </View>
-                    ))}
-                </View>
-            </View>
         </View>
     );
 }
@@ -611,16 +382,6 @@ function MiniMetric({ icon, label, value }: { icon: IconName; label: string; val
     );
 }
 
-function MacroTile({ icon, label, value }: { icon: IconName; label: string; value: string }) {
-    return (
-        <View style={styles.macroTile}>
-            <Ionicons name={icon} size={22} color={colors.accent} />
-            <Text style={styles.macroLabel}>{label}</Text>
-            <Text style={styles.macroValue}>{value}</Text>
-        </View>
-    );
-}
-
 export default function PreSignupScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<PreSignupRouteProp>();
@@ -637,15 +398,12 @@ export default function PreSignupScreen() {
     const [notificationsOptIn, setNotificationsOptIn] = useState(true);
     const [isRequestingNotifications, setIsRequestingNotifications] = useState(false);
     const hasRequestedNotificationsRef = useRef(false);
-    // Camera and steps are asked for on the showcase that just explained them,
+    // The camera is asked for on the showcase that just explained it,
     // so the OS prompt lands with obvious context. Granting here means the
     // feature screen never asks -- its own prompt only appears when the
     // permission is missing, denied, or revoked later in settings.
     const [, requestCameraPermission] = useCameraPermissions();
-    const [isRequestingStepAccess, setIsRequestingStepAccess] = useState(false);
     const hasRequestedCameraRef = useRef(false);
-    const hasRequestedStepsRef = useRef(false);
-    const allowDevPermission = useDevPermissionStore((state) => state.allow);
     const devPermissionGrants = useDevPermissionStore((state) => state.granted);
     const [sex, setSex] = useState<SexKey | null>(null);
     const [age, setAge] = useState(24);
@@ -654,13 +412,6 @@ export default function PreSignupScreen() {
     const [weightKg, setWeightKg] = useState(67);
     const [goalsSelected, setGoalsSelected] = useState<GoalKey[]>([]);
     const [activity, setActivity] = useState<ActivityKey | null>(null);
-    const [fitnessLevel, setFitnessLevel] = useState<FitnessLevelKey | null>(null);
-    const [workoutTypes, setWorkoutTypes] = useState<WorkoutTypeKey[]>([]);
-    const [dietPreferences, setDietPreferences] = useState<DietKey[]>([]);
-    const [trackingPreferences, setTrackingPreferences] = useState<TrackingPreferenceKey[]>([]);
-    const [challenges, setChallenges] = useState<ChallengeKey[]>([]);
-    const [triedApps, setTriedApps] = useState<boolean | null>(null);
-    const [frustrations, setFrustrations] = useState<FrustrationKey[]>([]);
     const [reviewIndex, setReviewIndex] = useState(0);
     const [buildingTextIndex, setBuildingTextIndex] = useState(0);
 
@@ -676,17 +427,9 @@ export default function PreSignupScreen() {
     const devPermissionForStep: DevPermissionKey | null =
         currentStep === "mealShowcase"
             ? "camera"
-            : currentStep === "stepsShowcase"
-              ? "steps"
-              : currentStep === "notifications"
-                ? "notifications"
-                : null;
-    const devPermissionLabel =
-        devPermissionForStep === "camera"
-            ? "camera"
-            : devPermissionForStep === "steps"
-              ? "step tracking"
-              : "notifications";
+            : currentStep === "notifications"
+              ? "notifications"
+              : null;
     const devPermissionGranted = devPermissionForStep
         ? devPermissionGrants[devPermissionForStep]
         : false;
@@ -699,16 +442,6 @@ export default function PreSignupScreen() {
     const selectedActivity = activityOptions.find((item) => item.key === activity);
     const selectedGoalTitles = goals
         .filter((item) => goalsSelected.includes(item.key))
-        .map((item) => item.title);
-    const selectedDietTitles = dietOptions
-        .filter((item) => dietPreferences.includes(item.key))
-        .map((item) => item.title);
-    const selectedFitnessLevel = fitnessLevelOptions.find((item) => item.key === fitnessLevel);
-    const selectedWorkoutTitles = workoutTypeOptions
-        .filter((item) => workoutTypes.includes(item.key))
-        .map((item) => item.title);
-    const selectedTrackingTitles = trackingOptions
-        .filter((item) => trackingPreferences.includes(item.key))
         .map((item) => item.title);
     const activeReview = reviewCards[reviewIndex] ?? reviewCards[0];
     const buildingProgressWidth = buildingProgress.interpolate({
@@ -732,7 +465,6 @@ export default function PreSignupScreen() {
         const effectiveSex = sex ?? "other";
         const hasWeightLossGoal = primaryGoal === "loseFat";
         const hasStrengthGoal = primaryGoal === "gainMuscle" || primaryGoal === "strength";
-        const hasEnduranceGoal = primaryGoal === "endurance";
         const activityFactor = effectiveActivity === "sedentary" ? 1.2 : effectiveActivity === "light" ? 1.375 : effectiveActivity === "moderate" ? 1.55 : 1.725;
         const baseBmr = effectiveSex === "female"
             ? 10 * weightKg + 6.25 * heightCm - 5 * age - 161
@@ -745,10 +477,8 @@ export default function PreSignupScreen() {
         const proteinGoal = Math.round(weightKg * proteinMultiplier);
         const fatGoal = Math.round((calorieGoal * 0.25) / 9);
         const carbsGoal = Math.max(80, Math.round((calorieGoal - proteinGoal * 4 - fatGoal * 9) / 4));
-        const baseStepGoal = effectiveActivity === "sedentary" ? 7000 : effectiveActivity === "light" ? 8000 : effectiveActivity === "moderate" ? 10000 : 12000;
-        const stepGoal = Math.min(15000, baseStepGoal + (hasEnduranceGoal ? 2000 : 0));
 
-        return { calorieGoal, proteinGoal, carbsGoal, fatGoal, stepGoal };
+        return { calorieGoal, proteinGoal, carbsGoal, fatGoal };
     }, [activity, age, heightCm, primaryGoal, sex, weightKg]);
 
     const selectionHaptic = () => {
@@ -853,57 +583,12 @@ export default function PreSignupScreen() {
         };
     }, [buildingProgress, currentStep]);
 
-    const toggleWorkoutType = (type: WorkoutTypeKey) => {
-        selectionHaptic();
-        setWorkoutTypes((current) =>
-            current.includes(type)
-                ? current.filter((item) => item !== type)
-                : [...current, type]
-        );
-    };
-
     const toggleGoal = (nextGoal: GoalKey) => {
         selectionHaptic();
         setGoalsSelected((current) =>
             current.includes(nextGoal)
                 ? current.filter((item) => item !== nextGoal)
                 : [...current, nextGoal]
-        );
-    };
-
-    const toggleDietPreference = (preference: DietKey) => {
-        selectionHaptic();
-        setDietPreferences((current) =>
-            current.includes(preference)
-                ? current.filter((item) => item !== preference)
-                : [...current, preference]
-        );
-    };
-
-    const toggleTrackingPreference = (preference: TrackingPreferenceKey) => {
-        selectionHaptic();
-        setTrackingPreferences((current) =>
-            current.includes(preference)
-                ? current.filter((item) => item !== preference)
-                : [...current, preference]
-        );
-    };
-
-    const toggleChallenge = (nextChallenge: ChallengeKey) => {
-        selectionHaptic();
-        setChallenges((current) =>
-            current.includes(nextChallenge)
-                ? current.filter((item) => item !== nextChallenge)
-                : [...current, nextChallenge]
-        );
-    };
-
-    const toggleFrustration = (nextFrustration: FrustrationKey) => {
-        selectionHaptic();
-        setFrustrations((current) =>
-            current.includes(nextFrustration)
-                ? current.filter((item) => item !== nextFrustration)
-                : [...current, nextFrustration]
         );
     };
 
@@ -928,10 +613,6 @@ export default function PreSignupScreen() {
         await saveLocalOnboardingPlan({
             ...planSummary,
             measurementSystem,
-            // Kept alongside the plan it produced so the activity tracker can
-            // estimate run and ride calories from real body mass instead of a
-            // population default.
-            weightKg: Math.round(weightKg),
             goal: primaryGoal ?? "healthy",
             activity: activity ?? "moderate",
             generatedAt: new Date().toISOString(),
@@ -974,8 +655,7 @@ export default function PreSignupScreen() {
         if (
             !canContinue ||
             isAnimatingRef.current ||
-            isRequestingNotifications ||
-            isRequestingStepAccess
+            isRequestingNotifications
         ) {
             return;
         }
@@ -996,18 +676,6 @@ export default function PreSignupScreen() {
                 void requestCameraPermission()
                     .catch(() => undefined)
                     .finally(() => advanceToNextStep());
-                return;
-            }
-
-            if (currentStep === "stepsShowcase" && !hasRequestedStepsRef.current) {
-                hasRequestedStepsRef.current = true;
-                setIsRequestingStepAccess(true);
-                void requestStepTrackingPermission()
-                    .catch(() => undefined)
-                    .finally(() => {
-                        setIsRequestingStepAccess(false);
-                        advanceToNextStep();
-                    });
                 return;
             }
         }
@@ -1257,191 +925,6 @@ export default function PreSignupScreen() {
         </View>
     );
 
-    const renderFitnessStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Fitness level"
-                title="Where are you starting from?"
-                subtitle="Your workouts should feel challenging without being overwhelming."
-            />
-            <View style={styles.optionList}>
-                {fitnessLevelOptions.map((option) => (
-                    <OptionRow
-                        key={option.key}
-                        icon={option.icon}
-                        title={option.title}
-                        subtitle={option.subtitle}
-                        selected={fitnessLevel === option.key}
-                        onPress={() => {
-                            selectionHaptic();
-                            setFitnessLevel(option.key);
-                        }}
-                    />
-                ))}
-            </View>
-        </View>
-    );
-    const renderWorkoutTypesStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Workout style"
-                title="What type of workouts do you enjoy?"
-                subtitle="Choose all that apply. You can change this anytime."
-            />
-            <View style={styles.multiGrid}>
-                {workoutTypeOptions.map((option) => {
-                    const selected = workoutTypes.includes(option.key);
-                    return (
-                        <TouchableOpacity
-                            key={option.key}
-                            style={[styles.multiTile, selected && styles.multiTileSelected]}
-                            onPress={() => toggleWorkoutType(option.key)}
-                            activeOpacity={0.86}
-                        >
-                            <Ionicons name={option.icon} size={20} color={selected ? colors.onAccent : colors.accent} />
-                            <Text style={[styles.multiTileText, selected && styles.multiTileTextSelected]}>{option.title}</Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-        </View>
-    );
-
-    const renderDietStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Diet preference"
-                title="How do you prefer to eat?"
-                subtitle="This helps Aurax Fit suggest realistic food and protein targets."
-            />
-            <View style={styles.optionList}>
-                {dietOptions.map((option) => (
-                    <OptionRow
-                        key={option.key}
-                        icon={option.icon}
-                        title={option.title}
-                        subtitle={option.subtitle}
-                        selected={dietPreferences.includes(option.key)}
-                        onPress={() => toggleDietPreference(option.key)}
-                    />
-                ))}
-            </View>
-        </View>
-    );
-
-    const renderTrackingStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Tracking"
-                title="What would you like to track?"
-                subtitle="Select the dashboard cards you want Aurax Fit to prioritize."
-            />
-            <View style={styles.multiGrid}>
-                {trackingOptions.map((option) => {
-                    const selected = trackingPreferences.includes(option.key);
-                    return (
-                        <TouchableOpacity
-                        key={option.key}
-                            style={[styles.multiTile, selected && styles.multiTileSelected]}
-                            onPress={() => toggleTrackingPreference(option.key)}
-                            activeOpacity={0.86}
-                        >
-                            <Ionicons name={option.icon} size={20} color={selected ? colors.onAccent : colors.accent} />
-                            <Text style={[styles.multiTileText, selected && styles.multiTileTextSelected]}>{option.title}</Text>
-                            {option.comingSoon ? (
-                                <View style={[styles.comingSoonBadge, selected && styles.comingSoonBadgeSelected]}>
-                                    <Text style={[styles.comingSoonText, selected && styles.comingSoonTextSelected]}>Coming Soon</Text>
-                                </View>
-                            ) : null}
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-        </View>
-    );
-
-    const renderChallengeStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Biggest challenge"
-                title="What gets in the way most?"
-                subtitle="Aurax Fit will make this part easier to act on."
-            />
-            <View style={styles.optionList}>
-                {challengeOptions.map((option) => (
-                    <OptionRow
-                        key={option.key}
-                        icon={option.icon}
-                        title={option.title}
-                        selected={challenges.includes(option.key)}
-                        onPress={() => toggleChallenge(option.key)}
-                    />
-                ))}
-            </View>
-        </View>
-    );
-
-    const renderUsedAppsStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="App history"
-                title="Have you used another fitness app?"
-                subtitle="This helps Aurax Fit stay focused on what should feel better."
-            />
-            <View style={styles.optionList}>
-                <OptionRow
-                    icon="thumbs-up-outline"
-                    title="Yes"
-                    subtitle="I tried one before"
-                    selected={triedApps === true}
-                    onPress={() => {
-                        selectionHaptic();
-                        setTriedApps(true);
-                    }}
-                />
-                <OptionRow
-                    icon="thumbs-down-outline"
-                    title="No"
-                    subtitle="Aurax Fit is my first proper fitness app"
-                    selected={triedApps === false}
-                    onPress={() => {
-                        selectionHaptic();
-                        setTriedApps(false);
-                        setFrustrations([]);
-                    }}
-                />
-            </View>
-        </View>
-    );
-
-    const renderFrustrationStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="What frustrated you?"
-                title="What frustrated you?"
-                subtitle="Pick the main reason previous apps did not stick."
-            />
-            <View style={styles.optionList}>
-                {frustrationOptions.map((option) => (
-                    <OptionRow
-                        key={option.key}
-                        icon={option.icon}
-                        title={option.title}
-                        selected={frustrations.includes(option.key)}
-                        onPress={() => toggleFrustration(option.key)}
-                    />
-                ))}
-            </View>
-        </View>
-    );
-
     const renderProductShowcaseStep = (
         index: number,
         showcaseKey: ProductShowcaseKey
@@ -1584,14 +1067,13 @@ export default function PreSignupScreen() {
                 <View style={styles.reviewMetricGrid}>
                     <MiniMetric icon="flame-outline" label="Calories" value={`${planSummary.calorieGoal}`} />
                     <MiniMetric icon="barbell-outline" label="Protein" value={`${planSummary.proteinGoal}g`} />
-                    <MiniMetric icon="footsteps-outline" label="Steps" value={planSummary.stepGoal.toLocaleString()} />
+                    <MiniMetric icon="nutrition-outline" label="Carbs" value={`${planSummary.carbsGoal}g`} />
                 </View>
             </View>
             <View style={styles.reviewList}>
                 <ReviewRow icon="flag-outline" label="Goal" value={selectedGoalTitles.join(", ") || "Stay Healthy"} />
                 <ReviewRow icon={selectedActivity?.icon ?? "accessibility-outline"} label="Activity Level" value={selectedActivity?.title ?? "Moderately Active"} />
                 <ReviewRow icon="nutrition-outline" label="Nutrition Target" value={`${planSummary.calorieGoal} kcal, ${planSummary.proteinGoal}g protein`} />
-                <ReviewRow icon="footsteps-outline" label="Step Goal" value={`${planSummary.stepGoal.toLocaleString()} steps daily`} />
             </View>
             <View style={styles.reviewNote}>
                 <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
@@ -1674,17 +1156,9 @@ export default function PreSignupScreen() {
         if (step === "height") return renderHeightStep(displayIndex);
         if (step === "weight") return renderWeightStep(displayIndex);
         if (step === "activity") return renderActivityStep(displayIndex);
-        if (step === "fitness") return renderFitnessStep(displayIndex);
-        if (step === "workouts") return renderWorkoutTypesStep(displayIndex);
-        if (step === "diet") return renderDietStep(displayIndex);
-        if (step === "tracking") return renderTrackingStep(displayIndex);
-        if (step === "challenge") return renderChallengeStep(displayIndex);
-        if (step === "usedApps") return renderUsedAppsStep(displayIndex);
-        if (step === "frustration") return renderFrustrationStep(displayIndex);
         if (step === "reviews") return renderReviewsStep(displayIndex);
         if (step === "mealShowcase") return renderProductShowcaseStep(displayIndex, "mealShowcase");
         if (step === "workoutShowcase") return renderProductShowcaseStep(displayIndex, "workoutShowcase");
-        if (step === "stepsShowcase") return renderProductShowcaseStep(displayIndex, "stepsShowcase");
         if (step === "building") return renderBuildingStep(displayIndex);
         return renderReadyStep(displayIndex);
     };
@@ -1774,15 +1248,6 @@ export default function PreSignupScreen() {
                 </View>
             ) : null}
         </SafeAreaView>
-    );
-}
-
-function SetupRow({ label }: { label: string }) {
-    return (
-        <View style={styles.setupRow}>
-            <Text style={styles.setupLabel}>{label}</Text>
-            <Ionicons name="checkmark-circle" size={19} color={colors.accent} />
-        </View>
     );
 }
 

@@ -1,23 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-    Animated,
     ActivityIndicator,
-    AppState,
     ScrollView,
     Image,
-    StyleProp,
     StyleSheet,
     Text,
     TouchableOpacity,
     useWindowDimensions,
     View,
-    ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { styles } from "../../styling/Page/homeStyles";
 import BannerAdCard from "../../components/ads/BannerAdCard";
@@ -25,7 +18,6 @@ import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AnimatedProgressRing from "../../components/ui/AnimatedProgressRing";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { useAuthStore } from "../../store/authStore";
-import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../../store/onboardingPlanStore";
 import { useHomeSummaryQuery } from "../../hooks/queries/useHomeSummaryQuery";
 import {
     useChallengesQuery,
@@ -33,38 +25,13 @@ import {
 } from "../../hooks/queries/useChallengesQuery";
 import type { Challenge, ChallengeCadence } from "../../api/challenges";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
-import { useActivitiesQuery } from "../../hooks/queries/useActivityQuery";
-import { formatDistanceKm } from "../../services/activity/activityMath";
-import ActivityMapArt from "../../components/activity/ActivityMapArt";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
-import type { ActivityMode, MainTabKey, RootStackParamList } from "../../types/types";
+import type { MainTabKey } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
-import { StepTrackingService } from "../../services/health/StepTrackingService";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
-
-const DEFAULT_STEP_GOAL = 10000;
-const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
-
-type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-
-// Mirrors the mode selector on the Activity screen this card opens.
-const ACTIVITY_MODES: Array<{
-    key: ActivityMode;
-    label: string;
-    icon: React.ComponentProps<typeof Ionicons>["name"];
-}> = [
-    { key: "steps", label: "STEPS", icon: "footsteps" },
-    { key: "run", label: "RUN", icon: "walk" },
-    { key: "ride", label: "RIDE", icon: "bicycle" },
-];
-
-const formatLiters = (ml: number) => {
-    const liters = ml / 1000;
-    return Number.isInteger(liters) ? liters.toFixed(0) : liters.toFixed(1);
-};
 
 const padDatePart = (value: number) => String(value).padStart(2, "0");
 
@@ -100,42 +67,6 @@ const getWeeklyResetTimeText = (now = new Date()) => {
     const nextMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilNextMonday, 0, 0, 0, 0);
     return formatRemainingTime(nextMonday.getTime() - now.getTime());
 };
-
-type ActionButtonProps = {
-    title: string;
-    variant?: "dark" | "outline" | "accent";
-    onPress?: () => void;
-    style?: StyleProp<ViewStyle>;
-};
-
-function ActionButton({
-    title,
-    variant = "dark",
-    onPress,
-    style,
-}: ActionButtonProps) {
-    const buttonStyles = [
-        styles.actionButton,
-        variant === "dark" && styles.actionButtonDark,
-        variant === "outline" && styles.actionButtonOutline,
-        variant === "accent" && styles.actionButtonAccent,
-    ];
-
-    const textStyles = [
-        styles.actionButtonText,
-        variant === "dark" && styles.actionButtonDarkText,
-        variant === "accent" && styles.actionButtonAccentText,
-    ];
-    return (
-        <TouchableOpacity
-            activeOpacity={0.86}
-            style={[buttonStyles, style]}
-            onPress={onPress}
-        >
-            <Text style={textStyles}>{title}</Text>
-        </TouchableOpacity>
-    );
-}
 
 type CircularProgressProps = {
     progress: number;
@@ -174,42 +105,6 @@ function CircularProgress({
 }
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
-
-type QuickActionProps = {
-    icon: IoniconName;
-    title: string;
-    subtitle: string;
-    color: string;
-    onPress: () => void;
-};
-
-function QuickAction({
-    icon,
-    title,
-    subtitle,
-    color,
-    onPress,
-}: QuickActionProps) {
-    return (
-        <TouchableOpacity
-            activeOpacity={0.86}
-            style={styles.quickAction}
-            onPress={onPress}
-        >
-            <View style={[styles.quickActionIcon, { backgroundColor: `${color}1F` }]}>
-                <Ionicons name={icon} size={20} color={color} />
-            </View>
-            <View style={styles.quickActionCopy}>
-                <Text style={styles.quickActionTitle} numberOfLines={1} ellipsizeMode="tail">
-                    {title}
-                </Text>
-                <Text style={styles.quickActionSubtitle} numberOfLines={2} ellipsizeMode="tail">
-                    {subtitle}
-                </Text>
-            </View>
-        </TouchableOpacity>
-    );
-}
 
 type InfoChipProps = {
     icon: IoniconName;
@@ -263,7 +158,6 @@ type HomeScreenProps = {
 type PlanActivityLayout = "list" | "swipe";
 
 export default function HomeScreen({ onTabPress }: HomeScreenProps) {
-    const navigation = useNavigation<NavigationProp>();
     const { width } = useWindowDimensions();
     const user = useAuthStore((state) => state.user);
     const token = useAuthStore((state) => state.accessToken);
@@ -271,11 +165,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const todayDate = getLocalDateKey();
     const homeSummaryQuery = useHomeSummaryQuery(todayDate);
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
-    const activitiesQuery = useActivitiesQuery();
     const challengesQuery = useChallengesQuery(todayDate);
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
-    const [todaySteps, setTodaySteps] = useState<number | null>(null);
-    const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
     const [currentTime, setCurrentTime] = useState(() => new Date());
 
     useEffect(() => {
@@ -284,13 +175,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         }, 60_000);
         return () => clearInterval(timer);
     }, []);
-    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const [planActivityLayout, setPlanActivityLayout] = useState<PlanActivityLayout>("list");
     const nutrition = homeSummaryQuery.data?.nutrition;
     const nutritionLoading = homeSummaryQuery.isLoading && !nutrition;
     const homeHasCachedData = Boolean(homeSummaryQuery.data);
     const showHomeError = homeSummaryQuery.isError;
-    const isAdmin = user?.role === 'admin';
     const fullName = user?.username || "User";
     const planActivityCardWidth = Math.min(Math.max(width * 0.72, 236), 286);
     const planActivityListCardWidth = Math.max(width - 32, 0);
@@ -313,68 +202,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const nutritionPercent = calorieGoal > 0
         ? Math.max(0, Math.min(Math.round((caloriesConsumed / calorieGoal) * 100), 100))
         : 0;
-    const loadTodaySteps = useCallback(async () => {
-        try {
-            if (!user?.id) {
-                setTodaySteps(null);
-                return;
-            }
-
-            const [snapshot, rawGoal, plan] = await Promise.all([
-                StepTrackingService.refresh(user.id),
-                AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
-                getLocalOnboardingPlan(),
-            ]);
-
-            const parsedGoal = rawGoal != null ? Number(rawGoal) : NaN;
-            const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
-
-            setTodaySteps(snapshot.steps);
-            setStepGoal(
-                Number.isFinite(parsedGoal) && parsedGoal > 0
-                    ? Math.round(parsedGoal)
-                    : fallbackStepGoal
-            );
-        } catch {
-            setTodaySteps(null);
-            setStepGoal(DEFAULT_STEP_GOAL);
-        }
-    }, [user?.id]);
-
-    useEffect(() => {
-        let isMounted = true;
-
-        void getLocalOnboardingPlan().then((plan) => {
-            if (isMounted) {
-                setLocalPlan(plan);
-            }
-        });
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        void loadTodaySteps();
-    }, [loadTodaySteps]);
-
-    useEffect(() => {
-        const subscription = AppState.addEventListener("change", (state) => {
-            if (state === "active") {
-                void loadTodaySteps();
-            }
-        });
-
-        return () => subscription.remove();
-    }, [loadTodaySteps]);
-
     useRefreshOnFocus(homeSummaryQuery.refetch, Boolean(token));
     useRefreshOnFocus(workoutHistoryQuery.refetch, Boolean(token));
     // A workout or scan finished on another screen can complete a challenge, so
     // the collect buttons (and the Home tab's dot) need the fresh state.
     useRefreshOnFocus(challengesQuery.refetch, Boolean(token));
-    useRefreshOnFocus(loadTodaySteps, true);
 
     useEffect(() => {
         if (homeSummaryQuery.isError) {
@@ -389,69 +221,24 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
         await Promise.all([
             homeSummaryQuery.refetch(),
             workoutHistoryQuery.refetch(),
-            loadTodaySteps(),
         ]);
     };
 
-    const handleActivityModePress = (mode: ActivityMode) => {
-        navigation.navigate("ActivityScreen", { initialMode: mode });
-    };
-    const handleStepsPress = () => handleActivityModePress("steps");
     const handleWorkoutPress = () => {
         onTabPress?.("Workout");
     };
     const handleNutritionPress = () => {
         onTabPress?.("Meal");
     };
-    const handleOnboardingPress = () => {
-        navigation.navigate('PreSignup', { adminEntry: true });
-    };
     const workoutsToday = (workoutHistoryQuery.data?.sessions ?? []).filter((session) => {
         const reference = session.finishedAt ?? session.startedAt;
         return reference ? getLocalDateKey(new Date(reference)) === todayDate : false;
     });
-    const workoutCaloriesBurned = Math.round(
-        workoutsToday.reduce((sum, session) => sum + (session.caloriesBurned || 0), 0)
-    );
     const workoutMinutes = workoutsToday.reduce(
         (sum, session) => sum + (session.durationMinutes || 0),
         0
     );
     const workoutDone = workoutsToday.length > 0;
-    const stepValueText = todaySteps == null ? "--" : formatRoundedNumber(todaySteps);
-    const stepGoalText = formatRoundedNumber(stepGoal);
-    const lastActivity = activitiesQuery.data?.activities?.[0] ?? null;
-    const lastActivityText = lastActivity
-        ? `Last ${lastActivity.type} · ${formatDistanceKm(lastActivity.distanceMeters)} km · ${new Date(
-            lastActivity.startedAt
-        ).toLocaleDateString(undefined, { weekday: "short" })}`
-        : "No runs or rides yet";
-    const hasMacroGoals = [
-        nutrition?.proteinGoal ?? 0,
-        nutrition?.carbsGoal ?? 0,
-        nutrition?.fatGoal ?? 0,
-    ].some((goal) => goal > 0);
-    const macroShortfalls = [
-        {
-            key: "protein",
-            label: "Protein",
-            value: nutrition?.proteinGrams ?? 0,
-            goal: nutrition?.proteinGoal ?? 0,
-        },
-        {
-            key: "carbs",
-            label: "Carbs",
-            value: nutrition?.carbsGrams ?? 0,
-            goal: nutrition?.carbsGoal ?? 0,
-        },
-        {
-            key: "fat",
-            label: "Fat",
-            value: nutrition?.fatGrams ?? 0,
-            goal: nutrition?.fatGoal ?? 0,
-        },
-    ].filter((macro) => macro.goal > 0 && macro.value < macro.goal);
-    const topMacroShortfall = macroShortfalls[0];
 
     const challenges: Challenge[] = challengesQuery.data?.challenges ?? [];
     const challengesLoading = challengesQuery.isLoading && challenges.length === 0;
@@ -565,11 +352,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                             onPress={handleNutritionPress}
                         />
                         <InfoChip
-                            icon="footsteps"
-                            label="steps"
-                            value={stepValueText}
+                            icon="barbell"
+                            label="workout"
+                            value={workoutDone ? `${workoutMinutes} min` : "--"}
                             color={colors.accent}
-                            onPress={handleStepsPress}
+                            onPress={handleWorkoutPress}
                         />
                     </View>
 
@@ -581,8 +368,8 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                 <BannerAdCard enabled={!isPremiumUser} />
 
                 <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionHeading}>Plan & Activity</Text>
-                    <View style={styles.layoutToggle} accessibilityRole="tablist" accessibilityLabel="Plan and activity layout">
+                    <Text style={styles.sectionHeading}>Your Plan</Text>
+                    <View style={styles.layoutToggle} accessibilityRole="tablist" accessibilityLabel="Plan layout">
                         <TouchableOpacity
                             activeOpacity={0.84}
                             style={[styles.layoutToggleOption, planActivityLayout === "list" && styles.layoutToggleOptionActive]}
@@ -704,78 +491,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                                 <Ionicons name="add" size={15} color={colors.inverseText} />
                             </View>
                             <Text style={styles.nutritionDiaryButtonText}>Log meal</Text>
-                        </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        activeOpacity={0.86}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Activity. ${stepValueText} of ${stepGoalText} steps today. ${lastActivityText}`}
-                        style={[
-                            styles.activityCard,
-                            styles.planActivitySurface,
-                            planActivityLayout === "swipe"
-                                ? styles.planActivityRailCard
-                                : styles.planActivityListCard,
-                            { width: planActivityLayout === "swipe" ? planActivityCardWidth : planActivityListCardWidth },
-                        ]}
-                        onPress={handleStepsPress}
-                    >
-                        <View style={styles.activityArtworkGlow} />
-                        <ActivityMapArt style={styles.activityMapArt} />
-                        <View style={styles.activityHeader}>
-                            <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
-                                <Ionicons name="pulse" size={20} color={colors.accent} />
-                            </View>
-                            <Text style={styles.activityTitle} numberOfLines={1}>Activity</Text>
-                        </View>
-
-                        <View style={styles.activityStepsBlock}>
-                            <View style={styles.activityStepsRow}>
-                                <Text style={styles.nutritionRemainingValue} numberOfLines={1}>
-                                    {stepValueText}
-                                </Text>
-                                <Text style={styles.activityStepsGoal} numberOfLines={1}>
-                                    / {stepGoalText} steps
-                                </Text>
-                            </View>
-                            <Text style={styles.activityLastText} numberOfLines={1}>
-                                {lastActivityText}
-                            </Text>
-                        </View>
-
-                        <View style={styles.activityModeSelector}>
-                            {ACTIVITY_MODES.map((option) => {
-                                const isActive = option.key === "steps";
-
-                                return (
-                                    <TouchableOpacity
-                                        key={option.key}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Open ${option.label.toLowerCase()}`}
-                                        activeOpacity={0.85}
-                                        style={[
-                                            styles.activityModeOption,
-                                            isActive && styles.activityModeOptionActive,
-                                        ]}
-                                        onPress={() => handleActivityModePress(option.key)}
-                                    >
-                                        <Ionicons
-                                            name={option.icon}
-                                            size={13}
-                                            color={isActive ? colors.onAccent : colors.textMuted}
-                                        />
-                                        <Text
-                                            style={[
-                                                styles.activityModeLabel,
-                                                isActive && styles.activityModeLabelActive,
-                                            ]}
-                                            numberOfLines={1}
-                                        >
-                                            {option.label}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
                         </View>
                     </TouchableOpacity>
 
