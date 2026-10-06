@@ -1,6 +1,5 @@
 import { createThemedStyles } from "../theme";
-import { StyleSheet } from "react-native";
-import { colors, fonts, radii, spacing, type } from "../theme";
+import { fonts, radii, spacing, type } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
     scrollContainer: {

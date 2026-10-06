@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import TutorialLayer from "../../components/tutorial/TutorialLayer";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { completeTutorialTarget } from "../../store/tutorialStore";

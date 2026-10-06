@@ -11,7 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import TopToast from "../../components/TopToast";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../types/types";

@@ -264,16 +264,4 @@ const styles = createThemedStyles((colors) => ({
         marginBottom: 24,
     },
 
-    termsText: {
-        textAlign: "center",
-        fontSize: 11.5,
-        fontFamily: fonts.body,
-        color: colors.textMuted,
-        lineHeight: 18,
-        paddingHorizontal: 10,
-    },
-    termsLink: {
-        color: brandBlue,
-        fontFamily: fonts.labelStrong,
-    },
 }));

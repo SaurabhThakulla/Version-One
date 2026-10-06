@@ -1,11 +1,9 @@
-import React, { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import TutorialLayer from "../../components/tutorial/TutorialLayer";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { completeTutorialTarget, useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
-    Animated,
-    Easing,
     Modal,
     Pressable,
     Text,
@@ -45,7 +43,6 @@ import {
     useUpdateWorkoutSplitMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
-import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { colors } from "../../styling/theme";
 
 
@@ -159,20 +156,6 @@ const getLatestWorkoutMonth = (sessions: CompletedWorkoutSession[]) => {
     return latestCompletedAt ? getMonthStart(latestCompletedAt) : null;
 };
 
-const getCompletedWorkoutDayCount = (sessions: CompletedWorkoutSession[]) => {
-    const completedDays = new Set<string>();
-
-    sessions.forEach((session) => {
-        const completedAt = getCompletedAt(session);
-
-        if (!Number.isNaN(completedAt.getTime())) {
-            completedDays.add(getDateKey(completedAt));
-        }
-    });
-
-    return completedDays.size;
-};
-
 const EMPTY_SPLITS: WorkoutSplit[] = [];
 const EMPTY_SESSIONS: CompletedWorkoutSession[] = [];
 
@@ -187,7 +170,6 @@ export default function WorkoutScreen() {
     const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
-    const { presentPaywall } = useRevenueCat();
 
     const splitsQuery = useWorkoutSplitsQuery();
     const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
@@ -207,10 +189,6 @@ export default function WorkoutScreen() {
 
     const latestWorkoutMonth = useMemo(
         () => getLatestWorkoutMonth(completedSessions),
-        [completedSessions]
-    );
-    const completedWorkoutDayCount = useMemo(
-        () => getCompletedWorkoutDayCount(completedSessions),
         [completedSessions]
     );
     const completedWorkoutDateKeys = useMemo(() => {
@@ -242,10 +220,6 @@ export default function WorkoutScreen() {
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(true);
 
-    // Refresh animation
-    const spinAnim = useRef(new Animated.Value(0)).current;
-    const [isRefreshing, setIsRefreshing] = useState(false);
-
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
 
@@ -257,36 +231,6 @@ export default function WorkoutScreen() {
 
     useRefreshOnFocus(splitsQuery, Boolean(token));
     useRefreshOnFocus(historyQuery, Boolean(token));
-
-    const handleRefresh = async () => {
-        if (isRefreshing) return;
-        setIsRefreshing(true);
-
-        Animated.timing(spinAnim, {
-            toValue: 1,
-            duration: 700,
-            easing: Easing.linear,
-            useNativeDriver: true,
-        }).start(() => {
-            spinAnim.setValue(0);
-            setIsRefreshing(false);
-        });
-
-        await Promise.all([splitsQuery.refetch(), historyQuery.refetch()]);
-    };
-
-    const spinInterpolate = spinAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: ["0deg", "360deg"],
-    });
-
-    const handleOpenPro = async () => {
-        try {
-            await presentPaywall();
-        } catch {
-            navigation.navigate("SubscriptionPaywall");
-        }
-    };
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || createSplitMutation.isPending) {

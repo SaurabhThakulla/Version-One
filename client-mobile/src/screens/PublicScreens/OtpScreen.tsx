@@ -10,7 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import { getAuthAccessToken, signup, sendSignupOtp } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import { getLocalOnboardingPlan } from "../../store/onboardingPlanStore";

@@ -624,11 +624,6 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         marginBottom: 14,
     },
-    avatarText: {
-        fontFamily: fonts.display,
-        fontSize: 30,
-        color: colors.accent,
-    },
     nameRow: {
         flexDirection: "row",
         alignItems: "center",
@@ -660,12 +655,6 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.labelStrong,
         fontSize: 12,
         color: colors.accent,
-    },
-    joinedText: {
-        marginTop: 14,
-        fontFamily: fonts.body,
-        fontSize: 12.5,
-        color: colors.textMuted,
     },
 
     statsGrid: {

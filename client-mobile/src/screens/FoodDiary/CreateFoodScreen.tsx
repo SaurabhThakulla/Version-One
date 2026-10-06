@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useState } from "react";
+import { useState } from "react";
 import {
     ActivityIndicator,
     Keyboard,
@@ -7,7 +7,6 @@ import {
     Platform,
     ScrollView,
     StatusBar,
-    StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,

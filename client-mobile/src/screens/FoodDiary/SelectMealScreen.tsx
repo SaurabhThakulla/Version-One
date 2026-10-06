@@ -19,7 +19,6 @@ import {
     Barcode,
     Camera,
     CheckCircle,
-    ChevronDown,
     Plus,
     Search,
     SlidersHorizontal,

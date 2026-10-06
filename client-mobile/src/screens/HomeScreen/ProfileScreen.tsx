@@ -1,16 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import axios from "axios";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-    Animated,
-    Easing,
-    Image,
-    Modal,
-    Pressable,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
-    Switch,
     RefreshControl,
     ScrollView,
 } from "react-native";
@@ -29,10 +21,8 @@ import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleto
 import FollowListModal from "../../components/profile/FollowListModal";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
-import { useThemeStore } from "../../store/themeStore";
 import type {
     AuraActivityRangeKey,
-    Profile,
     ProfileDetailMetricsByTimeframe,
     ProfileDetailTimeframe,
 } from "../../api/profile";
@@ -50,11 +40,6 @@ import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries
 import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import {
-    useDeleteAccountMutation,
-    useUpdatePrivacyMutation,
-} from "../../hooks/mutations/useProfileMutation";
-import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
@@ -83,8 +68,6 @@ import {
     getWorkoutMetricTarget,
     getMetricGoalLabel as resolveMetricGoalLabel,
     getWorkoutRadarVisualRatio,
-    getMetricScoring as resolveMetricScoring,
-    getMetricTarget as resolveMetricTarget,
     getMetricValueContext as resolveMetricValueContext,
     getNutritionBalanceScore as resolveNutritionBalanceScore,
     isOverNutritionLimit as resolveIsOverNutritionLimit,
@@ -305,10 +288,6 @@ const RECOVERY_LOOKBACK_MS = RECOVERY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 // The radar's scoring and geometry live in profileRadarGeometry so they can be
 // exercised by the node test runner. These thin wrappers bind the app's macro
 // target shares once, so the call sites below read the same as before.
-const getMetricScoring = (metric: ProfileMetric) =>
-    resolveMetricScoring(metric, GLOBAL_MACRO_TARGET_SHARES);
-const getMetricTarget = (metric: ProfileMetric) =>
-    resolveMetricTarget(metric, GLOBAL_MACRO_TARGET_SHARES);
 const isOverNutritionLimit = (metric: ProfileMetric) =>
     resolveIsOverNutritionLimit(metric, GLOBAL_MACRO_TARGET_SHARES);
 const getNutritionBalanceScore = (metric: ProfileMetric) =>
@@ -1757,9 +1736,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
     const isHydrated = useAuthStore((state) => state.isHydrated);
-    const clearToken = useAuthStore((state) => state.clearToken);
-    const colorScheme = useThemeStore((state) => state.scheme);
-    const setColorScheme = useThemeStore((state) => state.setScheme);
     const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
     const {
@@ -1774,17 +1750,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(isHydrated && token));
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
-    const deleteAccountMutation = useDeleteAccountMutation();
-    const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-    const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
-    const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
-    const [isSettingsClosing, setIsSettingsClosing] = useState(false);
-    const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
-    const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
@@ -1798,8 +1766,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         setInfoSheetKind(kind);
         setIsInfoSheetOpen(true);
     };
-    const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
-    const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
 
     useEffect(() => {
@@ -1848,124 +1814,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         workoutHistoryQuery,
         workoutSplitsQuery,
     ]);
-
-    useEffect(() => {
-        if (typeof profile?.isPrivate === "boolean") {
-            setIsPrivateAccount(profile.isPrivate);
-        }
-    }, [profile?.isPrivate]);
-
-    useEffect(() => {
-        if (!isSettingsVisible) {
-            setIsSettingsClosing(false);
-            return;
-        }
-
-        setIsSettingsClosing(false);
-        settingsBackdropOpacity.setValue(0);
-        settingsTranslateY.setValue(260);
-
-        Animated.parallel([
-            Animated.timing(settingsBackdropOpacity, {
-                toValue: 1,
-                duration: 190,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(settingsTranslateY, {
-                toValue: 0,
-                duration: 260,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-        ]).start();
-    }, [isSettingsVisible, settingsBackdropOpacity, settingsTranslateY]);
-
-    const closeSettings = (afterClose?: () => void) => {
-        if (isSettingsClosing) return;
-
-        setIsSettingsClosing(true);
-
-        Animated.parallel([
-            Animated.timing(settingsBackdropOpacity, {
-                toValue: 0,
-                duration: 170,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(settingsTranslateY, {
-                toValue: 260,
-                duration: 220,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
-        ]).start(() => {
-            setIsSettingsVisible(false);
-            afterClose?.();
-        });
-    };
-
-    const handleEditProfile = () => {
-        closeSettings(() => navigation.navigate("EditProfileScreen"));
-    };
-
-    const handleThemeToggle = (useDarkTheme: boolean) => {
-        void setColorScheme(useDarkTheme ? "dark" : "light");
-    };
-
-    const handleRequestLogout = () => {
-        closeSettings(() => setIsLogoutConfirmationVisible(true));
-    };
-
-    const handleOpenMyActivity = () => {
-        closeSettings(() => setIsMyActivityVisible(true));
-    };
-
-    const handleOpenDeleteAccount = () => {
-        closeSettings(() => setIsDeleteAccountVisible(true));
-    };
-
-    const handleConfirmDeleteAccount = async () => {
-        if (deleteAccountMutation.isPending) return;
-
-        try {
-            const response = await deleteAccountMutation.mutateAsync();
-            setIsDeleteAccountVisible(false);
-            setToastMsg(response.message || "Account deleted");
-            queryClient.clear();
-            await clearToken();
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not delete account."));
-        }
-    };
-
-    const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
-        if (updatePrivacyMutation.isPending) return;
-
-        setIsPrivateAccount(shouldBePrivate);
-
-        try {
-            const response = await updatePrivacyMutation.mutateAsync(shouldBePrivate);
-            setIsPrivateAccount(response.isPrivate);
-            setToastMsg(response.message);
-        } catch {
-            setIsPrivateAccount(!shouldBePrivate);
-            setToastMsg("Could not update privacy. Please try again.");
-        }
-    };
-
-    const getMutationMessage = (error: unknown, fallback: string) => {
-        if (axios.isAxiosError<{ message?: string }>(error)) {
-            return error.response?.data?.message ?? fallback;
-        }
-
-        return error instanceof Error ? error.message : fallback;
-    };
-
-    const handleConfirmLogout = async () => {
-        queryClient.clear();
-        await clearToken();
-    };
 
     if (loading) {
         return (
@@ -2154,31 +2002,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
-            <TopToast
-                message={isLogoutConfirmationVisible
-                    ? "Are you sure you want to logout?"
-                    : toastMsg}
-                onHide={() => {
-                    setIsLogoutConfirmationVisible(false);
-                    setToastMsg(null);
-                }}
-                actions={isLogoutConfirmationVisible
-                    ? [
-                        {
-                            label: "Cancel",
-                            variant: "secondary",
-                            onPress: () => undefined,
-                        },
-                        {
-                            label: "Confirm",
-                            variant: "danger",
-                            onPress: () => {
-                                void handleConfirmLogout();
-                            },
-                        },
-                    ]
-                    : undefined}
-            />
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContainer}

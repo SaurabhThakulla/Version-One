@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useState } from "react";
+import { useState } from "react";
 import {
     ScrollView,
     Text,

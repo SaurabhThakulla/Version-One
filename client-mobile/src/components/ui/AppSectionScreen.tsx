@@ -1,14 +1,12 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { ReactNode } from "react";
+import { ReactNode } from "react";
 import {
-    StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SmoothScrollView from "./SmoothScrollView";
-import { colors } from "../../styling/theme";
 
 type InsightCard = {
     icon: ReactNode;

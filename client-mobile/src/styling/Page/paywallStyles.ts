@@ -30,26 +30,7 @@ export const styles = createThemedStyles((colors) => ({
         marginTop: spacing.sm,
     },
 
-    tierToggle: {
-        flexDirection: "row",
-        backgroundColor: colors.surface,
-        borderRadius: radii.pill,
-        padding: 4,
-        marginTop: spacing.xl,
-    },
-    tierOption: {
-        flex: 1,
-        minHeight: 40,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: radii.pill,
-    },
     tierOptionSelected: { backgroundColor: colors.accent },
-    tierOptionText: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 13,
-        color: colors.textSecondary,
-    },
     tierOptionTextSelected: { color: colors.onAccent },
 
     highlightList: { gap: spacing.xs, marginTop: spacing.md },
@@ -80,20 +61,6 @@ export const styles = createThemedStyles((colors) => ({
     planCardSelected: {
         backgroundColor: colors.accentSoft,
         borderColor: colors.accent,
-    },
-    planBadge: {
-        position: "absolute",
-        top: -10,
-        alignSelf: "center",
-        paddingHorizontal: 10,
-        paddingVertical: 3,
-        borderRadius: radii.pill,
-        backgroundColor: colors.accent,
-    },
-    planBadgeText: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-        color: colors.onAccent,
     },
     planName: {
         fontFamily: fonts.labelStrong,

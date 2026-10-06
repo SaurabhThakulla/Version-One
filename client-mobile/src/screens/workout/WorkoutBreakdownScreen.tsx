@@ -1,8 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
-import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
-import { useQueryClient } from "@tanstack/react-query";
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Animated,
     RefreshControl,
@@ -18,7 +17,6 @@ import Svg, {
 
 import {
     CompletedWorkoutSession,
-    WorkoutExercise,
 } from "../../api/workout";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import { useAuthStore } from "../../store/authStore";
@@ -26,18 +24,12 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useWorkoutHistoryQuery } from "../../hooks/queries/useWorkoutQuery";
 import styles from "../../styling/workout/ExerciseBreakdownScreen.styles";
 import { colors } from "../../styling/theme";
-import { useThemeStore } from "../../store/themeStore";
 import TopToast from "../../components/TopToast";
-import type { CreateActionImage } from "../../components/ui/CreateActionCard";
-import type { RootStackParamList } from "../../types/types";
-import { queryKeys } from "../../hooks/queries/queryKeys";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
 import ShareSheet from "../../components/share/ShareSheet";
 import {
-    buildExerciseSharePayload,
     buildWorkoutSharePayload,
 } from "../../components/share/sharePayloads";
-import type { SharePayload } from "../../components/share/shareTypes";
 import {
     calculateStreakStatus,
     findSessionPersonalRecords,
@@ -314,82 +306,6 @@ function VolumeChart({ buckets }: { buckets: Bucket[] }) {
     );
 }
 
-function MuscleDistribution({
-    muscles,
-}: {
-    muscles: Array<{ name: string; sets: number; volume: number }>;
-}) {
-    const progress = useRef(new Animated.Value(0)).current;
-    const maxVolume = Math.max(...muscles.map((muscle) => muscle.volume), 1);
-    const signature = muscles.map((muscle) => `${muscle.name}-${muscle.volume}`).join("-");
-
-    useEffect(() => {
-        progress.setValue(0);
-        Animated.timing(progress, {
-            toValue: 1,
-            duration: 560,
-            useNativeDriver: false,
-        }).start();
-    }, [progress, signature]);
-
-    return (
-        <View style={styles.card}>
-            {muscles.length === 0 ? (
-                <Text style={styles.mutedText}>No muscle distribution recorded for this timeframe.</Text>
-            ) : (
-                muscles.map((muscle) => (
-                    <View key={muscle.name} style={styles.muscleRow}>
-                        <View style={styles.muscleHeader}>
-                            <Text style={styles.muscleName}>{muscle.name}</Text>
-                            <Text style={styles.muscleValue}>{muscle.sets} sets</Text>
-                        </View>
-                        <View style={styles.muscleTrack}>
-                            <Animated.View
-                                style={[
-                                    styles.muscleFill,
-                                    {
-                                        width: progress.interpolate({
-                                            inputRange: [0, 1],
-                                            outputRange: ["0%", `${(muscle.volume / maxVolume) * 100}%`],
-                                        }),
-                                    },
-                                ]}
-                            />
-                        </View>
-                    </View>
-                ))
-            )}
-        </View>
-    );
-}
-
-const ExerciseCard = memo(function ExerciseCard({ exercise }: { exercise: WorkoutExercise }) {
-    useThemeStore((state) => state.scheme);
-    const volume = exercise.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
-    const reps = exercise.sets.reduce((sum, set) => sum + set.reps, 0);
-    const maxWeight = Math.max(...exercise.sets.map((set) => set.weight), 0);
-    const repScheme = exercise.sets.map((set) => set.reps).join(" / ");
-
-    return (
-        <View style={styles.exerciseCard}>
-            <View style={styles.exerciseIconBox}>
-                <Ionicons name="barbell-outline" color={colors.accent} size={22} />
-            </View>
-            <View style={styles.exerciseInfo}>
-                <Text style={styles.exerciseMuscle}>{exercise.targetMuscle || "Unassigned"}</Text>
-                <Text style={styles.exerciseName}>{exercise.title}</Text>
-                <Text style={styles.exerciseDetail}>
-                    {exercise.sets.length} sets ({repScheme}) | {maxWeight} kg max | {reps} reps
-                </Text>
-            </View>
-            <View style={styles.exerciseVolume}>
-                <Text style={styles.volumeValue}>{formatCompact(volume)}</Text>
-                <Text style={styles.volumeUnit}>kg vol</Text>
-            </View>
-        </View>
-    );
-});
-
 function SkeletonState() {
     const shimmer = useRef(new Animated.Value(0.45)).current;
 
@@ -420,8 +336,6 @@ export default function WorkoutBreakdownScreen() {
     const navigation = useNavigation<any>();
     const { isPremiumUser, hasRevenueCatStarterAccess } = useAdEligibility();
     const hasStarterAccess = isPremiumUser || hasRevenueCatStarterAccess;
-    const route = useRoute<RouteProp<RootStackParamList, "WorkoutBreakdownScreen">>();
-    const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.accessToken);
     const user = useAuthStore((state) => state.user);
     const historyQuery = useWorkoutHistoryQuery();
@@ -431,9 +345,6 @@ export default function WorkoutBreakdownScreen() {
     const [error, setError] = useState<string | null>(null);
     const [savedMessage, setSavedMessage] = useState<string | null>(null);
     const [isShareOpen, setIsShareOpen] = useState(false);
-    // The web-graph share is a second, differently-shaped payload, so the sheet
-    // is driven by whichever one was asked for rather than by a single flag.
-    const [webGraphPayload, setWebGraphPayload] = useState<SharePayload | null>(null);
     const cacheKey = `${CACHE_PREFIX}_${user?.id ?? "current"}`;
     const loading = historyQuery.isLoading && sessions.length === 0;
     const refreshing = historyQuery.isRefetching;
@@ -565,39 +476,6 @@ export default function WorkoutBreakdownScreen() {
             consistency: Math.min(1, visibleSessions.length / goals[timeframe]),
         };
     }, [sessions, timeframe]);
-
-    /**
-     * The muscle-focus web for the timeframe on screen.
-     *
-     * Built from this screen own volume breakdown rather than the profile
-     * catalog-grouped one: the web should agree with the muscle list directly
-     * below it, and that list is what the user is looking at here. Axes are
-     * capped at the eight biggest by volume -- past that the labels collide and
-     * the long tail of one-set muscles drowns out the shape.
-     */
-    const webGraphSharePayload = useMemo(() => {
-        const top = analytics.muscles.slice(0, 8);
-        const totalVolume = top.reduce((sum, muscle) => sum + muscle.volume, 0);
-
-        if (top.length < 3 || totalVolume <= 0) {
-            return null;
-        }
-
-        return buildExerciseSharePayload({
-            sessions: analytics.visibleSessions,
-            periodLabel: timeframe,
-            streakDays: analytics.streak || null,
-            topMuscle: top[0]?.name ?? null,
-            defaultTemplateId: "web_graph",
-            radar: {
-                visualization: "workout-radar",
-                metrics: top.map((muscle) => ({
-                    label: muscle.name,
-                    value: (muscle.volume / totalVolume) * 100,
-                })),
-            },
-        });
-    }, [analytics, timeframe]);
 
     // Built for the most recent session in view. Sharing a summary of an
     // arbitrary timeframe would need a card of its own; the breakdown's share

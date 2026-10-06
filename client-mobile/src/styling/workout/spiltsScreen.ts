@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../theme";
-import { colors, fonts, radii, spacing, type } from "../theme";
+import { fonts } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
     container: {

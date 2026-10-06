@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,7 +17,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import type { Profile, ProfileImagePayload } from "../../api/profile";
+import type { ProfileImagePayload } from "../../api/profile";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import TopToast from "../../components/TopToast";
 import {
@@ -227,15 +227,6 @@ export default function SettingsScreen() {
         }
 
         setIsRemoveAvatarConfirmationVisible(true);
-    };
-
-    const handleBannerPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadBannerMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile banner updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload banner."));
-        }
     };
 
     const handleSelectBanner = (bannerId: string | null) => {

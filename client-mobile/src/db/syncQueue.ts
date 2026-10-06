@@ -1,4 +1,4 @@
-import { createClientMutationId, createLocalId, getSQLiteDb, nowIso, SyncQueueType } from "./sqlite";
+import { createLocalId, getSQLiteDb, nowIso, SyncQueueType } from "./sqlite";
 
 export type SyncQueueRow = {
     id: string;

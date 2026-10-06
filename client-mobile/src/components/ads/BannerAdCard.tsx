@@ -1,10 +1,10 @@
 import { createThemedStyles } from "../../styling/theme";
-import React, { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Text, View } from "react-native";
 
 import { AD_UNIT_IDS, isAdUnitConfigured } from "../../config/ads";
 import { getGoogleMobileAdsModule, isExpoGo } from "../../lib/googleMobileAds";
-import { colors, fonts, radii } from "../../styling/theme";
+import { fonts, radii } from "../../styling/theme";
 
 type BannerAdCardProps = {
     enabled: boolean;

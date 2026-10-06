@@ -12,7 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import { RootStackParamList } from "../../types/types";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 import AuthConsentCheckbox from "../../components/auth/AuthConsentCheckbox";
@@ -270,16 +270,4 @@ const styles = createThemedStyles((colors) => ({
         color: brandBlue,
     },
 
-    termsText: {
-        textAlign: "center",
-        fontSize: 11.5,
-        fontFamily: fonts.body,
-        color: colors.textMuted,
-        lineHeight: 18,
-        paddingHorizontal: 10,
-    },
-    termsLink: {
-        color: brandBlue,
-        fontFamily: fonts.labelStrong,
-    },
 }));

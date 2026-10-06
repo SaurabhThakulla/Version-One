@@ -1,6 +1,5 @@
 import { createThemedStyles } from "../theme";
-import { StyleSheet } from "react-native";
-import { colors, fonts, radii, type } from "../theme";
+import { fonts, radii, type } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
     container: {
@@ -163,10 +162,6 @@ export const styles = createThemedStyles((colors) => ({
         paddingHorizontal: 18,
         gap: 12,
     },
-    horizontalAdCard: {
-        width: 316,
-        marginTop: 0,
-    },
     adIconWrap: {
         width: 64,
         height: 64,
@@ -201,33 +196,12 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
         fontWeight: "700",
     },
-    adButton: {
-        minHeight: 40,
-        paddingHorizontal: 16,
-        borderRadius: radii.button,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accent,
-    },
-    adButtonText: {
-        color: colors.onAccent,
-        fontFamily: fonts.button,
-        fontSize: 12,
-        fontWeight: "900",
-    },
     buttonDisabled: {
         opacity: 0.55,
     },
     sectionHeader: {
         marginTop: 22,
         marginBottom: 11,
-    },
-    sectionHeadingRow: {
-        marginTop: 22,
-        marginBottom: 11,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
     },
     sectionTitle: {
         ...type.label,
@@ -238,63 +212,6 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
         fontSize: 12,
         lineHeight: 17,
-    },
-    emptyRewardCard: {
-        minHeight: 132,
-        borderRadius: radii.card,
-        padding: 16,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    emptyRewardIcon: {
-        width: 46,
-        height: 46,
-        borderRadius: radii.input,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-    emptyRewardCopy: {
-        flex: 1,
-    },
-    emptyRewardTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 15,
-        fontWeight: "900",
-    },
-    emptyRewardText: {
-        marginTop: 5,
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 12,
-        lineHeight: 17,
-    },
-    viewAllText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        fontWeight: "800",
-    },
-    bannerList: {
-        gap: 9,
-    },
-    inlineListHeader: {
-        marginTop: 16,
-        paddingTop: 8,
-        paddingBottom: 2,
-    },
-    inlineListTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 13,
-        fontWeight: "900",
     },
     bannerCard: {
         width: "100%",

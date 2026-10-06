@@ -5,7 +5,6 @@ import {
     startWorkoutSession,
     type WorkoutExercise,
     type WorkoutSet,
-    type WorkoutSplit,
 } from "../../api/workout";
 import {
     createExerciseLocal,

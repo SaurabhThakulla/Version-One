@@ -4,8 +4,6 @@
 // taking the whole app down at load with "[runtime not ready]". Reaching past
 // the index keeps the push-registration side effect out of the graph entirely.
 // Named, not default: these modules export named functions from SDK 57 on.
-import { scheduleNotificationAsync } from "expo-notifications/build/scheduleNotificationAsync";
-import { setNotificationChannelAsync } from "expo-notifications/build/setNotificationChannelAsync";
 import { createThemedStyles } from "../../styling/theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,20 +16,13 @@ import {
     TextInput,
     ScrollView,
     AppState,
-    Platform,
-    Vibration,
     Image,
-    Alert,
     Share,
     type StyleProp,
     type TextStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
-import {
-    AndroidImportance,
-} from "expo-notifications/build/NotificationChannelManager.types";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import TopToast from "../../components/TopToast";
 import { Image as ExpoImage, type ImageSource } from "expo-image";
@@ -86,8 +77,6 @@ type PendingDeleteSet = {
     id: string;
     setNumber: number;
 };
-
-const WORKOUT_REST_TIMER_CHANNEL_ID = "workout-rest-timer";
 
 const getElapsedSeconds = (startedAt: string | null) => {
     if (!startedAt) {
@@ -165,54 +154,6 @@ const WorkoutElapsedTime = React.memo(function WorkoutElapsedTime({
     }, [startedAt]);
 
     return <Text style={style ?? styles.statValue}>{formatDuration(secondsElapsed)}</Text>;
-});
-
-const RestTimerCountdown = React.memo(function RestTimerCountdown({
-    endsAt,
-    onComplete,
-    style,
-}: {
-    endsAt: number | null;
-    onComplete: () => void;
-    style: StyleProp<TextStyle>;
-}) {
-    const [remainingSeconds, setRemainingSeconds] = useState(0);
-    // Read through a ref so a new inline handler on the parent cannot restart
-    // the interval — which would reset the countdown mid-rest.
-    const onCompleteRef = useRef(onComplete);
-    onCompleteRef.current = onComplete;
-
-    useEffect(() => {
-        if (!endsAt) {
-            setRemainingSeconds(0);
-            return;
-        }
-
-        let completed = false;
-        const tick = () => {
-            if (completed) {
-                return;
-            }
-
-            const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-            setRemainingSeconds(remaining);
-
-            if (remaining <= 0) {
-                completed = true;
-                onCompleteRef.current();
-            }
-        };
-
-        tick();
-        const timer = setInterval(tick, 250);
-        return () => clearInterval(timer);
-    }, [endsAt]);
-
-    return (
-        <Text style={style} numberOfLines={1}>
-            {formatRestTimer(endsAt ? remainingSeconds : 0)}
-        </Text>
-    );
 });
 
 type ExerciseInstruction = {
@@ -297,10 +238,6 @@ function getEmptySetDraft(): SetDraft {
 
 function isCardioExercise(exercise: WorkoutSplit["exercises"][number]) {
     return exercise.trackingType === "cardio";
-}
-
-function formatKm(value: number) {
-    return Math.round(value * 100) / 100;
 }
 
 export default function WorkoutLogScreen() {
@@ -511,20 +448,6 @@ export default function WorkoutLogScreen() {
             });
         }
     }, []);
-
-    const promptStopWorkout = useCallback(() => {
-        const hasLocalActiveWorkout = Boolean(
-            activeStartedAt &&
-            (activeWorkout.splitId === params.splitId || activeDraftMatchesScreen)
-        );
-
-        if (isReadOnly || !hasLocalActiveWorkout || pendingEndSession || isFinishingSession) {
-            navigation.goBack();
-            return;
-        }
-
-        setPendingEndSession(true);
-    }, [activeDraftMatchesScreen, activeStartedAt, activeWorkout.splitId, isFinishingSession, isReadOnly, navigation, params.splitId, pendingEndSession]);
 
     const getSetEditDraft = useCallback((setId: string, fallback: SetDraft) => {
         return setEditDrafts[setId] ?? fallback;
@@ -768,41 +691,6 @@ export default function WorkoutLogScreen() {
         return unsubscribe;
     }, [activeStartedAt, isFinishingSession, isReadOnly, navigation, pendingEndSession]);
 
-    const notifyRestComplete = useCallback(async () => {
-        setToastMsg("Rest complete. Start your next set.");
-        Vibration.vibrate([0, 90, 70, 120]);
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-            .catch(() => undefined);
-
-        try {
-            if (Platform.OS === "android") {
-                await setNotificationChannelAsync(WORKOUT_REST_TIMER_CHANNEL_ID, {
-                    name: "Workout Rest Timer",
-                    description: "Alerts when your workout rest timer finishes.",
-                    importance: AndroidImportance.HIGH,
-                    sound: "default",
-                    enableVibrate: true,
-                    vibrationPattern: [0, 90, 70, 120],
-                });
-            }
-
-            await scheduleNotificationAsync({
-                content: {
-                    title: "Rest complete",
-                    body: "Start your next set.",
-                    sound: "default",
-                    vibrate: [0, 90, 70, 120],
-                },
-                trigger: Platform.OS === "android"
-                    ? { channelId: WORKOUT_REST_TIMER_CHANNEL_ID }
-                    : null,
-            });
-        } catch (notificationError) {
-            // Haptics/vibration above still gives immediate feedback if local
-            // notifications are unavailable or permissions are disabled.
-        }
-    }, []);
-
     const startRestTimer = useCallback(() => {
         const duration = restDurationRef.current;
         if (isReadOnly || duration <= 0) {
@@ -817,11 +705,6 @@ export default function WorkoutLogScreen() {
             setRestTimerEndsAt(null);
         }
     }, [isReadOnly]);
-
-    const handleRestComplete = useCallback(() => {
-        setRestTimerEndsAt(null);
-        void notifyRestComplete();
-    }, [notifyRestComplete]);
 
     const openRestTimerModal = useCallback(() => {
         const configuredSeconds = restDurationRef.current;
@@ -1482,8 +1365,6 @@ export default function WorkoutLogScreen() {
         }
     };
 
-    const totalSets = split?.exercises.reduce((count, exercise) => count + exercise.sets.length, 0) ?? 0;
-    const totalExercises = split?.exercises.length ?? 0;
     const latestCompletedSession = historyQuery.data?.sessions.find(
         (session) => session.splitId === params.splitId
     ) ?? null;
@@ -1492,52 +1373,6 @@ export default function WorkoutLogScreen() {
             exercise.sets.map((set) => set.id)
         ) ?? []
     );
-    const completedSets = split?.exercises.reduce(
-        (count, exercise) => count + exercise.sets.filter((set) => completedSetIds.has(set.id)).length,
-        0
-    ) ?? 0;
-    const activeVolume = split?.exercises.reduce((volume, exercise) => {
-        return (
-            volume +
-            exercise.sets.reduce((setVolume, set) => {
-                if (!checkedSets[set.id]) {
-                    return setVolume;
-                }
-
-                const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
-                const reps = Number(draft.reps.trim());
-                const weight = Number(draft.weight.trim());
-
-                if (!Number.isFinite(reps) || !Number.isFinite(weight)) {
-                    return setVolume;
-                }
-
-                return setVolume + Math.max(0, reps) * Math.max(0, weight);
-            }, 0)
-        );
-    }, 0) ?? 0;
-    const activeDistance = split?.exercises.reduce((distance, exercise) => {
-        return (
-            distance +
-            exercise.sets.reduce((setDistance, set) => {
-                if (!checkedSets[set.id]) {
-                    return setDistance;
-                }
-
-                const draft = getSetEditDraft(set.id, getDefaultSetDraft(set));
-                const distanceKm = Number((draft.distanceKm ?? "0").trim());
-
-                if (!Number.isFinite(distanceKm)) {
-                    return setDistance;
-                }
-
-                return setDistance + Math.max(0, distanceKm);
-            }, 0)
-        );
-    }, 0) ?? 0;
-    const totalVolume = isReadOnly ? latestCompletedSession?.totalVolume ?? 0 : activeVolume;
-    const totalDistance = isReadOnly ? latestCompletedSession?.totalDistanceKm ?? 0 : activeDistance;
-    const showDistanceMetric = totalDistance > 0;
 
     const handleStartFromDetails = async () => {
         if (!token || !userId || !split) return;
@@ -1603,49 +1438,6 @@ export default function WorkoutLogScreen() {
         } catch {
             // ignored
         }
-    };
-
-    const handleRoutineMenuPress = () => {
-        Alert.alert(
-            split?.title || "Routine",
-            undefined,
-            [
-                { text: "Edit Routine", onPress: () => setIsEditingView(true) },
-                {
-                    text: "Delete Routine",
-                    style: "destructive",
-                    onPress: () => {
-                        Alert.alert(
-                            "Delete Routine",
-                            `Are you sure you want to delete "${split?.title}"?`,
-                            [
-                                { text: "Cancel", style: "cancel" },
-                                {
-                                    text: "Delete",
-                                    style: "destructive",
-                                    onPress: async () => {
-                                        if (!userId || !split) return;
-
-                                        // A local delete, so there is no
-                                        // request to fail and nothing to
-                                        // apologise for: the routine is gone
-                                        // from the device and the server is
-                                        // told when there is a connection.
-                                        await deleteSplitLocal(userId, split.id);
-                                        await queryClient.invalidateQueries({
-                                            queryKey: queryKeys.workouts.splits,
-                                        });
-                                        requestOfflineWorkoutSync();
-                                        navigation.goBack();
-                                    },
-                                },
-                            ]
-                        );
-                    },
-                },
-                { text: "Cancel", style: "cancel" },
-            ]
-        );
     };
 
     const detailInstruction = detailExercise ? getExerciseInstruction(detailExercise) : null;
@@ -2657,49 +2449,6 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 14,
         fontWeight: "700",
     },
-    restTimerButton: {
-        minWidth: 82,
-        height: 42,
-        borderRadius: radii.button,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.elevated,
-        paddingHorizontal: 9,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-    },
-    restTimerButtonSet: {
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-    restTimerButtonActive: {
-        borderColor: colors.accent,
-        backgroundColor: colors.accent,
-    },
-    restTimerCopy: {
-        minWidth: 0,
-    },
-    restTimerLabel: {
-        color: colors.textTertiary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        lineHeight: 11,
-        textTransform: "uppercase",
-    },
-    restTimerLabelActive: {
-        color: colors.onAccentMuted,
-    },
-    restTimerValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 13,
-        lineHeight: 16,
-    },
-    restTimerValueActive: {
-        color: colors.onAccent,
-    },
     restTimerModalBackdrop: {
         flex: 1,
         justifyContent: "center",
@@ -2808,16 +2557,6 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.button,
         fontSize: 13,
     },
-    statsRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        justifyContent: "space-around",
-        paddingHorizontal: 16,
-        paddingVertical: 18,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-    },
     statCard: {
         flex: 1,
         alignItems: "center",
@@ -2834,12 +2573,6 @@ const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 18,
         textAlign: "center",
-    },
-    bodiesCard: {
-        width: 80,
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
     },
     scroll: {
         flex: 1,
