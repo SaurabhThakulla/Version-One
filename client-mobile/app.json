@@ -2,7 +2,7 @@
   "expo": {
     "name": "Aurax Fit",
     "slug": "aura-tracker",
-    "description": "Aurax Fit is a fitness and calorie tracker for workouts, steps, food logging, barcode scanning, and nutrition tracking.",
+    "description": "Aurax Fit is a fitness and calorie tracker for workouts, food logging, barcode scanning, and nutrition tracking.",
     "version": "1.0.2",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -13,13 +13,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.aurax.fit",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "Aurax Fit uses motion data to count your steps and show daily activity progress.",
-        "NSLocationWhenInUseUsageDescription": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
-        "UIBackgroundModes": [
-          "location"
-        ]
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -29,15 +23,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "ACTIVITY_RECOGNITION",
-        "android.permission.health.READ_STEPS",
-        "com.google.android.gms.permission.AD_ID",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_LOCATION",
-        "android.permission.FOREGROUND_SERVICE_HEALTH"
+        "com.google.android.gms.permission.AD_ID"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -89,21 +75,6 @@
         }
       ],
       [
-        "expo-sensors",
-        {
-          "motionPermission": "Aurax Fit uses motion data to count your steps and show daily activity progress."
-        }
-      ],
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "Aurax Fit uses your location to map your route, distance and pace while you record a run or ride. Tracking only runs during an activity you start yourself.",
-          "locationAlwaysAndWhenInUsePermission": "Allow \"Always\" so Aurax Fit can keep recording your run or ride when your screen is off or you switch apps. Location is only recorded between the moment you start an activity and the moment you finish it.",
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true
-        }
-      ],
-      [
         "expo-media-library",
         {
           "photosPermission": "Aurax Fit saves the share cards you export to your photos.",
@@ -112,8 +83,6 @@
           "granularPermissions": []
         }
       ],
-      "react-native-health-connect",
-      "@maplibre/maplibre-react-native",
       [
         "expo-build-properties",
         {

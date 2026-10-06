@@ -11,7 +11,6 @@ const webShims = {
     "react-native-google-mobile-ads": "./web-shims/google-mobile-ads.js",
     "react-native-purchases": "./web-shims/purchases.js",
     "react-native-purchases-ui": "./web-shims/purchases-ui.js",
-    "react-native-health-connect": "./web-shims/health-connect.js",
     "@react-native-firebase/analytics": "./web-shims/firebase-analytics.js",
     "@react-native-google-signin/google-signin": "./web-shims/google-signin.js",
 };
