@@ -30,7 +30,6 @@ import { requireAdmin } from "./middleware/role.middleware.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
-import { activityRouter } from "./controllers/activity/activity.controller.js";
 import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
@@ -43,7 +42,7 @@ import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { activityRateLimiter, admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
@@ -164,9 +163,6 @@ app.use("/subscription", subscriptionAccessCodeRouter);
 // also populates req.subscriptionAccess, which requirePremiumOrAdmin reads so
 // premium-only routes stop trusting the stale users.role column.
 app.use("/workouts", authmiddleware, apiRateLimiter, workoutRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, workoutRouter);
-// GPS runs and rides. Same gate as workouts: an activity is training history,
-// and the history screens that read it sit behind the paywall too.
-app.use("/activities", authmiddleware, apiRateLimiter, activityRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, activityRouter);
 app.use("/profile", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, ProfileRouter);
 app.use("/follows", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, FollowRouter);
 app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, SafetyRouter);

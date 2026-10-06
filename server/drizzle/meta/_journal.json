@@ -624,6 +624,13 @@
       "when": 1788190973305,
       "tag": "0088_meal_scan_mistral_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1791303376620,
+      "tag": "0089_drop_gps_activities",
+      "breakpoints": true
     }
   ]
 }

@@ -473,7 +473,6 @@ export const appVersionRequirements = pgTable("app_version_requirements", {
 });
 
 export * from "./workout.schema.js";
-export * from "./activity.schema.js";
 export * from "./hydration.schema.js";
 export * from "./food.schema.js";
 export * from "./shop.schema.js";

@@ -196,15 +196,6 @@ export const workoutRateLimiter = createRateLimiter({
     context: "workout requests",
 });
 
-// Activities are uploaded once each, when a run or ride finishes; the rest of
-// the budget is history reads while browsing. Deliberately below the workout
-// allowance because nothing here fires per set.
-export const activityRateLimiter = createRateLimiter({
-    identifier: "activities",
-    windowMs: 1 * MINUTE_MS,
-    limit: 60,
-    context: "activity requests",
-});
 
 export const profileRateLimiter = createRateLimiter({
     identifier: "profile",
