@@ -49,8 +49,6 @@ const importantReadDefaults = {
     queryKeys.home.all,
     queryKeys.profile,
     queryKeys.foodDiary.all,
-    queryKeys.foodDiary.customMeals,
-    queryKeys.foodDiary.myFoods,
     queryKeys.foodDiary.nutritionSummaries,
     queryKeys.workouts.all,
 ].forEach((queryKey) => {

@@ -19,11 +19,8 @@ import WorkoutCompleteScreen from "../screens/workout/WorkoutCompleteScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
 import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
-import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
 import BarcodeScannerScreen from "../screens/FoodDiary/BarcodeScannerScreen";
 import MealScanScreen from "../screens/FoodDiary/MealScanScreen";
-import CreateFoodScreen from "../screens/FoodDiary/CreateFoodScreen";
-import CreateRecipeScreen from "../screens/FoodDiary/CreateRecipeScreen";
 import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
 import RankingLeaderboardScreen from "../screens/HomeScreen/RankingLeaderboardScreen";
 import SettingsScreen from "../screens/HomeScreen/SettingsScreen";
@@ -32,7 +29,6 @@ import { resolveAppNavigationGate } from "../navigation/subscriptionGate";
 import type { SubscriptionAccessPhase } from "../store/subscriptionAccessStore";
 import type { RootStackParamList } from "../types/types";
 import {
-    getFoodEntryStackScreenOptions,
     getFoodStackScreenOptions,
     getOverlayStackScreenOptions,
     getStackScreenOptions,
@@ -65,11 +61,8 @@ const ThemeAwareWorkoutCompleteScreen = withThemeRefresh(WorkoutCompleteScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
 const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
 const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
-const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
 const ThemeAwareBarcodeScannerScreen = withThemeRefresh(BarcodeScannerScreen);
 const ThemeAwareMealScanScreen = withThemeRefresh(MealScanScreen);
-const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
-const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
 const ThemeAwareRankingLeaderboardScreen = withThemeRefresh(RankingLeaderboardScreen);
 const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
@@ -90,7 +83,6 @@ export default function AppNavigator({
 }: AppNavigatorProps) {
     const stackScreenOptions = getStackScreenOptions();
     const foodStackScreenOptions = getFoodStackScreenOptions();
-    const foodEntryStackScreenOptions = getFoodEntryStackScreenOptions();
     const overlayStackScreenOptions = getOverlayStackScreenOptions();
     const gate = resolveAppNavigationGate({
         authenticated: Boolean(token),
@@ -158,11 +150,8 @@ export default function AppNavigator({
                     <Stack.Screen name="WorkoutLogScreen" component={ThemeAwareWorkoutLogScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutExerciseSelectScreen" component={ThemeAwareAddExerciseScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="DiaryScreen" component={ThemeAwareDiaryScreen} options={foodStackScreenOptions} />
-                    <Stack.Screen name="SelectMealScreen" component={ThemeAwareSelectMealScreen} options={foodStackScreenOptions} />
                     <Stack.Screen name="BarcodeScannerScreen" component={ThemeAwareBarcodeScannerScreen} options={foodStackScreenOptions} />
                     <Stack.Screen name="MealScanScreen" component={ThemeAwareMealScanScreen} options={foodStackScreenOptions} />
-                    <Stack.Screen name="CreateFoodScreen" component={ThemeAwareCreateFoodScreen} options={foodEntryStackScreenOptions} />
-                    <Stack.Screen name="CreateRecipeScreen" component={ThemeAwareCreateRecipeScreen} options={foodEntryStackScreenOptions} />
                     <Stack.Screen name="UserProfile" component={ThemeAwareUserProfileScreen} />
                 </>
             ) : null}

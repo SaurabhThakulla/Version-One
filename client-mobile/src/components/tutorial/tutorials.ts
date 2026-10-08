@@ -189,7 +189,7 @@ export const TUTORIALS: Tutorial[] = [
             {
                 target: "meal.scanOptions",
                 title: "Or scan it",
-                body: "Scan meal takes a photo of your plate, Scan barcode reads a packet, and Manual lets you search foods.",
+                body: "Scan meal takes a photo of your plate, and Scan barcode reads a packet.",
                 advance: "next",
             },
         ],

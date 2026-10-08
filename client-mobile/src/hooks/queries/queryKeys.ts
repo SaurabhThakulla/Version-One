@@ -34,8 +34,6 @@ export const queryKeys = {
     },
     foodDiary: {
         all: ["food-diary"] as const,
-        customMeals: ["food-diary-custom-meals"] as const,
-        myFoods: ["food-diary-my-foods"] as const,
         nutritionSummaries: ["nutrition-summary"] as const,
         byDate: function (date?: string | null) {
             return ["food-diary", date ?? "today"] as const;
@@ -45,9 +43,6 @@ export const queryKeys = {
         },
         nutritionSummary: function (date?: string | null) {
             return ["nutrition-summary", date ?? "today"] as const;
-        },
-        search: function (query?: string | null) {
-            return ["food-diary-search", query ?? ""] as const;
         },
     },
 };

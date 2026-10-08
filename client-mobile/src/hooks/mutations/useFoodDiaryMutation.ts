@@ -4,17 +4,9 @@ import {
     addSelectedFoodDiaryMeal,
     AddSelectedFoodDiaryPayload,
     addFoodDiaryMeal,
-    createFoodDiaryCustomMeal,
-    CreateFoodDiaryCustomMealPayload,
-    createCustomFoodDiaryFood,
-    CreateCustomFoodDiaryPayload,
     deleteFoodDiaryMeal,
     FoodDiaryPayload,
-    logFoodDiaryCustomMeal,
-    LogFoodDiaryCustomMealPayload,
     NutritionSummaryResponse,
-    searchAndAddFoodDiaryMeal,
-    SearchAddFoodDiaryPayload,
     setCalorieGoal,
     SetCalorieGoalPayload,
     updateFoodDiaryMeal,
@@ -84,33 +76,6 @@ export function useAddFoodDiaryMealMutation(date?: string) {
     });
 }
 
-export function useSearchAddFoodDiaryMealMutation(date?: string) {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const userId = useAuthStore(function (state) {
-        return state.user?.id;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: SearchAddFoodDiaryPayload) {
-            return searchAndAddFoodDiaryMeal(requireToken(token), payload);
-        },
-        onSuccess: function (response, payload) {
-            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
-                userId,
-                date: payload.diaryDate,
-                hasLoggedMeal: true,
-            });
-            void logAnalyticsEvent("meal_logged", {
-                method: "search",
-                meal_type: payload.mealType,
-            });
-        },
-    });
-}
-
 export function useAddSelectedFoodDiaryMealMutation(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
@@ -134,69 +99,6 @@ export function useAddSelectedFoodDiaryMealMutation(date?: string) {
                 method: "selected_food",
                 meal_type: payload.mealType,
             });
-        },
-    });
-}
-
-export function useCreateFoodDiaryCustomMealMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: CreateFoodDiaryCustomMealPayload) {
-            return createFoodDiaryCustomMeal(requireToken(token), payload);
-        },
-        onSuccess: function () {
-            void queryClient.invalidateQueries({
-                queryKey: queryKeys.foodDiary.customMeals,
-            });
-        },
-    });
-}
-
-export function useCreateCustomFoodDiaryFoodMutation() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: CreateCustomFoodDiaryPayload) {
-            return createCustomFoodDiaryFood(requireToken(token), payload);
-        },
-        onSuccess: function () {
-            void queryClient.invalidateQueries({
-                queryKey: queryKeys.foodDiary.myFoods,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: ["food-diary-search"],
-            });
-        },
-    });
-}
-
-export function useLogFoodDiaryCustomMealMutation(date?: string) {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const userId = useAuthStore(function (state) {
-        return state.user?.id;
-    });
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: function (payload: LogFoodDiaryCustomMealPayload) {
-            return logFoodDiaryCustomMeal(requireToken(token), payload);
-        },
-        onSuccess: function (response) {
-            invalidateFoodDiaryData(queryClient, date, response.xpReward, {
-                userId,
-                date: response.date,
-                hasLoggedMeal: response.meals.length > 0,
-            });
-            void logAnalyticsEvent("meal_logged", { method: "custom_meal" });
         },
     });
 }

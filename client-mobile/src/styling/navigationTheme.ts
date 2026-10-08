@@ -36,11 +36,6 @@ export const getFoodStackScreenOptions = (): NativeStackNavigationOptions => ({
     freezeOnBlur: false,
 });
 
-export const getFoodEntryStackScreenOptions = (): NativeStackNavigationOptions => ({
-    ...getFoodStackScreenOptions(),
-    presentation: "card",
-});
-
 export const getOverlayStackScreenOptions = (): NativeStackNavigationOptions => ({
     ...getStackScreenOptions(),
     presentation: "transparentModal",

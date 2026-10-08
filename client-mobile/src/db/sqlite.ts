@@ -28,20 +28,6 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             updatedAt TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS local_food_cache (
-            localFoodId TEXT PRIMARY KEY NOT NULL,
-            serverFoodId TEXT,
-            userId TEXT NOT NULL,
-            name TEXT NOT NULL,
-            brandname TEXT,
-            servingUnit TEXT NOT NULL,
-            servingSize REAL NOT NULL,
-            nutrientsSnapshot TEXT NOT NULL,
-            lastUsedAt TEXT NOT NULL,
-            createdAt TEXT NOT NULL,
-            updatedAt TEXT NOT NULL
-        );
-
         CREATE TABLE IF NOT EXISTS food_logs_local (
             localLogId TEXT PRIMARY KEY NOT NULL,
             serverLogId TEXT,
@@ -108,6 +94,10 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
         DROP TABLE IF EXISTS activity_recordings;
         DROP TABLE IF EXISTS activity_uploads_local;
         DELETE FROM sync_queue WHERE type = 'gps_activity';
+
+        -- Manual food entry was removed, and with it the food search this
+        -- cache fed. Dropping a table drops its indexes too.
+        DROP TABLE IF EXISTS local_food_cache;
 
         -- The exercise catalog as the device sees it. Admin-managed reference
         -- data, so it is shared by every account on the phone rather than
@@ -237,11 +227,6 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             ON workout_plan_edits_local (userId, seq);
         CREATE INDEX IF NOT EXISTS sync_queue_synced_created_idx
             ON sync_queue (synced, createdAt);
-        CREATE INDEX IF NOT EXISTS local_food_cache_user_name_idx
-            ON local_food_cache (userId, name);
-        CREATE UNIQUE INDEX IF NOT EXISTS local_food_cache_user_server_idx
-            ON local_food_cache (userId, serverFoodId)
-            WHERE serverFoodId IS NOT NULL;
         CREATE INDEX IF NOT EXISTS food_logs_user_date_synced_idx
             ON food_logs_local (userId, diaryDate, synced, createdAt);
         CREATE INDEX IF NOT EXISTS workout_completions_user_synced_idx

@@ -35,17 +35,8 @@ export type RootStackParamList = {
         sessionId?: string;
     } | undefined;
     DiaryScreen: undefined;
-    SelectMealScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-        initialTab?: "all" | "recent" | "recipes" | "foods";
-        // Set when arriving from the barcode scanner: seeds the search box and
-        // auto-opens the serving selector for the matched food.
-        initialQuery?: string;
-        autoSelectFoodId?: string;
-    };
     BarcodeScannerScreen: {
-        // Both optional: launched from a meal context (SelectMealScreen) the meal is
+        // Both optional: launched from a meal context (DiaryScreen) the meal is
         // known; launched from the Home quick action neither is known, so the scanner
         // asks which meal before opening the camera and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
@@ -58,16 +49,6 @@ export type RootStackParamList = {
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;
-    CreateFoodScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-        // Prefilled when the scanned product is not found and the user adds it manually.
-        barcode?: string;
-    };
-    CreateRecipeScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-    };
     SettingsScreen: undefined;
     EditProfileScreen: undefined;
     UserProfile: {

@@ -1535,16 +1535,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                                         diaryDate: selectedDate,
                                                     }),
                                             },
-                                            {
-                                                key: "manual",
-                                                label: "Manual",
-                                                Icon: Pencil,
-                                                onPress: () =>
-                                                    navigation.navigate("SelectMealScreen", {
-                                                        mealType: section.type,
-                                                        diaryDate: selectedDate,
-                                                    }),
-                                            },
                                         ].map(({ key, label, Icon, onPress }) => (
                                             <TouchableOpacity
                                                 key={key}
@@ -1577,7 +1567,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                         <Text style={styles.composerUsageHint}>
                                             {descriptionScanUsage.remaining > 0
                                                 ? getUsageResetLabel(descriptionScanUsage, "description")
-                                                : `No entry left today - send to unlock one more with coins, use Scan meal, Scan barcode or Manual above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
+                                                : `No entry left today - send to unlock one more with coins, use Scan meal or Scan barcode above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
                                         </Text>
                                     ) : null}
                                 </Animated.View>
