@@ -6,12 +6,9 @@ import {
     addSelectedFoodToDiary,
     FoodNotFoundError,
     lookupFoodByBarcode,
-    searchFoodOptions,
-    searchAndAddFoodToDiary,
     UnsupportedServingConversionError,
 } from "./search-add.service.js";
 import { servingUnits } from "./search-add.types.js";
-import { getRequestDateKey } from "../../utils/task-security.js";
 import {
     BarcodeLimitError,
     FEATURE_COIN_PRICES,
@@ -20,23 +17,6 @@ import {
 export const searchAddFoodRouter = express.Router();
 
 const servingUnitSchema = z.enum(servingUnits);
-
-const searchAddSchema = z.object({
-    query: z.string().trim().min(1).max(100),
-    quantity: z.number().positive().optional(),
-    servingSize: z.number().positive().optional(),
-    servingUnit: servingUnitSchema,
-    servingOptionId: z.string().uuid().optional(),
-    mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]),
-    diaryDate: z.string().date().optional(),
-}).refine(
-    (data) => data.quantity !== undefined || data.servingSize !== undefined,
-    { message: "Quantity is required" }
-);
-
-const searchSchema = z.object({
-    query: z.string().trim().min(2).max(100),
-});
 
 // EAN-8 (8), UPC-A (12), EAN-13 (13), and ITF-14/GTIN-14 (14) are the standard
 // retail food barcode lengths. UPC-E codes are expanded to 12 digits by the scanner.
@@ -73,32 +53,6 @@ const addSelectedSchema = z.object({
     { message: "Quantity is required" }
 );
 
-searchAddFoodRouter.get("/diary/search", async (req: Request, res: Response) => {
-    try {
-        const userId = req.userId?.id;
-        if (!userId) {
-            return res.status(401).json({ success: false, message: "Invalid user" });
-        }
-
-        const parsed = searchSchema.parse(req.query);
-        return res.status(200).json({
-            success: true,
-            message: "Fetched matching foods",
-            foods: await searchFoodOptions(userId, parsed.query),
-        });
-    } catch (error) {
-        if (error instanceof ZodError) {
-            return res.status(400).json({ success: false, message: "Invalid search query" });
-        }
-
-        console.error("Failed to search food options:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to search food options",
-        });
-    }
-});
-
 searchAddFoodRouter.get("/barcode/:barcode", async (req: Request, res: Response) => {
     try {
         const userId = req.userId?.id;
@@ -121,7 +75,6 @@ searchAddFoodRouter.get("/barcode/:barcode", async (req: Request, res: Response)
             return res.status(404).json({
                 success: false,
                 message: error.message,
-                shouldCreateCustomFood: true,
             });
         }
 
@@ -178,48 +131,6 @@ searchAddFoodRouter.post("/diary/add-selected", async (req: Request, res: Respon
         return res.status(500).json({
             success: false,
             message: "Failed to add selected food to diary",
-        });
-    }
-});
-
-searchAddFoodRouter.post("/diary/search-add", async (req: Request, res: Response) => {
-    try {
-        const userId = req.userId?.id;
-        if (!userId) {
-            return res.status(401).json({ success: false, message: "Invalid user" });
-        }
-        const parsed = searchAddSchema.parse(req.body);
-        const diaryDate = parsed.diaryDate
-            ?? getRequestDateKey(req.headers["x-timezone-offset"]);
-        const result = await searchAndAddFoodToDiary(userId, {
-            ...parsed,
-            diaryDate,
-        });
-        const message = result.source === "open_food_facts"
-            ? "Open Food Facts product saved and added to diary"
-            : "Stored food added to diary";
-
-        return res.status(201).json({
-            success: true,
-            message,
-            data: result,
-        });
-    } catch (error) {
-        if (error instanceof ZodError || error instanceof UnsupportedServingConversionError) {
-            return res.status(400).json({
-                success: false,
-                message: error instanceof ZodError ? "Invalid input" : error.message,
-            });
-        }
-
-        if (error instanceof FoodNotFoundError) {
-            return res.status(404).json({ success: false, message: error.message });
-        }
-
-        console.error("Failed to search and add food to diary:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to search and add food to diary",
         });
     }
 });

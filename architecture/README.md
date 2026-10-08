@@ -46,12 +46,10 @@ client-mobile/
 | `workouts.md` | Muscles, catalog, splits, sets, sessions, summaries |
 | `offline-workouts.md` | Offline workout execution, local DB, media cache, sync queue |
 | `food-database.md` | Food records, nutrients, serving options |
-| `food-search.md` | Local search, Open Food Facts import, add-selected flow |
 | `barcode.md` | Barcode scanner and packaged-food lookup |
 | `food-diary.md` | Diary entries and nutrition summaries |
 | `nutrition-goals.md` | Date-effective calorie and macro goals |
-| `custom-meals.md` | Recipes/custom meals and diary logging |
-| `food-admin.md` | Food verification and creator XP rewards |
+| `food-admin.md` | Food verification, edits and deletes |
 | `meal-scan.md` | Premium AI meal scan, providers, usage limits |
 | `usage-credits.md` | Paying coins for one more scan when the daily cap is spent |
 | `shop.md` | Shop aggregate state |

@@ -5,20 +5,21 @@
 The food database stores canonical foods, nutrients, serving bases, serving
 options, visibility, source, and verification state.
 
+Users no longer create foods. Manual food entry was removed (migration `0090`
+deleted every `source = 'user'` row), so foods arrive only through barcode
+lookups that import from Open Food Facts, plus any admin-created rows that
+predate the change.
+
 ## Routes
 
-- `GET /foods`
-- `GET /foods/:foodId`
-- `POST /foods/add-food-data`
-- `PUT /foods/:foodId`
-- `DELETE /foods/:foodId`
-- `GET /foods/my-submissions`
+There are no user-facing food routes. Foods are read through the barcode
+lookup (`barcode.md`) and managed through the admin routes (`food-admin.md`).
 
 ## Server Files
 
-- `server/src/controllers/food/food.controller.ts`
+- `server/src/controllers/food/search-add.service.ts`
 - `server/src/controllers/food/serving-options.ts`
-- `server/src/utils/food.validation.ts`
+- `server/src/db/food.schema.ts`
 
 ## Data
 
@@ -27,14 +28,13 @@ options, visibility, source, and verification state.
 
 ## Rules
 
-- Users can access their own foods and verified public foods.
-- Admin-created foods are verified immediately.
-- User-created foods are pending until admin review.
-- Duplicate foods are checked by barcode or owned name/brand pair.
+- Users can access foods they imported and verified public foods.
+- Open Food Facts imports are public and pending until admin review.
 - Serving options normalize household servings to gram weights.
-- Non-admin edits move the food back to pending verification.
+- `user` stays in the `source` enum because Postgres cannot drop an enum value
+  in place; nothing writes it.
 
 ## Clients
 
-- Mobile: `CreateFoodScreen`, `SelectMealScreen`, `DiaryScreen`
-- Dashboard: Nutrition and food moderation pages
+- Mobile: `BarcodeScannerScreen`
+- Dashboard: Food moderation pages (admin routes only)

@@ -631,6 +631,13 @@
       "when": 1791303376620,
       "tag": "0089_drop_gps_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1791497418803,
+      "tag": "0090_drop_manual_food_entry",
+      "breakpoints": true
     }
   ]
 }

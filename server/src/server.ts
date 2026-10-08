@@ -30,7 +30,6 @@ import { requireAdmin } from "./middleware/role.middleware.js";
 import { ProfileRouter } from "./controllers/profile.controller.js";
 import { FollowRouter } from "./controllers/follow.controller.js";
 import { workoutRouter } from "./controllers/workout/workout.controller.js";
-import { foodRouter } from "./controllers/food/food.controller.js";
 import { diaryRouter } from "./controllers/food/diary.controller.js";
 import { adminFoodRouter } from "./controllers/food/admin.controller.js";
 import { searchAddFoodRouter } from "./controllers/food/search-add.controller.js";
@@ -42,7 +41,7 @@ import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
-import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, foodSearchRateLimiter, foodSubmissionRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
+import { admobSsvRateLimiter, adminRateLimiter, apiRateLimiter, authRateLimiter, dashboardRateLimiter, foodDiaryRateLimiter, foodRateLimiter, globalRateLimiter, loginRateLimiter, mealScanRateLimiter, profileRateLimiter, readRateLimiter, sendOtpRateLimiter, shopRateLimiter, signupRateLimiter, strictWriteRateLimiter, workoutRateLimiter, writeRateLimiter } from "./middleware/rateLimiter.js";
 import {
     listSafetyReports,
     SafetyRouter,
@@ -173,9 +172,7 @@ app.use("/safety", authmiddleware, apiRateLimiter, profileRateLimiter, requirePa
 app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, writeRateLimiter, membershipCheckoutRouter);
 app.use("/shop", authmiddleware, apiRateLimiter, shopRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, shopRouter);
 app.use("/food", authmiddleware, apiRateLimiter, foodRateLimiter);
-app.get("/food/diary/search", foodSearchRateLimiter);
 app.post("/food/diary/add-selected", foodDiaryRateLimiter);
-app.post("/food/diary/search-add", foodSearchRateLimiter, foodDiaryRateLimiter, strictWriteRateLimiter);
 app.use("/food", requirePaidAccess);
 app.use("/food", readRateLimiter, writeRateLimiter, searchAddFoodRouter);
 // AI meal scan: all authenticated users are capped per day by role (see meal-scan.service).
@@ -192,10 +189,9 @@ app.use("/food", textFoodScanRouter);
 app.use("/food", usageCreditsRouter);
 app.use("/foods", authmiddleware, apiRateLimiter);
 app.use("/foods/admin", adminRateLimiter, requireAdmin, strictWriteRateLimiter, readRateLimiter, writeRateLimiter, adminFoodRouter);
-app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal", "/foods/custom-meals"], foodDiaryRateLimiter);
-app.post("/foods/add-food-data", foodSubmissionRateLimiter, strictWriteRateLimiter);
+app.use(["/foods/diary", "/foods/nutrition-summary", "/foods/nutrition-goal"], foodDiaryRateLimiter);
 // Gated after /foods/admin so admin catalog tooling keeps its own requireAdmin gate.
-app.use("/foods", foodRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, diaryRouter, foodRouter);
+app.use("/foods", foodRateLimiter, requirePaidAccess, readRateLimiter, writeRateLimiter, diaryRouter);
 
 // POST because startup sync awards the daily-login XP, which writes. GET stays
 // registered so already-shipped clients keep working; it is served by the same

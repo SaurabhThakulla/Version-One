@@ -3,12 +3,13 @@
 ## Scope
 
 Barcode lookup lets mobile users scan packaged food barcodes, resolve a product
-from the local food database or Open Food Facts, then add it to the food diary
-or create a custom food when not found.
+from the local food database or Open Food Facts, then add it to the food diary.
+When nothing is found, the user is offered a meal scan instead.
 
-## Route
+## Routes
 
 - `GET /food/barcode/:barcode`
+- `POST /food/diary/add-selected`
 
 ## Server Files
 
@@ -19,8 +20,6 @@ or create a custom food when not found.
 ## Client Files
 
 - `client-mobile/src/screens/FoodDiary/BarcodeScannerScreen.tsx`
-- `client-mobile/src/screens/FoodDiary/SelectMealScreen.tsx`
-- `client-mobile/src/screens/FoodDiary/CreateFoodScreen.tsx`
 - `client-mobile/src/api/foodDiary.ts`
 
 ## Data
@@ -52,8 +51,8 @@ must be numeric and use one of the accepted lengths before lookup.
 7. A valid Open Food Facts product is mapped to Aura's nutrient shape and saved.
 8. The scanner logs a matched food with its default serving, asking for meal
    type first only when launched without meal context, then returns to the diary.
-9. If no food is found, the response includes `shouldCreateCustomFood: true`,
-   and mobile can route to custom food creation with the scanned barcode filled.
+9. If no food is found (`404`), the result screen offers Scan meal, which opens
+   `MealScanScreen` for the same meal and date.
 
 ## Daily Limit
 
@@ -72,5 +71,8 @@ one more lookup for 5 coins; see `usage-credits.md`.
 ## Notes
 
 Barcode lookup is part of the food diary flow but has its own file because it
-uses camera permissions, external product lookup, local import, and fallback
-custom-food creation.
+uses camera permissions, external product lookup, and local import.
+
+Imported Open Food Facts products are stored as `source: open_food_facts`,
+`visibility: public`, and `verification: pending` until an admin reviews them
+(see `food-admin.md`).

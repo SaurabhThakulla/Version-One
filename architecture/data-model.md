@@ -62,8 +62,6 @@ with `npm run audit:rls -w server`.
 - `food_storage`: canonical foods and nutrient bases.
 - `food_serving_options`: serving choices and gram weights.
 - `food_diary`: user diary entries with nutrient snapshots.
-- `custom_meals`: reusable user meals.
-- `custom_meal_items`: foods inside custom meals.
 - `user_nutrition_goals`: dated nutrition targets.
 - `meal_scans`: AI meal scan history and parsed results.
 

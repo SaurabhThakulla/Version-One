@@ -46,8 +46,9 @@ estimated nutrition breakdown.
 Mirrors the barcode lookup flow (own screen because it needs camera permissions
 and a premium-gated external AI call).
 
-1. Launched from the Home quick action (no meal context) or from
-   `SelectMealScreen` (meal context known).
+1. Launched from the Home quick action (no meal context), from a meal on
+   `DiaryScreen` (meal context known), or from the barcode scanner when a
+   barcode is not found (meal context carried over).
 2. `MealScanScreen` captures a photo (or picks one from the library) as base64.
 3. Mobile calls `POST /food/meal-scan` with the base64 image and optional
    `userHint` context for ingredients, quantity, serving size, or preparation.
