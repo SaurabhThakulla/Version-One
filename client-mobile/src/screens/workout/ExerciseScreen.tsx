@@ -5,7 +5,7 @@
 // the index keeps the push-registration side effect out of the graph entirely.
 // Named, not default: these modules export named functions from SDK 57 on.
 import { createThemedStyles } from "../../styling/theme";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
     View,
@@ -43,14 +43,27 @@ import {
     useWorkoutCatalogQuery,
 } from "../../hooks/queries/useWorkoutQuery";
 import {
+    useCreateWorkoutExerciseMutation,
     useCreateWorkoutSetMutation,
     useDeleteWorkoutExerciseMutation,
     useDeleteWorkoutSetMutation,
+    useUpdateWorkoutExerciseMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
 import { colors, fonts, radii, spacing, type } from "../../styling/theme";
 import { buildWorkoutCompletion } from "../../services/workout/workoutCompletion";
 import ExerciseDemoImage from "../../components/workout/ExerciseDemoImage";
+import QuickLogBar, { type QuickLogOutcome } from "../../components/workout/QuickLogBar";
+import DraggableExerciseList, { COMPACT_ROW_HEIGHT } from "../../components/workout/DraggableExerciseList";
+import { GestureHandlerRootView, ScrollView as GestureScrollView } from "react-native-gesture-handler";
+import Animated, { useAnimatedRef, useScrollOffset } from "react-native-reanimated";
+import type { QuickLogEntry } from "../../services/workout/quickLog/parseQuickLog";
+import type {
+    ExerciseMatch,
+    QuickLogCatalogItem,
+    QuickLogRoutineItem,
+} from "../../services/workout/quickLog/matchExercise";
+import { planQuickLogSets } from "../../services/workout/quickLog/planQuickLogSets";
 import { cacheExerciseMedia } from "../../services/workout/exerciseMediaCache";
 import {
     enqueueWorkoutCompletion,
@@ -65,10 +78,15 @@ import { queryKeys } from "../../hooks/queries/queryKeys";
 
 const logo = require("../../../assets/logo.png");
 
+// Gesture Handler's scroll view, so a held exercise card can take over from
+// scrolling, made animated so the drag can read and drive its offset.
+const AnimatedScrollView = Animated.createAnimatedComponent(GestureScrollView);
+
 type RouteParams = {
     splitId: string;
     splitTitle: string;
     mode?: "active" | "view";
+    quickLogPrefill?: string;
 };
 
 type SetDraft = ActiveWorkoutSetDraft;
@@ -236,6 +254,28 @@ function getEmptySetDraft(): SetDraft {
     };
 }
 
+// The weight a quick-logged line ended up with, so a misread shows at a glance:
+// "20 kg", "60/65/70 kg", or "no weight" when nothing was given or planned.
+function describeQuickLogWeights(weights: number[]) {
+    const distinct = [...new Set(weights)];
+    if (distinct.length === 1 && distinct[0] === 0) {
+        return "no weight";
+    }
+    const format = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+    return `${distinct.length === 1 ? format(distinct[0]!) : weights.map(format).join("/")} kg`;
+}
+
+// Where a quick-logged match lives in the split. An exercise added by an
+// earlier line of the same batch is there by now under its catalog id, so it
+// is found rather than added twice.
+function findQuickLogExercise(current: WorkoutSplit | null, match: ExerciseMatch) {
+    return current?.exercises.find((exercise) =>
+        match.workoutExerciseId
+            ? exercise.id === match.workoutExerciseId
+            : Boolean(match.catalogId) && exercise.exerciseCatalogId === match.catalogId
+    ) ?? null;
+}
+
 function isCardioExercise(exercise: WorkoutSplit["exercises"][number]) {
     return exercise.trackingType === "cardio";
 }
@@ -271,6 +311,12 @@ export default function WorkoutLogScreen() {
     const splitQuery = useWorkoutSplitQuery(params.splitId);
     const historyQuery = useWorkoutHistoryQuery(isReadOnly);
     const createSetMutation = useCreateWorkoutSetMutation();
+    const createExerciseMutation = useCreateWorkoutExerciseMutation();
+    const updateExerciseMutation = useUpdateWorkoutExerciseMutation();
+    // True while an exercise card is held and being dragged into a new place.
+    const [isDraggingExercise, setIsDraggingExercise] = useState(false);
+    const scrollRef = useAnimatedRef<any>();
+    const scrollY = useScrollOffset(scrollRef);
     const updateSetMutation = useUpdateWorkoutSetMutation();
     const deleteExerciseMutation = useDeleteWorkoutExerciseMutation();
     const deleteSetMutation = useDeleteWorkoutSetMutation();
@@ -757,6 +803,303 @@ export default function WorkoutLogScreen() {
             ...prev,
             [exercise.id]: [...(prev[exercise.id] ?? []), getEmptySetDraft()],
         }));
+    };
+
+    // --- Quick log -------------------------------------------------------
+    // A typed line ("incline db press 3x10 20kg") is logged as soon as it is
+    // sent, exactly as if the sets had been filled in and ticked by hand: the
+    // values go into the set drafts, the ticks into checkedSets, and extra sets
+    // and exercises are added through the same local mutations as "+ Add Set"
+    // and the picker. Each line hands back an undo, which is what makes logging
+    // without a confirm step safe.
+    const quickLogRoutine = useMemo<QuickLogRoutineItem[]>(
+        () => (split?.exercises ?? []).map((exercise) => ({
+            id: exercise.id,
+            title: exercise.title,
+            exerciseCatalogId: exercise.exerciseCatalogId,
+            trackingType: exercise.trackingType,
+        })),
+        [split?.exercises]
+    );
+    const quickLogCatalog = useMemo<QuickLogCatalogItem[]>(
+        () => (catalogQuery.data?.exercises ?? []).map((exercise: WorkoutCatalogExercise) => ({
+            id: exercise.id,
+            name: exercise.name,
+            trackingType: exercise.trackingType,
+        })),
+        [catalogQuery.data?.exercises]
+    );
+
+    // Puts the workout back as it was before one quick-logged line: the sets
+    // it filled get their earlier values and lose their tick, and the sets and
+    // exercise it added are deleted again.
+    const undoQuickLog = useCallback(async (record: {
+        splitId: string;
+        previousFills: Array<{ setId: string; draft: SetDraft | undefined }>;
+        createdSetIds: string[];
+        createdExerciseId: string | null;
+    }) => {
+        const createdSetIds = new Set(record.createdSetIds);
+        const nextDrafts = { ...setEditDraftsRef.current };
+        const nextChecked = { ...checkedSetsRef.current };
+
+        for (const { setId, draft } of record.previousFills) {
+            if (draft) {
+                nextDrafts[setId] = draft;
+            } else {
+                delete nextDrafts[setId];
+            }
+            // Only unticked sets are ever filled, so unticked is the way back.
+            delete nextChecked[setId];
+        }
+        createdSetIds.forEach((setId) => {
+            delete nextDrafts[setId];
+            delete nextChecked[setId];
+        });
+
+        const currentSplit = splitRef.current;
+        const nextSplit = currentSplit
+            ? {
+                ...currentSplit,
+                exercises: currentSplit.exercises
+                    .filter((exercise) => exercise.id !== record.createdExerciseId)
+                    .map((exercise) => ({
+                        ...exercise,
+                        sets: exercise.sets.filter((set) => !createdSetIds.has(set.id)),
+                    })),
+            }
+            : currentSplit;
+
+        splitRef.current = nextSplit;
+        setEditDraftsRef.current = nextDrafts;
+        checkedSetsRef.current = nextChecked;
+        setSplit(nextSplit);
+        setSetEditDrafts(nextDrafts);
+        setCheckedSets(nextChecked);
+
+        try {
+            // Deleting the exercise takes its sets with it.
+            if (record.createdExerciseId) {
+                await deleteExerciseMutation.mutateAsync({
+                    splitId: record.splitId,
+                    exerciseId: record.createdExerciseId,
+                });
+            } else {
+                for (const setId of record.createdSetIds) {
+                    await deleteSetMutation.mutateAsync({ splitId: record.splitId, setId });
+                }
+            }
+        } catch (undoError) {
+            console.error("Quick log undo failed:", undoError);
+            setToastMsg("Could not fully undo that. Check the sets below.");
+        }
+    }, [deleteExerciseMutation, deleteSetMutation]);
+
+    const handleQuickLog = useCallback(async (
+        entry: QuickLogEntry,
+        match: ExerciseMatch
+    ): Promise<QuickLogOutcome> => {
+        const currentSplit = splitRef.current;
+        if (!currentSplit) {
+            return { ok: false, error: "This workout has not loaded yet." };
+        }
+
+        let exercise = findQuickLogExercise(currentSplit, match);
+        const result = planQuickLogSets(
+            entry,
+            exercise ?? { trackingType: match.trackingType, sets: [] },
+            { drafts: setEditDraftsRef.current, checked: checkedSetsRef.current }
+        );
+        if (!result.ok) {
+            return {
+                ok: false,
+                error: result.reason === "no-cardio"
+                    ? `Add a distance or time for ${match.name}, like 2 km 15 min.`
+                    : `Add reps for ${match.name}, like 3x10 or 12 10 8.`,
+            };
+        }
+
+        let createdExerciseId: string | null = null;
+        const createdSets: WorkoutSplit["exercises"][number]["sets"] = [];
+
+        try {
+            let nextSplit = currentSplit;
+
+            if (!exercise) {
+                const catalogExercise = catalogQuery.data?.exercises.find(
+                    (item: WorkoutCatalogExercise) => item.id === match.catalogId
+                );
+                const response = await createExerciseMutation.mutateAsync({
+                    splitId: currentSplit.id,
+                    exerciseCatalogId: match.catalogId,
+                    title: match.name,
+                    targetMuscle: catalogExercise ? getPrimaryTarget(catalogExercise) : undefined,
+                    orderIndex: currentSplit.exercises.length,
+                });
+                if (!response.success || !response.exercise) {
+                    return { ok: false, error: response.message || `Could not add ${match.name}.` };
+                }
+
+                // The local create does not know the catalog's tracking type;
+                // a cardio exercise has to be laid out as one straight away.
+                exercise = { ...response.exercise, trackingType: match.trackingType };
+                createdExerciseId = exercise.id;
+                nextSplit = { ...nextSplit, exercises: [...nextSplit.exercises, exercise] };
+            }
+
+            const target = exercise;
+            const nextDrafts = { ...setEditDraftsRef.current };
+            const nextChecked = { ...checkedSetsRef.current };
+            const previousFills = result.plan.fills.map((fill) => ({
+                setId: fill.setId,
+                draft: setEditDraftsRef.current[fill.setId],
+            }));
+
+            for (const fill of result.plan.fills) {
+                nextDrafts[fill.setId] = {
+                    ...(nextDrafts[fill.setId] ?? getEmptySetDraft()),
+                    reps: String(fill.values.reps),
+                    weight: String(fill.values.weight),
+                    distanceKm: String(fill.values.distanceKm),
+                    durationMinutes: String(fill.values.durationMinutes),
+                };
+                nextChecked[fill.setId] = true;
+            }
+
+            for (const [index, values] of result.plan.creates.entries()) {
+                const response = await createSetMutation.mutateAsync({
+                    splitId: currentSplit.id,
+                    exerciseId: target.id,
+                    setNumber: target.sets.length + index + 1,
+                    ...values,
+                });
+                if (!response.success || !response.set) {
+                    throw new Error(response.message || "Failed to add a set");
+                }
+                createdSets.push(response.set);
+                nextDrafts[response.set.id] = getDefaultSetDraft(response.set);
+                nextChecked[response.set.id] = true;
+            }
+
+            if (createdSets.length > 0) {
+                nextSplit = {
+                    ...nextSplit,
+                    exercises: nextSplit.exercises.map((item) =>
+                        item.id === target.id ? { ...item, sets: [...item.sets, ...createdSets] } : item
+                    ),
+                };
+            }
+
+            // Refs first: the next line of a batch reads them before React has
+            // re-rendered, and so does a split refetch the creates set off.
+            splitRef.current = nextSplit;
+            setEditDraftsRef.current = nextDrafts;
+            checkedSetsRef.current = nextChecked;
+            setSplit(nextSplit);
+            setSetEditDrafts(nextDrafts);
+            setCheckedSets(nextChecked);
+            startRestTimer();
+
+            const loggedCount = result.plan.fills.length + result.plan.creates.length;
+            const record = {
+                splitId: currentSplit.id,
+                previousFills,
+                createdSetIds: createdSets.map((set) => set.id),
+                createdExerciseId,
+            };
+
+            return {
+                ok: true,
+                summary: target.trackingType === "cardio"
+                    ? `Logged ${match.name}`
+                    : `Logged ${loggedCount} ${loggedCount === 1 ? "set" : "sets"} · ${match.name} · ${describeQuickLogWeights([
+                        ...result.plan.fills.map((fill) => fill.values.weight),
+                        ...result.plan.creates.map((values) => values.weight),
+                    ])}`,
+                undo: () => undoQuickLog(record),
+            };
+        } catch (quickLogError) {
+            console.error("Quick log failed:", quickLogError);
+            // A half-applied line is worse than none: take back what was added.
+            if (createdExerciseId || createdSets.length > 0) {
+                await undoQuickLog({
+                    splitId: currentSplit.id,
+                    previousFills: [],
+                    createdSetIds: createdSets.map((set) => set.id),
+                    createdExerciseId,
+                });
+            }
+            return {
+                ok: false,
+                error: quickLogError instanceof Error ? quickLogError.message : `Could not log ${match.name}.`,
+            };
+        }
+    }, [catalogQuery.data?.exercises, createExerciseMutation, createSetMutation, startRestTimer, undoQuickLog]);
+
+    // --- Reordering exercises -------------------------------------------
+    const reorderItems = useMemo<Array<{ id: string; title: string; subtitle: string }>>(
+        () => (split?.exercises ?? []).map((exercise) => {
+            const cardio = isCardioExercise(exercise);
+            const total = exercise.sets.length;
+            const done = exercise.sets.filter((set) => checkedSets[set.id]).length;
+            const unit = cardio ? (total === 1 ? "interval" : "intervals") : (total === 1 ? "set" : "sets");
+            return {
+                id: exercise.id,
+                title: exercise.title,
+                subtitle: isReadOnly || done === 0
+                    ? `${total} ${unit}`
+                    : `${done} of ${total} ${unit} done`,
+            };
+        }),
+        [checkedSets, isReadOnly, split?.exercises]
+    );
+
+    const handleExerciseDragState = useCallback((dragging: boolean) => {
+        setIsDraggingExercise(dragging);
+        if (dragging) {
+            setExerciseMenuTarget(null);
+        }
+    }, []);
+
+    // The new order shows at once; each exercise that moved has its orderIndex
+    // saved through the same local, queued edit the picker uses, which is also
+    // what the active-workout draft and the finished record read the order from.
+    const handleReorderExercises = async (orderedIds: string[]) => {
+        const currentSplit = splitRef.current;
+        if (!currentSplit) {
+            return;
+        }
+
+        const byId = new Map(currentSplit.exercises.map((exercise) => [exercise.id, exercise]));
+        const ordered = [
+            ...orderedIds.flatMap((id) => {
+                const exercise = byId.get(id);
+                return exercise ? [exercise] : [];
+            }),
+            // Anything added while the sheet was open keeps its place at the end.
+            ...currentSplit.exercises.filter((exercise) => !orderedIds.includes(exercise.id)),
+        ];
+        const moved = ordered.filter((exercise, index) => exercise.orderIndex !== index);
+        const nextSplit = {
+            ...currentSplit,
+            exercises: ordered.map((exercise, index) => ({ ...exercise, orderIndex: index })),
+        };
+
+        splitRef.current = nextSplit;
+        setSplit(nextSplit);
+
+        try {
+            for (const exercise of moved) {
+                await updateExerciseMutation.mutateAsync({
+                    splitId: currentSplit.id,
+                    exerciseId: exercise.id,
+                    orderIndex: ordered.indexOf(exercise),
+                });
+            }
+        } catch (reorderError) {
+            console.error("Failed to save exercise order:", reorderError);
+            setToastMsg("Could not save the new order.");
+        }
     };
 
     const handleUpdateDraftSet = (
@@ -1446,6 +1789,9 @@ export default function WorkoutLogScreen() {
         : [];
 
     return (
+        // Gestures only work under a GestureHandlerRootView, and the app has
+        // none at its root -- this screen brings its own for the card drag.
+        <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView style={styles.container}>
             <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <View style={styles.header}>
@@ -1552,7 +1898,15 @@ export default function WorkoutLogScreen() {
                     </TouchableOpacity>
                 </View>
             ) : (
-                <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+                <AnimatedScrollView
+                    ref={scrollRef}
+                    style={styles.scroll}
+                    contentContainerStyle={styles.scrollContent}
+                    // Lets the quick-log send button and its choices take a tap
+                    // while the keyboard is up, instead of only closing it.
+                    keyboardShouldPersistTaps="handled"
+                    scrollEnabled={!isDraggingExercise}
+                >
                     {effectiveReadOnly ? (
                         <>
                             <View style={styles.viewSubheaderRow}>
@@ -1682,6 +2036,17 @@ export default function WorkoutLogScreen() {
                         </>
                     ) : (
                         <>
+                            {!isReadOnly && split && (
+                                <QuickLogBar
+                                    routine={quickLogRoutine}
+                                    catalog={quickLogCatalog}
+                                    userId={userId}
+                                    disabled={finishLocked}
+                                    initialText={params.quickLogPrefill}
+                                    onLog={handleQuickLog}
+                                />
+                            )}
+
                             {split?.exercises.length === 0 && (
                         <View style={styles.addExerciseCard}>
                             <Text style={styles.addExerciseTitle}>No exercises yet</Text>
@@ -1702,22 +2067,55 @@ export default function WorkoutLogScreen() {
                         </View>
                     )}
 
-                    {split?.exercises.map((exercise, exerciseIndex) => {
+                    {split && split.exercises.length > 0 && (
+                    <DraggableExerciseList
+                        items={split.exercises}
+                        // Hold any card to drag it; one exercise has nowhere to go.
+                        enabled={canEditSplit && split.exercises.length > 1}
+                        scrollRef={scrollRef}
+                        scrollY={scrollY}
+                        onDragStateChange={handleExerciseDragState}
+                        onReorder={(orderedIds) => void handleReorderExercises(orderedIds)}
+                        renderCompact={(exercise) => {
+                            const catalogEx = catalogQuery.data?.exercises.find(
+                                (item: WorkoutCatalogExercise) => item.id === exercise.exerciseCatalogId
+                            );
+                            return (
+                            <View style={styles.compactRowShell}>
+                                <View style={styles.compactRow}>
+                                    {/* The same demo as the full card, so the
+                                        exercise is recognisable mid-drag. */}
+                                    <View style={styles.compactAvatar}>
+                                        {catalogEx?.workoutGif ? (
+                                            <ExerciseDemoImage
+                                                exerciseId={catalogEx.id}
+                                                remoteUrl={catalogEx.workoutGif}
+                                                style={styles.compactAvatarImage}
+                                                contentFit="contain"
+                                            />
+                                        ) : (
+                                            <Ionicons name="barbell-outline" size={20} color={colors.text} />
+                                        )}
+                                    </View>
+                                    <View style={styles.compactCopy}>
+                                        <Text style={styles.compactTitle} numberOfLines={1}>
+                                            {exercise.title}
+                                        </Text>
+                                        <Text style={styles.compactSubtitle} numberOfLines={1}>
+                                            {reorderItems.find((item) => item.id === exercise.id)?.subtitle ?? ""}
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="reorder-three" size={24} color={colors.textMuted} />
+                                </View>
+                            </View>
+                            );
+                        }}
+                        renderItem={(exercise) => {
                         const catalogEx = catalogQuery.data?.exercises.find((e: WorkoutCatalogExercise) => e.id === exercise.exerciseCatalogId);
                         const exerciseDrafts = getExerciseDrafts(exercise.id);
 
                         return (
-                            <View key={exercise.id} style={styles.exerciseBlock}>
-                                <View style={styles.insertExerciseRow}>
-                                    <TouchableOpacity
-                                        style={styles.insertExerciseBtn}
-                                        onPress={handleOpenAddExercise}
-                                        accessibilityLabel="Insert exercise"
-                                    >
-                                        <Ionicons name="add" size={16} color={colors.text} />
-                                    </TouchableOpacity>
-                                </View>
-
+                            <View style={styles.exerciseBlock}>
                                 <View style={styles.exerciseHeader}>
                                     <View style={styles.exerciseAvatar}>
                                         {catalogEx?.workoutGif ? (
@@ -1846,9 +2244,9 @@ export default function WorkoutLogScreen() {
                                             : (set.weight > 0 ? `${set.weight}kg x ${set.reps}` : "—"));
 
                                     return (
-                                        <View key={set.id} style={styles.setRow}>
+                                        <View key={set.id} style={[styles.setRow, isSetCompleted && styles.setRowCompleted]}>
                                             <TouchableOpacity
-                                                style={styles.setNumberBadge}
+                                                style={[styles.setNumberBadge, isSetCompleted && styles.setCellCompleted]}
                                                 onLongPress={() => confirmDeleteSet(set.id, set.setNumber)}
                                                 accessibilityLabel={`Set ${set.setNumber}`}
                                             >
@@ -1873,7 +2271,7 @@ export default function WorkoutLogScreen() {
                                                     keyboardType="numeric"
                                                     selectTextOnFocus
                                                     editable={canEditSplit && !saving}
-                                                    style={styles.cellInputField}
+                                                    style={[styles.cellInputField, isSetCompleted && styles.setCellCompleted]}
                                                 />
                                             </View>
 
@@ -1891,7 +2289,7 @@ export default function WorkoutLogScreen() {
                                                     keyboardType="numeric"
                                                     selectTextOnFocus
                                                     editable={canEditSplit && !saving}
-                                                    style={styles.cellInputField}
+                                                    style={[styles.cellInputField, isSetCompleted && styles.setCellCompleted]}
                                                 />
                                             </View>
 
@@ -1907,7 +2305,7 @@ export default function WorkoutLogScreen() {
                                                 <Ionicons
                                                     name="checkmark"
                                                     size={18}
-                                                    color={isSetCompleted ? "#FFFFFF" : colors.textMuted}
+                                                    color={isSetCompleted ? colors.accent : colors.textMuted}
                                                 />
                                             </TouchableOpacity>
                                         </View>
@@ -1975,7 +2373,7 @@ export default function WorkoutLogScreen() {
                                                 <Ionicons
                                                     name="checkmark"
                                                     size={18}
-                                                    color={isSavingDraft ? "#FFFFFF" : colors.textMuted}
+                                                    color={isSavingDraft ? colors.accent : colors.textMuted}
                                                 />
                                             </TouchableOpacity>
                                         </View>
@@ -1996,7 +2394,9 @@ export default function WorkoutLogScreen() {
                                 )}
                             </View>
                         );
-                    })}
+                        }}
+                    />
+                    )}
 
                     {!loading && !error && split && canEditSplit && (
                         <View style={styles.workoutFooterActions}>
@@ -2034,7 +2434,7 @@ export default function WorkoutLogScreen() {
                         </>
                     )}
 
-                </ScrollView>
+                </AnimatedScrollView>
             )}
 
             <Modal
@@ -2342,6 +2742,7 @@ export default function WorkoutLogScreen() {
             </SequencedBottomSheetModal>
 
         </SafeAreaView>
+        </GestureHandlerRootView>
     );
 }
 
@@ -2700,22 +3101,53 @@ const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
     exerciseBlock: {
+        paddingTop: 12,
         marginBottom: 24,
     },
-    insertExerciseRow: {
-        alignItems: "center",
-        justifyContent: "center",
-        paddingVertical: 10,
+    compactRowShell: {
+        height: COMPACT_ROW_HEIGHT,
+        paddingVertical: 4,
     },
-    insertExerciseBtn: {
-        width: 28,
-        height: 28,
+    compactRow: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 12,
         borderRadius: 14,
-        backgroundColor: colors.surfaceMuted,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+    // A smaller copy of the card's own avatar, to fit the folded row.
+    compactAvatar: {
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: colors.card,
         borderWidth: 1,
         borderColor: colors.border,
         alignItems: "center",
         justifyContent: "center",
+        overflow: "hidden",
+    },
+    compactAvatarImage: {
+        width: 52,
+        height: 52,
+    },
+    compactCopy: {
+        flex: 1,
+        gap: 2,
+    },
+    compactTitle: {
+        fontFamily: fonts.labelStrong,
+        fontSize: 15,
+        color: colors.text,
+    },
+    compactSubtitle: {
+        fontFamily: fonts.body,
+        fontSize: 12,
+        color: colors.textMuted,
     },
     exerciseHeader: {
         flexDirection: "row",
@@ -2813,11 +3245,25 @@ const styles = createThemedStyles((colors) => ({
         alignItems: "center",
         justifyContent: "center",
     },
+    // Padded and rounded on every row, so ticking a set only changes colour
+    // instead of nudging the row.
     setRow: {
         flexDirection: "row",
         alignItems: "center",
-        marginVertical: 4,
-        paddingHorizontal: 2,
+        marginVertical: 1,
+        paddingVertical: 3,
+        paddingHorizontal: 4,
+        borderRadius: 8,
+    },
+    // A ticked set reads as one even band of brand blue: the row carries the
+    // tint, and the cells inside drop their own fill and border onto it.
+    // Theme tokens, so it reads in light and dark alike.
+    setRowCompleted: {
+        backgroundColor: colors.accentStrong,
+    },
+    setCellCompleted: {
+        backgroundColor: "transparent",
+        borderColor: "transparent",
     },
     setNumberBadge: {
         width: 36,
@@ -2867,8 +3313,8 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
     },
     checkBtnCompleted: {
-        backgroundColor: "#34C759",
-        borderColor: "#34C759",
+        backgroundColor: "transparent",
+        borderColor: "transparent",
     },
     addSetBtn: {
         marginTop: 10,
