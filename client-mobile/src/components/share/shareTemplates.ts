@@ -12,18 +12,18 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
     {
         id: "fuel_check",
         name: "Fuel Check",
-        description: "Macros front and centre",
+        description: "Macros front and centre, transparent background",
         layout: "grid",
         kicker: "FUEL CHECK",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "daily_grind",
         name: "Daily Grind",
-        description: "Quiet daily summary",
+        description: "Quiet daily summary, transparent background",
         layout: "minimal",
         kicker: "TODAY",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "web_graph",
@@ -32,6 +32,7 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
         layout: "radar",
         kicker: "NUTRITION BALANCE",
         transparent: true,
+        graphOnly: true,
     },
 ];
 
@@ -39,10 +40,10 @@ export const EXERCISE_TEMPLATES: ShareTemplate[] = [
     {
         id: "workout_flex",
         name: "Workout Flex",
-        description: "Bold and energetic",
+        description: "Bold and energetic, transparent background",
         layout: "bold",
         kicker: "WORKOUT FLEX",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "web_graph",
@@ -51,6 +52,7 @@ export const EXERCISE_TEMPLATES: ShareTemplate[] = [
         layout: "radar",
         kicker: "MUSCLE FOCUS",
         transparent: true,
+        graphOnly: true,
     },
 ];
 
@@ -58,10 +60,10 @@ export const WORKOUT_TEMPLATES: ShareTemplate[] = [
     {
         id: "workout_flex",
         name: "Workout Flex",
-        description: "Bold and energetic",
+        description: "Bold and energetic, transparent background",
         layout: "bold",
         kicker: "WORKOUT FLEX",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "todays_grind",

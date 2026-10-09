@@ -68,6 +68,21 @@ type Palette = {
     danger: string;
 };
 
+// A transparent card is dropped onto a photo or a story, so every line of it is
+// white -- the grey and blue of the solid card vanish against a busy picture.
+function getTransparentPalette(): Palette {
+    return {
+        background: "transparent",
+        surface: "transparent",
+        border: "rgba(255, 255, 255, 0.35)",
+        text: "#FFFFFF",
+        muted: "rgba(255, 255, 255, 0.82)",
+        accent: "#FFFFFF",
+        accentSoft: "rgba(255, 255, 255, 0.16)",
+        danger: "#FFFFFF",
+    };
+}
+
 function getPalette(light: boolean): Palette {
     // Locked to fixed values rather than the live theme: a shared card is seen
     // by people who are not using the app, and it should look the same whether
@@ -113,15 +128,25 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
     },
     ref
 ) {
-    const palette = useMemo(
-        () => getPalette(Boolean(template.light)),
-        [template.light]
-    );
+    // Transparent cards go on photos and stories, so they are drawn light. Text
+    // cards are all white; the web graph keeps its blue shape, but its rings and
+    // spokes turn translucent white -- the dark border colour of the solid card
+    // left the web invisible on anything dark.
+    const whiteText = Boolean(template.transparent && !template.graphOnly);
+    const lightWeb = Boolean(template.transparent && template.graphOnly);
+    const palette = useMemo(() => {
+        if (whiteText) return getTransparentPalette();
+        const base = getPalette(Boolean(template.light));
+        return lightWeb
+            ? { ...base, border: "rgba(255, 255, 255, 0.38)", text: "#FFFFFF" }
+            : base;
+    }, [lightWeb, template.light, whiteText]);
 
-    // A transparent template exports the drawing and nothing else: no card, no
-    // wordmark, no footer. Painting any of that would defeat the point, since
-    // the user is dropping this onto a photo or a story background of their own.
-    const chrome = !template.transparent;
+    // A transparent template paints no background -- no card, glow, tiles or
+    // divider lines -- since it is dropped onto the user's own photo or story.
+    // A graph-only one drops the text as well and exports just the web.
+    const paintBackground = !template.transparent;
+    const chrome = !template.graphOnly;
 
     const headline = fields.find((field) => field.emphasis) ?? fields[0] ?? null;
     const supporting = fields.filter((field) => field !== headline);
@@ -141,7 +166,7 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                 </LinearGradient>
             </Defs>
 
-            {chrome ? (
+            {paintBackground ? (
                 <>
                     <Rect
                         x={0}
@@ -186,14 +211,16 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
                     >
                         {template.kicker}
                     </SvgText>
-                    <Line
-                        x1={80}
-                        y1={150}
-                        x2={CARD_SIZE - 80}
-                        y2={150}
-                        stroke={palette.border}
-                        strokeWidth={2}
-                    />
+                    {paintBackground ? (
+                        <Line
+                            x1={80}
+                            y1={150}
+                            x2={CARD_SIZE - 80}
+                            y2={150}
+                            stroke={palette.border}
+                            strokeWidth={2}
+                        />
+                    ) : null}
 
                     <SvgText
                         x={80}
@@ -225,11 +252,11 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
             ) : null}
 
             {template.layout === "minimal" ? (
-                <MinimalLayout palette={palette} fields={fields} />
+                <MinimalLayout palette={palette} fields={fields} dividers={paintBackground} />
             ) : null}
 
             {template.layout === "grid" ? (
-                <GridLayout palette={palette} fields={fields} />
+                <GridLayout palette={palette} fields={fields} tiles={paintBackground} />
             ) : null}
 
             {template.layout === "record" ? (
@@ -254,14 +281,16 @@ const ShareCard = forwardRef<Svg, ShareCardProps>(function ShareCard(
 
             {chrome ? (
                 <>
-                    <Line
-                        x1={80}
-                        y1={CARD_SIZE - 130}
-                        x2={CARD_SIZE - 80}
-                        y2={CARD_SIZE - 130}
-                        stroke={palette.border}
-                        strokeWidth={2}
-                    />
+                    {paintBackground ? (
+                        <Line
+                            x1={80}
+                            y1={CARD_SIZE - 130}
+                            x2={CARD_SIZE - 80}
+                            y2={CARD_SIZE - 130}
+                            stroke={palette.border}
+                            strokeWidth={2}
+                        />
+                    ) : null}
                     <SvgText
                         x={80}
                         y={CARD_SIZE - 76}
@@ -364,9 +393,12 @@ function BoldLayout({
 function MinimalLayout({
     palette,
     fields,
+    dividers,
 }: {
     palette: Palette;
     fields: ShareField[];
+    /** The rule under each row; off on a transparent card. */
+    dividers: boolean;
 }) {
     const visible = fields.slice(0, 4);
 
@@ -393,14 +425,16 @@ function MinimalLayout({
                     >
                         {field.unit ? `${field.value} ${field.unit}` : field.value}
                     </SvgText>
-                    <Line
-                        x1={80}
-                        y1={452 + index * 108}
-                        x2={CARD_SIZE - 80}
-                        y2={452 + index * 108}
-                        stroke={palette.border}
-                        strokeWidth={2}
-                    />
+                    {dividers ? (
+                        <Line
+                            x1={80}
+                            y1={452 + index * 108}
+                            x2={CARD_SIZE - 80}
+                            y2={452 + index * 108}
+                            stroke={palette.border}
+                            strokeWidth={2}
+                        />
+                    ) : null}
                 </G>
             ))}
         </G>
@@ -410,9 +444,12 @@ function MinimalLayout({
 function GridLayout({
     palette,
     fields,
+    tiles,
 }: {
     palette: Palette;
     fields: ShareField[];
+    /** The filled boxes behind each number; off on a transparent card. */
+    tiles: boolean;
 }) {
     const visible = fields.slice(0, 6);
     const columns = 2;
@@ -429,16 +466,18 @@ function GridLayout({
 
                 return (
                     <G key={field.id}>
-                        <Rect
-                            x={x}
-                            y={y}
-                            width={tileWidth}
-                            height={tileHeight}
-                            rx={28}
-                            fill={palette.surface}
-                            stroke={palette.border}
-                            strokeWidth={2}
-                        />
+                        {tiles ? (
+                            <Rect
+                                x={x}
+                                y={y}
+                                width={tileWidth}
+                                height={tileHeight}
+                                rx={28}
+                                fill={palette.surface}
+                                stroke={palette.border}
+                                strokeWidth={2}
+                            />
+                        ) : null}
                         <SvgText
                             x={x + 32}
                             y={y + 74}

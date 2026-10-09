@@ -331,9 +331,12 @@ export default function ShareSheet({
                                             height={16}
                                             patternUnits="userSpaceOnUse"
                                         >
-                                            <Rect width={16} height={16} fill={colors.surface} />
-                                            <Rect width={8} height={8} fill={colors.surfaceMuted} />
-                                            <Rect x={8} y={8} width={8} height={8} fill={colors.surfaceMuted} />
+                                            {/* Dark in both themes: the transparent cards
+                                                are white text, made for photos and stories,
+                                                and a light checker would hide it. */}
+                                            <Rect width={16} height={16} fill="#1A1C20" />
+                                            <Rect width={8} height={8} fill="#26292E" />
+                                            <Rect x={8} y={8} width={8} height={8} fill="#26292E" />
                                         </Pattern>
                                         <Rect
                                             width={previewSize}

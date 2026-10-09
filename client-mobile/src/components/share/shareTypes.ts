@@ -48,14 +48,16 @@ export type ShareTemplate = {
     /** Inverts the card to a light surface. */
     light?: boolean;
     /**
-     * Exports with no background at all, alpha included.
-     *
-     * For the graph templates, whose whole point is dropping the web onto
-     * whatever the user is posting over. Nothing but the drawing is painted --
-     * no card, no glow, no wordmark -- so a light-on-dark story and a
-     * dark-on-light feed post both work from the same PNG.
+     * Exports with no background at all, alpha included: no card colour, no
+     * glow, no tiles behind the numbers, no divider lines. The text stays, so
+     * the card can be dropped straight onto a photo or a story.
      */
     transparent?: boolean;
+    /**
+     * Paints the graph and nothing else -- no wordmark, title or footer either.
+     * For the web graph templates; use with `transparent`.
+     */
+    graphOnly?: boolean;
     /** Paints the plain card colour without the accent glow gradient. */
     noGlow?: boolean;
 };
