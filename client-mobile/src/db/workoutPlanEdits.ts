@@ -3,6 +3,7 @@ import type {
     WorkoutSplit,
     WorkoutTrackingType,
 } from "../api/workout";
+import { TEMPORARY_WORKOUT_DESCRIPTION } from "../api/workout";
 import { createLocalId, getSQLiteDb, nowIso } from "./sqlite";
 import { getWorkoutSplitLocal } from "./workoutSplitsLocal";
 
@@ -321,6 +322,19 @@ export async function applyServerId(
  * Returns the split as the screens will read it back, so the caller can put it
  * on screen without a round trip -- which is the whole point.
  */
+/**
+ * Saved routines on the device, the count the routine limit is checked against.
+ * An empty workout's scratch split is not a routine and is left out.
+ */
+export async function countSavedSplitsLocal(userId: string): Promise<number> {
+    const db = await getSQLiteDb();
+    const row = await db.getFirstAsync<{ total: number }>(
+        "SELECT COUNT(*) AS total FROM workout_splits_local WHERE userId = ? AND description != ?",
+        [userId, TEMPORARY_WORKOUT_DESCRIPTION]
+    );
+    return Number(row?.total ?? 0);
+}
+
 export async function createSplitLocal(input: {
     userId: string;
     title: string;

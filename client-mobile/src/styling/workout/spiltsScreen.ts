@@ -13,42 +13,6 @@ export const styles = createThemedStyles((colors) => ({
         alignItems: "stretch",
     },
 
-    // ── Header Bar ──
-    headerContainer: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingVertical: 10,
-        marginBottom: 16,
-    },
-    headerTitleRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-    },
-    headerTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 28,
-        fontWeight: "800",
-        letterSpacing: -0.5,
-    },
-    headerRightActions: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-    },
-    headerCalendarButton: {
-        width: 38,
-        height: 38,
-        borderRadius: 10,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
     // ── Active Workout Banner ──
     activeWorkoutBanner: {
         backgroundColor: colors.card,
@@ -133,6 +97,11 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 22,
         fontWeight: "700",
+    },
+    routinesHeaderActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
     },
     routinesFolderBtn: {
         width: 36,
@@ -258,44 +227,6 @@ export const styles = createThemedStyles((colors) => ({
         textAlign: "center",
     },
 
-    // ── Dropdown Menu ──
-    dropdownOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
-    },
-    dropdownContent: {
-        position: "absolute",
-        top: 60,
-        left: 16,
-        width: 230,
-        backgroundColor: colors.elevated,
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: 6,
-        elevation: 8,
-    },
-    dropdownItem: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingVertical: 11,
-        paddingHorizontal: 12,
-        borderRadius: 8,
-    },
-    dropdownItemActive: {
-        backgroundColor: colors.accentSoft,
-    },
-    dropdownItemText: {
-        color: colors.text,
-        fontFamily: fonts.body,
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    dropdownItemTextActive: {
-        color: colors.accent,
-    },
-
     // ── Bottom Sheet Menus ──
     sheetOverlay: {
         flex: 1,
@@ -333,6 +264,22 @@ export const styles = createThemedStyles((colors) => ({
     },
     sheetItemLast: {
         borderBottomWidth: 0,
+    },
+    sheetItemIcon: {
+        width: 38,
+        height: 38,
+        borderRadius: 11,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    sheetItemCopy: {
+        flex: 1,
+        gap: 2,
+    },
+    sheetItemHint: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 12,
     },
     sheetItemText: {
         color: colors.text,

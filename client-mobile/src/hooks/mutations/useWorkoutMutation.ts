@@ -3,10 +3,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     finishWorkoutSession,
     startWorkoutSession,
+    TEMPORARY_WORKOUT_DESCRIPTION,
     type WorkoutExercise,
     type WorkoutSet,
 } from "../../api/workout";
 import {
+    getRoutineLimit,
+    getRoutineLimitMessage,
+    RoutineLimitError,
+} from "../../constants/routineLimits";
+import { useAdEligibility } from "../useAdEligibility";
+import {
+    countSavedSplitsLocal,
     createExerciseLocal,
     createSetLocal,
     createSplitLocal,
@@ -94,10 +102,20 @@ export function useCreateWorkoutSplitMutation() {
     const userId = useAuthStore(function (state) {
         return state.user?.id ?? null;
     });
+    const { isPremiumUser } = useAdEligibility();
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: async function (payload: { title: string; description?: string }) {
+            // Every saved routine is created here, so this is where the limit
+            // holds whatever screen asked. An empty workout is not a routine.
+            if (payload.description !== TEMPORARY_WORKOUT_DESCRIPTION) {
+                const saved = await countSavedSplitsLocal(requireUserId(userId));
+                if (saved >= getRoutineLimit(isPremiumUser)) {
+                    throw new RoutineLimitError(getRoutineLimitMessage(isPremiumUser));
+                }
+            }
+
             const split = await createSplitLocal({
                 userId: requireUserId(userId),
                 title: payload.title,
