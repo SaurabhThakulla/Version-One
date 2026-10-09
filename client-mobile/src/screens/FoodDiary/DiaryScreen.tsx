@@ -13,16 +13,13 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    type StyleProp,
+    type ViewStyle,
 } from "react-native";
 import axios from "axios";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, {
-    FadeInUp,
-    FadeOutUp,
-    LinearTransition,
-} from "react-native-reanimated";
 import {
     ArrowLeft,
     ArrowUp,
@@ -123,8 +120,8 @@ const TEXT_SCAN_STEPS = [
 // Breathing room left between the open composer and the top of the keyboard.
 const COMPOSER_KEYBOARD_GAP = 60;
 
-const CALORIE_RING_SIZE = 86;
-const CALORIE_RING_STROKE = 8;
+const CALORIE_RING_SIZE = 124;
+const CALORIE_RING_STROKE = 10;
 
 // Everything the edit sheet can change on a logged food. `core` values live on
 // the diary row itself; the rest only exist inside its nutrient snapshot.
@@ -221,6 +218,48 @@ const getCalendarMonthKey = (date: Date) =>
 const formatRoundedNumber = (value: number) => Math.round(value).toLocaleString();
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+
+type MacroSideStatProps = {
+    label: string;
+    value: number;
+    goal: number;
+    fillStyle: StyleProp<ViewStyle>;
+    dotStyle: StyleProp<ViewStyle>;
+    align: "left" | "right";
+};
+
+// One macro beside the calorie ring. The right-hand one mirrors the left, so
+// both read outward from the ring.
+function MacroSideStat({ label, value, goal, fillStyle, dotStyle, align }: MacroSideStatProps) {
+    const progress = goal > 0 ? clampPercent((value / goal) * 100) : 0;
+    const alignRight = align === "right";
+
+    return (
+        <View style={[styles.macroSide, alignRight && styles.macroSideRight]}>
+            <View style={[styles.macroSideLabelRow, alignRight && styles.macroSideLabelRowRight]}>
+                <View style={[styles.macroDot, dotStyle]} />
+                <Text style={styles.macroSideLabel}>{label}</Text>
+            </View>
+            <Text style={styles.macroSideValue}>
+                {formatRoundedNumber(value)}
+                <Text style={styles.macroSideUnit}>g</Text>
+            </Text>
+            <Text style={styles.macroSideGoal}>
+                {goal > 0 ? `of ${formatRoundedNumber(goal)}g` : "no goal"}
+            </Text>
+            <View style={styles.macroSideTrack}>
+                <View
+                    style={[
+                        styles.macroFill,
+                        fillStyle,
+                        { width: `${progress}%` },
+                        alignRight && styles.macroFillFromRight,
+                    ]}
+                />
+            </View>
+        </View>
+    );
+}
 
 const formatQuantity = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -1291,8 +1330,20 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                         </TouchableOpacity>
                     </View>
 
-                    <View style={styles.calorieTop}>
-                        <View style={styles.calorieRingBlock}>
+                    {/* Calorie ring in the middle, the two biggest macros on
+                        either side of it, fat under the ring, and where the
+                        number comes from along the bottom. */}
+                    <View style={styles.calorieHero}>
+                        <MacroSideStat
+                            label="Protein"
+                            value={macroRows[0]!.value}
+                            goal={macroRows[0]!.goal}
+                            fillStyle={styles.macroFillProtein}
+                            dotStyle={styles.macroDotProtein}
+                            align="left"
+                        />
+
+                        <View style={styles.calorieRingColumn}>
                             <View style={styles.circleWrap}>
                                 <AnimatedProgressRing
                                     progress={calorieProgress}
@@ -1310,73 +1361,64 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                             </View>
                         </View>
 
-                        <View style={styles.targetStats}>
-                            <View style={styles.targetStatRow}>
-                                <View style={[styles.targetStatIcon, styles.targetStatIconBase]}>
-                                    <Flag color={colors.textMuted} size={12} />
-                                </View>
-                                <Text style={styles.targetStatLabel}>Base goal</Text>
-                                <Text style={styles.targetStatValue}>
-                                    {formatRoundedNumber(calorieGoal)}
-                                </Text>
-                            </View>
-                            <View style={styles.targetStatRow}>
-                                <View style={[styles.targetStatIcon, styles.targetStatIconFood]}>
-                                    <Utensils color={colors.accent} size={12} />
-                                </View>
-                                <Text style={styles.targetStatLabel}>Food</Text>
-                                <Text style={styles.targetStatValue}>
-                                    -{formatRoundedNumber(caloriesConsumed)}
-                                </Text>
-                            </View>
-                            <View style={styles.targetStatRow}>
-                                <View style={[styles.targetStatIcon, styles.targetStatIconExercise]}>
-                                    <Dumbbell color={colors.success} size={12} />
-                                </View>
-                                <Text style={styles.targetStatLabel}>Exercise</Text>
-                                <Text style={styles.targetStatValue}>
-                                    +{formatRoundedNumber(workoutCalories)}
-                                </Text>
-                            </View>
+                        <MacroSideStat
+                            label="Carbs"
+                            value={macroRows[1]!.value}
+                            goal={macroRows[1]!.goal}
+                            fillStyle={styles.macroFillCarbs}
+                            dotStyle={styles.macroDotCarbs}
+                            align="right"
+                        />
+                    </View>
+
+                    <View style={styles.fatRow}>
+                        <View style={[styles.macroDot, styles.macroDotFat]} />
+                        <Text style={styles.fatLabel}>Fat</Text>
+                        <Text style={styles.fatValue}>
+                            {formatRoundedNumber(macroRows[2]!.value)}
+                            {macroRows[2]!.goal > 0 ? ` / ${formatRoundedNumber(macroRows[2]!.goal)}g` : "g"}
+                        </Text>
+                        <View style={styles.fatTrack}>
+                            <View
+                                style={[
+                                    styles.macroFill,
+                                    styles.macroFillFat,
+                                    {
+                                        width: `${macroRows[2]!.goal > 0
+                                            ? clampPercent((macroRows[2]!.value / macroRows[2]!.goal) * 100)
+                                            : 0}%`,
+                                    },
+                                ]}
+                            />
                         </View>
                     </View>
 
                     <View style={styles.cardDivider} />
 
-                    <View style={styles.macroSummaryRow}>
-                        {macroRows.map((macro, index) => {
-                            const macroProgress = macro.goal > 0
-                                ? clampPercent((macro.value / macro.goal) * 100)
-                                : 0;
-                            const macroFillStyle = index === 0
-                                ? styles.macroFillProtein
-                                : index === 1
-                                    ? styles.macroFillCarbs
-                                    : styles.macroFillFat;
-
-                            return (
-                                <View key={macro.label} style={styles.macroSummaryItem}>
-                                    <View style={styles.macroTextLine}>
-                                        <Text style={styles.macroLabel}>{macro.label}</Text>
-                                        <Text style={styles.macroValue}>
-                                            {formatRoundedNumber(macro.value)}
-                                            {macro.goal > 0
-                                                ? ` / ${formatRoundedNumber(macro.goal)}g`
-                                                : "g"}
-                                        </Text>
-                                    </View>
-                                    <View style={styles.macroTrack}>
-                                        <View
-                                            style={[
-                                                styles.macroFill,
-                                                macroFillStyle,
-                                                { width: `${macroProgress}%` },
-                                            ]}
-                                        />
-                                    </View>
-                                </View>
-                            );
-                        })}
+                    <View style={styles.calorieStatsRow}>
+                        <View style={styles.calorieStat}>
+                            <View style={[styles.targetStatIcon, styles.targetStatIconBase]}>
+                                <Flag color={colors.textMuted} size={12} />
+                            </View>
+                            <Text style={styles.calorieStatValue}>{formatRoundedNumber(calorieGoal)}</Text>
+                            <Text style={styles.calorieStatLabel}>Base goal</Text>
+                        </View>
+                        <View style={styles.calorieStatDivider} />
+                        <View style={styles.calorieStat}>
+                            <View style={[styles.targetStatIcon, styles.targetStatIconFood]}>
+                                <Utensils color={colors.accent} size={12} />
+                            </View>
+                            <Text style={styles.calorieStatValue}>-{formatRoundedNumber(caloriesConsumed)}</Text>
+                            <Text style={styles.calorieStatLabel}>Food</Text>
+                        </View>
+                        <View style={styles.calorieStatDivider} />
+                        <View style={styles.calorieStat}>
+                            <View style={[styles.targetStatIcon, styles.targetStatIconExercise]}>
+                                <Dumbbell color={colors.success} size={12} />
+                            </View>
+                            <Text style={styles.calorieStatValue}>+{formatRoundedNumber(workoutCalories)}</Text>
+                            <Text style={styles.calorieStatLabel}>Exercise</Text>
+                        </View>
                     </View>
                 </View>
 
@@ -1418,13 +1460,13 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                 : 0;
                             const hasLoggedFood = sectionMeals.length > 0;
                             const isComposing = describeMealType === section.type;
-                            // Drops out from under the row it was opened from and
-                            // retracts the same way, so it reads as the card
-                            // expanding rather than a panel appearing.
+                            // A plain View on purpose: a Reanimated entering
+                            // animation here, mounted while the card ran a layout
+                            // transition and the keyboard came up, was sometimes
+                            // left at its first frame -- the composer stayed
+                            // invisible on the first open.
                             const composer = !isComposing ? null : (
-                                <Animated.View
-                                    entering={FadeInUp.duration(160)}
-                                    exiting={FadeOutUp.duration(120)}
+                                <View
                                     style={[
                                         styles.composerBlock,
                                         !hasLoggedFood && styles.composerBlockStandalone,
@@ -1570,15 +1612,12 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                                 : `No entry left today - send to unlock one more with coins, use Scan meal or Scan barcode above, or wait ${getResetLabel(descriptionScanUsage.resetAt)}`}
                                         </Text>
                                     ) : null}
-                                </Animated.View>
+                                </View>
                             );
 
                             return (
-                                <Animated.View
+                                <View
                                     key={section.type}
-                                    // Grows and shrinks with the composer instead
-                                    // of snapping to the new height.
-                                    layout={LinearTransition.duration(180)}
                                     onLayout={(event) => handleMealCardLayout(section.type, event)}
                                     style={[
                                         styles.mealCard,
@@ -1747,7 +1786,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ embedded = false }) => {
                                             {composer}
                                         </>
                                     )}
-                                </Animated.View>
+                                </View>
                             );
                         })}
                     </View>

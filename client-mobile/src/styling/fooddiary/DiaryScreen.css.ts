@@ -158,22 +158,9 @@ export default createThemedStyles((colors) => {
         lineHeight: 13,
     },
 
-    calorieTop: {
-        marginTop: 12,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-    },
-
-    calorieRingBlock: {
-        width: 88,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
     circleWrap: {
-        width: 86,
-        height: 86,
+        width: 124,
+        height: 124,
         justifyContent: "center",
         alignItems: "center",
     },
@@ -188,28 +175,169 @@ export default createThemedStyles((colors) => {
     circleText: {
         color: diaryColors.text,
         fontFamily: fonts.display,
-        fontSize: 22,
-        lineHeight: 25,
+        fontSize: 28,
+        lineHeight: 32,
     },
 
     circleLabel: {
         marginTop: 1,
         color: diaryColors.muted,
         fontFamily: fonts.body,
-        fontSize: 9,
-        lineHeight: 11,
+        fontSize: 11,
+        lineHeight: 13,
     },
 
-    targetStats: {
-        flex: 1,
-        gap: 9,
-    },
-
-    targetStatRow: {
-        minHeight: 22,
+    // Ring centred, a macro on each side of it.
+    calorieHero: {
+        marginTop: 14,
         flexDirection: "row",
         alignItems: "center",
-        gap: 9,
+        gap: 10,
+    },
+
+    calorieRingColumn: {
+        alignItems: "center",
+        justifyContent: "center",
+    },
+
+    macroSide: {
+        flex: 1,
+        minWidth: 0,
+        alignItems: "flex-start",
+    },
+
+    macroSideRight: {
+        alignItems: "flex-end",
+    },
+
+    macroSideLabelRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+    },
+
+    macroSideLabelRowRight: {
+        flexDirection: "row-reverse",
+    },
+
+    macroDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+    },
+
+    macroDotProtein: {
+        backgroundColor: diaryColors.protein,
+    },
+
+    macroDotCarbs: {
+        backgroundColor: diaryColors.carbs,
+    },
+
+    macroDotFat: {
+        backgroundColor: diaryColors.fat,
+    },
+
+    macroSideLabel: {
+        color: diaryColors.muted,
+        fontFamily: fonts.label,
+        fontSize: 11,
+        lineHeight: 14,
+    },
+
+    macroSideValue: {
+        marginTop: 4,
+        color: diaryColors.text,
+        fontFamily: fonts.display,
+        fontSize: 20,
+        lineHeight: 24,
+    },
+
+    macroSideUnit: {
+        color: diaryColors.muted,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    macroSideGoal: {
+        color: diaryColors.faint,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 13,
+    },
+
+    macroSideTrack: {
+        alignSelf: "stretch",
+        height: 5,
+        marginTop: 7,
+        borderRadius: radii.pill,
+        backgroundColor: diaryColors.track,
+        overflow: "hidden",
+    },
+
+    // The right-hand bar fills toward the ring, mirroring the left one.
+    macroFillFromRight: {
+        alignSelf: "flex-end",
+    },
+
+    fatRow: {
+        marginTop: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+    },
+
+    fatLabel: {
+        color: diaryColors.muted,
+        fontFamily: fonts.label,
+        fontSize: 11,
+    },
+
+    fatValue: {
+        color: diaryColors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 11,
+    },
+
+    fatTrack: {
+        width: 72,
+        height: 5,
+        borderRadius: radii.pill,
+        backgroundColor: diaryColors.track,
+        overflow: "hidden",
+    },
+
+    calorieStatsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+    },
+
+    calorieStat: {
+        flex: 1,
+        alignItems: "center",
+        gap: 3,
+    },
+
+    calorieStatDivider: {
+        width: 1,
+        alignSelf: "stretch",
+        marginVertical: 4,
+        backgroundColor: diaryColors.borderSoft,
+    },
+
+    calorieStatValue: {
+        color: diaryColors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+        lineHeight: 16,
+    },
+
+    calorieStatLabel: {
+        color: diaryColors.muted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+        lineHeight: 12,
     },
 
     targetStatIcon: {
@@ -236,67 +364,11 @@ export default createThemedStyles((colors) => {
         borderColor: colors.successBorder,
     },
 
-    targetStatLabel: {
-        flex: 1,
-        color: diaryColors.muted,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        lineHeight: 14,
-    },
-
-    targetStatValue: {
-        color: diaryColors.text,
-        fontFamily: fonts.bodyStrong,
-        fontSize: 12,
-        lineHeight: 15,
-        textAlign: "right",
-    },
-
     cardDivider: {
         height: 1,
         marginTop: 11,
         marginBottom: 9,
         backgroundColor: diaryColors.borderSoft,
-    },
-
-    macroSummaryRow: {
-        flexDirection: "row",
-        gap: 7,
-    },
-
-    macroSummaryItem: {
-        flex: 1,
-        minWidth: 0,
-    },
-
-    macroTextLine: {
-        minHeight: 12,
-        flexDirection: "row",
-        alignItems: "baseline",
-        gap: 3,
-    },
-
-    macroLabel: {
-        color: diaryColors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 10,
-        lineHeight: 12,
-    },
-
-    macroValue: {
-        flexShrink: 1,
-        color: diaryColors.faint,
-        fontFamily: fonts.body,
-        fontSize: 9,
-        lineHeight: 11,
-    },
-
-    macroTrack: {
-        height: 4,
-        marginTop: 5,
-        borderRadius: radii.pill,
-        backgroundColor: diaryColors.track,
-        overflow: "hidden",
     },
 
     macroFill: {
@@ -721,7 +793,6 @@ export default createThemedStyles((colors) => {
         fontFamily: fonts.button,
         fontSize: 12,
     },
-
 
     modalBackdrop: {
         flex: 1,
