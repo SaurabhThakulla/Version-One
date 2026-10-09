@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, Linking, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
-import type { ImageSourcePropType } from "react-native";
+import { Animated, Easing, Image, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import * as StoreReview from "expo-store-review";
-import { useCameraPermissions } from "expo-camera";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RouteProp } from "@react-navigation/native";
@@ -27,8 +24,6 @@ import { colors, createThemedStyles, fonts, getStatusBarStyle, radii } from "../
 import type { ColorScheme } from "../../styling/theme";
 
 const appLogo = require("../../../assets/logo.png");
-const onboardingMealImage = require("../../../assets/onboarding-meal.webp");
-const onboardingWorkoutImage = require("../../../assets/onboarding-workout.webp");
 const PICKER_ITEM_HEIGHT = 44;
 const PICKER_VISIBLE_ITEMS = 5;
 const INCHES_PER_CM = 1 / 2.54;
@@ -46,27 +41,13 @@ type StepKey =
     | "height"
     | "weight"
     | "activity"
-    | "mealShowcase"
-    | "workoutShowcase"
     | "reviews"
     | "notifications"
-    | "building"
     | "ready";
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
 type SexKey = "male" | "female" | "prefer not to say";
 type ActivityKey = "sedentary" | "light" | "moderate" | "very";
 type IconName = keyof typeof Ionicons.glyphMap;
-type ProductShowcaseKey = "mealShowcase" | "workoutShowcase";
-type ProductShowcase = {
-    label: string;
-    title: string;
-    subtitle: string;
-    image: ImageSourcePropType;
-    icon: IconName;
-    metric: string;
-    metricLabel: string;
-    chips: string[];
-};
 
 const steps: StepKey[] = [
     "themePreference",
@@ -77,13 +58,10 @@ const steps: StepKey[] = [
     "height",
     "weight",
     "activity",
-    "mealShowcase",
-    "workoutShowcase",
     "reviews",
     // Asked after the showcases, so the permission prompt lands once the user
     // has seen what the reminders are actually for.
     "notifications",
-    "building",
     "ready",
 ];
 
@@ -131,36 +109,6 @@ const reviewCards: Array<{ name: string; meta: string; quote: string; rating: st
         rating: "5.0",
     },
 ];
-
-const buildingProgressTexts = [
-    "Analyzing your goals...",
-    "Creating your workout plan...",
-    "Preparing nutrition recommendations...",
-    "Almost ready...",
-];
-
-const productShowcases: Record<ProductShowcaseKey, ProductShowcase> = {
-    mealShowcase: {
-        label: "Meal logging",
-        title: "Log meals in seconds",
-        subtitle: "Search any meal and quickly record calories, macros, and your nutrition progress.",
-        image: onboardingMealImage,
-        icon: "restaurant-outline",
-        metric: "AI",
-        metricLabel: "estimates",
-        chips: ["Calories", "Macros", "Nutrition"],
-    },
-    workoutShowcase: {
-        label: "Workout tracking",
-        title: "Track every workout",
-        subtitle: "Log sets, reps, weight, and progress through every workout with ease.",
-        image: onboardingWorkoutImage,
-        icon: "barbell-outline",
-        metric: "100%",
-        metricLabel: "tracked progress",
-        chips: ["Sets", "Reps", "Progress"],
-    },
-};
 
 function AuraxFitLogo() {
     return (
@@ -372,16 +320,6 @@ function MetricStepper({
     );
 }
 
-function MiniMetric({ icon, label, value }: { icon: IconName; label: string; value: string }) {
-    return (
-        <View style={styles.miniMetric}>
-            <Ionicons name={icon} size={20} color={colors.accent} />
-            <Text style={styles.miniMetricValue}>{value}</Text>
-            <Text style={styles.miniMetricLabel}>{label}</Text>
-        </View>
-    );
-}
-
 export default function PreSignupScreen() {
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<PreSignupRouteProp>();
@@ -398,38 +336,27 @@ export default function PreSignupScreen() {
     const [notificationsOptIn, setNotificationsOptIn] = useState(true);
     const [isRequestingNotifications, setIsRequestingNotifications] = useState(false);
     const hasRequestedNotificationsRef = useRef(false);
-    // The camera is asked for on the showcase that just explained it,
-    // so the OS prompt lands with obvious context. Granting here means the
-    // feature screen never asks -- its own prompt only appears when the
-    // permission is missing, denied, or revoked later in settings.
-    const [, requestCameraPermission] = useCameraPermissions();
-    const hasRequestedCameraRef = useRef(false);
     const devPermissionGrants = useDevPermissionStore((state) => state.granted);
-    const [sex, setSex] = useState<SexKey | null>(null);
+    // Every choice starts answered with a neutral default, so each screen can
+    // be passed with a single tap; the user only changes what does not fit.
+    const [sex, setSex] = useState<SexKey | null>("prefer not to say");
     const [age, setAge] = useState(24);
     const [measurementSystem, setMeasurementSystem] = useState<MeasurementSystem>("metric");
     const [heightCm, setHeightCm] = useState(180);
     const [weightKg, setWeightKg] = useState(67);
-    const [goalsSelected, setGoalsSelected] = useState<GoalKey[]>([]);
-    const [activity, setActivity] = useState<ActivityKey | null>(null);
-    const [reviewIndex, setReviewIndex] = useState(0);
-    const [buildingTextIndex, setBuildingTextIndex] = useState(0);
+    const [goalsSelected, setGoalsSelected] = useState<GoalKey[]>(["healthy"]);
+    const hasPickedGoalRef = useRef(false);
+    const [activity, setActivity] = useState<ActivityKey | null>("moderate");
 
     const incomingOpacity = useRef(new Animated.Value(1)).current;
     const incomingTranslate = useRef(new Animated.Value(0)).current;
-    const reviewFade = useRef(new Animated.Value(1)).current;
-    const buildingProgress = useRef(new Animated.Value(0)).current;
     const isAnimatingRef = useRef(false);
     const onboardingStartedRef = useRef(false);
 
     const currentStep = steps[stepIndex];
     // Which permission, if any, this step is responsible for asking about.
     const devPermissionForStep: DevPermissionKey | null =
-        currentStep === "mealShowcase"
-            ? "camera"
-            : currentStep === "notifications"
-              ? "notifications"
-              : null;
+        currentStep === "notifications" ? "notifications" : null;
     const devPermissionGranted = devPermissionForStep
         ? devPermissionGrants[devPermissionForStep]
         : false;
@@ -443,11 +370,6 @@ export default function PreSignupScreen() {
     const selectedGoalTitles = goals
         .filter((item) => goalsSelected.includes(item.key))
         .map((item) => item.title);
-    const activeReview = reviewCards[reviewIndex] ?? reviewCards[0];
-    const buildingProgressWidth = buildingProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: ["8%", "100%"],
-    });
 
     useEffect(() => {
         if (!onboardingStartedRef.current) {
@@ -557,34 +479,16 @@ export default function PreSignupScreen() {
         });
     };
 
-    useEffect(() => {
-        if (currentStep !== "building") return;
-        setBuildingTextIndex(0);
-        buildingProgress.setValue(0);
-
-        Animated.timing(buildingProgress, {
-            toValue: 1,
-            duration: 4300,
-            easing: Easing.inOut(Easing.cubic),
-            useNativeDriver: false,
-        }).start();
-
-        const textTimers = buildingProgressTexts.map((_text, index) =>
-            setTimeout(() => setBuildingTextIndex(index), index * 820)
-        );
-        const readyTimer = setTimeout(() => {
-            animateTo(steps.indexOf("ready"));
-        }, 4500);
-
-        return () => {
-            textTimers.forEach(clearTimeout);
-            clearTimeout(readyTimer);
-            buildingProgress.stopAnimation();
-        };
-    }, [buildingProgress, currentStep]);
-
     const toggleGoal = (nextGoal: GoalKey) => {
         selectionHaptic();
+        // The first pick replaces the "Stay Healthy" default instead of joining
+        // it: the plan is built from the first goal, so a default left in front
+        // would decide the calories for someone who chose to lose fat.
+        if (!hasPickedGoalRef.current) {
+            hasPickedGoalRef.current = true;
+            setGoalsSelected([nextGoal]);
+            return;
+        }
         setGoalsSelected((current) =>
             current.includes(nextGoal)
                 ? current.filter((item) => item !== nextGoal)
@@ -592,21 +496,14 @@ export default function PreSignupScreen() {
         );
     };
 
-    const changeReview = (nextIndex: number) => {
-        if (nextIndex === reviewIndex) return;
-
-        selectionHaptic();
-        reviewFade.setValue(0);
-        setReviewIndex(nextIndex);
-        Animated.timing(reviewFade, {
-            toValue: 1,
-            duration: 220,
-            useNativeDriver: true,
-        }).start();
-    };
-
     const finishOnboarding = async () => {
         successHaptic();
+        // A replay from Home is for looking, not answering: close it without
+        // touching the saved plan or the account's onboarding state.
+        if (isAdminEntry) {
+            navigation.goBack();
+            return;
+        }
         void logAnalyticsEvent("onboarding_completed", {
             step_count: visibleSteps.length,
         });
@@ -623,8 +520,17 @@ export default function PreSignupScreen() {
         // the admin preview, or a legacy account finishing the old flow — can
         // still complete it directly.
         if (accessToken) {
-            await completeSignupOnboarding();
-            navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+            try {
+                await completeSignupOnboarding();
+            } catch {
+                // The plan is saved on the device; completion is retried later.
+            }
+            // Straight from the plan to the paywall, over Home: buying works
+            // because the account exists, and "Continue for free" lands on Home.
+            navigation.reset({
+                index: 1,
+                routes: [{ name: "Main" }, { name: "SubscriptionPaywall" }],
+            });
             return;
         }
 
@@ -635,7 +541,6 @@ export default function PreSignupScreen() {
         if (currentStep === "sex") return sex !== null;
         if (currentStep === "goal") return goalsSelected.length > 0;
         if (currentStep === "activity") return activity !== null;
-        if (currentStep === "building") return false;
         return true;
     }, [activity, currentStep, goalsSelected.length, sex]);
 
@@ -649,6 +554,16 @@ export default function PreSignupScreen() {
         if (nextStep) {
             animateTo(steps.indexOf(nextStep));
         }
+    };
+
+    // Declining here is a choice, not a failure: skip the OS prompt entirely,
+    // so the permission can still be asked for later from Settings.
+    const skipNotifications = () => {
+        if (isAnimatingRef.current || isRequestingNotifications) return;
+        lightImpact();
+        setNotificationsOptIn(false);
+        hasRequestedNotificationsRef.current = true;
+        advanceToNextStep();
     };
 
     const goNext = () => {
@@ -668,16 +583,6 @@ export default function PreSignupScreen() {
         if (isExpoGo && devPermissionForStep && !devPermissionGranted) {
             promptDevPermission(devPermissionForStep, () => advanceToNextStep());
             return;
-        }
-
-        if (!isExpoGo) {
-            if (currentStep === "mealShowcase" && !hasRequestedCameraRef.current) {
-                hasRequestedCameraRef.current = true;
-                void requestCameraPermission()
-                    .catch(() => undefined)
-                    .finally(() => advanceToNextStep());
-                return;
-            }
         }
 
         // Show the OS permission prompt while this step is still on screen, so
@@ -925,220 +830,105 @@ export default function PreSignupScreen() {
         </View>
     );
 
-    const renderProductShowcaseStep = (
-        index: number,
-        showcaseKey: ProductShowcaseKey
-    ) => {
-        const showcase = productShowcases[showcaseKey];
+    // Both reviews at once as plain quotes -- two do not need a carousel. No
+    // "rate us" here either: asking before the app has been used spends the
+    // store's review prompt on someone with nothing to say yet.
+    const renderReviewsStep = (_index: number) => (
+        <View style={styles.reviewsScreen}>
+            <View style={styles.reviewsStars}>
+                {[0, 1, 2, 3, 4].map((item) => (
+                    <Ionicons key={item} name="star" size={20} color={colors.warning} />
+                ))}
+            </View>
+            <Text style={styles.reviewsTitle}>Loved by people who train</Text>
+            <Text style={styles.reviewsSubtitle}>From our Google Play reviews.</Text>
 
-        return (
-            <View style={styles.screenBlock}>
-                <View style={styles.productShowcaseCard}>
-                    <View style={styles.productShowcasePreview}>
-                        <Image
-                            source={showcase.image}
-                            style={styles.productShowcaseImage}
-                            resizeMode="contain"
-                        />
+            {reviewCards.map((review) => (
+                <View key={review.name} style={styles.reviewsCard}>
+                    <Text style={styles.reviewsQuote}>"{review.quote}"</Text>
+                    <View style={styles.reviewsFooter}>
+                        <Text style={styles.reviewsName}>{review.name}</Text>
+                        <View style={styles.reviewsCardStars}>
+                            {[0, 1, 2, 3, 4].map((item) => (
+                                <Ionicons key={item} name="star" size={12} color={colors.warning} />
+                            ))}
+                        </View>
                     </View>
                 </View>
-                <StepHeader
-                    index={index}
-                    label={showcase.label}
-                    title={showcase.title}
-                    subtitle={showcase.subtitle}
-                />
+            ))}
+        </View>
+    );
+
+    const renderReadyStep = (_index: number) => {
+        const macros = [
+            { label: "Protein", grams: planSummary.proteinGoal, calories: planSummary.proteinGoal * 4, tint: colors.accent },
+            { label: "Carbs", grams: planSummary.carbsGoal, calories: planSummary.carbsGoal * 4, tint: colors.warning },
+            { label: "Fat", grams: planSummary.fatGoal, calories: planSummary.fatGoal * 9, tint: colors.success },
+        ];
+
+        return (
+            <View style={styles.readyScreen}>
+                <Text style={styles.readyTitle}>Your plan is ready</Text>
+                <Text style={styles.readySubtitle}>Here's what to aim for each day.</Text>
+
+                <View style={styles.readyCard}>
+                    <Text style={styles.readyEyebrow}>DAILY TARGET</Text>
+                    <Text style={styles.readyCalories}>
+                        {planSummary.calorieGoal.toLocaleString()}
+                        <Text style={styles.readyCaloriesUnit}> kcal</Text>
+                    </Text>
+
+                    <View style={styles.readyBar}>
+                        {macros.map((macro) => (
+                            <View
+                                key={macro.label}
+                                style={[styles.readyBarSegment, { flex: macro.calories, backgroundColor: macro.tint }]}
+                            />
+                        ))}
+                    </View>
+
+                    <View style={styles.readyMacros}>
+                        {macros.map((macro) => (
+                            <View key={macro.label} style={styles.readyMacro}>
+                                <View style={styles.readyMacroLabelRow}>
+                                    <View style={[styles.readyMacroDot, { backgroundColor: macro.tint }]} />
+                                    <Text style={styles.readyMacroLabel}>{macro.label}</Text>
+                                </View>
+                                <Text style={styles.readyMacroValue}>{macro.grams}g</Text>
+                            </View>
+                        ))}
+                    </View>
+                </View>
+
+                <Text style={styles.readyNote}>You can change this anytime in Settings.</Text>
             </View>
         );
     };
 
-    const renderReviewsStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="User reviews"
-                title="People use Aurax Fit to stay consistent"
-                subtitle="Realistic routines work best when tracking stays simple."
-            />
-            <Animated.View style={[styles.testimonialCard, { opacity: reviewFade }]}>
-                <View style={styles.ratingRow}>
-                    {[0, 1, 2, 3, 4].map((item) => (
-                        <Ionicons key={item} name="star" size={17} color={colors.warning} />
-                    ))}
-                    <Text style={styles.ratingText}>{activeReview.rating}</Text>
+    // Modelled on how Duolingo, Headspace and Cal AI ask: show the notification
+    // itself, make one promise, and let a big button and a quiet "Maybe later"
+    // decide it -- no switch to flip before the real question.
+    const renderNotificationsStep = (_index: number) => (
+        <View style={styles.notifyScreen}>
+            <View style={styles.notifyPreviewStack}>
+                <View style={[styles.notifyCard, styles.notifyCardBack]}>
+                    <NotificationPreviewCard
+                        title="Daily check-in"
+                        body="See how today went and set up tomorrow."
+                    />
                 </View>
-                <Text style={styles.testimonialQuote}>{activeReview.quote}</Text>
-                <View style={styles.testimonialFooter}>
-                    <View>
-                        <Text style={styles.testimonialName}>{activeReview.name}</Text>
-                        <Text style={styles.testimonialMeta}>{activeReview.meta}</Text>
-                    </View>
-                    {reviewCards.length > 1 ? (
-                        <View style={styles.reviewNav}>
-                            <TouchableOpacity
-                                style={styles.reviewNavButton}
-                                onPress={() => changeReview((reviewIndex + reviewCards.length - 1) % reviewCards.length)}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="chevron-back" size={16} color={colors.text} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={styles.reviewNavButton}
-                                onPress={() => changeReview((reviewIndex + 1) % reviewCards.length)}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="chevron-forward" size={16} color={colors.text} />
-                            </TouchableOpacity>
-                        </View>
-                    ) : null}
+                <View style={styles.notifyCard}>
+                    <NotificationPreviewCard
+                        title="🔥 Don't break your streak"
+                        body="Log today's workout to keep it going."
+                    />
                 </View>
-            </Animated.View>
-            {reviewCards.length > 1 ? (
-                <View style={styles.reviewDots}>
-                    {reviewCards.map((review, indexValue) => (
-                        <TouchableOpacity
-                            key={review.name}
-                            style={[styles.reviewDot, indexValue === reviewIndex && styles.reviewDotActive]}
-                            onPress={() => changeReview(indexValue)}
-                            activeOpacity={0.8}
-                        />
-                    ))}
-                </View>
-            ) : null}
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Give us a review"
-                activeOpacity={0.84}
-                style={styles.giveReviewButton}
-                onPress={() => {
-                    void (async () => {
-                        try {
-                            if (await StoreReview.isAvailableAsync()) {
-                                await StoreReview.requestReview();
-                                return;
-                            }
-                        } catch {
-                            // Fall back to the store listing when native review is unavailable.
-                        }
-                        await Linking.openURL(
-                            process.env.EXPO_PUBLIC_REVIEW_URL?.trim()
-                                || "https://play.google.com/store/apps/details?id=com.aurax.fit"
-                        );
-                    })();
-                }}
-            >
-                <Ionicons name="star-outline" size={17} color={colors.accent} />
-                <Text style={styles.giveReviewButtonText}>Give us a review</Text>
-            </TouchableOpacity>
-        </View>
-    );
+            </View>
 
-    const renderBuildingStep = (index: number) => (
-        <View style={[styles.screenBlock, styles.buildingScreen]}>
-            <View style={styles.buildingIcon}>
-                <Ionicons name="sparkles-outline" size={36} color={colors.accent} />
-            </View>
-            <Text style={styles.buildingTitle}>Building your personal plan</Text>
-            <Text style={styles.buildingText}>{buildingProgressTexts[buildingTextIndex]}</Text>
-            <View style={styles.buildingTrack}>
-                <Animated.View style={[styles.buildingFill, { width: buildingProgressWidth }]} />
-            </View>
-        </View>
-    );
-
-    const renderReadyStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Plans ready"
-                title="Your Aurax Fit plan is ready"
-                subtitle="Here is the setup we will use for your first dashboard."
-            />
-            <View style={styles.reviewHeroCard}>
-                <View style={styles.reviewHeroTop}>
-                    <View style={styles.reviewHeroIcon}>
-                        <Ionicons name={selectedGoal?.icon ?? "sparkles-outline"} size={24} color={colors.accent} />
-                    </View>
-                    <View style={styles.reviewHeroCopy}>
-                        <Text style={styles.reviewHeroLabel}>Personal plan</Text>
-                        <Text style={styles.reviewHeroTitle}>{selectedGoal?.title ?? "Stay Healthy"}</Text>
-                    </View>
-                </View>
-                <View style={styles.reviewMetricGrid}>
-                    <MiniMetric icon="flame-outline" label="Calories" value={`${planSummary.calorieGoal}`} />
-                    <MiniMetric icon="barbell-outline" label="Protein" value={`${planSummary.proteinGoal}g`} />
-                    <MiniMetric icon="nutrition-outline" label="Carbs" value={`${planSummary.carbsGoal}g`} />
-                </View>
-            </View>
-            <View style={styles.reviewList}>
-                <ReviewRow icon="flag-outline" label="Goal" value={selectedGoalTitles.join(", ") || "Stay Healthy"} />
-                <ReviewRow icon={selectedActivity?.icon ?? "accessibility-outline"} label="Activity Level" value={selectedActivity?.title ?? "Moderately Active"} />
-                <ReviewRow icon="nutrition-outline" label="Nutrition Target" value={`${planSummary.calorieGoal} kcal, ${planSummary.proteinGoal}g protein`} />
-            </View>
-            <View style={styles.reviewNote}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-                <Text style={styles.reviewNoteText}>You can tune these anytime from your diary, workouts, or settings screens.</Text>
-            </View>
-        </View>
-    );
-
-    const renderNotificationsStep = (index: number) => (
-        <View style={styles.screenBlock}>
-            <StepHeader
-                index={index}
-                label="Stay on track"
-                title="Turn on reminders"
-                subtitle="A gentle nudge is the difference between a streak and a forgotten app."
-            />
-            <View style={styles.reviewHeroCard}>
-                <View style={styles.reviewHeroTop}>
-                    <View style={styles.reviewHeroIcon}>
-                        <Ionicons name="notifications-outline" size={24} color={colors.accent} />
-                    </View>
-                    <View style={styles.reviewHeroCopy}>
-                        <Text style={styles.reviewHeroLabel}>Recommended</Text>
-                        <Text style={styles.reviewHeroTitle}>Notifications</Text>
-                    </View>
-                    <Switch
-                        accessibilityLabel="Enable notifications"
-                        value={notificationsOptIn}
-                        onValueChange={setNotificationsOptIn}
-                        disabled={isRequestingNotifications}
-                        trackColor={{ false: colors.inactive, true: colors.accentBorder }}
-                        thumbColor={notificationsOptIn ? colors.accent : colors.textMuted}
-                        ios_backgroundColor={colors.inactive}
-                    />
-                </View>
-                <View style={styles.reviewList}>
-                    <ReviewRow
-                        icon="flame-outline"
-                        label="Daily progress"
-                        value="An evening check-in on your goals"
-                    />
-                    <ReviewRow
-                        icon="alarm-outline"
-                        label="Comeback nudge"
-                        value="A reminder if you have been away"
-                    />
-                    <ReviewRow
-                        icon="megaphone-outline"
-                        label="App updates"
-                        value="Occasional news about new features"
-                    />
-                </View>
-            </View>
-            <View style={styles.reviewNote}>
-                <Ionicons
-                    name={notificationsOptIn ? "checkmark-circle" : "information-circle-outline"}
-                    size={18}
-                    color={colors.accent}
-                />
-                <Text style={styles.reviewNoteText}>
-                    {notificationsOptIn
-                        ? "You can turn these off anytime in Settings."
-                        : "You can turn these on later in Settings."}
-                </Text>
-            </View>
+            <Text style={styles.notifyTitle}>Never miss a day</Text>
+            <Text style={styles.notifySubtitle}>
+                One reminder a day keeps your streak alive.{"\n"}No spam. Change it anytime in Settings.
+            </Text>
         </View>
     );
 
@@ -1157,20 +947,16 @@ export default function PreSignupScreen() {
         if (step === "weight") return renderWeightStep(displayIndex);
         if (step === "activity") return renderActivityStep(displayIndex);
         if (step === "reviews") return renderReviewsStep(displayIndex);
-        if (step === "mealShowcase") return renderProductShowcaseStep(displayIndex, "mealShowcase");
-        if (step === "workoutShowcase") return renderProductShowcaseStep(displayIndex, "workoutShowcase");
-        if (step === "building") return renderBuildingStep(displayIndex);
         return renderReadyStep(displayIndex);
     };
 
     const ctaLabel = currentStep === "welcome"
         ? "Get Started"
         : currentStep === "ready"
-            ? "Start Your Journey"
+            ? "Let's get started"
             : currentStep === "notifications"
-                ? (notificationsOptIn ? "Enable notifications" : "Not now")
+                ? "Turn on notifications"
                 : "Continue";
-    const showBottomBar = currentStep !== "building";
 
     return (
         <SafeAreaView style={styles.container}>
@@ -1214,8 +1000,7 @@ export default function PreSignupScreen() {
                     </Animated.View>
                 </View>
             </ScrollView>
-            {showBottomBar ? (
-                <View style={styles.bottomBar}>
+            <View style={styles.bottomBar}>
                     {currentStep !== "welcome" ? (
                         <StepRail currentStep={currentStep} visibleSteps={visibleSteps} />
                     ) : null}
@@ -1233,7 +1018,18 @@ export default function PreSignupScreen() {
                     {/* Onboarding is the first thing a new install shows, so an
                         existing user reinstalling would otherwise have no route
                         to their account before the signup step at the end. */}
-                    {currentStep === "welcome" && !isAdminEntry ? (
+                    {currentStep === "notifications" ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.86}
+                            disabled={isRequestingNotifications}
+                            style={styles.onboardingLoginLink}
+                            onPress={skipNotifications}
+                        >
+                            <Text style={styles.onboardingLoginText}>Maybe later</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                    {currentStep === "welcome" && !isAdminEntry && !accessToken ? (
                         <TouchableOpacity
                             accessibilityRole="button"
                             activeOpacity={0.86}
@@ -1245,24 +1041,22 @@ export default function PreSignupScreen() {
                             </Text>
                         </TouchableOpacity>
                     ) : null}
-                </View>
-            ) : null}
+            </View>
         </SafeAreaView>
     );
 }
 
-function ReviewRow({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+function NotificationPreviewCard({ title, body }: { title: string; body: string }) {
     return (
-        <View style={styles.reviewRow}>
-            <View style={styles.reviewRowIcon}>
-                <Ionicons name={icon} size={19} color={colors.accent} />
+        <>
+            <View style={styles.notifyCardHeader}>
+                <Image source={appLogo} style={styles.notifyAppIcon} resizeMode="contain" />
+                <Text style={styles.notifyAppName}>AURAX FIT</Text>
+                <Text style={styles.notifyTime}>now</Text>
             </View>
-            <View style={styles.reviewRowCopy}>
-                <Text style={styles.reviewRowLabel}>{label}</Text>
-                <Text style={styles.reviewRowValue}>{value}</Text>
-            </View>
-            <Ionicons name="checkmark-circle" size={19} color={colors.accent} />
-        </View>
+            <Text style={styles.notifyCardTitle} numberOfLines={1}>{title}</Text>
+            <Text style={styles.notifyCardBody} numberOfLines={2}>{body}</Text>
+        </>
     );
 }
 
@@ -1280,6 +1074,43 @@ const styles = createThemedStyles((colors) => ({
     transitionHost: { position: "relative", overflow: "hidden" },
     transitionLayer: { width: "100%" },
     screenBlock: { paddingTop: 6 },
+    reviewsScreen: { paddingTop: 24 },
+    reviewsStars: { flexDirection: "row", gap: 4 },
+    reviewsTitle: { marginTop: 14, color: colors.text, fontFamily: fonts.display, fontSize: 30, lineHeight: 36 },
+    reviewsSubtitle: { marginTop: 6, marginBottom: 20, color: colors.textMuted, fontFamily: fonts.body, fontSize: 15 },
+    reviewsCard: { marginTop: 12, padding: 20, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+    reviewsQuote: { color: colors.text, fontFamily: fonts.body, fontSize: 16, lineHeight: 24 },
+    reviewsFooter: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    reviewsName: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 13 },
+    reviewsCardStars: { flexDirection: "row", gap: 2 },
+    readyScreen: { paddingTop: 24 },
+    readyTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 30, lineHeight: 36 },
+    readySubtitle: { marginTop: 6, color: colors.textMuted, fontFamily: fonts.body, fontSize: 15, lineHeight: 21 },
+    readyCard: { marginTop: 32, padding: 22, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+    readyEyebrow: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 11, letterSpacing: 1.2 },
+    readyCalories: { marginTop: 8, color: colors.text, fontFamily: fonts.display, fontSize: 48, lineHeight: 54 },
+    readyCaloriesUnit: { color: colors.textMuted, fontFamily: fonts.label, fontSize: 18 },
+    readyBar: { marginTop: 22, height: 10, flexDirection: "row", gap: 4 },
+    readyBarSegment: { height: "100%", borderRadius: 5 },
+    readyMacros: { marginTop: 18, flexDirection: "row" },
+    readyMacro: { flex: 1, gap: 4 },
+    readyMacroLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    readyMacroDot: { width: 8, height: 8, borderRadius: 4 },
+    readyMacroLabel: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 13 },
+    readyMacroValue: { color: colors.text, fontFamily: fonts.heading, fontSize: 20 },
+    readyNote: { marginTop: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 13, textAlign: "center" },
+    notifyScreen: { flex: 1, minHeight: 460, alignItems: "center", justifyContent: "center", paddingTop: 24 },
+    notifyPreviewStack: { width: "100%", alignItems: "center", marginBottom: 40 },
+    notifyCard: { width: "100%", borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 14, shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 6 },
+    notifyCardBack: { position: "absolute", top: -14, width: "90%", opacity: 0.5, elevation: 2 },
+    notifyCardHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+    notifyAppIcon: { width: 20, height: 20, borderRadius: 5 },
+    notifyAppName: { flex: 1, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 11, letterSpacing: 0.6 },
+    notifyTime: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 11 },
+    notifyCardTitle: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 15 },
+    notifyCardBody: { marginTop: 2, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+    notifyTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 30, lineHeight: 36, textAlign: "center" },
+    notifySubtitle: { marginTop: 10, color: colors.textMuted, fontFamily: fonts.body, fontSize: 15, lineHeight: 22, textAlign: "center" },
     welcomeScrollContent: { flexGrow: 1 },
     welcomeTransitionHost: { flex: 1 },
     welcomeTransitionLayer: { flex: 1 },
@@ -1292,14 +1123,8 @@ const styles = createThemedStyles((colors) => ({
     optionList: { gap: 9, paddingTop: 88 },
     optionCard: { minHeight: 48, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
     optionSelected: { borderColor: colors.accent, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.2, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
-    optionIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", backgroundColor: "rgba(96,165,250,0.08)" },
-    optionIconSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.18)" },
-    optionCopy: { flex: 1, minWidth: 0 },
     optionTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 12, lineHeight: 16, textAlign: "center" },
     optionTitleSelected: { color: colors.onAccent },
-    optionSubtitle: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11, lineHeight: 15 },
-    checkCircle: { width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
-    checkCircleSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
 
     metricStack: { gap: 14, paddingTop: 24 },
     measurementToggle: { flexDirection: "row", padding: 4, gap: 4, borderRadius: radii.button, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
@@ -1313,158 +1138,18 @@ const styles = createThemedStyles((colors) => ({
     metricHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
     metricLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 11, marginBottom: 8 },
     metricSelectedValue: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 23 },
-    metricValueRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    metricButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-    metricValue: { color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 31 },
     metricUnit: { color: colors.textMuted, fontSize: 12, fontFamily: fonts.body },
     pickerFrame: { height: PICKER_ITEM_HEIGHT * PICKER_VISIBLE_ITEMS, borderRadius: 18, overflow: "hidden", backgroundColor: "transparent" },
     pickerCenterBand: { position: "absolute", left: 10, right: 10, top: PICKER_ITEM_HEIGHT * 2, height: PICKER_ITEM_HEIGHT, borderRadius: 12, backgroundColor: "rgba(96,165,250,0.16)", zIndex: 1 },
     pickerItem: { height: PICKER_ITEM_HEIGHT, alignItems: "center", justifyContent: "center" },
     pickerItemText: { color: colors.textMuted, fontFamily: fonts.display, fontSize: 19, lineHeight: 24 },
     pickerItemTextSelected: { color: colors.text, fontSize: 27, lineHeight: 32 },
-    miniMetric: { flex: 1, minHeight: 72, borderRadius: 14, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.08)", alignItems: "center", justifyContent: "center" },
-    miniMetricValue: { marginTop: 3, color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    miniMetricLabel: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
-    scanCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: "rgba(96,165,250,0.06)", shadowColor: colors.accent, shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
-    scanFrame: { height: 238, borderRadius: 20, borderWidth: 1, borderColor: colors.borderStrong, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: colors.surface },
-    scanFoodImage: { width: "100%", height: "100%" },
-    scanLine: { position: "absolute", left: 0, right: 0, height: 2, backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 1, shadowRadius: 16 },
-    scanPill: { position: "absolute", bottom: 14, flexDirection: "row", alignItems: "center", gap: 7, borderRadius: radii.pill, paddingHorizontal: 13, paddingVertical: 7, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.overlay },
-    scanPillText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 12 },
-    macroGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
-    macroTile: { width: "48%", minHeight: 78, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", padding: 10 },
-    macroLabel: { marginTop: 5, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11 },
-    macroValue: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 16 },
-    productShowcaseCard: { borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, padding: 12, marginBottom: 20, backgroundColor: colors.accentSoft, shadowColor: colors.accent, shadowOpacity: 0.24, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
-    productShowcasePreview: { width: "100%", aspectRatio: 2 / 3, maxHeight: 520, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: "#F8FAFC", alignItems: "center", justifyContent: "center", overflow: "hidden" },
-    productShowcaseImage: { width: "100%", height: "100%" },
-    productPhoneShell: { width: 214, height: 330, borderRadius: 36, borderWidth: 3, borderColor: colors.borderStrong, backgroundColor: colors.inverseSurface, padding: 8, shadowColor: "#000000", shadowOpacity: 0.34, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } },
-    productPhoneSideButtonLeft: { position: "absolute", left: -5, top: 90, width: 4, height: 36, borderRadius: 4, backgroundColor: colors.borderStrong },
-    productPhoneSideButtonRight: { position: "absolute", right: -5, top: 118, width: 4, height: 48, borderRadius: 4, backgroundColor: colors.borderStrong },
-    productPhoneScreen: { flex: 1, borderRadius: 28, backgroundColor: colors.background, overflow: "hidden", paddingHorizontal: 11, paddingTop: 10, paddingBottom: 11 },
-    productPhoneStatus: { minHeight: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    productPhoneTime: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11 },
-    productPhoneSignal: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
-    productPhoneSignalBar: { width: 3, height: 6, borderRadius: 2, backgroundColor: colors.text },
-    productPhoneSignalBarTall: { height: 9 },
-    productPhoneBattery: { width: 13, height: 7, borderRadius: 3, borderWidth: 1, borderColor: colors.text, backgroundColor: colors.accent },
-    productPhoneNotch: { position: "absolute", top: 9, alignSelf: "center", width: 58, height: 17, borderRadius: 10, backgroundColor: colors.inverseSurface, zIndex: 2 },
-    productPhoneHeader: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8 },
-    productPhoneIcon: { width: 34, height: 34, borderRadius: 12, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentStrong, alignItems: "center", justifyContent: "center" },
-    productPhoneHeaderCopy: { flex: 1, minWidth: 0 },
-    productPhoneBrand: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 7.5, lineHeight: 10, textTransform: "uppercase", letterSpacing: 1 },
-    productPhoneTitle: { marginTop: 1, color: colors.text, fontFamily: fonts.display, fontSize: 14.5, lineHeight: 18 },
-    productPhoneHero: { marginTop: 12, minHeight: 100, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, padding: 11 },
-    productPhoneHeroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-    productPhoneMetricValue: { color: colors.text, fontFamily: fonts.display, fontSize: 27, lineHeight: 31 },
-    productPhoneMetricLabel: { marginTop: 1, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 9, lineHeight: 12 },
-    productPhoneRing: { width: 50, height: 50, borderRadius: 25, borderWidth: 4, borderColor: colors.accent, alignItems: "center", justifyContent: "center", backgroundColor: colors.accentSoft },
-    productPhoneRingText: { color: colors.text, fontFamily: fonts.display, fontSize: 12, lineHeight: 15 },
-    productPhoneProgressTrack: { height: 6, borderRadius: 6, backgroundColor: colors.surfaceMuted, overflow: "hidden", marginTop: 11 },
-    productPhoneProgressFill: { height: "100%", borderRadius: 6, backgroundColor: colors.accent },
-    productPhoneHeroCopy: { marginTop: 8, color: colors.textMuted, fontFamily: fonts.body, fontSize: 9.2, lineHeight: 13 },
-    productPhoneRows: { marginTop: 9, gap: 6 },
-    productPhoneRow: { minHeight: 34, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 8 },
-    productPhoneRowIcon: { width: 22, height: 22, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.accentSoft },
-    productPhoneRowCopy: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
-    productPhoneRowLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11 },
-    productPhoneRowValue: { color: colors.text, fontFamily: fonts.display, fontSize: 9.5, lineHeight: 12 },
-    productPhoneBarChart: { marginTop: 9, height: 38, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-around", paddingHorizontal: 12, paddingVertical: 7 },
-    productPhoneBarSlot: { width: 13, height: "100%", borderRadius: 7, backgroundColor: colors.surfaceMuted, justifyContent: "flex-end", overflow: "hidden" },
-    productPhoneBar: { width: "100%", borderRadius: 7, backgroundColor: colors.accent },
-    productPhoneChips: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 5 },
-    productPhoneChip: { minHeight: 20, borderRadius: radii.pill, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentStrong, alignItems: "center", justifyContent: "center", paddingHorizontal: 7 },
-    productPhoneChipText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 7.4, lineHeight: 10 },
-    productShowcaseTop: { minHeight: 132, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18 },
-    productShowcaseIcon: { width: 72, height: 72, borderRadius: 24, borderWidth: 1, borderColor: "rgba(96,165,250,0.36)", backgroundColor: "rgba(96,165,250,0.12)", alignItems: "center", justifyContent: "center" },
-    productShowcaseMetric: { position: "absolute", right: 12, top: 12, minHeight: 48, borderRadius: 16, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 11, shadowColor: colors.accent, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
-    productShowcaseMetricValue: { color: colors.onAccent, fontFamily: fonts.display, fontSize: 17, lineHeight: 20 },
-    productShowcaseMetricLabel: { color: colors.onAccentMuted, fontFamily: fonts.labelStrong, fontSize: 9.5, lineHeight: 12 },
-    productShowcaseBars: { gap: 9, marginTop: 14 },
-    productShowcaseBar: { height: 10, borderRadius: 6, backgroundColor: "rgba(96,165,250,0.32)" },
-    productShowcaseBarShort: { width: "46%" },
-    productShowcaseBarMid: { width: "68%" },
-    productShowcaseBarLong: { width: "86%", backgroundColor: colors.accent },
-    productShowcaseChips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
-    productShowcaseChip: { minHeight: 32, borderRadius: radii.pill, borderWidth: 1, borderColor: "rgba(96,165,250,0.34)", backgroundColor: "rgba(96,165,250,0.1)", alignItems: "center", justifyContent: "center", paddingHorizontal: 11 },
-    productShowcaseChipText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 10.5, lineHeight: 14 },
-
-    goalGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    goalTile: { width: "48%", minHeight: 116, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
-    goalTileSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.16)", shadowColor: colors.accent, shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
-    goalIcon: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.42)", backgroundColor: "rgba(96,165,250,0.08)", marginBottom: 10 },
-    goalIconSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.18)" },
-    goalTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    goalSubtitle: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
-    goalPreviewCard: { marginTop: 12, minHeight: 68, borderRadius: 16, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.09)", flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 13 },
-    goalPreviewIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.14)", borderWidth: 1, borderColor: "rgba(96,165,250,0.34)" },
-    goalPreviewCopy: { flex: 1, minWidth: 0 },
-    goalPreviewLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
-    goalPreviewTitle: { marginTop: 2, color: colors.text, fontFamily: fonts.display, fontSize: 15, lineHeight: 20 },
-
-    chartCard: { borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 14 },
-    chartHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-    chartTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    chartTag: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10 },
-    chartArea: { height: 210, borderRadius: 16, backgroundColor: colors.surface, overflow: "hidden", position: "relative", borderWidth: 1, borderColor: colors.border },
-    chartLine: { position: "absolute", height: 3, borderRadius: 2 },
-    chartLineSoft: { left: 28, right: 28, top: 76, backgroundColor: colors.surfaceMuted },
-    chartLineAccentOne: { left: 40, width: 150, top: 116, backgroundColor: colors.accent, transform: [{ rotate: "18deg" }] },
-    chartLineAccentTwo: { right: 34, width: 138, top: 91, backgroundColor: colors.accent, transform: [{ rotate: "-27deg" }] },
-    chartDotStart: { position: "absolute", left: 28, top: 68, width: 12, height: 12, borderRadius: 6, backgroundColor: "#000000", borderWidth: 2, borderColor: colors.accent },
-    chartDotEnd: { position: "absolute", right: 28, bottom: 43, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
-    chartLabelLeft: { position: "absolute", left: 25, bottom: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
-    chartLabelRight: { position: "absolute", right: 24, bottom: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10 },
-    chartNote: { color: colors.textSoft, fontFamily: fonts.body, fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 13 },
-
-    compareCard: { minHeight: 248, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 24, padding: 18 },
-    compareColumn: { width: 112, alignItems: "center" },
-    compareLabel: { color: colors.text, fontFamily: fonts.display, fontSize: 12, textAlign: "center", marginBottom: 12 },
-    compareBarWrap: { width: 74, height: 132, borderRadius: 16, backgroundColor: colors.surfaceMuted, justifyContent: "flex-end", overflow: "hidden" },
-    compareBarSmall: { height: 42, backgroundColor: colors.surfaceMuted },
-    compareBarTall: { height: 118, backgroundColor: colors.accent },
-    compareValue: { marginTop: 9, color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 12 },
-    compareValueAccent: { marginTop: 9, color: colors.accent, fontFamily: fonts.display, fontSize: 14 },
-    explainCard: { marginTop: 11, minHeight: 52, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 13 },
-    explainText: { flex: 1, color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 11, lineHeight: 15 },
-
-    trainingGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    trainingTile: { width: "48%", minHeight: 112, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
-    trainingTileSelected: { borderColor: colors.accent, backgroundColor: "rgba(96,165,250,0.16)" },
-    trainingTitle: { marginTop: 9, color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    trainingSubtitle: { marginTop: 3, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
-    sectionLabel: { color: colors.textSoft, fontFamily: fonts.labelStrong, fontSize: 12, marginTop: 15, marginBottom: 9 },
 
 
-    setupCard: { borderRadius: 20, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", padding: 16 },
-    setupPercent: { color: colors.text, fontFamily: fonts.display, fontSize: 44, lineHeight: 50, textAlign: "center", marginBottom: 12 },
-    setupBarTrack: { height: 8, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: "hidden", marginBottom: 15 },
-    setupBarFill: { width: "92%", height: "100%", borderRadius: 5, backgroundColor: colors.accent },
-    setupChecklist: { gap: 9 },
-    setupRow: { minHeight: 30, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    setupLabel: { color: colors.text, fontFamily: fonts.body, fontSize: 12 },
-    reviewHeroCard: { borderRadius: 20, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft, padding: 14 },
-    reviewHeroPreview: { height: 168, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, marginBottom: 13 },
-    reviewHeroPreviewImage: { width: "100%", height: "100%" },
-    reviewHeroTop: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 13 },
-    reviewHeroIcon: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.13)" },
-    reviewHeroCopy: { flex: 1, minWidth: 0 },
-    reviewHeroLabel: { color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 10, lineHeight: 14, textTransform: "uppercase", letterSpacing: 1 },
-    reviewHeroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 18, lineHeight: 23 },
-    reviewMetricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    reviewList: { gap: 9, marginTop: 12 },
-    reviewRow: { minHeight: 58, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 11, paddingHorizontal: 12 },
-    reviewRowIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(96,165,250,0.1)", borderWidth: 1, borderColor: "rgba(96,165,250,0.3)" },
-    reviewRowCopy: { flex: 1, minWidth: 0 },
-    reviewRowLabel: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
-    reviewRowValue: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 18 },
-    reviewNote: { marginTop: 12, minHeight: 50, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12 },
-    reviewNoteText: { flex: 1, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11, lineHeight: 16 },
-    sourceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    sourceChip: { minHeight: 40, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11 },
-    sourceChipSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
-    sourceText: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 11 },
-    sourceTextSelected: { color: "#04111F" },
+
+
+
+
 
     themeChoiceList: { gap: 12, paddingTop: 92 },
     themeChoiceCard: { minHeight: 104, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16 },
@@ -1481,62 +1166,11 @@ const styles = createThemedStyles((colors) => ({
     welcomeLogoImage: { width: 116, height: 116 },
     welcomeBrand: { marginTop: 18, color: colors.text, fontFamily: fonts.display, fontSize: 34, lineHeight: 42, textAlign: "center" },
 
-    multiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9, paddingTop: 28 },
-    multiTile: { width: "48%", minHeight: 82, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 11, alignItems: "center", justifyContent: "center", gap: 8 },
-    multiTileSelected: { backgroundColor: colors.accent, borderColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 0 } },
-    multiTileText: { color: colors.text, fontFamily: fonts.display, fontSize: 12, lineHeight: 16, textAlign: "center" },
-    multiTileTextSelected: { color: colors.onAccent },
-    comingSoonBadge: { alignSelf: "flex-start", borderRadius: radii.pill, borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.12)", paddingHorizontal: 8, paddingVertical: 3 },
-    comingSoonBadgeSelected: { borderColor: colors.onAccentSoft, backgroundColor: colors.onAccentSoft },
-    comingSoonText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 8.5, lineHeight: 11, textTransform: "uppercase", letterSpacing: 0.8 },
-    comingSoonTextSelected: { color: colors.onAccent },
-
-    weeklyHero: { minHeight: 168, borderRadius: 22, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", alignItems: "center", justifyContent: "center", marginBottom: 14 },
-    weeklyValue: { color: colors.text, fontFamily: fonts.display, fontSize: 64, lineHeight: 70 },
-    weeklyLabel: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 12, lineHeight: 17 },
-    weeklyGrid: { flexDirection: "row", gap: 8 },
-    weeklyPill: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
-    weeklyPillSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
-    weeklyPillText: { color: colors.text, fontFamily: fonts.display, fontSize: 15 },
-    weeklyPillTextSelected: { color: "#04111F" },
 
 
-    featureGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-    featureCard: { width: "48%", minHeight: 122, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 12, justifyContent: "center" },
-    featureCardWide: { width: "100%", minHeight: 98 },
-    featureIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, borderColor: "rgba(96,165,250,0.32)", backgroundColor: "rgba(96,165,250,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 10 },
-    featureTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 13, lineHeight: 17 },
-    featureSubtitle: { marginTop: 4, color: colors.textMuted, fontFamily: fonts.body, fontSize: 10.5, lineHeight: 14 },
-    previewRail: { marginTop: 14, marginHorizontal: -18 },
-    previewRailContent: { paddingHorizontal: 18, gap: 10 },
-    previewCard: { width: 132, height: 238, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" },
-    previewImage: { width: "100%", height: "100%" },
-    previewLabel: { position: "absolute", left: 8, right: 8, bottom: 8, borderRadius: 13, paddingHorizontal: 9, paddingVertical: 8, backgroundColor: colors.overlay },
-    previewTitle: { color: colors.inverseText, fontFamily: fonts.display, fontSize: 12, lineHeight: 15 },
-    previewSubtitle: { marginTop: 2, color: colors.onAccentMuted, fontFamily: fonts.body, fontSize: 9.5, lineHeight: 12 },
 
-    testimonialCard: { minHeight: 250, borderRadius: 22, borderWidth: 1, borderColor: "rgba(96,165,250,0.28)", backgroundColor: "rgba(96,165,250,0.08)", padding: 18, justifyContent: "space-between" },
-    ratingRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-    ratingText: { marginLeft: 6, color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    testimonialQuote: { color: colors.text, fontFamily: fonts.display, fontSize: 21, lineHeight: 28, letterSpacing: 0 },
-    testimonialFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    testimonialName: { color: colors.text, fontFamily: fonts.display, fontSize: 14 },
-    testimonialMeta: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 11 },
-    reviewNav: { flexDirection: "row", gap: 8 },
-    reviewNavButton: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-    giveReviewButton: { marginTop: 16, minHeight: 46, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: radii.button, borderWidth: 1, borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
-    giveReviewButtonText: { color: colors.accent, fontFamily: fonts.labelStrong, fontSize: 13 },
-    reviewDots: { flexDirection: "row", justifyContent: "center", gap: 7, marginTop: 14 },
-    reviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.surfaceMuted },
-    reviewDotActive: { width: 22, backgroundColor: colors.accent },
 
-    buildingScreen: { minHeight: 560, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-    buildingIndex: { color: colors.textMuted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1, marginBottom: 20 },
-    buildingIcon: { width: 86, height: 86, borderRadius: 28, borderWidth: 1, borderColor: "rgba(96,165,250,0.38)", backgroundColor: "rgba(96,165,250,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 22 },
-    buildingTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 32, textAlign: "center", letterSpacing: 0 },
-    buildingText: { marginTop: 12, color: colors.textMuted, fontFamily: fonts.labelStrong, fontSize: 13, lineHeight: 18, textAlign: "center" },
-    buildingTrack: { width: "100%", height: 8, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: "hidden", marginTop: 28 },
-    buildingFill: { height: "100%", borderRadius: 5, backgroundColor: colors.accent },
+
 
     bottomBar: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 12, backgroundColor: colors.background },
     railWrap: { marginBottom: 11 },

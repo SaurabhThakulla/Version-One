@@ -34,6 +34,7 @@ import {
     getStackScreenOptions,
 } from "../styling/navigationTheme";
 import { useThemeStore } from "../store/themeStore";
+import { useAuthStore } from "../store/authStore";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -70,14 +71,12 @@ const ThemeAwareEditProfileScreen = withThemeRefresh(EditProfileScreen);
 
 type AppNavigatorProps = {
     token: string | null;
-    hasCompletedOnboarding: boolean;
     accessPhase: SubscriptionAccessPhase;
     serverAuthorized: boolean;
 };
 
 export default function AppNavigator({
     token,
-    hasCompletedOnboarding,
     accessPhase,
     serverAuthorized,
 }: AppNavigatorProps) {
@@ -89,19 +88,21 @@ export default function AppNavigator({
         accessPhase,
         serverAuthorized,
     });
-    // A first-time guest starts in onboarding, which ends at signup. Someone who
-    // already went through it lands on the landing screen so they can sign in
-    // or finish creating their account without repeating the questions.
+    // The account comes first: a guest starts on the landing screen (Google,
+    // email signup, or log in). A signed-in account that has not answered the
+    // questions yet -- every new one -- goes to onboarding before Home, which
+    // ends with the plan and then the paywall.
+    const isOnboardingPending = useAuthStore((state) => state.pendingSignupOnboarding);
     const initialRouteName: keyof RootStackParamList =
         gate === "guest"
-            ? hasCompletedOnboarding
-                ? "AuthLanding"
-                : "PreSignup"
+            ? "AuthLanding"
             : gate === "checking-access"
               ? "SubscriptionAccessLoading"
               : gate === "paywall"
                 ? "SubscriptionPaywall"
-                : "Main";
+                : isOnboardingPending
+                  ? "PreSignup"
+                  : "Main";
 
     return (
         <Stack.Navigator

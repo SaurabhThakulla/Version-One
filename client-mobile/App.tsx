@@ -497,7 +497,6 @@ function AppContent() {
           >
             <AppNavigator
               token={token}
-              hasCompletedOnboarding={hasCompletedOnboarding}
               accessPhase={accessPhase}
               serverAuthorized={serverAuthorized}
             />
