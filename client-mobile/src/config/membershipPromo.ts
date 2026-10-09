@@ -12,7 +12,7 @@
  * Set `enabled: false` to show plain prices with no promotional framing.
  */
 export const MEMBERSHIP_PROMO = {
-    enabled: true,
+    enabled: false,
     badge: "PROMO50",
     listPriceMultiplier: 2,
 } as const;
@@ -24,7 +24,7 @@ export type PlanPriceDisplay = {
     unit: string;
     /** Struck-through price; null when the promo is off. */
     wasPrice: string | null;
-    /** "Billed monthly" / "Billed ₹799 yearly (was ₹1,598)". */
+    /** "Billed monthly" / "Billed ₹1,499 yearly (was ₹2,998)". */
     billingNote: string;
     badge: string | null;
 };
