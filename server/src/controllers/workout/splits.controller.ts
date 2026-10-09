@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, ne } from "drizzle-orm";
 import { ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -22,7 +22,9 @@ import {
     getUserId,
     getWorkoutSplitDetails,
     serializePlannedSet,
+    TEMPORARY_WORKOUT_DESCRIPTION,
 } from "./workout.service.js";
+import { getRoutineLimitForRole } from "./routine-limits.js";
 
 export const workoutSplitsRouter = express.Router();
 
@@ -90,6 +92,28 @@ workoutSplitsRouter.post("/splits", async (req: Request, res: Response) => {
         if (!userId) return;
 
         const payload = workoutSplitSchema.parse(req.body);
+
+        // 5 saved routines free, 20 on Premium. 422 rather than 403: the app's
+        // sync treats 403 as a lapsed subscription and stops every upload.
+        const limit = getRoutineLimitForRole(req.userId?.role);
+        if (limit !== null && payload.description !== TEMPORARY_WORKOUT_DESCRIPTION) {
+            const [saved] = await db
+                .select({ total: count() })
+                .from(workoutSplits)
+                .where(and(
+                    eq(workoutSplits.userId, userId),
+                    ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+                ));
+            if ((saved?.total ?? 0) >= limit) {
+                return res.status(422).json({
+                    success: false,
+                    code: "ROUTINE_LIMIT_REACHED",
+                    message: `You can keep up to ${limit} routines.`,
+                    limit,
+                });
+            }
+        }
+
         const [split] = await db
             .insert(workoutSplits)
             .values({
