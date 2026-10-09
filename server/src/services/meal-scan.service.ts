@@ -13,8 +13,8 @@ import { countUnlocks } from "./usage-credits.service.js";
 // every account gets automatically; see PAYWALL_ENABLED).
 //   premium / admin: a larger flat daily allowance.
 //   freemium (Starter): 1 scan/day.
-const DEFAULT_DAILY_SCAN_LIMIT = 5;
-const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 1;
+const DEFAULT_DAILY_SCAN_LIMIT = 10;
+const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 3;
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 // Ministral 14B accepts image input and returned a full nutrient breakdown in
 // ~14s on a real meal photo. mistral-small/medium are not on this account's
