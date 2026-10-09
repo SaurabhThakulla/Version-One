@@ -29,6 +29,14 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
 import type { MainTabKey } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { RootStackParamList } from "../../types/types";
+import { useStartEmptyWorkout } from "../../hooks/useStartEmptyWorkout";
+
+// What a first workout's quick-log box starts with: edited or replaced by the
+// user before sending, or sent as it is.
+const FIRST_WORKOUT_EXAMPLE = "bench press 3x10 40kg";
 
 const workoutAthleteImage = require("../../../assets/workout-athlete.png");
 const nutritionBowlImage = require("../../../assets/nutrition-bowl.webp");
@@ -167,6 +175,14 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const challengesQuery = useChallengesQuery(todayDate);
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+    const startEmptyWorkout = useStartEmptyWorkout();
+    // Shown until the first workout is finished: the shortest way from a new
+    // account to something logged.
+    const hasNoWorkoutsYet = workoutHistoryQuery.isSuccess
+        && (workoutHistoryQuery.data?.sessions?.length ?? 0) === 0;
+    // Replaying onboarding is for reviewing it, so only admins and dev builds see it.
+    const canReviewOnboarding = __DEV__ || user?.role === "admin";
     const [currentTime, setCurrentTime] = useState(() => new Date());
 
     useEffect(() => {
@@ -302,7 +318,48 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                         Let's crush your goals today
                     </Text>
 
+                    {canReviewOnboarding ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="View the onboarding screens"
+                            hitSlop={8}
+                            style={styles.reviewOnboardingLink}
+                            onPress={() => navigation.navigate("PreSignup", { adminEntry: true })}
+                        >
+                            <Ionicons name="eye-outline" size={14} color={colors.accent} />
+                            <Text style={styles.reviewOnboardingText}>View onboarding</Text>
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
+
+                {hasNoWorkoutsYet ? (
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Log your first workout"
+                        activeOpacity={0.88}
+                        disabled={startEmptyWorkout.isStarting}
+                        style={styles.firstWorkoutCard}
+                        onPress={() => {
+                            void logAnalyticsEvent("first_workout_prompt_tapped");
+                            void startEmptyWorkout.start({ quickLogPrefill: FIRST_WORKOUT_EXAMPLE });
+                        }}
+                    >
+                        <View style={styles.firstWorkoutIcon}>
+                            <Ionicons name="flash" size={20} color={colors.onAccent} />
+                        </View>
+                        <View style={styles.firstWorkoutCopy}>
+                            <Text style={styles.firstWorkoutTitle}>Log your first workout</Text>
+                            <Text style={styles.firstWorkoutSubtitle}>
+                                Type it like "{FIRST_WORKOUT_EXAMPLE}" and you are done.
+                            </Text>
+                        </View>
+                        {startEmptyWorkout.isStarting ? (
+                            <ActivityIndicator color={colors.onAccent} />
+                        ) : (
+                            <Ionicons name="arrow-forward" size={20} color={colors.onAccent} />
+                        )}
+                    </TouchableOpacity>
+                ) : null}
 
                 <View style={styles.heroCard}>
                     <View style={styles.heroTop}>

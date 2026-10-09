@@ -62,6 +62,8 @@ export type RootStackParamList = {
         splitId: string;
         splitTitle: string;
         mode?: "active" | "view";
+        /** Fills the quick-log box on arrival, e.g. a first workout's example line. */
+        quickLogPrefill?: string;
     };
     WorkoutExerciseSelectScreen: {
         splitId?: string;

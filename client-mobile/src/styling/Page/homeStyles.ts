@@ -40,6 +40,58 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 22,
     },
 
+    reviewOnboardingLink: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        marginTop: spacing.sm,
+    },
+
+    reviewOnboardingText: {
+        color: colors.accent,
+        fontFamily: fonts.label,
+        fontSize: 13,
+    },
+
+    // The new-user shortcut into quick log, in the brand blue so it is the
+    // first thing a new account notices.
+    firstWorkoutCard: {
+        marginTop: spacing.lg,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.md,
+        padding: spacing.lg,
+        borderRadius: radii.card,
+        backgroundColor: colors.accent,
+    },
+
+    firstWorkoutIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(255, 255, 255, 0.18)",
+    },
+
+    firstWorkoutCopy: {
+        flex: 1,
+        gap: 3,
+    },
+
+    firstWorkoutTitle: {
+        color: colors.onAccent,
+        fontFamily: fonts.heading,
+        fontSize: 16,
+    },
+
+    firstWorkoutSubtitle: {
+        color: "rgba(255, 255, 255, 0.85)",
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
     heroCard: {
         marginTop: spacing.lg,
         padding: spacing.lg,
