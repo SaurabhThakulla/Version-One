@@ -203,6 +203,42 @@ export const styles = createThemedStyles((colors) => ({
         marginTop: 22,
         marginBottom: 11,
     },
+
+    // Progress | Cosmetics switch under the balance.
+    tabSwitch: {
+        marginTop: 20,
+        flexDirection: "row",
+        padding: 4,
+        gap: 4,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+
+    tabOption: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingVertical: 10,
+        borderRadius: radii.pill,
+    },
+
+    tabOptionActive: {
+        backgroundColor: colors.accent,
+    },
+
+    tabText: {
+        color: colors.textMuted,
+        fontFamily: fonts.labelStrong,
+        fontSize: 14,
+    },
+
+    tabTextActive: {
+        color: colors.onAccent,
+    },
     sectionTitle: {
         ...type.label,
         color: colors.textTertiary,
