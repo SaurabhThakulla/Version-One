@@ -14,6 +14,7 @@ import { syncUserMembershipRole } from "../services/membership.service.js";
 import { getUserStreak } from "../services/user-streak.service.js";
 import { getFollowSummary } from "../services/follow.service.js";
 import { getProfileAuraActivity } from "../services/aura-activity.service.js";
+import { getRecentWorkouts } from "../services/recent-workouts.service.js";
 import { areUsersBlocked } from "../services/user-safety.service.js";
 import { parseUuidParam } from "../utils/params.zod.js";
 import { getTodayKey, resolveDateKey } from "../utils/date.js";
@@ -1332,11 +1333,13 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
         const xpForNextLevel = user.level * 100;
         // Viewer's local day so "today's diet" lines up with their calendar, not UTC.
         const dietDateKey = profileDateKey;
-        const [auraActivity, details] = await Promise.all([
+        const [auraActivity, details, recentWorkouts] = await Promise.all([
             // Other-user profiles expose the same rolling weekly Aura graph as
             // the owner profile, without querying longer premium history.
             getProfileAuraActivity(user.id, false),
             canViewDetails ? getPublicProfileDetails(user.id, dietDateKey) : Promise.resolve(null),
+            // Timing and volume only, for the recovery chart.
+            getRecentWorkouts(user.id),
         ]);
 
         return res.status(200).json({
@@ -1350,6 +1353,7 @@ ProfileRouter.get("/:userId", async (req: Request<PublicProfileParams>, res: Res
                 streakResetsRemaining: resetsRemaining,
                 streakResetDate: resetDate,
                 auraActivity,
+                recentWorkouts,
                 detailsUnlocked: canViewDetails,
                 detailsLockReason,
                 viewerIsPremium,
