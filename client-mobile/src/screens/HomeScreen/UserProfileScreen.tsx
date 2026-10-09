@@ -11,7 +11,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import ProfileCard from "../../components/profile/ProfileCard";
+import ProfileHero from "../../components/profile/ProfileHero";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
 import UserSafetyActionsModal from "../../components/profile/UserSafetyActionsModal";
@@ -20,7 +20,8 @@ import { createThemedStyles, colors, fonts, radii } from "../../styling/theme";
 import { getUserProfile, PublicProfile } from "../../api/profile";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
-import { DetailChartCard } from "./ProfileScreen";
+import { buildRecoveryHistory, calculateWorkoutRecoveryScore, DetailChartCard } from "./ProfileScreen";
+import type { CompletedWorkoutSession } from "../../api/workout";
 import { followUser, unfollowUser, type FollowKind } from "../../api/follows";
 import { queryClient } from "../../lib/queryClient";
 import { queryKeys } from "../../hooks/queries/queryKeys";
@@ -271,7 +272,15 @@ export default function UserProfileScreen() {
     const exerciseTimeframeMetrics = mapDetailsByTimeframe(profile.exerciseDetailsByTimeframe);
     const dietDetail = profile.dietDetail;
     const dietTimeframeMetrics = mapDetailsByTimeframe(profile.dietDetailsByTimeframe);
-    const weeklyAuraActivity = profile.auraActivity?.weekly ?? null;
+    // Their recovery from the workouts the server shares: timing and volume
+    // only. Food stays private, so unlike your own score this is workouts alone.
+    const recentWorkouts = (profile.recentWorkouts ?? []).map((workout) => ({
+        finishedAt: workout.finishedAt,
+        startedAt: workout.finishedAt,
+        totalVolume: workout.totalVolume,
+    })) as unknown as CompletedWorkoutSession[];
+    const recoveryToday = calculateWorkoutRecoveryScore(recentWorkouts, Date.now());
+    const recoveryHistory = buildRecoveryHistory(recentWorkouts, "weekly", recoveryToday);
     const canViewDetails = Boolean(profile.detailsUnlocked && exerciseDetail && dietDetail);
     const isTargetNotPremium = profile.detailsLockReason === "target_not_premium";
     const lockedDetailSubtitle = isTargetNotPremium
@@ -296,83 +305,53 @@ export default function UserProfileScreen() {
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
-                <View style={styles.profileSocialGroup}>
-                    <ProfileCard
-                        username={displayName}
-                        role={profile.role}
-                        avatarUrl={profile.avatarUrl}
-                        bannerUrl={profile.bannerUrl}
-                        activeFrame={profile.activeFrame}
-                        initials={getInitials(displayName)}
-                        level={profile.level}
-                        streak={profile.currentStreak}
-                        eyebrow="Profile"
-                        detailText={`Joined ${joinedLabel}`}
-                        rightAction={!profile.isOwnProfile ? (
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel={profile.isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
-                                activeOpacity={0.84}
-                                disabled={followPending}
-                                style={[
-                                    styles.followButton,
-                                    profile.isFollowing && styles.followingButton,
-                                ]}
-                                onPress={() => void handleToggleFollow()}
-                            >
-                                <Ionicons
-                                    name={profile.isFollowing ? "checkmark" : "person-add-outline"}
-                                    size={15}
-                                    color={profile.isFollowing ? "#FFFFFF" : colors.onAccent}
-                                />
-                                <Text style={[
-                                    styles.followButtonText,
-                                    profile.isFollowing && styles.followingButtonText,
-                                ]}>
-                                    {followPending ? "Please wait" : profile.isFollowing ? "Following" : "Follow"}
-                                </Text>
-                            </TouchableOpacity>
-                        ) : undefined}
-                    />
-
-                    <View style={styles.followStats}>
+                <ProfileHero
+                    username={displayName}
+                    role={profile.role}
+                    avatarUrl={profile.avatarUrl}
+                    bannerUrl={profile.bannerUrl}
+                    activeFrame={profile.activeFrame}
+                    initials={getInitials(displayName)}
+                    level={profile.level}
+                    streak={profile.currentStreak}
+                    followers={followersCount}
+                    following={followingCount}
+                    xp={profile.xp ?? 0}
+                    xpForNextLevel={xpForNext}
+                    xpPercent={xpPercent}
+                    showLevelProgress={profile.isAccessible}
+                    subtitle={`Joined ${joinedLabel}`}
+                    onFollowersPress={() => setFollowListKind("followers")}
+                    onFollowingPress={() => setFollowListKind("following")}
+                    action={!profile.isOwnProfile ? (
                         <TouchableOpacity
-                            style={styles.followStatButton}
                             accessibilityRole="button"
-                            accessibilityLabel={`View ${followersCount} followers`}
-                            onPress={() => setFollowListKind("followers")}
+                            accessibilityLabel={profile.isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
+                            activeOpacity={0.84}
+                            disabled={followPending}
+                            style={[
+                                styles.followButton,
+                                profile.isFollowing && styles.followingButton,
+                            ]}
+                            onPress={() => void handleToggleFollow()}
                         >
-                            <Text style={styles.followStatValue}>{followersCount}</Text>
-                            <Text style={styles.followStatLabel}>Followers</Text>
+                            <Ionicons
+                                name={profile.isFollowing ? "checkmark" : "person-add-outline"}
+                                size={16}
+                                color={profile.isFollowing ? colors.text : colors.onAccent}
+                            />
+                            <Text style={[
+                                styles.followButtonText,
+                                profile.isFollowing && styles.followingButtonText,
+                            ]}>
+                                {followPending ? "Please wait" : profile.isFollowing ? "Following" : "Follow"}
+                            </Text>
                         </TouchableOpacity>
-                        <View style={styles.followStatDivider} />
-                        <TouchableOpacity
-                            style={styles.followStatButton}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${followingCount} following`}
-                            onPress={() => setFollowListKind("following")}
-                        >
-                            <Text style={styles.followStatValue}>{followingCount}</Text>
-                            <Text style={styles.followStatLabel}>Following</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
+                    ) : undefined}
+                />
 
                 {profile.isAccessible ? (
                     <>
-
-                        {/* XP progress */}
-                        <View style={styles.sectionCard}>
-                            <View style={styles.xpHeader}>
-                                <Text style={styles.sectionTitle}>Level Progress</Text>
-                                <Text style={styles.xpValue}>
-                                    {profile.xp ?? 0} / {xpForNext} Aura
-                                </Text>
-                            </View>
-                            <View style={styles.xpTrack}>
-                                <View style={[styles.xpFill, { width: `${xpPercent}%` as `${number}%` }]} />
-                            </View>
-                        </View>
 
                         {canViewDetails && exerciseDetail && dietDetail ? (
                             <>
@@ -430,28 +409,18 @@ export default function UserProfileScreen() {
 
                         <View style={styles.auraCard}>
                             <View style={styles.auraHeader}>
-                                <View>
-                                    <Text style={styles.auraTitle}>Aura Earned</Text>
-                                    <Text style={styles.auraSubtitle}>Last 7 days · UTC</Text>
-                                </View>
+                                <Text style={styles.auraTitle}>Recovery Score</Text>
                                 <Text style={styles.auraTotal}>
-                                    {(weeklyAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
+                                    {recoveryToday}
+                                    <Text style={styles.auraTotalUnit}> / 100 today</Text>
                                 </Text>
+                                <Text style={styles.auraSubtitle}>Last 7 days · from their workouts</Text>
                             </View>
-                            {weeklyAuraActivity ? (
-                                <AuraEarnedLineChart points={weeklyAuraActivity.points} />
-                            ) : (
-                                <View style={styles.auraUnavailable}>
-                                    <Ionicons
-                                        name="analytics-outline"
-                                        size={20}
-                                        color={colors.textMuted}
-                                    />
-                                    <Text style={styles.auraUnavailableText}>
-                                        Aura history is unavailable.
-                                    </Text>
-                                </View>
-                            )}
+                            <AuraEarnedLineChart
+                                points={recoveryHistory}
+                                maxValue={100}
+                                accessibilityLabel={`${displayName}'s recovery score over the last week`}
+                            />
                         </View>
                     </>
                 ) : (
@@ -543,154 +512,39 @@ const styles = createThemedStyles((colors) => ({
     },
 
     scrollContent: {
-        paddingTop: 16,
+        // The hero sits flush under the top bar, like your own profile's.
+        paddingTop: 0,
         paddingHorizontal: 0,
         paddingBottom: 40,
         gap: 14,
     },
-    profileSocialGroup: {
-        marginBottom: 0,
-    },
     followButton: {
-        minHeight: 34,
+        minHeight: 44,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         gap: 6,
-        paddingHorizontal: 12,
-        borderRadius: radii.pill,
+        paddingHorizontal: 16,
+        borderRadius: radii.button,
+        borderWidth: 1,
+        borderColor: colors.accent,
         backgroundColor: colors.accent,
     },
     followingButton: {
-        backgroundColor: "rgba(0, 0, 0, 0.48)",
-        borderWidth: 1,
-        borderColor: "rgba(255, 255, 255, 0.42)",
+        borderColor: colors.border,
+        backgroundColor: "transparent",
     },
     followButtonText: {
         color: colors.onAccent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
+        fontFamily: fonts.button,
+        fontSize: 14,
     },
     followingButtonText: {
-        color: "#FFFFFF",
-    },
-    followStats: {
-        marginTop: -12,
-        minHeight: 64,
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: colors.homeCardSurface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    followStatButton: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 3,
-    },
-    followStatDivider: {
-        width: 1,
-        height: 30,
-        backgroundColor: colors.border,
-    },
-    followStatValue: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 16,
-    },
-    followStatLabel: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-    },
-
-    heroCard: {
-        backgroundColor: colors.homeCardSurface,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: 22,
-        alignItems: "center",
-    },
-    avatar: {
-        width: 84,
-        height: 84,
-        borderRadius: 42,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 2,
-        borderColor: colors.accentBorder,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 14,
-    },
-    nameRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-    },
-    name: {
-        fontFamily: fonts.display,
-        fontSize: 22,
-        color: colors.text,
-        letterSpacing: -0.3,
-    },
-    badgeRow: {
-        flexDirection: "row",
-        gap: 8,
-        marginTop: 12,
-    },
-    badge: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: radii.pill,
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-    },
-    badgeText: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        color: colors.accent,
-    },
-
-    statsGrid: {
-        flexDirection: "row",
-        gap: 10,
-    },
-    statCard: {
-        width: "48%",
-        backgroundColor: colors.homeCardSurface,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        paddingVertical: 18,
-        alignItems: "center",
-        gap: 6,
-    },
-    statValue: {
-        fontFamily: fonts.display,
-        fontSize: 24,
         color: colors.text,
     },
-    statLabel: {
-        fontFamily: fonts.body,
-        fontSize: 11.5,
-        color: colors.textMuted,
-        textAlign: "center",
-    },
 
-    sectionCard: {
-        backgroundColor: colors.homeCardSurface,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: 18,
-        gap: 14,
-    },
+
+
     auraCard: {
         backgroundColor: colors.homeCardSurface,
         borderRadius: 0,
@@ -699,10 +553,7 @@ const styles = createThemedStyles((colors) => ({
         padding: 16,
     },
     auraHeader: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: 12,
+        gap: 4,
         marginBottom: 20,
     },
     auraTitle: {
@@ -718,25 +569,15 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 10,
     },
     auraTotal: {
-        flexShrink: 1,
-        color: colors.success,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        textAlign: "right",
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        lineHeight: 28,
     },
-    auraUnavailable: {
-        minHeight: 142,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        borderRadius: radii.input,
-        backgroundColor: colors.surfaceMuted,
-    },
-    auraUnavailableText: {
-        color: colors.textSecondary,
+    auraTotalUnit: {
+        color: colors.textMuted,
         fontFamily: fonts.body,
-        fontSize: 11,
-        textAlign: "center",
+        fontSize: 13,
     },
     lockedDetailCard: {
         minHeight: 112,
@@ -792,40 +633,7 @@ const styles = createThemedStyles((colors) => ({
         fontWeight: "900",
         textTransform: "uppercase",
     },
-    sectionTitle: {
-        fontFamily: fonts.heading,
-        fontSize: 16,
-        color: colors.text,
-    },
-    xpHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-    },
-    xpValue: {
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        color: colors.accent,
-    },
-    xpTrack: {
-        height: 10,
-        borderRadius: radii.pill,
-        backgroundColor: colors.surfaceMuted,
-        overflow: "hidden",
-    },
-    xpFill: {
-        height: "100%",
-        borderRadius: radii.pill,
-        backgroundColor: colors.accent,
-    },
 
-    emptyText: {
-        fontFamily: fonts.body,
-        fontSize: 13,
-        color: colors.textMuted,
-        textAlign: "center",
-        paddingVertical: 12,
-    },
     privateCard: {
         backgroundColor: colors.homeCardSurface,
         borderRadius: 0,

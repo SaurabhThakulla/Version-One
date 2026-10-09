@@ -10,13 +10,111 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     scrollContainer: {
-        paddingTop: 16,
+        // The profile card is full-bleed and square-cornered: it sits flush
+        // under the top navbar, so any padding here shows as a gap.
+        paddingTop: 0,
         paddingHorizontal: 0,
         paddingBottom: 120,
     },
 
     profileSocialGroup: {
         marginBottom: 0,
+    },
+
+    // Full-width blocks in the same frame as the Exercise and Diet cards.
+    profileSection: {
+        marginBottom: 12,
+        padding: spacing.lg,
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    profileSectionTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+    },
+
+    // Ranking and Recovery/Streak: plain numbers over plain labels.
+    simpleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+    },
+
+    simpleCell: {
+        flex: 1,
+        alignItems: "center",
+        paddingTop: spacing.md,
+        gap: 2,
+    },
+
+    simpleDivider: {
+        width: 1,
+        alignSelf: "stretch",
+        marginVertical: 4,
+        backgroundColor: colors.border,
+    },
+
+    simpleValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+
+    simpleLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    simpleHeading: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+
+    auraHeaderCopy: {
+        flex: 1,
+        gap: 4,
+    },
+
+    auraTotal: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        lineHeight: 28,
+    },
+
+    auraTotalUnit: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 13,
+    },
+
+    auraNote: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    auraRangeButton: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+
+    auraRangeText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
     },
 
     heroCard: {
@@ -112,71 +210,10 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
-    rankingSection: {
-        marginBottom: 12,
-        paddingTop: 10,
-        paddingBottom: 12,
-        backgroundColor: colors.homeCardSurface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    rankingTitle: {
-        marginBottom: 9,
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        textAlign: "center",
-        textTransform: "uppercase",
-        letterSpacing: 0.7,
-    },
-
-    rankingStats: {
-        minHeight: 54,
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    rankingStat: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 2,
-    },
-
-    rankingDivider: {
-        width: 1,
-        height: 34,
-        backgroundColor: colors.border,
-    },
-
-    rankingValue: {
-        color: colors.accent,
-        fontFamily: fonts.heading,
-        fontSize: 18,
-    },
-
-    rankingLabel: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-    },
-
-    rankingScore: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-    },
-
     xpLabel: {
         flexDirection: "row",
         justifyContent: "space-between",
         marginBottom: 6,
-    },
-
-    xpText: {
-        color: colors.success,
-        fontSize: 10,
     },
 
     xpValue: {
@@ -215,17 +252,6 @@ export const styles = createThemedStyles((colors) => ({
         borderColor: colors.border,
         borderRadius: 0,
         padding: 16,
-    },
-
-    streakLabelRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        marginBottom: 8,
-    },
-
-    streakLabelText: {
-        marginBottom: 0,
     },
 
     streakInfoRow: {
@@ -276,38 +302,12 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
 
-    cardLabel: {
-        color: colors.success,
-        fontSize: 9,
-        fontWeight: "700",
-        textTransform: "uppercase",
-        marginBottom: 8,
-    },
-
-    cardValue: {
-        color: colors.text,
-        fontSize: 32,
-        fontWeight: "800",
-        marginBottom: 10,
-    },
-
     miniTrack: {
         height: 4,
         borderRadius: 999,
         overflow: "hidden",
         backgroundColor: colors.borderSoft,
         marginBottom: 6,
-    },
-
-    miniFill: {
-        width: "70%",
-        height: "100%",
-        backgroundColor: colors.accent,
-    },
-
-    subText: {
-        color: colors.success,
-        fontSize: 10,
     },
 
     detailCard: {
@@ -736,27 +736,6 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.text,
         fontSize: 15,
         fontWeight: "700",
-    },
-
-    chartSub: {
-        color: colors.success,
-        fontSize: 11,
-    },
-
-    auraActivityUnavailable: {
-        minHeight: 142,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        borderRadius: radii.input,
-        backgroundColor: colors.surfaceMuted,
-    },
-
-    auraActivityUnavailableText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        textAlign: "center",
     },
 
     bars: {
