@@ -166,6 +166,7 @@ export default function MainShell() {
     const route = useRoute<MainRouteProp>();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { width: screenWidth } = useWindowDimensions();
+
     const initialTab = route.params?.initialTab ?? "Home";
     const [activeTab, setActiveTab] = useState<MainTabKey>(initialTab);
     const [mountedTabs, setMountedTabs] = useState<MainTabKey[]>([initialTab]);
@@ -408,18 +409,18 @@ export default function MainShell() {
 
     return (
         <View style={styles.container}>
-            {activeTab !== "Workout" ? (
-                <SafeAreaView
-                    edges={["top", "left", "right"]}
-                    style={styles.topNavbarShell}
-                >
-                    <TopNavbar containerStyle={styles.topNavbarContent} />
-                    {isTabTutorialRunning ? (
-                        // Same dim as the spotlight, and it swallows taps.
-                        <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
-                    ) : null}
-                </SafeAreaView>
-            ) : null}
+            {/* On every tab, Workout included: without it the Workout tab read
+                as a separate screen rather than part of the app. */}
+            <SafeAreaView
+                edges={["top", "left", "right"]}
+                style={styles.topNavbarShell}
+            >
+                <TopNavbar containerStyle={styles.topNavbarContent} />
+                {isTabTutorialRunning ? (
+                    // Same dim as the spotlight, and it swallows taps.
+                    <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
+                ) : null}
+            </SafeAreaView>
 
             <View style={styles.screenStack}>
                 {/* Screens stay mounted for state preservation
