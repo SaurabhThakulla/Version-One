@@ -638,6 +638,13 @@
       "when": 1791497418803,
       "tag": "0090_drop_manual_food_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1791552500723,
+      "tag": "0091_raise_premium_prices",
+      "breakpoints": true
     }
   ]
 }
