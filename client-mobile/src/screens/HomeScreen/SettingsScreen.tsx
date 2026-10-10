@@ -46,6 +46,7 @@ import {
 } from "../../services/notifications/notificationPreferences";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import { SUPPORT_EMAIL, openIssueReportEmail } from "../../config/support";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
@@ -306,6 +307,15 @@ export default function SettingsScreen() {
         }
     };
 
+    const handleReportIssue = async () => {
+        try {
+            await openIssueReportEmail();
+        } catch {
+            // No mail app on the device: the address is still worth having.
+            setToastMsg(`No email app found. Write to us at ${SUPPORT_EMAIL}.`);
+        }
+    };
+
     const handleConfirmLogout = async () => {
         // Clear the token first so the auth-gated navigator drops SettingsScreen
         // and returns to the landing screen; then wipe cached data.
@@ -420,6 +430,17 @@ export default function SettingsScreen() {
         "guide",
         ...TUTORIALS.map((tutorial) => tutorial.title)
     );
+    const showReportIssueSetting = matchesSettingsSearch(
+        "help",
+        "report an issue",
+        "report issue",
+        "bug",
+        "problem",
+        "feedback",
+        "contact",
+        "support",
+        "email"
+    );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
         "account ownership and control",
@@ -434,6 +455,7 @@ export default function SettingsScreen() {
         showPrivateAccountSetting,
         showOfflineModeSetting,
         showTutorialsSetting,
+        showReportIssueSetting,
         showLogoutSetting,
         showDeleteAccountSetting,
     ].some(Boolean);
@@ -683,10 +705,10 @@ export default function SettingsScreen() {
 
                     {showOfflineModeSetting ? <OfflineModeSettingsSection /> : null}
 
-                    {showTutorialsSetting ? (
+                    {showTutorialsSetting || showReportIssueSetting ? (
                         <>
                             <Text style={styles.settingsSectionTitle}>Help</Text>
-                            {TUTORIALS.map((tutorial) => (
+                            {showTutorialsSetting ? TUTORIALS.map((tutorial) => (
                                 <TouchableOpacity
                                     key={tutorial.id}
                                     activeOpacity={0.84}
@@ -711,7 +733,28 @@ export default function SettingsScreen() {
                                     </View>
                                     <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
                                 </TouchableOpacity>
-                            ))}
+                            )) : null}
+                            {showReportIssueSetting ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.84}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Report an issue"
+                                    accessibilityHint="Opens your email app with a message to Aurax Fit support."
+                                    style={styles.settingsAction}
+                                    onPress={() => void handleReportIssue()}
+                                >
+                                    <View style={styles.settingsActionIcon}>
+                                        <Ionicons name="bug-outline" size={22} color={colors.text} />
+                                    </View>
+                                    <View style={styles.settingsActionCopy}>
+                                        <Text style={styles.settingsActionTitle}>Report an issue</Text>
+                                        <Text style={styles.settingsActionSubtitle}>
+                                            Email us what went wrong
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="mail-outline" size={18} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            ) : null}
                         </>
                     ) : null}
 

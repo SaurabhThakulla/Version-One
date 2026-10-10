@@ -40,20 +40,6 @@ export const styles = createThemedStyles((colors) => ({
         lineHeight: 22,
     },
 
-    reviewOnboardingLink: {
-        alignSelf: "flex-start",
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        marginTop: spacing.sm,
-    },
-
-    reviewOnboardingText: {
-        color: colors.accent,
-        fontFamily: fonts.label,
-        fontSize: 13,
-    },
-
     // The new-user shortcut into quick log, in the brand blue so it is the
     // first thing a new account notices.
     firstWorkoutCard: {

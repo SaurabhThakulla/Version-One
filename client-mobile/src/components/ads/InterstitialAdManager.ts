@@ -207,7 +207,62 @@ async function showAfterCompletion(
     }
 }
 
+async function showPerScanAd(
+    isFreeUser: boolean,
+    userId?: string | null
+): Promise<boolean> {
+    if (!isFreeUser) {
+        return false;
+    }
+
+    try {
+        if (!interstitialAd || !isLoaded) {
+            loadInterstitial();
+            return false;
+        }
+
+        const ad = interstitialAd;
+        isLoaded = false;
+
+        const closedPromise = new Promise<void>((resolve) => {
+            const googleMobileAds = getGoogleMobileAdsModule();
+            if (!googleMobileAds) {
+                resolve();
+                return;
+            }
+            const unsubscribeClosed = ad.addAdEventListener(
+                googleMobileAds.AdEventType.CLOSED,
+                () => {
+                    unsubscribeClosed();
+                    resolve();
+                }
+            );
+            const unsubscribeError = ad.addAdEventListener(
+                googleMobileAds.AdEventType.ERROR,
+                () => {
+                    unsubscribeError();
+                    resolve();
+                }
+            );
+        });
+
+        await ad.show();
+        if (userId) {
+            void recordInterstitialShown(userId);
+        }
+        await closedPromise;
+        scheduleReload();
+        return true;
+    } catch (error) {
+        isLoaded = false;
+        isLoading = false;
+        scheduleReload();
+        return false;
+    }
+}
+
 export const InterstitialAdManager = {
     load: loadInterstitial,
     showAfterCompletion,
+    showPerScanAd,
 };

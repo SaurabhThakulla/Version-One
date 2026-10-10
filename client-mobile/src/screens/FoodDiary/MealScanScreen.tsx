@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -44,6 +44,8 @@ import {
 import { parseAiServing } from "../../api/textFoodScan";
 import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
@@ -246,10 +248,20 @@ export default function MealScanScreen({ navigation, route }: Props) {
     // sits under the system navigation bar unless it carries the inset itself.
     const bottomInset = useBottomSafeInset();
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    // Only true once the server has confirmed a free account, so a Premium
+    // user never sees an ad while access is still loading.
+    const { isFreeUser } = useAdEligibility();
     const [permission, requestPermission] = useCameraPermissions();
     const [isRequestingCamera, setRequestingCamera] = useState(false);
     const devCameraAllowed = useDevPermissionGranted("camera");
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
+
+    useEffect(() => {
+        if (isFreeUser && isFocused) {
+            InterstitialAdManager.load();
+        }
+    }, [isFocused, isFreeUser]);
 
     const cameraRef = useRef<CameraView>(null);
     // Synchronous lock so a double tap can't fire two captures before re-render.
@@ -330,6 +342,11 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     mimeType,
                     ...(trimmedHint ? { userHint: trimmedHint } : {}),
                 });
+
+                if (isFreeUser) {
+                    await InterstitialAdManager.showPerScanAd(isFreeUser, userId);
+                }
+
                 setResultImageUri(imageUri);
                 setResult(response.data.result);
                 setUsage(response.data.usage);
@@ -345,7 +362,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 setScanningImageUri(null);
             }
         },
-        [token, usageUnlock]
+        [isFreeUser, token, usageUnlock, userId]
     );
 
     const handleUnlockScan = useCallback(async () => {

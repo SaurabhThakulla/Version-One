@@ -1101,7 +1101,7 @@ export function DetailChartCard({
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityLabel={`Share ${title}`}
-                            accessibilityHint="Opens a preview of the card so you can download it."
+                            accessibilityHint="Opens a preview of the card so you can share or save it."
                             activeOpacity={0.82}
                             style={styles.collapseCardButton}
                             onPress={() => onSharePress(selectedTimeframe, graphMetrics)}
@@ -2211,7 +2211,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 visible={activeSharePayload !== null}
                 onClose={() => setActiveSharePayload(null)}
                 payload={activeSharePayload}
-                downloadOnly
+                onShared={() => setToastMsg("Shared from Aurax")}
                 onSaved={() =>
                     setToastMsg("Image saved to your photos")
                 }

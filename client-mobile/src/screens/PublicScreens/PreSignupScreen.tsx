@@ -498,15 +498,15 @@ export default function PreSignupScreen() {
 
     const finishOnboarding = async () => {
         successHaptic();
-        // A replay from Home is for looking, not answering: close it without
-        // touching the saved plan or the account's onboarding state.
-        if (isAdminEntry) {
-            navigation.goBack();
-            return;
-        }
         void logAnalyticsEvent("onboarding_completed", {
             step_count: visibleSteps.length,
         });
+
+        if (isAdminEntry) {
+            navigation.replace("SubscriptionPaywall");
+            return;
+        }
+
         await saveLocalOnboardingPlan({
             ...planSummary,
             measurementSystem,
@@ -514,19 +514,11 @@ export default function PreSignupScreen() {
             activity: activity ?? "moderate",
             generatedAt: new Date().toISOString(),
         });
-        // Onboarding now runs before an account exists, so there is usually no
-        // token to mark completion with. The plan is saved locally and synced by
-        // OtpScreen once signup succeeds. An already-authenticated visitor —
-        // the admin preview, or a legacy account finishing the old flow — can
-        // still complete it directly.
+
         if (accessToken) {
-            try {
-                await completeSignupOnboarding();
-            } catch {
-                // The plan is saved on the device; completion is retried later.
-            }
-            // Straight from the plan to the paywall, over Home: buying works
-            // because the account exists, and "Continue for free" lands on Home.
+            void completeSignupOnboarding().catch(() => undefined);
+            // Straight from the plan to the subscription offer, over Main (Home):
+            // user can pay and continue, or skip/ignore and land on Home.
             navigation.reset({
                 index: 1,
                 routes: [{ name: "Main" }, { name: "SubscriptionPaywall" }],

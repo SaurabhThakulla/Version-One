@@ -29,9 +29,6 @@ import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { colors } from "../../styling/theme";
 import type { MainTabKey } from "../../types/types";
 import { logAnalyticsEvent } from "../../services/analytics";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { RootStackParamList } from "../../types/types";
 import { useStartEmptyWorkout } from "../../hooks/useStartEmptyWorkout";
 
 // What a first workout's quick-log box starts with: edited or replaced by the
@@ -175,14 +172,11 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(token));
     const challengesQuery = useChallengesQuery(todayDate);
     const claimChallengeMutation = useClaimChallengeMutation(todayDate);
-    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const startEmptyWorkout = useStartEmptyWorkout();
     // Shown until the first workout is finished: the shortest way from a new
     // account to something logged.
     const hasNoWorkoutsYet = workoutHistoryQuery.isSuccess
         && (workoutHistoryQuery.data?.sessions?.length ?? 0) === 0;
-    // Replaying onboarding is for reviewing it, so only admins and dev builds see it.
-    const canReviewOnboarding = __DEV__ || user?.role === "admin";
     const [currentTime, setCurrentTime] = useState(() => new Date());
 
     useEffect(() => {
@@ -317,19 +311,6 @@ export default function HomeScreen({ onTabPress }: HomeScreenProps) {
                     <Text style={styles.greetingTitle}>
                         Let's crush your goals today
                     </Text>
-
-                    {canReviewOnboarding ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="View the onboarding screens"
-                            hitSlop={8}
-                            style={styles.reviewOnboardingLink}
-                            onPress={() => navigation.navigate("PreSignup", { adminEntry: true })}
-                        >
-                            <Ionicons name="eye-outline" size={14} color={colors.accent} />
-                            <Text style={styles.reviewOnboardingText}>View onboarding</Text>
-                        </TouchableOpacity>
-                    ) : null}
                 </View>
 
                 {hasNoWorkoutsYet ? (

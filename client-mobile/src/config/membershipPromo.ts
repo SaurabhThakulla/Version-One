@@ -93,6 +93,19 @@ export const buildPlanPriceDisplay = (
     };
 };
 
+/**
+ * Whole percent saved by one yearly payment over twelve monthly ones. Rounded
+ * down so the paywall never overstates it; null when yearly is not cheaper.
+ */
+export const yearlySavingPercent = (monthlyMinor: number, yearlyMinor: number) => {
+    const twelveMonths = monthlyMinor * 12;
+    if (!(twelveMonths > 0) || !(yearlyMinor > 0) || yearlyMinor >= twelveMonths) {
+        return null;
+    }
+    const percent = Math.floor((1 - yearlyMinor / twelveMonths) * 100);
+    return percent > 0 ? percent : null;
+};
+
 // Fixed regional prices have cents (4.99), so they cannot use formatMajor's
 // whole-unit rounding -- that would advertise $5 and charge $4.99.
 const formatExact = (amountMajor: number, currency: string) => {
