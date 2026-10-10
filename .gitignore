@@ -14,3 +14,7 @@ builds/
 
 # Local database dumps
 /.backups/
+
+# local agent notes (server and deploy details)
+AGENTS.md
+CLAUDE.md
