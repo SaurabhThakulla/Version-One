@@ -239,10 +239,28 @@ def payment_label(payment: dict) -> str:
     return f"{payment.get('planName') or 'plan'} for {payment.get('userName') or 'a learner'}"
 
 
+def local_phone(raw: str) -> str:
+    """A phone number without its country code (Nepal +977, India +91).
+
+    The same rule as the web app's localPhone, for requests that were sent with
+    the international form a browser autofilled.
+    """
+    raw = raw or ""
+    international = bool(re.match(r"\s*(\+|00)", raw))
+    digits = re.sub(r"\D", "", raw)
+    if re.match(r"\s*00", raw):
+        digits = digits[2:]
+    for country in ("977", "91"):
+        national = digits[len(country):]
+        if digits.startswith(country) and (len(national) == 10 or (international and len(national) >= 7)):
+            return national
+    return digits if international else raw.strip()
+
+
 def format_payment(code: str, payment: dict) -> str:
     who = payment.get("userName") or "Unknown learner"
     if payment.get("phoneNumber"):
-        who += f" · {payment['phoneNumber']}"
+        who += f" · {local_phone(payment['phoneNumber'])}"
     days = payment.get("effectiveDays")
     plan = f"*{payment.get('planName') or 'Plan'}*" + (f" ({days} days)" if days else "")
     lines = [
