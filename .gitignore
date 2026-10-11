@@ -21,3 +21,8 @@ CLAUDE.md
 
 # marketing assets (demo videos etc.), kept local
 /marketing/
+
+# Play Store phone screenshot cards (generator, raw captures, output), kept local
+/play-store-assets/generate-screenshots.ps1
+/play-store-assets/screenshots/
+/play-store-assets/phone-screenshots/
