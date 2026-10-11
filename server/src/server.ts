@@ -60,6 +60,7 @@ import {
     adminAppVersionRouter,
     appVersionCheckRouter,
 } from "./controllers/app-version.routes.js";
+import { botRouter } from "./controllers/bot.controller.js";
 import { requirePaidAccess } from "./middleware/subscription-access.middleware.js";
 import { validateAccessOverrideConfigOnStartup } from "./services/free-access.utils.js";
 
@@ -151,6 +152,10 @@ app.post("/auth/facebook", authRateLimiter, facebookLogin);
 // Force-update check. Runs on every cold launch, before login exists, so it
 // must stay reachable without auth or a paid entitlement.
 app.use(appVersionCheckRouter);
+
+// Feeds for the admin bot on the same host. Key-gated by the router itself and
+// answered with 404 by nginx on the public domain.
+app.use("/internal/bot", botRouter);
 
 // Subscription access must stay reachable without a paid entitlement: it is the
 // endpoint the client uses to discover whether it has one, and to redeem a code.

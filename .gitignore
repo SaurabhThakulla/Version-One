@@ -18,3 +18,6 @@ builds/
 # local agent notes (server and deploy details)
 AGENTS.md
 CLAUDE.md
+
+# marketing assets (demo videos etc.), kept local
+/marketing/
