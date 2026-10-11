@@ -284,12 +284,14 @@ def format_pending(state: dict) -> str:
     payments = [f"{code}  {item['label']}" for code, item in order if item["kind"] == "payment"]
     reports = [f"{code}  {item['label']}" for code, item in order if item["kind"] == "report"]
     lines = []
+    # The examples use codes that are really in the list, never invented ones.
     if payments:
-        lines += [f"💳 *Payments waiting ({len(payments)})*", *payments, ""]
+        first = payments[0].split()[0]
+        lines += [f"💳 *Payments waiting ({len(payments)})*", *payments, f"/ok {first}  or  /no {first} reason", ""]
     if reports:
-        lines += [f"🛠 *Issues open ({len(reports)})*", *reports, ""]
-    lines.append("/ok P1 · /no P1 reason · /reply R1 text · /done R1")
-    return "\n".join(lines)
+        first = reports[0].split()[0]
+        lines += [f"🛠 *Issues open ({len(reports)})*", *reports, f"/reply {first} your answer  or  /done {first}", ""]
+    return "\n".join(lines).rstrip()
 
 
 # --------------------------------------------------------------------------- the check
@@ -436,25 +438,48 @@ def run_check(client, sender, state_path: str = STATE_PATH, tmp_dir: str = TMP_D
 # --------------------------------------------------------------------------- commands
 
 USAGE = {
-    "ok": "Use: /ok P12",
-    "no": "Use: /no P12 reason",
-    "reply": "Use: /reply R7 your answer",
-    "done": "Use: /done R7   (or /done R7 final message)",
+    "ok": "/ok {code}",
+    "no": "/no {code} reason",
+    "reply": "/reply {code} your answer",
+    "done": "/done {code}",
 }
 
 
+def open_codes(state: dict, kind: str) -> list:
+    codes = [code for code, item in state["items"].items() if item["kind"] == kind and item.get("open")]
+    return sorted(codes, key=lambda code: int(code[1:]))
+
+
+def usage(name: str, state: dict, kind: str) -> str:
+    """How to use a command, written with the codes that are really waiting."""
+    codes = open_codes(state, kind)
+    what = "payment" if kind == "payment" else "issue"
+    if not codes:
+        return f"No {what} is waiting right now."
+    hint = "Use: " + USAGE[name].format(code=codes[0])
+    if len(codes) > 1:
+        hint += f"\nWaiting {what}s: {', '.join(codes)}"
+    return hint
+
+
 def _split(raw_args: str):
-    parts = (raw_args or "").strip().split(None, 1)
-    return (parse_code(parts[0]) if parts else None), (parts[1].strip() if len(parts) > 1 else "")
+    """(code or None, the remaining text). Text with no code in front is all text."""
+    text = (raw_args or "").strip()
+    parts = text.split(None, 1)
+    code = parse_code(parts[0]) if parts else None
+    if code is None:
+        return None, text
+    return code, (parts[1].strip() if len(parts) > 1 else "")
 
 
-def _lookup(state: dict, code: str, kind: str, prefix: str):
+def _lookup(state: dict, code: str, kind: str, name: str):
     """Returns (item, None) or (None, message to show)."""
+    prefix = "P" if kind == "payment" else "R"
     if code is None or not code.startswith(prefix):
-        return None, None
+        return None, usage(name, state, kind)
     item = state["items"].get(code)
     if item is None or item["kind"] != kind:
-        return None, f"I don't know {code}. Send /pending to see what is waiting."
+        return None, f"I don't know {code}.\n" + usage(name, state, kind)
     return item, None
 
 
@@ -481,9 +506,10 @@ def _run_command(name: str, raw_args: str, client, state: dict) -> str:
     code, rest = _split(raw_args)
 
     if name in ("ok", "no"):
-        item, problem = _lookup(state, code, "payment", "P")
+        # A payment always needs its code typed: money is never moved on a guess.
+        item, problem = _lookup(state, code, "payment", name)
         if item is None:
-            return problem or USAGE[name]
+            return problem
         approve = name == "ok"
         try:
             result = client.review_payment(item["id"], approve, "" if approve else rest)
@@ -502,13 +528,18 @@ def _run_command(name: str, raw_args: str, client, state: dict) -> str:
         return f"✅ {code} approved: {item['label']}.{tail}"
 
     if name in ("reply", "done"):
-        item, problem = _lookup(state, code, "report", "R")
+        # With exactly one issue open there is nothing to choose between, so
+        # "/reply thanks" and "/done" mean that one.
+        waiting = open_codes(state, "report")
+        if code is None and len(waiting) == 1 and (rest or name == "done"):
+            code = waiting[0]
+        item, problem = _lookup(state, code, "report", name)
         if item is None:
-            return problem or USAGE[name]
+            return problem
         try:
             if name == "reply":
                 if not rest:
-                    return USAGE["reply"]
+                    return usage("reply", state, "report")
                 client.reply_report(item["id"], rest)
                 item["replies"] = int(item.get("replies") or 0) + 1
                 return f"💬 Reply sent on {code}."

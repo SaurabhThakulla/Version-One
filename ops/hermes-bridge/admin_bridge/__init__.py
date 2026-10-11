@@ -16,11 +16,11 @@ from . import prepyo_bridge as bridge
 NOT_CONFIGURED = "Prepyo review is not set up on this bot yet."
 
 COMMANDS = {
-    "ok": ("Approve a Prepyo payment request, e.g. /ok P12", "<code>"),
-    "no": ("Decline a Prepyo payment request, e.g. /no P12 wrong amount", "<code> [reason]"),
-    "reply": ("Reply to a Prepyo issue report, e.g. /reply R7 fixed now", "<code> <message>"),
-    "done": ("Resolve a Prepyo issue report, e.g. /done R7", "<code> [message]"),
-    "pending": ("List Prepyo payments and issues still waiting", ""),
+    "ok": ("Approve a Prepyo payment request: /ok <its code>", "<code>"),
+    "no": ("Decline a Prepyo payment request: /no <its code> <reason>", "<code> [reason]"),
+    "reply": ("Reply to a Prepyo issue report: /reply <its code> <message>", "[code] <message>"),
+    "done": ("Resolve a Prepyo issue report: /done <its code>", "[code] [message]"),
+    "pending": ("List Prepyo payments and issues still waiting, with their codes", ""),
 }
 
 
