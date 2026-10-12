@@ -6,21 +6,26 @@ import { createThemedStyles } from "../../styling/theme";
 type Props = {
     bannerUrl?: string | null;
     height?: number;
+    /** Corner radius; 0 for a banner that runs edge to edge. */
+    radius?: number;
     children?: ReactNode;
 };
 
 export default function ProfileBanner({
     bannerUrl,
     height = 128,
+    radius = 8,
     children,
 }: Props) {
     const content = (hasBanner: boolean) => (
         <>
             {hasBanner ? <View style={styles.scrim} /> : null}
-            <View
-                pointerEvents="none"
-                style={[styles.innerStroke, !hasBanner && styles.emptyInnerStroke]}
-            />
+            {radius > 0 ? (
+                <View
+                    pointerEvents="none"
+                    style={[styles.innerStroke, !hasBanner && styles.emptyInnerStroke]}
+                />
+            ) : null}
             {children}
         </>
     );
@@ -30,8 +35,8 @@ export default function ProfileBanner({
             <ImageBackground
                 source={{ uri: bannerUrl }}
                 resizeMode="cover"
-                style={[styles.root, { minHeight: height }]}
-                imageStyle={styles.image}
+                style={[styles.root, { minHeight: height, borderRadius: radius }]}
+                imageStyle={[styles.image, { borderRadius: radius }]}
             >
                 {content(true)}
             </ImageBackground>
@@ -39,7 +44,7 @@ export default function ProfileBanner({
     }
 
     return (
-        <View style={[styles.root, styles.empty, { minHeight: height }]}>
+        <View style={[styles.root, styles.empty, { minHeight: height, borderRadius: radius }]}>
             {content(false)}
         </View>
     );

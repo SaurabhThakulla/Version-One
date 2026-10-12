@@ -11,13 +11,6 @@ export type MainTabKey =
 
 export type RankingPeriod = "daily" | "weekly" | "monthly";
 
-/**
- * The three things the Activity hub tracks. Steps stay part of it: the step
- * counter was here first and is still the only metric that accumulates without
- * the user starting anything.
- */
-export type ActivityMode = "steps" | "run" | "ride";
-
 export type RootStackParamList = {
     AuthLanding: undefined;
     PreSignup: { adminEntry?: boolean } | undefined;
@@ -41,35 +34,9 @@ export type RootStackParamList = {
     WorkoutCompleteScreen: {
         sessionId?: string;
     } | undefined;
-    StepCounterScreen: undefined;
-    /** Activity hub: steps, runs, rides and their history. */
-    ActivityScreen: {
-        initialMode?: ActivityMode;
-    } | undefined;
-    /** Live run/ride recording. */
-    ActivityTrackingScreen: {
-        type: "run" | "ride";
-    };
-    /** Celebration shown when a run or ride is finished. */
-    ActivityCompleteScreen: {
-        activityId: string;
-    };
-    ActivityDetailScreen: {
-        activityId: string;
-    };
-    ActivityHistoryScreen: undefined;
     DiaryScreen: undefined;
-    SelectMealScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-        initialTab?: "all" | "recent" | "recipes" | "foods";
-        // Set when arriving from the barcode scanner: seeds the search box and
-        // auto-opens the serving selector for the matched food.
-        initialQuery?: string;
-        autoSelectFoodId?: string;
-    };
     BarcodeScannerScreen: {
-        // Both optional: launched from a meal context (SelectMealScreen) the meal is
+        // Both optional: launched from a meal context (DiaryScreen) the meal is
         // known; launched from the Home quick action neither is known, so the scanner
         // asks which meal before opening the camera and defaults the date to today.
         mealType?: FoodDiaryMeal["mealType"];
@@ -82,16 +49,6 @@ export type RootStackParamList = {
         mealType?: FoodDiaryMeal["mealType"];
         diaryDate?: string;
     } | undefined;
-    CreateFoodScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-        // Prefilled when the scanned product is not found and the user adds it manually.
-        barcode?: string;
-    };
-    CreateRecipeScreen: {
-        mealType: FoodDiaryMeal["mealType"];
-        diaryDate: string;
-    };
     SettingsScreen: undefined;
     EditProfileScreen: undefined;
     UserProfile: {
@@ -105,6 +62,8 @@ export type RootStackParamList = {
         splitId: string;
         splitTitle: string;
         mode?: "active" | "view";
+        /** Fills the quick-log box on arrival, e.g. a first workout's example line. */
+        quickLogPrefill?: string;
     };
     WorkoutExerciseSelectScreen: {
         splitId?: string;

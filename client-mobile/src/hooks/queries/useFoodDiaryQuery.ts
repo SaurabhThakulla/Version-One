@@ -2,14 +2,11 @@ import NetInfo from "@react-native-community/netinfo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
-    getFoodDiaryCustomMeals,
     getFoodDiary,
     getFoodDiaryLoggedDates,
-    getMyFoodDiaryFoods,
     getNutritionSummary,
     FoodDiaryLoggedDatesResponse,
     NutritionSummaryResponse,
-    searchFoodDiaryFoods,
 } from "../../api/foodDiary";
 import {
     getFoodDiaryLoggedMonthCache,
@@ -147,42 +144,6 @@ export function useFoodDiaryLoggedDatesMonthQuery(monthKey?: string, enabled = t
     });
 }
 
-export function useFoodDiaryCustomMealsQuery() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-
-    return useQuery({
-        queryKey: queryKeys.foodDiary.customMeals,
-        enabled: Boolean(token),
-        queryFn: function () {
-            if (!token) {
-                throw new Error("Missing auth token");
-            }
-
-            return getFoodDiaryCustomMeals(token);
-        },
-    });
-}
-
-export function useMyFoodDiaryFoodsQuery() {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-
-    return useQuery({
-        queryKey: queryKeys.foodDiary.myFoods,
-        enabled: Boolean(token),
-        queryFn: function () {
-            if (!token) {
-                throw new Error("Missing auth token");
-            }
-
-            return getMyFoodDiaryFoods(token);
-        },
-    });
-}
-
 export function useNutritionSummaryQuery(date?: string) {
     const token = useAuthStore(function (state) {
         return state.accessToken;
@@ -219,26 +180,6 @@ export function useNutritionSummaryQuery(date?: string) {
 
                 return getNutritionSummary(token, date);
             });
-        },
-    });
-}
-
-export function useFoodDiaryFoodSearchQuery(query?: string) {
-    const token = useAuthStore(function (state) {
-        return state.accessToken;
-    });
-    const normalizedQuery = query?.trim() ?? "";
-
-    return useQuery({
-        queryKey: queryKeys.foodDiary.search(normalizedQuery),
-        enabled: Boolean(token && normalizedQuery.length >= 2),
-        staleTime: 60_000,
-        queryFn: function () {
-            if (!token) {
-                throw new Error("Missing auth token");
-            }
-
-            return searchFoodDiaryFoods(token, normalizedQuery);
         },
     });
 }

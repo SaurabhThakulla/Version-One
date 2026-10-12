@@ -30,8 +30,8 @@ const DEFAULT_CODE_CRAFT_TEXT_MODEL = "gemini-3.7-flash";
 const DEFAULT_TIMEOUT_MS = 20000;
 
 // Daily caps, keyed by role. Freemium is deliberately low; premium/admin get more.
-const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 10;
-const DEFAULT_TEXT_SCAN_FREEMIUM_DAILY_LIMIT = 2;
+const DEFAULT_TEXT_SCAN_DAILY_LIMIT = 30;
+const DEFAULT_TEXT_SCAN_FREEMIUM_DAILY_LIMIT = 10;
 
 type UserRole = typeof users.$inferSelect["role"];
 

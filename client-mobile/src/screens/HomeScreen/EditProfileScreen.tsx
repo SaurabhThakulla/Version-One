@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Image,
     ImageBackground,
     KeyboardAvoidingView,
     Platform,

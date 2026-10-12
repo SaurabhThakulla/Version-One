@@ -87,10 +87,6 @@ export type OpenFoodFactsProductResponse = {
     product?: OpenFoodFactsProduct;
 };
 
-export type OpenFoodFactsSearchResponse = {
-    products?: OpenFoodFactsProduct[];
-};
-
 export type MappedOpenFoodFactsFood = {
     barcode: string;
     name: string;
@@ -113,33 +109,7 @@ export type FoodServingOption = {
     isDefault: boolean;
 };
 
-export type FoodCreator = {
-    id: string;
-    username: string;
-};
-
-export type FoodSearchResult = {
-    id: string;
-    source: "open_food_facts" | "food_storage";
-    name: string;
-    brandname: string | null;
-    foodCategory: FoodCategory;
-    servingSize: number;
-    servingUnit: ServingUnit;
-    servingLabel: string;
-    servingOptions: FoodServingOption[];
-    calories: number;
-    proteinGrams: number;
-    carbsGrams: number;
-    fatGrams: number;
-    verification: "verified" | "rejected" | "pending";
-    isVerified: boolean;
-    creator: FoodCreator | null;
-    nutritionSource: NutritionSource | null;
-};
-
-export type SearchAddInput = {
-    query: string;
+export type DiaryServingInput = {
     quantity?: number | undefined;
     servingSize?: number | undefined;
     servingUnit: ServingUnit;
@@ -148,7 +118,7 @@ export type SearchAddInput = {
     diaryDate: string;
 };
 
-export type AddSelectedFoodInput = Omit<SearchAddInput, "query"> & {
+export type AddSelectedFoodInput = DiaryServingInput & {
     food: {
         source: "open_food_facts" | "food_storage";
         id: string;

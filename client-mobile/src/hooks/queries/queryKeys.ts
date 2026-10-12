@@ -22,31 +22,6 @@ export const queryKeys = {
     shop: ["shop", "hardened-v4"] as const,
     membershipCatalogue: ["shop", "membership-catalogue"] as const,
     profileFrames: ["shop", "profile-frames"] as const,
-    steps: {
-        all: ["steps"] as const,
-        caloriesByDate: function (
-            userId?: string | null,
-            date?: string | null
-        ) {
-            return [
-                "steps",
-                userId ?? "anonymous",
-                "calories",
-                date ?? "today",
-            ] as const;
-        },
-    },
-    activities: {
-        all: ["activities"] as const,
-        list: function (type?: "run" | "ride" | null) {
-            return ["activities", "list", type ?? "all"] as const;
-        },
-        detail: function (activityId?: string | null) {
-            return ["activities", "detail", activityId ?? "none"] as const;
-        },
-        summary: ["activities", "summary"] as const,
-        startGate: ["activities", "start-gate"] as const,
-    },
     workouts: {
         all: ["workouts"] as const,
         splits: ["workouts", "splits"] as const,
@@ -59,8 +34,6 @@ export const queryKeys = {
     },
     foodDiary: {
         all: ["food-diary"] as const,
-        customMeals: ["food-diary-custom-meals"] as const,
-        myFoods: ["food-diary-my-foods"] as const,
         nutritionSummaries: ["nutrition-summary"] as const,
         byDate: function (date?: string | null) {
             return ["food-diary", date ?? "today"] as const;
@@ -70,9 +43,6 @@ export const queryKeys = {
         },
         nutritionSummary: function (date?: string | null) {
             return ["nutrition-summary", date ?? "today"] as const;
-        },
-        search: function (query?: string | null) {
-            return ["food-diary-search", query ?? ""] as const;
         },
     },
 };

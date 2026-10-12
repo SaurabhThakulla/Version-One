@@ -2,14 +2,13 @@ import { createThemedStyles } from "../../styling/theme";
 import {
     Text,
     TouchableOpacity,
-    StyleSheet,
 } from "react-native";
 import Animated, {
     useAnimatedStyle,
     useSharedValue,
     withSpring,
 } from "react-native-reanimated";
-import { colors, fonts, radii } from "../../styling/theme";
+import { fonts, radii } from "../../styling/theme";
 
 type Props = {
     title: string;

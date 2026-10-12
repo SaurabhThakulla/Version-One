@@ -1,6 +1,5 @@
 import { createThemedStyles } from "../theme";
-import { StyleSheet } from "react-native";
-import { colors, fonts, radii } from "../theme";
+import { fonts, radii } from "../theme";
 
 const styles = createThemedStyles((colors) => ({
     root: {
@@ -42,13 +41,6 @@ const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.surfaceMuted,
         borderWidth: 1,
         borderColor: colors.border,
-    },
-    headerKicker: {
-        color: colors.accent,
-        fontSize: 10,
-        fontWeight: "800",
-        letterSpacing: 1.5,
-        textAlign: "center",
     },
     headerTitle: {
         marginTop: 3,
@@ -116,12 +108,6 @@ const styles = createThemedStyles((colors) => ({
     inlineError: {
         color: colors.danger,
         fontSize: 12,
-        marginBottom: 12,
-    },
-    savedMessage: {
-        color: colors.accent,
-        fontSize: 12,
-        fontWeight: "700",
         marginBottom: 12,
     },
     skeleton: {
@@ -436,64 +422,6 @@ const styles = createThemedStyles((colors) => ({
         fontSize: 13,
         lineHeight: 20,
     },
-    muscleRow: {
-        marginBottom: 14,
-    },
-    muscleHeader: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 7,
-    },
-    muscleName: {
-        color: colors.text,
-        fontSize: 13,
-        fontWeight: "700",
-    },
-    muscleValue: {
-        color: colors.textTertiary,
-        fontSize: 12,
-    },
-    muscleTrack: {
-        height: 7,
-        borderRadius: 999,
-        backgroundColor: colors.border,
-        overflow: "hidden",
-    },
-    muscleFill: {
-        height: "100%",
-        minWidth: 5,
-        borderRadius: 999,
-        backgroundColor: colors.accent,
-    },
-    exerciseCard: {
-        flexDirection: "row",
-        alignItems: "center",
-        padding: 13,
-        gap: 12,
-        marginBottom: 9,
-        borderRadius: radii.card,
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    exerciseIconBox: {
-        width: 49,
-        height: 49,
-        borderRadius: 16,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.accentSoft,
-    },
-    exerciseInfo: {
-        flex: 1,
-    },
-    exerciseMuscle: {
-        color: colors.accent,
-        fontSize: 9,
-        fontWeight: "800",
-        letterSpacing: 1,
-        textTransform: "uppercase",
-    },
     exerciseName: {
         color: colors.text,
         fontSize: 15,
@@ -504,18 +432,6 @@ const styles = createThemedStyles((colors) => ({
         color: colors.textTertiary,
         fontSize: 11,
         marginTop: 3,
-    },
-    exerciseVolume: {
-        alignItems: "flex-end",
-    },
-    volumeValue: {
-        color: colors.accent,
-        fontSize: 15,
-        fontWeight: "900",
-    },
-    volumeUnit: {
-        color: colors.textTertiary,
-        fontSize: 10,
     },
     recordRow: {
         flexDirection: "row",

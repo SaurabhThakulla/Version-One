@@ -12,7 +12,6 @@ and per-date nutrition summaries.
 - `PUT /foods/diary/:diaryId`
 - `DELETE /foods/diary/:diaryId`
 - `POST /food/diary/add-selected`
-- `POST /food/diary/search-add`
 - `GET /foods/nutrition-summary`
 
 ## Server Files
@@ -37,4 +36,4 @@ and per-date nutrition summaries.
 
 ## Clients
 
-- Mobile: `DiaryScreen`, `SelectMealScreen`
+- Mobile: `DiaryScreen`, `BarcodeScannerScreen`, `MealScanScreen`

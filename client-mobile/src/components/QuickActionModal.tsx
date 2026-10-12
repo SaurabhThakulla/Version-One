@@ -1,7 +1,6 @@
 import { createThemedStyles } from "../styling/theme";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     Animated,
     Easing,
@@ -20,10 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getMealScanUsage } from "../api/mealScan";
 import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../hooks/queries/useFoodDiaryQuery";
 import { useAuthStore } from "../store/authStore";
-import { getLocalOnboardingPlan, LocalOnboardingPlan } from "../store/onboardingPlanStore";
-import { colors, fonts, radii, spacing, type } from "../styling/theme";
+import { colors, fonts, radii, spacing } from "../styling/theme";
 import { getLocalDateKey } from "../utils/date";
-import { StepTrackingService } from "../services/health/StepTrackingService";
 import TutorialLayer from "./tutorial/TutorialLayer";
 import TutorialTarget from "./tutorial/TutorialTarget";
 import type { TutorialTargetId } from "./tutorial/tutorials";
@@ -37,7 +34,6 @@ type QuickActionModalProps = {
     onClose: () => void;
     onOpenDiary: () => void;
     onOpenWorkout: () => void;
-    onOpenActivity: () => void;
     onOpenBarcodeScan: () => void;
     onOpenMealScan: () => void;
     onOpenDailyRanking: () => void;
@@ -66,16 +62,8 @@ type TrackerAction = {
     action: () => void;
 };
 
-const DEFAULT_STEP_GOAL = 10000;
-const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
-
 const formatNumber = (value: number) =>
     Math.max(0, Math.round(value)).toLocaleString("en-IN");
-
-const formatLiters = (milliliters: number) => {
-    const liters = Math.max(0, milliliters) / 1000;
-    return `${liters % 1 === 0 ? liters.toFixed(0) : liters.toFixed(1)} L`;
-};
 
 const formatScanCount = (count: number) =>
     `${count} scan${count === 1 ? "" : "s"} left`;
@@ -85,7 +73,6 @@ export default function QuickActionModal({
     onClose,
     onOpenDiary,
     onOpenWorkout,
-    onOpenActivity,
     onOpenBarcodeScan,
     onOpenMealScan,
     onOpenDailyRanking,
@@ -93,7 +80,6 @@ export default function QuickActionModal({
 }: QuickActionModalProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
-    const userId = useAuthStore((state) => state.user?.id ?? null);
     const todayDate = getLocalDateKey();
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
@@ -112,42 +98,8 @@ export default function QuickActionModal({
     const { refetch: refetchNutritionSummary } = nutritionSummaryQuery;
     const { refetch: refetchMealScanUsage } = mealScanUsageQuery;
     const [isClosing, setIsClosing] = useState(false);
-    const [todaySteps, setTodaySteps] = useState(0);
-    const [stepGoal, setStepGoal] = useState(DEFAULT_STEP_GOAL);
-    const [localPlan, setLocalPlan] = useState<LocalOnboardingPlan | null>(null);
     const backdropOpacity = useRef(new Animated.Value(0)).current;
     const sheetTranslateY = useRef(new Animated.Value(280)).current;
-
-    const refreshStepSnapshot = useCallback(async () => {
-        const [snapshot, storedGoal, plan] = await Promise.all([
-            userId ? StepTrackingService.refresh(userId) : Promise.resolve(null),
-            AsyncStorage.getItem(STEP_GOAL_STORAGE_KEY),
-            getLocalOnboardingPlan(),
-        ]);
-        const parsedGoal = Number(storedGoal);
-        const fallbackStepGoal = plan?.stepGoal ?? DEFAULT_STEP_GOAL;
-
-        setTodaySteps(snapshot?.steps ?? 0);
-        setStepGoal(
-            Number.isFinite(parsedGoal) && parsedGoal > 0
-                ? Math.round(parsedGoal)
-                : fallbackStepGoal
-        );
-    }, [userId]);
-
-    useEffect(() => {
-        let isMounted = true;
-
-        void getLocalOnboardingPlan().then((plan) => {
-            if (isMounted) {
-                setLocalPlan(plan);
-            }
-        });
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
 
     useEffect(() => {
         if (!visible) {
@@ -195,17 +147,6 @@ export default function QuickActionModal({
         refetchNutritionSummary,
         visible,
     ]);
-
-    useEffect(() => {
-        if (!visible) return;
-
-        void refreshStepSnapshot();
-        const interval = setInterval(() => {
-            void refreshStepSnapshot();
-        }, 3_000);
-
-        return () => clearInterval(interval);
-    }, [refreshStepSnapshot, visible]);
 
     const closeSheet = (afterClose?: () => void) => {
         if (isClosing) return;
@@ -271,10 +212,6 @@ export default function QuickActionModal({
     const mealScanLeftText = mealScanUsage
         ? formatScanCount(mealScanUsage.remaining)
         : "Scans left";
-    const stepProgressPercent = Math.min(
-        100,
-        Math.round((todaySteps / Math.max(1, stepGoal)) * 100)
-    );
 
     const primaryActions: PrimaryAction[] = [
         {
@@ -322,15 +259,6 @@ export default function QuickActionModal({
     ];
 
     const trackerActions: TrackerAction[] = [
-        {
-            tutorialTarget: "quick.activity",
-            title: "Activity",
-            subtitle: `Steps, Runs and Rides`,
-            value: `${formatNumber(todaySteps)} / ${formatNumber(stepGoal)}`,
-            icon: "footsteps",
-            color: colors.accent,
-            action: onOpenActivity,
-        },
         {
             tutorialTarget: "quick.dailyRanking",
             title: "Daily Ranking",
@@ -456,7 +384,6 @@ export default function QuickActionModal({
                         "quick.barcodeScan",
                         "quick.workout",
                         "quick.mealScan",
-                        "quick.activity",
                         "quick.dailyRanking",
                         "quick.watchAds",
                     ]}

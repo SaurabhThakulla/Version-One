@@ -1,16 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import axios from "axios";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    Animated,
-    Easing,
-    Image,
-    Modal,
-    Pressable,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
-    Switch,
     RefreshControl,
     ScrollView,
 } from "react-native";
@@ -24,15 +16,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { styles } from "../../styling/Page/profileStyles";
 import TopToast from "../../components/TopToast";
 import AuraEarnedLineChart from "../../components/profile/AuraEarnedLineChart";
-import ProfileCard from "../../components/profile/ProfileCard";
+import ProfileHero from "../../components/profile/ProfileHero";
 import ProfileScreenSkeleton from "../../components/profile/ProfileScreenSkeleton";
 import FollowListModal from "../../components/profile/FollowListModal";
 import SequencedBottomSheetModal from "../../components/ui/SequencedBottomSheetModal";
 import { useAuthStore } from "../../store/authStore";
-import { useThemeStore } from "../../store/themeStore";
 import type {
+    AuraActivityPoint,
     AuraActivityRangeKey,
-    Profile,
     ProfileDetailMetricsByTimeframe,
     ProfileDetailTimeframe,
 } from "../../api/profile";
@@ -50,11 +41,6 @@ import { useFoodDiaryQuery, useNutritionSummaryQuery } from "../../hooks/queries
 import { useWorkoutCatalogQuery, useWorkoutHistoryQuery, useWorkoutSplitsQuery } from "../../hooks/queries/useWorkoutQuery";
 import { useRefreshOnFocus } from "../../hooks/queries/useRefreshOnFocus";
 import { useAdEligibility } from "../../hooks/useAdEligibility";
-import {
-    useDeleteAccountMutation,
-    useUpdatePrivacyMutation,
-} from "../../hooks/mutations/useProfileMutation";
-import { queryClient } from "../../lib/queryClient";
 import { colors } from "../../styling/theme";
 import {
     GLOBAL_DAILY_NUTRIENT_TARGETS,
@@ -83,8 +69,6 @@ import {
     getWorkoutMetricTarget,
     getMetricGoalLabel as resolveMetricGoalLabel,
     getWorkoutRadarVisualRatio,
-    getMetricScoring as resolveMetricScoring,
-    getMetricTarget as resolveMetricTarget,
     getMetricValueContext as resolveMetricValueContext,
     getNutritionBalanceScore as resolveNutritionBalanceScore,
     isOverNutritionLimit as resolveIsOverNutritionLimit,
@@ -305,10 +289,6 @@ const RECOVERY_LOOKBACK_MS = RECOVERY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
 // The radar's scoring and geometry live in profileRadarGeometry so they can be
 // exercised by the node test runner. These thin wrappers bind the app's macro
 // target shares once, so the call sites below read the same as before.
-const getMetricScoring = (metric: ProfileMetric) =>
-    resolveMetricScoring(metric, GLOBAL_MACRO_TARGET_SHARES);
-const getMetricTarget = (metric: ProfileMetric) =>
-    resolveMetricTarget(metric, GLOBAL_MACRO_TARGET_SHARES);
 const isOverNutritionLimit = (metric: ProfileMetric) =>
     resolveIsOverNutritionLimit(metric, GLOBAL_MACRO_TARGET_SHARES);
 const getNutritionBalanceScore = (metric: ProfileMetric) =>
@@ -464,12 +444,10 @@ function calculateFoodRecoveryScore(
     );
 }
 
-function calculateProfileRecoveryScore(
-    sessions: CompletedWorkoutSession[],
-    nutritionSummary: NutritionSummaryResponse | undefined,
-    meals: FoodDiaryMeal[]
-) {
-    const now = Date.now();
+// The workout half of the recovery score as it stood at `now`: rest since the
+// last workout and the volume of the week before. Past days in the recovery
+// history use this alone, since only today's food is loaded on this screen.
+export function calculateWorkoutRecoveryScore(sessions: CompletedWorkoutSession[], now: number) {
     const recentSessions = sessions.filter((session) => {
         const completedAt = getWorkoutCompletedAt(session);
         const ageMs = completedAt ? now - completedAt.getTime() : Number.POSITIVE_INFINITY;
@@ -486,12 +464,77 @@ function calculateProfileRecoveryScore(
         (sum, session) => sum + Number(session.totalVolume || 0),
         0
     );
-    const workoutRecoveryScore = clampRecoveryScore(
+    return clampRecoveryScore(
         48 + Math.min(recoveryHours, 72) * 1.2 - recentVolume / 2200
     );
+}
+
+function calculateProfileRecoveryScore(
+    sessions: CompletedWorkoutSession[],
+    nutritionSummary: NutritionSummaryResponse | undefined,
+    meals: FoodDiaryMeal[]
+) {
+    const workoutRecoveryScore = calculateWorkoutRecoveryScore(sessions, Date.now());
     const foodRecoveryScore = calculateFoodRecoveryScore(nutritionSummary, meals);
 
     return clampRecoveryScore(workoutRecoveryScore * 0.65 + foodRecoveryScore * 0.35);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Recovery over a range, in the chart's point shape. Today is the full score;
+ * each earlier day is its workout half as it stood at that day's end. Longer
+ * ranges average the days into weeks (Month, 3 Months) or months (Year) so the
+ * chart keeps a readable number of points.
+ */
+export function buildRecoveryHistory(
+    sessions: CompletedWorkoutSession[],
+    range: AuraActivityRangeKey,
+    todayScore: number
+): AuraActivityPoint[] {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const scoreForDay = (dayStart: number) =>
+        dayStart >= startOfToday
+            ? todayScore
+            : calculateWorkoutRecoveryScore(sessions, dayStart + DAY_MS - 1);
+    const lastDays = (count: number) =>
+        Array.from({ length: count }, (_, index) => startOfToday - (count - 1 - index) * DAY_MS);
+    const average = (days: number[]) =>
+        Math.round(days.reduce((sum, day) => sum + scoreForDay(day), 0) / Math.max(days.length, 1));
+    const shortDate = (time: number) =>
+        new Date(time).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    if (range === "weekly") {
+        return lastDays(7).map((day) => ({
+            label: new Date(day).toLocaleDateString("en-US", { weekday: "short" }),
+            aura: scoreForDay(day),
+        }));
+    }
+
+    if (range === "monthly" || range === "threeMonths") {
+        const weeks = range === "monthly" ? 4 : 12;
+        const days = lastDays(weeks * 7);
+        return Array.from({ length: weeks }, (_, week) => {
+            const chunk = days.slice(week * 7, week * 7 + 7);
+            return { label: shortDate(chunk[0]!), aura: average(chunk) };
+        });
+    }
+
+    // Year: one point per calendar month, the current one up to today.
+    return Array.from({ length: 12 }, (_, index) => {
+        const monthStart = new Date(now.getFullYear(), now.getMonth() - (11 - index), 1);
+        const nextMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1).getTime();
+        const days: number[] = [];
+        for (let day = monthStart.getTime(); day < nextMonth && day <= startOfToday; day += DAY_MS) {
+            days.push(day);
+        }
+        return {
+            label: monthStart.toLocaleDateString("en-US", { month: "short" }),
+            aura: average(days),
+        };
+    });
 }
 
 function buildDietDetailMetrics(
@@ -1058,7 +1101,7 @@ export function DetailChartCard({
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityLabel={`Share ${title}`}
-                            accessibilityHint="Opens a preview of the card so you can download it."
+                            accessibilityHint="Opens a preview of the card so you can share or save it."
                             activeOpacity={0.82}
                             style={styles.collapseCardButton}
                             onPress={() => onSharePress(selectedTimeframe, graphMetrics)}
@@ -1757,9 +1800,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const insets = useSafeAreaInsets();
     const token = useAuthStore((state) => state.accessToken);
     const isHydrated = useAuthStore((state) => state.isHydrated);
-    const clearToken = useAuthStore((state) => state.clearToken);
-    const colorScheme = useThemeStore((state) => state.scheme);
-    const setColorScheme = useThemeStore((state) => state.setScheme);
     const todayDate = getLocalDateKey();
     const profileQuery = useProfileQuery();
     const {
@@ -1774,17 +1814,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
     const workoutHistoryQuery = useWorkoutHistoryQuery(Boolean(isHydrated && token));
     const foodDiaryQuery = useFoodDiaryQuery(todayDate);
     const nutritionSummaryQuery = useNutritionSummaryQuery(todayDate);
-    const deleteAccountMutation = useDeleteAccountMutation();
-    const updatePrivacyMutation = useUpdatePrivacyMutation();
     const profile = profileQuery.data?.profile ?? null;
     const loading = profileQuery.isLoading;
     const [toastMsg, setToastMsg] = useState<string | null>(null);
-    const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-    const [isMyActivityVisible, setIsMyActivityVisible] = useState(false);
-    const [isDeleteAccountVisible, setIsDeleteAccountVisible] = useState(false);
-    const [isSettingsClosing, setIsSettingsClosing] = useState(false);
-    const [isLogoutConfirmationVisible, setIsLogoutConfirmationVisible] = useState(false);
-    const [isPrivateAccount, setIsPrivateAccount] = useState(false);
     const [isExerciseDetailsExpanded, setIsExerciseDetailsExpanded] = useState(false);
     const [isDietDetailsExpanded, setIsDietDetailsExpanded] = useState(false);
     const [auraActivityRange, setAuraActivityRange] = useState<AuraActivityRangeKey>("weekly");
@@ -1798,8 +1830,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         setInfoSheetKind(kind);
         setIsInfoSheetOpen(true);
     };
-    const settingsBackdropOpacity = useRef(new Animated.Value(0)).current;
-    const settingsTranslateY = useRef(new Animated.Value(260)).current;
     const [refreshing, setRefreshing] = useState(false);
 
     useEffect(() => {
@@ -1848,124 +1878,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         workoutHistoryQuery,
         workoutSplitsQuery,
     ]);
-
-    useEffect(() => {
-        if (typeof profile?.isPrivate === "boolean") {
-            setIsPrivateAccount(profile.isPrivate);
-        }
-    }, [profile?.isPrivate]);
-
-    useEffect(() => {
-        if (!isSettingsVisible) {
-            setIsSettingsClosing(false);
-            return;
-        }
-
-        setIsSettingsClosing(false);
-        settingsBackdropOpacity.setValue(0);
-        settingsTranslateY.setValue(260);
-
-        Animated.parallel([
-            Animated.timing(settingsBackdropOpacity, {
-                toValue: 1,
-                duration: 190,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(settingsTranslateY, {
-                toValue: 0,
-                duration: 260,
-                easing: Easing.out(Easing.cubic),
-                useNativeDriver: true,
-            }),
-        ]).start();
-    }, [isSettingsVisible, settingsBackdropOpacity, settingsTranslateY]);
-
-    const closeSettings = (afterClose?: () => void) => {
-        if (isSettingsClosing) return;
-
-        setIsSettingsClosing(true);
-
-        Animated.parallel([
-            Animated.timing(settingsBackdropOpacity, {
-                toValue: 0,
-                duration: 170,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
-            Animated.timing(settingsTranslateY, {
-                toValue: 260,
-                duration: 220,
-                easing: Easing.in(Easing.cubic),
-                useNativeDriver: true,
-            }),
-        ]).start(() => {
-            setIsSettingsVisible(false);
-            afterClose?.();
-        });
-    };
-
-    const handleEditProfile = () => {
-        closeSettings(() => navigation.navigate("EditProfileScreen"));
-    };
-
-    const handleThemeToggle = (useDarkTheme: boolean) => {
-        void setColorScheme(useDarkTheme ? "dark" : "light");
-    };
-
-    const handleRequestLogout = () => {
-        closeSettings(() => setIsLogoutConfirmationVisible(true));
-    };
-
-    const handleOpenMyActivity = () => {
-        closeSettings(() => setIsMyActivityVisible(true));
-    };
-
-    const handleOpenDeleteAccount = () => {
-        closeSettings(() => setIsDeleteAccountVisible(true));
-    };
-
-    const handleConfirmDeleteAccount = async () => {
-        if (deleteAccountMutation.isPending) return;
-
-        try {
-            const response = await deleteAccountMutation.mutateAsync();
-            setIsDeleteAccountVisible(false);
-            setToastMsg(response.message || "Account deleted");
-            queryClient.clear();
-            await clearToken();
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not delete account."));
-        }
-    };
-
-    const handlePrivacyToggle = async (shouldBePrivate: boolean) => {
-        if (updatePrivacyMutation.isPending) return;
-
-        setIsPrivateAccount(shouldBePrivate);
-
-        try {
-            const response = await updatePrivacyMutation.mutateAsync(shouldBePrivate);
-            setIsPrivateAccount(response.isPrivate);
-            setToastMsg(response.message);
-        } catch {
-            setIsPrivateAccount(!shouldBePrivate);
-            setToastMsg("Could not update privacy. Please try again.");
-        }
-    };
-
-    const getMutationMessage = (error: unknown, fallback: string) => {
-        if (axios.isAxiosError<{ message?: string }>(error)) {
-            return error.response?.data?.message ?? fallback;
-        }
-
-        return error instanceof Error ? error.message : fallback;
-    };
-
-    const handleConfirmLogout = async () => {
-        queryClient.clear();
-        await clearToken();
-    };
 
     if (loading) {
         return (
@@ -2018,7 +1930,10 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             : hasRevenueCatStarterAccess
                 ? "starter"
                 : "free";
-    const selectedAuraActivity = profile?.auraActivity?.[auraActivityRange] ?? null;
+    const recoveryHistory = useMemo(
+        () => buildRecoveryHistory(workoutHistoryQuery.data?.sessions ?? [], auraActivityRange, recoveryScore),
+        [auraActivityRange, recoveryScore, workoutHistoryQuery.data?.sessions]
+    );
     const plannedExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []
@@ -2154,31 +2069,7 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
     return (
         <SafeAreaView style={styles.container} edges={["left", "right"]}>
-            <TopToast
-                message={isLogoutConfirmationVisible
-                    ? "Are you sure you want to logout?"
-                    : toastMsg}
-                onHide={() => {
-                    setIsLogoutConfirmationVisible(false);
-                    setToastMsg(null);
-                }}
-                actions={isLogoutConfirmationVisible
-                    ? [
-                        {
-                            label: "Cancel",
-                            variant: "secondary",
-                            onPress: () => undefined,
-                        },
-                        {
-                            label: "Confirm",
-                            variant: "danger",
-                            onPress: () => {
-                                void handleConfirmLogout();
-                            },
-                        },
-                    ]
-                    : undefined}
-            />
+            <TopToast message={toastMsg} onHide={() => setToastMsg(null)} />
             <SmoothScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContainer}
@@ -2191,146 +2082,54 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                     />
                 }
             >
-                <View style={styles.profileSocialGroup}>
-                    <ProfileCard
-                        username={profileName}
-                        role={profile?.role}
-                        avatarUrl={profile?.avatarUrl}
-                        bannerUrl={profile?.bannerUrl}
-                        activeFrame={profile?.activeFrame}
-                        initials={avatarInitials}
-                        level={userLevel}
-                        streak={profile?.currentStreak ?? 0}
-                        rightAction={
-                            <TouchableOpacity
-                                accessibilityLabel="Open profile settings"
-                                accessibilityRole="button"
-                                activeOpacity={0.84}
-                                style={styles.settingsButton}
-                                onPress={() => navigation.navigate("SettingsScreen")}
-                            >
-                                <Ionicons name="settings-outline" size={18} color={colors.accent} />
-                            </TouchableOpacity>
-                        }
-                    />
+                <ProfileHero
+                    username={profileName}
+                    role={profile?.role}
+                    avatarUrl={profile?.avatarUrl}
+                    bannerUrl={profile?.bannerUrl}
+                    activeFrame={profile?.activeFrame}
+                    initials={avatarInitials}
+                    level={userLevel}
+                    streak={profile?.currentStreak ?? 0}
+                    followers={profile?.followersCount ?? 0}
+                    following={profile?.followingCount ?? 0}
+                    xp={profile?.xp ?? 0}
+                    xpForNextLevel={xpForNextLevel}
+                    xpPercent={visibleXpPercent}
+                    onFollowersPress={() => setFollowListKind("followers")}
+                    onFollowingPress={() => setFollowListKind("following")}
+                    onSettingsPress={() => navigation.navigate("SettingsScreen")}
+                    onStreakPress={() => openInfoSheet("streak")}
+                />
 
-                    <View style={styles.followStats}>
-                        <TouchableOpacity
-                            style={styles.followStatButton}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${profile?.followersCount ?? 0} followers`}
-                            onPress={() => setFollowListKind("followers")}
-                        >
-                            <Text style={styles.followStatValue}>{profile?.followersCount ?? 0}</Text>
-                            <Text style={styles.followStatLabel}>Followers</Text>
-                        </TouchableOpacity>
-                        <View style={styles.followStatDivider} />
-                        <TouchableOpacity
-                            style={styles.followStatButton}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${profile?.followingCount ?? 0} following`}
-                            onPress={() => setFollowListKind("following")}
-                        >
-                            <Text style={styles.followStatValue}>{profile?.followingCount ?? 0}</Text>
-                            <Text style={styles.followStatLabel}>Following</Text>
-                        </TouchableOpacity>
-                    </View>
+                <View style={styles.profileSection}>
+                    <Text style={styles.profileSectionTitle}>Ranking</Text>
+                    <View style={styles.simpleRow}>
+                        {([
+                            ["Today", "daily"],
+                            ["This week", "weekly"],
+                            ["This month", "monthly"],
+                        ] as const).map(([label, period], index) => {
+                            const ranking = leaderboardQuery.data?.data[period].currentUser;
 
-                    <View style={styles.rankingSection}>
-                        <Text style={styles.rankingTitle}>Your Ranking</Text>
-                        <View style={styles.rankingStats}>
-                            {([
-                                ["Daily", "daily"],
-                                ["Weekly", "weekly"],
-                                ["Monthly", "monthly"],
-                            ] as const).map(([label, period], index) => {
-                                const ranking = leaderboardQuery.data?.data[period].currentUser;
-
-                                return (
-                                    <React.Fragment key={period}>
-                                        {index > 0 ? <View style={styles.rankingDivider} /> : null}
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Open ${label.toLowerCase()} ranking`}
-                                            activeOpacity={0.75}
-                                            style={styles.rankingStat}
-                                            onPress={() => navigation.navigate("RankingLeaderboard", { period })}
-                                        >
-                                            <Text style={styles.rankingValue}>
-                                                {ranking ? `#${ranking.rank}` : "--"}
-                                            </Text>
-                                            <Text style={styles.rankingLabel}>{label}</Text>
-                                            <Text style={styles.rankingScore}>
-                                                {ranking
-                                                    ? `${ranking.aura.toLocaleString()} Aura`
-                                                    : leaderboardQuery.isError
-                                                        ? "Unavailable"
-                                                        : "Loading"}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </React.Fragment>
-                                );
-                            })}
-                        </View>
-                    </View>
-                </View>
-
-                <View style={styles.xpWrap}>
-                    <View style={styles.xpLabel}>
-                        <Text style={styles.xpText}>Profile Progress</Text>
-                        <Text style={styles.xpValue}>
-                            {profile?.xp ?? 0} / {xpForNextLevel} Aura
-                        </Text>
-                    </View>
-                    <View style={styles.xpTrack}>
-                        <View style={[styles.xpFill, { width: `${visibleXpPercent}%` as any }]} />
-                    </View>
-                </View>
-
-                <View style={styles.miniGrid}>
-                    <View style={styles.miniCard}>
-                        <View style={styles.streakLabelRow}>
-                            <Text style={[styles.cardLabel, styles.streakLabelText]}>Recovery Score</Text>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="How the recovery score works"
-                                hitSlop={10}
-                                onPress={() => openInfoSheet("recovery")}
-                            >
-                                <Ionicons
-                                    name="information-circle-outline"
-                                    size={16}
-                                    color={colors.textMuted}
-                                />
-                            </TouchableOpacity>
-                        </View>
-                        <Text style={styles.cardValue}>{recoveryScore}</Text>
-                        <View style={styles.miniTrack}>
-                            <View style={[styles.miniFill, { width: `${recoveryScore}%` as any }]} />
-                        </View>
-                        <Text style={styles.subText}>workout + food recovery</Text>
-                    </View>
-                    <View style={styles.miniCard}>
-                        <View style={styles.streakLabelRow}>
-                            <Text style={[styles.cardLabel, styles.streakLabelText]}>Daily Streak</Text>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="How streaks work"
-                                hitSlop={10}
-                                onPress={() => openInfoSheet("streak")}
-                            >
-                                <Ionicons
-                                    name="information-circle-outline"
-                                    size={16}
-                                    color={colors.textMuted}
-                                />
-                            </TouchableOpacity>
-                        </View>
-                        <Text style={styles.cardValue}>{currentStreakDays}</Text>
-                        <Text style={styles.subText}>days in a row</Text>
-                        <Text style={styles.subText}>
-                            {streakResetsRemaining} reset{streakResetsRemaining === 1 ? "" : "s"} left · resets {streakResetLabel}
-                        </Text>
+                            return (
+                                <React.Fragment key={period}>
+                                    {index > 0 ? <View style={styles.simpleDivider} /> : null}
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Open ${label.toLowerCase()} ranking`}
+                                        activeOpacity={0.7}
+                                        style={styles.simpleCell}
+                                        onPress={() => navigation.navigate("RankingLeaderboard", { period })}
+                                    >
+                                        <Text style={styles.simpleValue}>
+                                            {ranking ? `#${ranking.rank}` : "--"}
+                                        </Text>
+                                        <Text style={styles.simpleLabel}>{label}</Text>
+                                    </TouchableOpacity>
+                                </React.Fragment>
+                            );
+                        })}
                     </View>
                 </View>
 
@@ -2369,50 +2168,41 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
 
                 <View style={styles.chartCard}>
                     <View style={styles.chartHeader}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.chartTitle}>Aura Earned</Text>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-                                <Text style={styles.chartSub}>
-                                    {(selectedAuraActivity?.totalAura ?? 0).toLocaleString()} Aura
-                                </Text>
-                                <Text style={{ color: colors.textSecondary, fontSize: 10 }}>
-                                    • UTC activity history
-                                </Text>
-                            </View>
+                        <View style={styles.auraHeaderCopy}>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="How the recovery score works"
+                                style={styles.simpleHeading}
+                                onPress={() => openInfoSheet("recovery")}
+                            >
+                                <Text style={styles.chartTitle}>Recovery Score</Text>
+                                <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
+                            </TouchableOpacity>
+                            <Text style={styles.auraTotal}>
+                                {recoveryScore}
+                                <Text style={styles.auraTotalUnit}> / 100 today</Text>
+                            </Text>
+                            <Text style={styles.auraNote}>Earlier days count your workouts only</Text>
                         </View>
                         <TouchableOpacity
                             accessibilityRole="button"
+                            accessibilityLabel="Change the recovery history range"
                             activeOpacity={0.84}
-                            style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                backgroundColor: colors.surface,
-                                borderWidth: 1,
-                                borderColor: colors.border,
-                                paddingVertical: 6,
-                                paddingHorizontal: 12,
-                                borderRadius: 9999,
-                                gap: 6,
-                            }}
+                            style={styles.auraRangeButton}
                             onPress={() => setIsAuraTimeframePickerOpen(true)}
                         >
-                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+                            <Text style={styles.auraRangeText}>
                                 {AURA_ACTIVITY_RANGES.find(r => r.key === auraActivityRange)?.label ?? "Week"}
                             </Text>
                             <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
                         </TouchableOpacity>
                     </View>
 
-                    {selectedAuraActivity ? (
-                        <AuraEarnedLineChart points={selectedAuraActivity.points} />
-                    ) : (
-                        <View style={styles.auraActivityUnavailable}>
-                            <Ionicons name="lock-closed" size={18} color={colors.warning} />
-                            <Text style={styles.auraActivityUnavailableText}>
-                                Activate a Coin Pass to unlock this history.
-                            </Text>
-                        </View>
-                    )}
+                    <AuraEarnedLineChart
+                        points={recoveryHistory}
+                        maxValue={100}
+                        accessibilityLabel="Recovery score over time"
+                    />
                 </View>
 
             </SmoothScrollView>
@@ -2421,13 +2211,9 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
                 visible={activeSharePayload !== null}
                 onClose={() => setActiveSharePayload(null)}
                 payload={activeSharePayload}
-                downloadOnly
-                onSaved={(medium) =>
-                    setToastMsg(
-                        medium === "gif"
-                            ? "GIF saved to your photos"
-                            : "Image saved to your photos"
-                    )
+                onShared={() => setToastMsg("Shared from Aurax")}
+                onSaved={() =>
+                    setToastMsg("Image saved to your photos")
                 }
                 onError={setToastMsg}
             />

@@ -11,7 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../../components/ui/CustomInput";
 import CustomButton from "../../components/ui/CustomButton";
 import SmoothScrollView from "../../components/ui/SmoothScrollView";
-import { createThemedStyles, brandBlue, colors, fonts, radii } from "../../styling/theme";
+import { createThemedStyles, brandBlue, fonts, radii } from "../../styling/theme";
 import { getAuthAccessToken, login } from "../../api/auth";
 import { useAuthStore } from "../../store/authStore";
 import { useGoogleAuth } from "../../hooks/useGoogleAuth";
@@ -34,7 +34,6 @@ export default function LoginScreen() {
     const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-    const accessToken = useAuthStore((state) => state.accessToken);
     const setAuthSession = useAuthStore((state) => state.setAuthSession);
     const navigation = useNavigation<NavigationProp>();
     const { signIn: googleSignIn, loading: googleLoading, error: googleError } = useGoogleAuth();

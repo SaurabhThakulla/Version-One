@@ -196,15 +196,6 @@ export const workoutRateLimiter = createRateLimiter({
     context: "workout requests",
 });
 
-// Activities are uploaded once each, when a run or ride finishes; the rest of
-// the budget is history reads while browsing. Deliberately below the workout
-// allowance because nothing here fires per set.
-export const activityRateLimiter = createRateLimiter({
-    identifier: "activities",
-    windowMs: 1 * MINUTE_MS,
-    limit: 60,
-    context: "activity requests",
-});
 
 export const profileRateLimiter = createRateLimiter({
     identifier: "profile",
@@ -249,20 +240,6 @@ export const foodDiaryRateLimiter = createRateLimiter({
     windowMs: 1 * MINUTE_MS,
     limit: 120,
     context: "food diary requests",
-});
-
-export const foodSearchRateLimiter = createRateLimiter({
-    identifier: "food-search",
-    windowMs: 1 * MINUTE_MS,
-    limit: 35,
-    context: "food search requests",
-});
-
-export const foodSubmissionRateLimiter = createRateLimiter({
-    identifier: "food-submissions",
-    windowMs: 1 * HOUR_MS,
-    limit: 100,
-    context: "food submissions",
 });
 
 export const mealScanRateLimiter = createRateLimiter({
@@ -317,8 +294,6 @@ export const rateLimiters = {
     admin: adminRateLimiter,
     food: foodRateLimiter,
     foodDiary: foodDiaryRateLimiter,
-    foodSearch: foodSearchRateLimiter,
-    foodSubmission: foodSubmissionRateLimiter,
     mealScan: mealScanRateLimiter,
     strictWrite: strictWriteRateLimiter,
     shop: shopRateLimiter,

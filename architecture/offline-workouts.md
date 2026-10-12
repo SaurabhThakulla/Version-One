@@ -56,7 +56,7 @@ signal.
 | `workout_split_exercises_local` | Exercises in each plan | Per user |
 | `workout_split_sets_local` | Planned sets | Per user |
 | `workout_completions_local` | Finished workouts waiting to upload, with retry state | Per user |
-| `sync_queue` | Generic upload queue (also food logs, GPS activities) | Per user |
+| `sync_queue` | Generic upload queue (also food logs) | Per user |
 
 The active workout — which sets are ticked, what was typed into each field —
 lives in `activeWorkoutDraftStore`, an AsyncStorage document written on a 500 ms
@@ -366,8 +366,8 @@ the only evidence "synced" rests on.
 | Online, not through yet | Saved on this device · Waiting to upload |
 | Failed at least once | Saved on this device · Upload did not go through yet. Aura will keep trying |
 
-Settings → Offline mode lists every pending item across workouts, meals and GPS
-activities, with a manual sync.
+Settings → Offline mode lists every pending item across workouts and meals,
+with a manual sync.
 
 ## Catalog Updates
 

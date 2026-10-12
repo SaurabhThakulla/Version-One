@@ -46,12 +46,10 @@ client-mobile/
 | `workouts.md` | Muscles, catalog, splits, sets, sessions, summaries |
 | `offline-workouts.md` | Offline workout execution, local DB, media cache, sync queue |
 | `food-database.md` | Food records, nutrients, serving options |
-| `food-search.md` | Local search, Open Food Facts import, add-selected flow |
 | `barcode.md` | Barcode scanner and packaged-food lookup |
 | `food-diary.md` | Diary entries and nutrition summaries |
 | `nutrition-goals.md` | Date-effective calorie and macro goals |
-| `custom-meals.md` | Recipes/custom meals and diary logging |
-| `food-admin.md` | Food verification and creator XP rewards |
+| `food-admin.md` | Food verification, edits and deletes |
 | `meal-scan.md` | Premium AI meal scan, providers, usage limits |
 | `usage-credits.md` | Paying coins for one more scan when the daily cap is spent |
 | `shop.md` | Shop aggregate state |
@@ -62,9 +60,7 @@ client-mobile/
 | `notifications.md` | Expo push token registration and admin broadcast |
 | `admin.md` | Admin dashboard, moderation, user role management |
 | `system-health.md` | Health endpoint and dashboard deploys/system page |
-| `activity.md` | GPS runs and rides, activity hub, history, recording rules |
 | `sharing.md` | Share sheet, share cards, and what may leave the app |
-| `step-counter.md` | Client-only step counter surface |
 | `data-model.md` | Database tables by domain |
 | `database-security.md` | Row-level security, anon-key exposure, auto-RLS enforcement |
 

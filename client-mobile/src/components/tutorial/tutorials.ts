@@ -29,7 +29,6 @@ export type TutorialTargetId =
     | "quick.barcodeScan"
     | "quick.workout"
     | "quick.mealScan"
-    | "quick.activity"
     | "quick.dailyRanking"
     | "quick.watchAds";
 
@@ -78,7 +77,7 @@ export const TUTORIALS: Tutorial[] = [
             {
                 target: "nav.quickActions",
                 title: "Quick actions",
-                body: "Tap + to open your shortcuts: the fastest way to log food, start a workout or check your activity.",
+                body: "Tap + to open your shortcuts: the fastest way to log food or start a workout.",
                 advance: "tap",
             },
             {
@@ -103,12 +102,6 @@ export const TUTORIALS: Tutorial[] = [
                 target: "quick.mealScan",
                 title: "Meal Scan",
                 body: "Take a photo of your plate and we estimate what is on it. It shows how many scans you have left today.",
-                advance: "next",
-            },
-            {
-                target: "quick.activity",
-                title: "Activity",
-                body: "Your steps today against your goal. Opens steps, runs and rides in one place.",
                 advance: "next",
             },
             {
@@ -196,7 +189,7 @@ export const TUTORIALS: Tutorial[] = [
             {
                 target: "meal.scanOptions",
                 title: "Or scan it",
-                body: "Scan meal takes a photo of your plate, Scan barcode reads a packet, and Manual lets you search foods.",
+                body: "Scan meal takes a photo of your plate, and Scan barcode reads a packet.",
                 advance: "next",
             },
         ],

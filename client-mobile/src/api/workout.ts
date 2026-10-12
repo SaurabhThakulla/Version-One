@@ -3,6 +3,24 @@ import type { DailyXpReward } from "./xp";
 
 export const TEMPORARY_WORKOUT_DESCRIPTION = "__temporary_workout__";
 
+/**
+ * The server's limits on a split (`workoutSplitSchema`). A create outside them
+ * is answered with a 400, and the queue discards a rejected create -- after
+ * which the next downward sync wipes the split off the device. So anything sent
+ * to the server is fitted to these first, and the inputs enforce them too.
+ */
+export const SPLIT_TITLE_MIN_LENGTH = 2;
+export const SPLIT_TITLE_MAX_LENGTH = 60;
+export const SPLIT_DESCRIPTION_MAX_LENGTH = 160;
+
+export const toServerSplitTitle = (title: string) => {
+    const trimmed = title.trim().slice(0, SPLIT_TITLE_MAX_LENGTH).trim();
+    return trimmed.length >= SPLIT_TITLE_MIN_LENGTH ? trimmed : "New Routine";
+};
+
+export const toServerSplitDescription = (description: string) =>
+    description.trim().slice(0, SPLIT_DESCRIPTION_MAX_LENGTH).trim();
+
 export type WorkoutSet = {
     id: string;
     setNumber: number;

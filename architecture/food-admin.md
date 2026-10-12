@@ -2,8 +2,8 @@
 
 ## Scope
 
-Food admin covers reviewing user and Open Food Facts submissions, approving or
-rejecting foods, deleting foods, and awarding creator XP.
+Food admin covers reviewing foods imported from Open Food Facts, approving or
+rejecting them, editing them, and deleting foods.
 
 ## Routes
 
@@ -12,6 +12,7 @@ rejecting foods, deleting foods, and awarding creator XP.
 - `PATCH /foods/admin/:foodId/verification`
 - `POST /foods/admin/:foodId/approve`
 - `POST /foods/admin/:foodId/reject`
+- `PATCH /foods/admin/:foodId`
 - `DELETE /foods/admin/:foodId`
 
 ## Server File
@@ -27,9 +28,9 @@ rejecting foods, deleting foods, and awarding creator XP.
 
 - Requires live admin role.
 - Verification values are `verified` or `rejected`.
-- Moving a food to `verified` can award 15 XP to its creator.
-- XP reward is one-time only and guarded by `verification_rewarded_at`.
-- Verification and reward happen in a transaction with row locking.
+- Approving a food awards no XP. User-submitted foods were removed with manual
+  food entry; `verification_rewarded_at` and `verification_reward_xp` keep the
+  rewards already paid so past Aura totals stay correct.
 
 ## Client
 

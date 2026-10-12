@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,7 +17,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import type { Profile, ProfileImagePayload } from "../../api/profile";
+import type { ProfileImagePayload } from "../../api/profile";
 import ImageUploadButton from "../../components/profile/ImageUploadButton";
 import TopToast from "../../components/TopToast";
 import {
@@ -46,6 +46,7 @@ import {
 } from "../../services/notifications/notificationPreferences";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { LEGAL_LINKS, openLegalLink } from "../../config/legalLinks";
+import { SUPPORT_EMAIL, openIssueReportEmail } from "../../config/support";
 import { getBlockedUsers, unblockUser } from "../../api/safety";
 
 import SubscriptionSettingsSection from '../../components/SubscriptionSettingsSection';
@@ -229,15 +230,6 @@ export default function SettingsScreen() {
         setIsRemoveAvatarConfirmationVisible(true);
     };
 
-    const handleBannerPicked = async (payload: ProfileImagePayload) => {
-        try {
-            const response = await uploadBannerMutation.mutateAsync(payload);
-            setToastMsg(response.message || "Profile banner updated");
-        } catch (error) {
-            setToastMsg(getMutationMessage(error, "Could not upload banner."));
-        }
-    };
-
     const handleSelectBanner = (bannerId: string | null) => {
         setProfileBannerDraftId(bannerId);
     };
@@ -312,6 +304,15 @@ export default function SettingsScreen() {
             setToastMsg(getMutationMessage(error, "Could not unblock user."));
         } finally {
             setUnblockingUserId(null);
+        }
+    };
+
+    const handleReportIssue = async () => {
+        try {
+            await openIssueReportEmail();
+        } catch {
+            // No mail app on the device: the address is still worth having.
+            setToastMsg(`No email app found. Write to us at ${SUPPORT_EMAIL}.`);
         }
     };
 
@@ -429,6 +430,17 @@ export default function SettingsScreen() {
         "guide",
         ...TUTORIALS.map((tutorial) => tutorial.title)
     );
+    const showReportIssueSetting = matchesSettingsSearch(
+        "help",
+        "report an issue",
+        "report issue",
+        "bug",
+        "problem",
+        "feedback",
+        "contact",
+        "support",
+        "email"
+    );
     const showLogoutSetting = matchesSettingsSearch("login", "log out", "logout", "sign out");
     const showDeleteAccountSetting = matchesSettingsSearch(
         "account ownership and control",
@@ -443,6 +455,7 @@ export default function SettingsScreen() {
         showPrivateAccountSetting,
         showOfflineModeSetting,
         showTutorialsSetting,
+        showReportIssueSetting,
         showLogoutSetting,
         showDeleteAccountSetting,
     ].some(Boolean);
@@ -692,10 +705,10 @@ export default function SettingsScreen() {
 
                     {showOfflineModeSetting ? <OfflineModeSettingsSection /> : null}
 
-                    {showTutorialsSetting ? (
+                    {showTutorialsSetting || showReportIssueSetting ? (
                         <>
                             <Text style={styles.settingsSectionTitle}>Help</Text>
-                            {TUTORIALS.map((tutorial) => (
+                            {showTutorialsSetting ? TUTORIALS.map((tutorial) => (
                                 <TouchableOpacity
                                     key={tutorial.id}
                                     activeOpacity={0.84}
@@ -720,7 +733,28 @@ export default function SettingsScreen() {
                                     </View>
                                     <Ionicons name="play-circle-outline" size={20} color={colors.textMuted} />
                                 </TouchableOpacity>
-                            ))}
+                            )) : null}
+                            {showReportIssueSetting ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.84}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Report an issue"
+                                    accessibilityHint="Opens your email app with a message to Aurax Fit support."
+                                    style={styles.settingsAction}
+                                    onPress={() => void handleReportIssue()}
+                                >
+                                    <View style={styles.settingsActionIcon}>
+                                        <Ionicons name="bug-outline" size={22} color={colors.text} />
+                                    </View>
+                                    <View style={styles.settingsActionCopy}>
+                                        <Text style={styles.settingsActionTitle}>Report an issue</Text>
+                                        <Text style={styles.settingsActionSubtitle}>
+                                            Email us what went wrong
+                                        </Text>
+                                    </View>
+                                    <Ionicons name="mail-outline" size={18} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            ) : null}
                         </>
                     ) : null}
 

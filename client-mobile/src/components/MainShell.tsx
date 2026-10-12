@@ -40,7 +40,7 @@ import { useAutoCollectAura } from "../hooks/useAutoCollectAura";
 import { queryKeys } from "../hooks/queries/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import { getLocalDateKey } from "../utils/date";
-import { colors, spacing } from "../styling/theme";
+import { spacing } from "../styling/theme";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
 
@@ -166,6 +166,7 @@ export default function MainShell() {
     const route = useRoute<MainRouteProp>();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { width: screenWidth } = useWindowDimensions();
+
     const initialTab = route.params?.initialTab ?? "Home";
     const [activeTab, setActiveTab] = useState<MainTabKey>(initialTab);
     const [mountedTabs, setMountedTabs] = useState<MainTabKey[]>([initialTab]);
@@ -390,10 +391,6 @@ export default function MainShell() {
         handleTabPress("Shop");
     }, [handleTabPress]);
 
-    const handleOpenActivity = useCallback(() => {
-        navigation.navigate("ActivityScreen");
-    }, [navigation]);
-
     const handleOpenBarcodeScan = useCallback(() => {
         // No meal context from Home: the scanner asks which meal before opening the
         // camera and defaults the diary date to today.
@@ -412,18 +409,18 @@ export default function MainShell() {
 
     return (
         <View style={styles.container}>
-            {activeTab !== "Workout" ? (
-                <SafeAreaView
-                    edges={["top", "left", "right"]}
-                    style={styles.topNavbarShell}
-                >
-                    <TopNavbar containerStyle={styles.topNavbarContent} />
-                    {isTabTutorialRunning ? (
-                        // Same dim as the spotlight, and it swallows taps.
-                        <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
-                    ) : null}
-                </SafeAreaView>
-            ) : null}
+            {/* On every tab, Workout included: without it the Workout tab read
+                as a separate screen rather than part of the app. */}
+            <SafeAreaView
+                edges={["top", "left", "right"]}
+                style={styles.topNavbarShell}
+            >
+                <TopNavbar containerStyle={styles.topNavbarContent} />
+                {isTabTutorialRunning ? (
+                    // Same dim as the spotlight, and it swallows taps.
+                    <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
+                ) : null}
+            </SafeAreaView>
 
             <View style={styles.screenStack}>
                 {/* Screens stay mounted for state preservation
@@ -472,7 +469,6 @@ export default function MainShell() {
                 onClose={handleQuickActionsClose}
                 onOpenDiary={handleOpenDiary}
                 onOpenWorkout={handleOpenWorkout}
-                onOpenActivity={handleOpenActivity}
                 onOpenBarcodeScan={handleOpenBarcodeScan}
                 onOpenMealScan={handleOpenMealScan}
                 onOpenDailyRanking={handleOpenDailyRanking}

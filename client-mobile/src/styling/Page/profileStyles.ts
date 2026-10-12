@@ -1,6 +1,6 @@
 import { createThemedStyles } from "../theme";
 import { StyleSheet } from "react-native";
-import { colors, fonts, radii, spacing, type } from "../theme";
+import { fonts, radii, spacing, type } from "../theme";
 
 export const styles = createThemedStyles((colors) => ({
 
@@ -10,13 +10,111 @@ export const styles = createThemedStyles((colors) => ({
     },
 
     scrollContainer: {
-        paddingTop: 16,
+        // The profile card is full-bleed and square-cornered: it sits flush
+        // under the top navbar, so any padding here shows as a gap.
+        paddingTop: 0,
         paddingHorizontal: 0,
         paddingBottom: 120,
     },
 
     profileSocialGroup: {
         marginBottom: 0,
+    },
+
+    // Full-width blocks in the same frame as the Exercise and Diet cards.
+    profileSection: {
+        marginBottom: 12,
+        padding: spacing.lg,
+        backgroundColor: colors.homeCardSurface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    profileSectionTitle: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 15,
+    },
+
+    // Ranking and Recovery/Streak: plain numbers over plain labels.
+    simpleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+    },
+
+    simpleCell: {
+        flex: 1,
+        alignItems: "center",
+        paddingTop: spacing.md,
+        gap: 2,
+    },
+
+    simpleDivider: {
+        width: 1,
+        alignSelf: "stretch",
+        marginVertical: 4,
+        backgroundColor: colors.border,
+    },
+
+    simpleValue: {
+        color: colors.text,
+        fontFamily: fonts.heading,
+        fontSize: 20,
+    },
+
+    simpleLabel: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 12,
+    },
+
+    simpleHeading: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+
+    auraHeaderCopy: {
+        flex: 1,
+        gap: 4,
+    },
+
+    auraTotal: {
+        color: colors.text,
+        fontFamily: fonts.display,
+        fontSize: 22,
+        lineHeight: 28,
+    },
+
+    auraTotalUnit: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 13,
+    },
+
+    auraNote: {
+        color: colors.textMuted,
+        fontFamily: fonts.body,
+        fontSize: 10,
+    },
+
+    auraRangeButton: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: radii.pill,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+    },
+
+    auraRangeText: {
+        color: colors.text,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
     },
 
     heroCard: {
@@ -29,36 +127,10 @@ export const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
     },
 
-    heroShine: {
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 1,
-        backgroundColor: colors.accentSoft,
-    },
-
-    heroGlow: {
-        position: "absolute",
-        top: -60,
-        right: -60,
-        width: 180,
-        height: 180,
-        borderRadius: 999,
-        backgroundColor: "transparent",
-    },
-
     eyebrow: {
         ...type.label,
         color: colors.textTertiary,
         fontSize: 10,
-    },
-
-    heroHeaderRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        marginBottom: 16,
     },
 
     settingsButton: {
@@ -72,12 +144,6 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.elevated,
     },
 
-    profileRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 16,
-    },
-
     avatar: {
         width: 64,
         height: 64,
@@ -85,37 +151,6 @@ export const styles = createThemedStyles((colors) => ({
         backgroundColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
-    },
-
-    avatarText: {
-        color: colors.onAccent,
-        fontFamily: fonts.heading,
-        fontSize: 20,
-        fontWeight: "800",
-    },
-
-    profileInfo: {
-        flex: 1,
-    },
-
-    profileName: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 20,
-    },
-
-    profileNameRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        marginBottom: 8,
-    },
-
-    badges: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 6,
-        marginBottom: 6,
     },
 
     badge: {
@@ -132,11 +167,6 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.labelStrong,
         fontSize: 10,
         fontWeight: "600",
-    },
-
-    tasksDone: {
-        color: colors.success,
-        fontSize: 11,
     },
 
     xpWrap: {
@@ -180,71 +210,10 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
-    rankingSection: {
-        marginBottom: 12,
-        paddingTop: 10,
-        paddingBottom: 12,
-        backgroundColor: colors.homeCardSurface,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-
-    rankingTitle: {
-        marginBottom: 9,
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        textAlign: "center",
-        textTransform: "uppercase",
-        letterSpacing: 0.7,
-    },
-
-    rankingStats: {
-        minHeight: 54,
-        flexDirection: "row",
-        alignItems: "center",
-    },
-
-    rankingStat: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 2,
-    },
-
-    rankingDivider: {
-        width: 1,
-        height: 34,
-        backgroundColor: colors.border,
-    },
-
-    rankingValue: {
-        color: colors.accent,
-        fontFamily: fonts.heading,
-        fontSize: 18,
-    },
-
-    rankingLabel: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-    },
-
-    rankingScore: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-    },
-
     xpLabel: {
         flexDirection: "row",
         justifyContent: "space-between",
         marginBottom: 6,
-    },
-
-    xpText: {
-        color: colors.success,
-        fontSize: 10,
     },
 
     xpValue: {
@@ -283,17 +252,6 @@ export const styles = createThemedStyles((colors) => ({
         borderColor: colors.border,
         borderRadius: 0,
         padding: 16,
-    },
-
-    streakLabelRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        marginBottom: 8,
-    },
-
-    streakLabelText: {
-        marginBottom: 0,
     },
 
     streakInfoRow: {
@@ -344,38 +302,12 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
 
-    cardLabel: {
-        color: colors.success,
-        fontSize: 9,
-        fontWeight: "700",
-        textTransform: "uppercase",
-        marginBottom: 8,
-    },
-
-    cardValue: {
-        color: colors.text,
-        fontSize: 32,
-        fontWeight: "800",
-        marginBottom: 10,
-    },
-
     miniTrack: {
         height: 4,
         borderRadius: 999,
         overflow: "hidden",
         backgroundColor: colors.borderSoft,
         marginBottom: 6,
-    },
-
-    miniFill: {
-        width: "70%",
-        height: "100%",
-        backgroundColor: colors.accent,
-    },
-
-    subText: {
-        color: colors.success,
-        fontSize: 10,
     },
 
     detailCard: {
@@ -507,19 +439,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 9,
         fontWeight: "900",
         textTransform: "uppercase",
-    },
-    timeframeModalRoot: {
-        flex: 1,
-        justifyContent: "flex-end",
-        backgroundColor: colors.overlay,
-    },
-
-    timeframeBackdrop: {
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
     },
 
     timeframeSheet: {
@@ -664,48 +583,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 9,
     },
 
-    workoutWarning: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        gap: 10,
-        marginBottom: 18,
-        paddingHorizontal: 12,
-        paddingVertical: 11,
-        borderRadius: radii.input,
-        borderWidth: 1,
-        borderColor: colors.dangerBorder,
-        backgroundColor: colors.dangerSoft,
-    },
-
-    workoutWarningIcon: {
-        width: 32,
-        height: 32,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 10,
-        backgroundColor: colors.homeCardSurface,
-    },
-
-    workoutWarningCopy: {
-        flex: 1,
-    },
-
-    workoutWarningTitle: {
-        color: colors.danger,
-        fontFamily: fonts.labelStrong,
-        fontSize: 11,
-        textTransform: "uppercase",
-        letterSpacing: 0.4,
-    },
-
-    workoutWarningText: {
-        marginTop: 3,
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-        lineHeight: 15,
-    },
-
     workoutMetricHeader: {
         flexDirection: "row",
         alignItems: "center",
@@ -731,10 +608,6 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textMuted,
         fontFamily: fonts.body,
         fontSize: 9,
-    },
-
-    workoutMetricTargetOver: {
-        color: colors.danger,
     },
 
     metricGrid: {
@@ -865,74 +738,6 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "700",
     },
 
-    chartSub: {
-        color: colors.success,
-        fontSize: 11,
-    },
-
-    auraActivitySubtitle: {
-        marginTop: 3,
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 10,
-    },
-
-    auraActivityTabs: {
-        flexDirection: "row",
-        gap: 6,
-        marginBottom: 14,
-    },
-
-    auraActivityTab: {
-        flex: 1,
-        minHeight: 34,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 4,
-        paddingHorizontal: 5,
-        borderRadius: radii.pill,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.elevated,
-    },
-
-    auraActivityTabSelected: {
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accent,
-    },
-
-    auraActivityTabText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        fontWeight: "800",
-    },
-
-    auraActivityTabTextSelected: {
-        color: colors.onAccent,
-    },
-
-    auraActivityTabTextLocked: {
-        color: colors.warning,
-    },
-
-    auraActivityUnavailable: {
-        minHeight: 142,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        borderRadius: radii.input,
-        backgroundColor: colors.surfaceMuted,
-    },
-
-    auraActivityUnavailableText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 11,
-        textAlign: "center",
-    },
-
     bars: {
         flexDirection: "row",
         alignItems: "flex-end",
@@ -962,10 +767,6 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 6,
     },
 
-    activeBarFill: {
-        backgroundColor: colors.accent,
-    },
-
     barValue: {
         color: colors.accent,
         fontSize: 9,
@@ -975,10 +776,6 @@ export const styles = createThemedStyles((colors) => ({
     barDay: {
         color: colors.success,
         fontSize: 9,
-    },
-
-    activeBarText: {
-        color: colors.accent,
     },
 
     postsCard: {
@@ -1006,32 +803,6 @@ export const styles = createThemedStyles((colors) => ({
         fontSize: 11,
     },
 
-    settingsFeedList: {
-        gap: 16,
-        marginHorizontal: -spacing.lg,
-    },
-
-    settingsFeedHeader: {
-        paddingHorizontal: spacing.lg,
-    },
-
-    settingsFeedItem: {
-        backgroundColor: "transparent",
-    },
-
-    settingsFeedActions: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: 8,
-        paddingHorizontal: 14,
-        paddingTop: 10,
-        paddingBottom: 14,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        backgroundColor: colors.card,
-    },
-
     emptyText: {
         color: colors.textSecondary,
         textAlign: "center",
@@ -1044,19 +815,6 @@ export const styles = createThemedStyles((colors) => ({
         borderTopColor: colors.borderSoft,
     },
 
-    postTopRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 6,
-    },
-
-    postBadges: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-    },
-
     postTag: {
         backgroundColor: colors.accentSoft,
         borderWidth: 1,
@@ -1064,107 +822,6 @@ export const styles = createThemedStyles((colors) => ({
         borderRadius: 6,
         paddingHorizontal: 8,
         paddingVertical: 3,
-    },
-
-    postTagText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 9,
-        fontWeight: "700",
-        textTransform: "uppercase",
-    },
-
-    editedTag: {
-        backgroundColor: colors.accentSoft,
-        borderWidth: 1,
-        borderColor: colors.accentStrong,
-        borderRadius: 6,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-    },
-
-    editedTagText: {
-        color: colors.accent,
-        fontSize: 9,
-        fontWeight: "700",
-        textTransform: "uppercase",
-    },
-
-    dietTag: {
-        backgroundColor: colors.accentSoft,
-        borderColor: colors.accentStrong,
-    },
-
-    dietTagText: {
-        color: colors.accent,
-    },
-
-    postTime: {
-        color: colors.textSecondary,
-        fontSize: 10,
-    },
-
-    postTitle: {
-        color: colors.text,
-        fontSize: 13,
-        fontWeight: "600",
-        lineHeight: 20,
-        marginBottom: 6,
-    },
-
-    postDescription: {
-        color: colors.textSecondary,
-        fontSize: 11,
-        lineHeight: 17,
-        marginBottom: 8,
-    },
-
-    postMeta: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-    },
-
-    postActions: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-
-    postActionButton: {
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: colors.accentStrong,
-        backgroundColor: colors.accentSoft,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-    },
-
-    postActionText: {
-        color: colors.accent,
-        fontSize: 10,
-        fontWeight: "800",
-    },
-
-    deletePostButton: {
-        borderColor: colors.dangerBorder,
-        backgroundColor: colors.dangerSoft,
-    },
-
-    deletePostText: {
-        color: colors.danger,
-    },
-
-    votes: {
-        color: colors.accent,
-        fontSize: 10,
-    },
-
-    metaText: {
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 10,
     },
 
     modalBackdrop: {
@@ -1247,82 +904,6 @@ export const styles = createThemedStyles((colors) => ({
         paddingBottom: 14,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.borderSoft,
-    },
-
-    settingsDetailCard: {
-        width: "100%",
-        maxHeight: "86%",
-        backgroundColor: colors.homeCardSurface,
-        borderRadius: 0,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: 18,
-    },
-
-    settingsDetailHeader: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: 12,
-        marginBottom: 14,
-    },
-
-    settingsDetailCopy: {
-        flex: 1,
-    },
-
-    settingsDetailTitle: {
-        color: colors.text,
-        fontFamily: fonts.heading,
-        fontSize: 18,
-        fontWeight: "800",
-    },
-
-    settingsDetailSubtitle: {
-        marginTop: 3,
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 12,
-    },
-
-    settingsDetailScroll: {
-        paddingBottom: 2,
-    },
-
-    activityBackButton: {
-        alignSelf: "flex-start",
-        minHeight: 36,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        marginBottom: 12,
-        paddingHorizontal: 10,
-        borderRadius: radii.button,
-        borderWidth: 1,
-        borderColor: colors.accentBorder,
-        backgroundColor: colors.accentSoft,
-    },
-
-    activityBackText: {
-        color: colors.accent,
-        fontFamily: fonts.labelStrong,
-        fontSize: 12,
-        fontWeight: "800",
-    },
-
-    activityState: {
-        minHeight: 120,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-
-    activityStateText: {
-        color: colors.textSecondary,
-        fontFamily: fonts.body,
-        fontSize: 13,
-        lineHeight: 20,
-        textAlign: "center",
-        paddingVertical: 28,
     },
 
     editProfileSubtitle: {
@@ -1530,10 +1111,6 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
 
-    editTagSelector: {
-        marginBottom: 12,
-    },
-
     // Read-only field (e.g. email) — looks like an input but isn't editable.
     editReadonlyField: {
         minHeight: 52,
@@ -1556,11 +1133,6 @@ export const styles = createThemedStyles((colors) => ({
         color: colors.textSecondary,
         fontFamily: fonts.body,
         fontSize: 15,
-    },
-
-    editTextArea: {
-        minHeight: 110,
-        lineHeight: 18,
     },
 
     uploadButtonRow: {
@@ -1990,19 +1562,6 @@ export const styles = createThemedStyles((colors) => ({
         marginBottom: 12,
     },
 
-    deleteConfirmTitle: {
-        color: colors.text,
-        fontFamily: fonts.labelStrong,
-        fontSize: 14,
-        fontWeight: "800",
-        backgroundColor: colors.surfaceMuted,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: 12,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-    },
-
     confirmDeleteButton: {
         flex: 1,
         minHeight: 50,
@@ -2020,31 +1579,9 @@ export const styles = createThemedStyles((colors) => ({
         fontWeight: "800",
     },
 
-    settingsModalRoot: {
-        flex: 1,
-        backgroundColor: colors.card,
-    },
-
-    settingsBackdropPressable: {
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
-    },
-
     settingsSheet: {
         flex: 1,
         backgroundColor: colors.card,
-    },
-
-    settingsHandle: {
-        alignSelf: "center",
-        width: 44,
-        height: 4,
-        borderRadius: 999,
-        backgroundColor: colors.textSecondary,
-        marginBottom: 16,
     },
 
     settingsSheetHeader: {
@@ -2069,13 +1606,6 @@ export const styles = createThemedStyles((colors) => ({
         fontFamily: fonts.heading,
         fontSize: 21,
         fontWeight: "800",
-    },
-
-    settingsSheetSubtitle: {
-        marginTop: 3,
-        color: colors.textTertiary,
-        fontFamily: fonts.body,
-        fontSize: 12,
     },
 
     settingsSearchBar: {

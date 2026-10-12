@@ -17,6 +17,9 @@ import { useThemeStore } from "../../store/themeStore";
 
 type Props = {
     points: AuraActivityPoint[];
+    /** A fixed top of the scale, e.g. 100 for a score; otherwise fitted to the data. */
+    maxValue?: number;
+    accessibilityLabel?: string;
 };
 
 const VIEWBOX_WIDTH = 320;
@@ -60,12 +63,16 @@ const niceCeiling = (value: number) => {
     return niceNormalized * magnitude;
 };
 
-export default function AuraEarnedLineChart({ points }: Props) {
+export default function AuraEarnedLineChart({
+    points,
+    maxValue,
+    accessibilityLabel = "Aura earned per day",
+}: Props) {
     const colorScheme = useThemeStore((state) => state.scheme);
     const palette = getColors(colorScheme);
     const highestAura = Math.max(...points.map((point) => point.aura), 0);
     // Pad the peak a little so the top point sits under the max gridline.
-    const chartMax = niceCeiling(highestAura * 1.15);
+    const chartMax = maxValue ?? niceCeiling(highestAura * 1.15);
     const graphWidth = VIEWBOX_WIDTH - LEFT_PADDING - RIGHT_PADDING;
     const graphHeight = VIEWBOX_HEIGHT - VERTICAL_PADDING * 2;
     const xStep = points.length > 1 ? graphWidth / (points.length - 1) : 0;
@@ -89,7 +96,7 @@ export default function AuraEarnedLineChart({ points }: Props) {
         : "";
 
     return (
-        <View accessibilityRole="image" accessibilityLabel="Aura earned per day">
+        <View accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
             <Svg
                 width="100%"
                 height={VIEWBOX_HEIGHT}

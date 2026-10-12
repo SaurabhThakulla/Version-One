@@ -27,8 +27,8 @@ export const coinTransactionType = pgEnum("coin_transaction_type", [
     // Buying one extra use of a daily-capped feature once the day's free
     // allowance is spent. See usage-credits.service.ts.
     "scan_unlock",
-    // The per-activity toll a freemium account pays to start a run or a ride.
-    // See activity.service.ts.
+    // Retired with GPS runs and rides; nothing writes it any more. Kept because
+    // Postgres cannot drop a value from an enum in place.
     "activity_start",
 ]);
 

@@ -32,7 +32,7 @@ const STORY_BACKGROUND_TOP = "#0B1220";
 const STORY_BACKGROUND_BOTTOM = "#1D4ED8";
 
 export type ShareResult =
-    | { ok: true; medium: "image" | "gif" | "text" }
+    | { ok: true; medium: "image" | "text" }
     | { ok: false; reason: "cancelled" | "failed" };
 
 export type SaveResult =
@@ -109,14 +109,13 @@ async function shareText(message: string): Promise<ShareResult> {
 /**
  * Hands an already-written file to the OS share sheet.
  *
- * Split out from shareCard because the GIF export arrives as a file rather than
- * as an SVG to rasterise, and everything after that point is identical.
+ * Split out from shareCard for callers that already hold an exported file.
  */
 export async function shareFile(input: {
     uri: string;
     mimeType: string;
     uti: string;
-    medium: "image" | "gif";
+    medium: "image";
     fallbackText: string;
     dialogTitle?: string;
 }): Promise<ShareResult> {

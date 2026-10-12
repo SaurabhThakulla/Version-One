@@ -42,8 +42,7 @@ import {
 import type { SnapshotExercise } from "./workout.service.js";
 import { claimMutation } from "../../utils/idempotency.js";
 import { resolveOfflineStartedAt } from "../../utils/offline-workout.js";
-import { getTodayKey } from "../../utils/date.js";
-import { getRequestDateKey, getTimezoneOffsetMinutes, getTrustedTaskDateKey } from "../../utils/task-security.js";
+import { getTimezoneOffsetMinutes, getTrustedTaskDateKey } from "../../utils/task-security.js";
 
 export const workoutSessionsRouter = express.Router();
 
@@ -371,7 +370,6 @@ workoutSessionsRouter.post("/sessions/:sessionId/finish", async (
         // supplied date that could backfill rewards or streaks arbitrarily.
         const timezoneOffset = getTimezoneOffsetMinutes(req.headers["x-timezone-offset"]);
         const workoutDate = getTrustedTaskDateKey(existingSession.startedAt, timezoneOffset);
-        const rewardDate = getRequestDateKey(req.headers["x-timezone-offset"], finishedAt);
         const split = existingSession.splitId
             ? await getOwnedSplit(userId, existingSession.splitId)
             : null;

@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../styling/theme";
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
     Animated,
     Easing,
@@ -200,33 +200,6 @@ const styles = createThemedStyles((colors) => ({
         justifyContent: "center",
         gap: 6,
         paddingHorizontal: 7,
-    },
-    coinStack: {
-        width: 36,
-        height: 36,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    smallCoin: {
-        position: "absolute",
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: colors.warning,
-        borderWidth: 1,
-        borderColor: colors.warning,
-        transform: [{ translateX: -4 }, { translateY: -4 }],
-    },
-    smallCoinOverlap: {
-        position: "absolute",
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: colors.warning,
-        borderWidth: 1,
-        borderColor: colors.warning,
-        transform: [{ translateX: 4 }, { translateY: 4 }],
-        opacity: 0.95,
     },
     shopText: {
         color: colors.accent,

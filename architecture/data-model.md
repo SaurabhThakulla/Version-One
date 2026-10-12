@@ -49,21 +49,6 @@
 - `workout_muscle_impacts`: calculated muscle impact per completed session.
 - `workout_daily_summaries`: aggregate daily workout totals.
 
-## GPS Activities
-
-- `gps_activities`: one completed run or ride. Distance, moving/elapsed time,
-  calories, speeds, optional elevation, start/end coordinates, and the route as
-  an encoded polyline with its bounding box. `client_mutation_id` is unique per
-  user so a retried upload returns the stored row instead of duplicating it.
-  There is no row for an activity in progress: that lives in the client's SQLite
-  database until it is finished.
-- `gps_activity_splits`: per-kilometre splits for one activity, unique per
-  `(gps_activity_id, split_index)`.
-
-Both tables have RLS enabled and privileges revoked from `anon`/`authenticated`.
-They hold precise location histories, so they must never be reachable through
-PostgREST with a project anon key.
-
 ## Row-Level Security
 
 Every table in `public` has RLS enabled with no policies, and no privileges for
@@ -77,8 +62,6 @@ with `npm run audit:rls -w server`.
 - `food_storage`: canonical foods and nutrient bases.
 - `food_serving_options`: serving choices and gram weights.
 - `food_diary`: user diary entries with nutrient snapshots.
-- `custom_meals`: reusable user meals.
-- `custom_meal_items`: foods inside custom meals.
 - `user_nutrition_goals`: dated nutrition targets.
 - `meal_scans`: AI meal scan history and parsed results.
 

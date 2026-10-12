@@ -3,7 +3,6 @@
 	type AxiosRequestConfig,
 	type InternalAxiosRequestConfig,
 } from "axios";
-import { Platform } from "react-native";
 
 import { useAuthStore } from "../store/authStore";
 

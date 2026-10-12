@@ -32,7 +32,7 @@
 *.tsbuildinfo
 
 # Generated native projects. EAS prebuild recreates these on Linux. These
-# anchored rules do not exclude client-mobile/modules/step-tracking/android.
+# anchored rules do not exclude the android folders under client-mobile/modules.
 /android/
 /ios/
 /client-mobile/android/

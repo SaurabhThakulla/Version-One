@@ -19,9 +19,8 @@
         { name: "Workouts - Splits", description: "User workout splits, exercises and planned sets" },
         { name: "Workouts - Sessions", description: "Active and completed workout sessions" },
         { name: "Workouts - Summaries", description: "Aggregate workout stats" },
-        { name: "Activities", description: "GPS runs and rides: upload, history, splits and personal bests" },
         { name: "Food", description: "Food database management" },
-        { name: "Food Diary", description: "Daily nutrition diary, goals and custom meals" },
+        { name: "Food Diary", description: "Daily nutrition diary and goals" },
         { name: "Food Admin", description: "Admin-only food review, verification and moderation" },
         { name: "Meal Scan", description: "AI meal photo analysis with role-based daily limits" },
         { name: "Shop", description: "Coins, ad rewards and memberships" },
@@ -43,15 +42,6 @@
                 properties: {
                     success: { type: "boolean", example: true },
                     message: { type: "string" },
-                },
-            },
-            ActivityCoordinate: {
-                type: "object",
-                nullable: true,
-                required: ["latitude", "longitude"],
-                properties: {
-                    latitude: { type: "number", minimum: -90, maximum: 90 },
-                    longitude: { type: "number", minimum: -180, maximum: 180 },
                 },
             },
             ErrorResponse: {
@@ -1312,148 +1302,6 @@
                 responses: { 200: { description: "Completed session history" } },
             },
         },
-        "/activities": {
-            get: {
-                tags: ["Activities"],
-                summary: "List completed runs and rides, newest first",
-                parameters: [
-                    {
-                        name: "type",
-                        in: "query",
-                        schema: { type: "string", enum: ["run", "ride"] },
-                    },
-                    {
-                        name: "limit",
-                        in: "query",
-                        schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
-                    },
-                    {
-                        name: "offset",
-                        in: "query",
-                        schema: { type: "integer", minimum: 0, default: 0 },
-                    },
-                ],
-                responses: { 200: { description: "Activity history with per-kilometre splits" } },
-            },
-            post: {
-                tags: ["Activities"],
-                summary: "Upload a finished run or ride",
-                description:
-                    "Called once when the user finishes. `clientMutationId` is unique per user: a retried upload returns the activity that was already stored (200 with `replayed: true`) instead of creating a duplicate. Average speed and pace are recomputed on the server from `distanceMeters` and `movingSeconds`.",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: [
-                                    "clientMutationId",
-                                    "type",
-                                    "startedAt",
-                                    "endedAt",
-                                    "elapsedSeconds",
-                                    "movingSeconds",
-                                    "distanceMeters",
-                                ],
-                                properties: {
-                                    clientMutationId: { type: "string", minLength: 8, maxLength: 120 },
-                                    type: { type: "string", enum: ["run", "ride"] },
-                                    title: { type: "string", maxLength: 80 },
-                                    startedAt: { type: "string", format: "date-time" },
-                                    endedAt: { type: "string", format: "date-time" },
-                                    elapsedSeconds: { type: "integer", minimum: 0 },
-                                    movingSeconds: { type: "integer", minimum: 0 },
-                                    distanceMeters: { type: "number", minimum: 0 },
-                                    calories: { type: "number", minimum: 0 },
-                                    maxSpeed: { type: "number", minimum: 0, description: "Metres per second" },
-                                    elevationGainMeters: { type: "number", nullable: true },
-                                    elevationLossMeters: { type: "number", nullable: true },
-                                    startCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
-                                    endCoordinate: { $ref: "#/components/schemas/ActivityCoordinate" },
-                                    routePolyline: {
-                                        type: "string",
-                                        description: "Encoded polyline (Google algorithm, precision 5) of the simplified route",
-                                    },
-                                    routePointCount: { type: "integer", minimum: 0 },
-                                    sampleCount: { type: "integer", minimum: 0 },
-                                    bounds: {
-                                        type: "object",
-                                        nullable: true,
-                                        properties: {
-                                            minLatitude: { type: "number" },
-                                            minLongitude: { type: "number" },
-                                            maxLatitude: { type: "number" },
-                                            maxLongitude: { type: "number" },
-                                        },
-                                    },
-                                    splits: {
-                                        type: "array",
-                                        maxItems: 500,
-                                        items: {
-                                            type: "object",
-                                            required: ["splitIndex", "distanceMeters", "movingSeconds"],
-                                            properties: {
-                                                splitIndex: { type: "integer", minimum: 1 },
-                                                distanceMeters: { type: "number", minimum: 0 },
-                                                movingSeconds: { type: "integer", minimum: 0 },
-                                                elevationGainMeters: { type: "number", nullable: true },
-                                            },
-                                        },
-                                    },
-                                    metadata: { type: "object", additionalProperties: true, nullable: true },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: {
-                    201: { description: "Activity saved, with any achievements it earned" },
-                    200: { description: "Upload replayed; the stored activity is returned" },
-                    400: { description: "Invalid or implausible activity payload" },
-                },
-            },
-        },
-        "/activities/summary": {
-            get: {
-                tags: ["Activities"],
-                summary: "Lifetime totals and personal bests per activity type",
-                responses: { 200: { description: "Run and ride summaries" } },
-            },
-        },
-        "/activities/{activityId}": {
-            get: {
-                tags: ["Activities"],
-                summary: "Fetch one activity with its route and splits",
-                parameters: [
-                    {
-                        name: "activityId",
-                        in: "path",
-                        required: true,
-                        schema: { type: "string", format: "uuid" },
-                    },
-                ],
-                responses: {
-                    200: { description: "Activity detail" },
-                    404: { description: "Activity not found" },
-                },
-            },
-            delete: {
-                tags: ["Activities"],
-                summary: "Delete an activity and its splits",
-                parameters: [
-                    {
-                        name: "activityId",
-                        in: "path",
-                        required: true,
-                        schema: { type: "string", format: "uuid" },
-                    },
-                ],
-                responses: {
-                    200: { description: "Activity deleted" },
-                    404: { description: "Activity not found" },
-                },
-            },
-        },
         "/workouts/sessions/start": {
             post: {
                 tags: ["Workouts - Sessions"],
@@ -1643,88 +1491,6 @@
             },
         },
 
-        // -- Food ----------
-        "/foods": {
-            get: {
-                tags: ["Food"],
-                summary: "Search food database (own foods + verified public foods)",
-                parameters: [
-                    { name: "q", in: "query", schema: { type: "string", maxLength: 100 } },
-                    { name: "category", in: "query", schema: { type: "string", enum: ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"] } },
-                    { name: "limit", in: "query", schema: { type: "integer", default: 30, maximum: 100 } },
-                ],
-                responses: {
-                    200: {
-                        description: "Food list",
-                        content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } },
-                    },
-                },
-            },
-        },
-        "/foods/add-food-data": {
-            post: {
-                tags: ["Food"],
-                summary: "Submit a new food. Admins get it verified immediately; users get 'pending'.",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["name", "foodCategory", "visibility", "nutrients", "servingUnit", "servingSize"],
-                                properties: {
-                                    name: { type: "string" },
-                                    brandname: { type: "string" },
-                                    barcode: { type: "string" },
-                                    foodCategory: { type: "string", enum: ["fruits", "vegetables", "meat", "dairy", "grains", "beverages", "snacks", "sweets", "fast_food", "other"] },
-                                    visibility: { type: "string", enum: ["public", "private"] },
-                                    nutrients: { type: "object", description: "{ macro: { calories, protein, carbs, fat }, micro: {...} }" },
-                                    servingUnit: { type: "string" },
-                                    servingSize: { type: "number" },
-                                    servingOptions: { type: "array", items: { type: "object" } },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: {
-                    201: { description: "Food created" },
-                    409: { description: "Duplicate food" },
-                },
-            },
-        },
-        "/foods/my-submissions": {
-            get: {
-                tags: ["Food"],
-                summary: "List all foods submitted by the current user",
-                responses: { 200: { description: "Submissions", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, contributionCount: { type: "integer", description: "Number of manually created user food submissions" }, foods: { type: "array", items: { $ref: "#/components/schemas/Food" } } } } } } } },
-            },
-        },
-        "/foods/{foodId}": {
-            get: {
-                tags: ["Food"],
-                summary: "Get a food by ID",
-                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: { 200: { description: "Food detail" }, 404: { description: "Not found" } },
-            },
-            put: {
-                tags: ["Food"],
-                summary: "Update a food (owner or admin)",
-                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, brandname: { type: "string" }, barcode: { type: "string" }, foodCategory: { type: "string" }, visibility: { type: "string" }, nutrients: { type: "object" }, servingUnit: { type: "string" }, servingSize: { type: "number" }, servingOptions: { type: "array" } } } } },
-                },
-                responses: { 200: { description: "Updated" }, 403: { description: "Not your food" } },
-            },
-            delete: {
-                tags: ["Food"],
-                summary: "Delete a food (owner or admin)",
-                parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: { 200: { description: "Deleted" }, 403: { description: "Forbidden" } },
-            },
-        },
-
         // -- Food Diary ----------
         "/foods/admin": {
             get: {
@@ -1802,7 +1568,6 @@
                                     properties: {
                                         success: { type: "boolean" },
                                         message: { type: "string" },
-                                        xpAwarded: { type: "integer", example: 15 },
                                         food: { $ref: "#/components/schemas/Food" },
                                     },
                                 },
@@ -1818,10 +1583,10 @@
         "/foods/admin/{foodId}/approve": {
             post: {
                 tags: ["Food Admin"],
-                summary: "Approve a food submission",
+                summary: "Approve a pending food",
                 parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
-                    200: { description: "Food verified; creator may receive Aura" },
+                    200: { description: "Food verified" },
                     403: { description: "Admin access required" },
                     404: { description: "Food not found" },
                 },
@@ -1830,7 +1595,7 @@
         "/foods/admin/{foodId}/reject": {
             post: {
                 tags: ["Food Admin"],
-                summary: "Reject a food submission",
+                summary: "Reject a pending food",
                 parameters: [{ name: "foodId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
                 responses: {
                     200: { description: "Food rejected" },
@@ -1893,18 +1658,10 @@
                 },
             },
         },
-        "/food/diary/search": {
-            get: {
-                tags: ["Food Diary"],
-                summary: "Search foods to add to diary (Open Food Facts + local DB)",
-                parameters: [{ name: "query", in: "query", required: true, schema: { type: "string", minLength: 2 } }],
-                responses: { 200: { description: "Matching foods" } },
-            },
-        },
         "/food/diary/add-selected": {
             post: {
                 tags: ["Food Diary"],
-                summary: "Add a selected food search result to the diary",
+                summary: "Add a barcode-scanned food to the diary",
                 requestBody: {
                     required: true,
                     content: {
@@ -1933,33 +1690,6 @@
                 responses: { 201: { description: "Food added to diary" } },
             },
         },
-        "/food/diary/search-add": {
-            post: {
-                tags: ["Food Diary"],
-                summary: "Search for a food by name and immediately add it to the diary",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["query", "servingUnit", "mealType"],
-                                properties: {
-                                    query: { type: "string" },
-                                    quantity: { type: "number" },
-                                    servingSize: { type: "number" },
-                                    servingUnit: { type: "string" },
-                                    servingOptionId: { type: "string", format: "uuid" },
-                                    mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
-                                    diaryDate: { type: "string", format: "date" },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: { 201: { description: "Food found and added to diary" } },
-            },
-        },
         "/food/barcode/{barcode}": {
             get: {
                 tags: ["Food Diary"],
@@ -1967,7 +1697,7 @@
                 parameters: [{ name: "barcode", in: "path", required: true, schema: { type: "string" } }],
                 responses: {
                     200: { description: "Food found" },
-                    404: { description: "Not found - client should offer custom food creation", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, shouldCreateCustomFood: { type: "boolean" } } } } } },
+                    404: { description: "Product not found", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" } } } } } },
                     429: { description: "Daily barcode limit reached - client can offer a coin unlock. Distinguished from a rate-limit 429 by the presence of resetAt.", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, message: { type: "string" }, limit: { type: "integer" }, resetAt: { type: "string", format: "date-time" }, feature: { type: "string" }, coinPrice: { type: "integer" } } } } } },
                 },
             },
@@ -2158,107 +1888,6 @@
                     content: { "application/json": { schema: { type: "object", required: ["calories"], properties: { calories: { type: "number" } } } } },
                 },
                 responses: { 200: { description: "Calorie goal updated" } },
-            },
-        },
-        "/foods/custom-meals": {
-            get: {
-                tags: ["Food Diary"],
-                summary: "List user's custom meals",
-                responses: { 200: { description: "Custom meals" } },
-            },
-            post: {
-                tags: ["Food Diary"],
-                summary: "Create a custom meal (optionally with ingredients)",
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["name"],
-                                properties: {
-                                    name: { type: "string" },
-                                    description: { type: "string" },
-                                    items: { type: "array", description: "Up to 30 food ingredients", items: { type: "object" } },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: { 201: { description: "Custom meal created" } },
-            },
-        },
-        "/foods/custom-meals/{mealId}": {
-            put: {
-                tags: ["Food Diary"],
-                summary: "Update a custom meal",
-                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, description: { type: "string" } } } } } },
-                responses: { 200: { description: "Meal updated" } },
-            },
-            delete: {
-                tags: ["Food Diary"],
-                summary: "Delete a custom meal",
-                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                responses: { 200: { description: "Deleted" } },
-            },
-        },
-        "/foods/custom-meals/{mealId}/log": {
-            post: {
-                tags: ["Food Diary"],
-                summary: "Log a custom meal to the diary",
-                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: { "application/json": { schema: { type: "object", required: ["mealType", "diaryDate"], properties: { mealType: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] }, diaryDate: { type: "string", format: "date" } } } } },
-                },
-                responses: { 201: { description: "Meal logged to diary" } },
-            },
-        },
-        "/foods/custom-meals/{mealId}/items": {
-            post: {
-                tags: ["Food Diary"],
-                summary: "Add an ingredient to a custom meal",
-                parameters: [{ name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-                requestBody: {
-                    required: true,
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                required: ["food", "quantity", "unit"],
-                                properties: {
-                                    food: { type: "object", description: "{ source: 'food_storage'|'open_food_facts', id: string }" },
-                                    quantity: { type: "number" },
-                                    unit: { type: "string" },
-                                    servingOptionId: { type: "string", format: "uuid" },
-                                },
-                            },
-                        },
-                    },
-                },
-                responses: { 201: { description: "Ingredient added" } },
-            },
-        },
-        "/foods/custom-meals/{mealId}/items/{itemId}": {
-            put: {
-                tags: ["Food Diary"],
-                summary: "Update a custom meal ingredient",
-                parameters: [
-                    { name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-                    { name: "itemId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-                ],
-                requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { quantity: { type: "number" }, unit: { type: "string" }, servingOptionId: { type: "string", format: "uuid" } } } } } },
-                responses: { 200: { description: "Ingredient updated" } },
-            },
-            delete: {
-                tags: ["Food Diary"],
-                summary: "Remove a custom meal ingredient",
-                parameters: [
-                    { name: "mealId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-                    { name: "itemId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-                ],
-                responses: { 200: { description: "Ingredient removed" } },
             },
         },
 

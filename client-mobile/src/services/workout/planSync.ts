@@ -5,6 +5,8 @@ import {
     deleteWorkoutExercise,
     deleteWorkoutSet,
     deleteWorkoutSplit,
+    toServerSplitDescription,
+    toServerSplitTitle,
     updateWorkoutExercise,
     updateWorkoutSet,
     updateWorkoutSplit,
@@ -81,9 +83,13 @@ async function pushEdit(
 
     switch (row.kind) {
         case "create_split": {
+            // Fitted to the server's limits rather than sent as typed: a split
+            // created before the inputs enforced them (a one-letter name) would
+            // otherwise be rejected, discarded, and wiped off the device by the
+            // next downward sync -- taking the user's plan with it.
             const response = await createWorkoutSplit(token, {
-                title: asString(payload.title),
-                description: asString(payload.description),
+                title: toServerSplitTitle(asString(payload.title)),
+                description: toServerSplitDescription(asString(payload.description)),
             });
             const serverId = response.split?.id ?? response.splitId;
             if (serverId && row.localId) {

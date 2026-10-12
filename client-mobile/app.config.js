@@ -1,4 +1,4 @@
-const { withAndroidManifest, withGradleProperties, withMainActivity } = require("@expo/config-plugins");
+const { withAndroidManifest, withGradleProperties } = require("@expo/config-plugins");
 
 const isProductionBuild = process.env.EAS_BUILD_PROFILE?.startsWith("production");
 const buildPlatform = process.env.EAS_BUILD_PLATFORM;
@@ -57,32 +57,7 @@ const removeUsesPermission = (manifest, permissionName) => {
     );
 };
 
-const ensureHealthConnectPackageQuery = (manifest) => {
-    manifest.queries ??= [];
-    const queries = manifest.queries[0] ?? {};
-    queries.package ??= [];
-
-    const exists = queries.package.some(
-        (entry) => entry.$?.["android:name"] === "com.google.android.apps.healthdata"
-    );
-
-    if (!exists) {
-        queries.package.push({
-            $: { "android:name": "com.google.android.apps.healthdata" },
-        });
-    }
-
-    manifest.queries[0] = queries;
-};
-
-const isHealthConnectRationaleFilter = (intentFilter) =>
-    intentFilter.action?.some(
-        (action) =>
-            action.$?.["android:name"] ===
-            "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"
-    );
-
-const ensureHealthConnectRationaleActivity = (manifest) => {
+const ensureSingleTopMainActivity = (manifest) => {
     const application = manifest.application?.[0];
     const mainActivity = application?.activity?.find(
         (activity) => activity.$?.["android:name"] === ".MainActivity"
@@ -96,83 +71,14 @@ const ensureHealthConnectRationaleActivity = (manifest) => {
     // verifies a payment. RevenueCat requires standard or singleTop here so
     // Android can resume the same purchase flow instead of cancelling it.
     mainActivity.$['android:launchMode'] = 'singleTop';
-
-    mainActivity["intent-filter"] = (
-        mainActivity["intent-filter"] ?? []
-    ).filter((intentFilter) => !isHealthConnectRationaleFilter(intentFilter));
-
-    mainActivity["intent-filter"].push({
-        action: [
-            {
-                $: {
-                    "android:name":
-                        "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE",
-                },
-            },
-        ],
-        category: [
-            {
-                $: {
-                    "android:name": "android.intent.category.DEFAULT",
-                },
-            },
-        ],
-    });
 };
 
-const isHealthConnectPermissionUsageAlias = (alias) =>
-    alias.$?.["android:name"] === "ViewPermissionUsageActivity";
-
-const ensureHealthConnectPermissionUsageAlias = (manifest) => {
-    const application = manifest.application?.[0];
-
-    if (!application) {
-        return;
-    }
-
-    application["activity-alias"] = (application["activity-alias"] ?? []).filter(
-        (alias) => !isHealthConnectPermissionUsageAlias(alias)
-    );
-
-    application["activity-alias"].push({
-        $: {
-            "android:name": "ViewPermissionUsageActivity",
-            "android:exported": "true",
-            "android:targetActivity": ".MainActivity",
-            "android:permission": "android.permission.START_VIEW_PERMISSION_USAGE",
-        },
-        "intent-filter": [
-            {
-                action: [
-                    {
-                        $: {
-                            "android:name":
-                                "android.intent.action.VIEW_PERMISSION_USAGE",
-                        },
-                    },
-                ],
-                category: [
-                    {
-                        $: {
-                            "android:name":
-                                "android.intent.category.HEALTH_PERMISSIONS",
-                        },
-                    },
-                ],
-            },
-        ],
-    });
-};
-
-const withHealthConnectManifest = (config) =>
+const withAndroidManifestRules = (config) =>
     withAndroidManifest(config, (config) => {
         const manifest = config.modResults.manifest;
 
         ensureUsesPermission(manifest, 'com.android.vending.BILLING');
-        ensureUsesPermission(manifest, "android.permission.ACTIVITY_RECOGNITION");
         ensureUsesPermission(manifest, "com.google.android.gms.permission.AD_ID");
-        ensureUsesPermission(manifest, "android.permission.health.READ_STEPS");
-        ensureUsesPermission(manifest, "android.health.permission.READ_STEPS");
         removeUsesPermission(manifest, "android.permission.RECORD_AUDIO");
         removeUsesPermission(manifest, "android.permission.READ_EXTERNAL_STORAGE");
         removeUsesPermission(manifest, "android.permission.WRITE_EXTERNAL_STORAGE");
@@ -181,42 +87,8 @@ const withHealthConnectManifest = (config) =>
         removeUsesPermission(manifest, "android.permission.READ_MEDIA_VIDEO");
         removeUsesPermission(manifest, "android.permission.READ_MEDIA_AUDIO");
         removeUsesPermission(manifest, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED");
-        removeUsesPermission(manifest, "android.permission.health.READ_DISTANCE");
-        removeUsesPermission(manifest, "android.health.permission.READ_DISTANCE");
-        removeUsesPermission(manifest, "android.permission.health.READ_ACTIVE_CALORIES_BURNED");
-        removeUsesPermission(manifest, "android.health.permission.READ_ACTIVE_CALORIES_BURNED");
-        removeUsesPermission(manifest, "android.permission.health.READ_TOTAL_CALORIES_BURNED");
-        removeUsesPermission(manifest, "android.health.permission.READ_TOTAL_CALORIES_BURNED");
-        ensureHealthConnectPackageQuery(manifest);
-        ensureHealthConnectRationaleActivity(manifest);
-        ensureHealthConnectPermissionUsageAlias(manifest);
+        ensureSingleTopMainActivity(manifest);
 
-        return config;
-    });
-
-
-const withHealthConnectPermissionDelegate = (config) =>
-    withMainActivity(config, (config) => {
-        if (config.modResults.language !== "kt") {
-            return config;
-        }
-
-        let contents = config.modResults.contents;
-        if (!contents.includes("dev.matinzd.healthconnect.permissions.HealthConnectPermissionDelegate")) {
-            contents = contents.replace(
-                "import expo.modules.ReactActivityDelegateWrapper\n",
-                "import expo.modules.ReactActivityDelegateWrapper\nimport dev.matinzd.healthconnect.permissions.HealthConnectPermissionDelegate\n"
-            );
-        }
-
-        if (!contents.includes("HealthConnectPermissionDelegate.setPermissionDelegate(this)")) {
-            contents = contents.replace(
-                "super.onCreate(null)",
-                "super.onCreate(null)\n    HealthConnectPermissionDelegate.setPermissionDelegate(this)"
-            );
-        }
-
-        config.modResults.contents = contents;
         return config;
     });
 
@@ -346,7 +218,7 @@ if (isProductionBuild) {
 module.exports = ({ config }) => {
     const plugins = (config.plugins ?? []).filter((plugin) => {
         const name = Array.isArray(plugin) ? plugin[0] : plugin;
-        return name !== "react-native-google-mobile-ads" && name !== "react-native-health-connect";
+        return name !== "react-native-google-mobile-ads";
     });
 
     const resolvedPlugins = plugins.map((plugin) => {
@@ -391,8 +263,8 @@ module.exports = ({ config }) => {
     resolvedPlugins.push(googleSignInPlugin);
     resolvedPlugins.push("@react-native-firebase/app");
 
-    return withHealthConnectManifest(withHealthConnectPermissionDelegate(withAndroidGradleMemory({
+    return withAndroidManifestRules(withAndroidGradleMemory({
         ...config,
         plugins: resolvedPlugins,
-    })));
+    }));
 };

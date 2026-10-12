@@ -100,15 +100,15 @@ export const DAILY_AURA_REMINDERS: DailyAuraReminder[] = [
         identifier: AURA_MOVE_NOTIFICATION_ID,
         hour: 17,
         minute: 30,
-        title: "Time to move 🏃",
-        body: "A short walk gets you closer to today's step goal.",
+        title: "Time to train 💪",
+        body: "Get today's workout in — even a short session keeps your streak going.",
     },
     {
         identifier: AURA_DAILY_RESET_NOTIFICATION_ID,
         hour: 19,
         minute: 0,
         title: "Evening check-in 🌙",
-        body: "Wrap up your day — log your meals, steps, or workout.",
+        body: "Wrap up your day — log your meals and workout.",
     },
 ];
 
@@ -123,6 +123,9 @@ export const OFF_APP_REMINDER_TERMS = [
     "drink",
     "sleep",
     "meditat",
+    // Steps, runs and rides were removed from the app.
+    "step",
+    "walk",
 ] as const;
 
 export const findOffAppReminderTerms = (text: string) =>

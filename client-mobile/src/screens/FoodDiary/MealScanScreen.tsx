@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    AppState,
     Image,
     Linking,
     ScrollView,
@@ -44,6 +45,8 @@ import {
 import { parseAiServing } from "../../api/textFoodScan";
 import { useAddFoodDiaryMealMutation } from "../../hooks/mutations/useFoodDiaryMutation";
 import { useUsageUnlock } from "../../hooks/useUsageUnlock";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
+import { InterstitialAdManager } from "../../components/ads/InterstitialAdManager";
 import UnlockWithCoinsSheet from "../../components/ui/UnlockWithCoinsSheet";
 import { useAuthStore } from "../../store/authStore";
 import { RootStackParamList } from "../../types/types";
@@ -58,6 +61,7 @@ import {
 } from "../../utils/runtimeEnvironment";
 import { useBottomSafeInset } from "../../utils/safeArea";
 import { getUsageResetLabel } from "../../utils/usageReset";
+import { CAMERA_IDLE_MS, shouldRunCamera } from "../../utils/mealScanCamera";
 import {
     formatScanNutrient,
     SCAN_NUTRIENT_DISPLAY,
@@ -246,10 +250,20 @@ export default function MealScanScreen({ navigation, route }: Props) {
     // sits under the system navigation bar unless it carries the inset itself.
     const bottomInset = useBottomSafeInset();
     const token = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    // Only true once the server has confirmed a free account, so a Premium
+    // user never sees an ad while access is still loading.
+    const { isFreeUser } = useAdEligibility();
     const [permission, requestPermission] = useCameraPermissions();
     const [isRequestingCamera, setRequestingCamera] = useState(false);
     const devCameraAllowed = useDevPermissionGranted("camera");
     const addMealMutation = useAddFoodDiaryMealMutation(resolvedDate);
+
+    useEffect(() => {
+        if (isFreeUser && isFocused) {
+            InterstitialAdManager.load();
+        }
+    }, [isFocused, isFreeUser]);
 
     const cameraRef = useRef<CameraView>(null);
     // Synchronous lock so a double tap can't fire two captures before re-render.
@@ -260,7 +274,18 @@ export default function MealScanScreen({ navigation, route }: Props) {
     const [result, setResult] = useState<MealScanResult | null>(null);
     const [resultImageUri, setResultImageUri] = useState<string | null>(null);
     const [usage, setUsage] = useState<MealScanUsage | null>(null);
-    const [pendingScanImage, setPendingScanImage] = useState<PendingScanImage | null>(null);
+    // The photo in hand, from capture until the user asks to retake it. It
+    // outlives the scan so the same shot can be analysed again -- with a
+    // corrected note, or after a failure -- without photographing the plate a
+    // second time.
+    const [capturedImage, setCapturedImage] = useState<PendingScanImage | null>(null);
+    const [isHintSheetOpen, setHintSheetOpen] = useState(false);
+    // Latched when the sheet opens rather than read off `result`, so its
+    // wording does not flip under the user while it animates shut.
+    const [isFixingResult, setFixingResult] = useState(false);
+    const [isAppActive, setAppActive] = useState(AppState.currentState === "active");
+    // An untouched viewfinder pauses itself; see CAMERA_IDLE_MS.
+    const [isCameraIdle, setCameraIdle] = useState(false);
     // The photo currently being analysed. Held separately from resultImageUri,
     // which only exists once the scan succeeds -- without this the wait happened
     // over a live camera feed, so there was nothing on screen tying the spinner
@@ -287,26 +312,77 @@ export default function MealScanScreen({ navigation, route }: Props) {
         imageUri: string;
         userHint?: string;
     } | null>(null);
+    // Synchronous, like lockRef: a rescan starts from a button rather than the
+    // shutter, so a double tap would otherwise send -- and spend -- two scans.
+    const scanInFlightRef = useRef(false);
+
+    // The preview only needs to run while a shot is being framed.
+    const isViewfinderReady =
+        selectedMeal !== null && Boolean(permission?.granted || devCameraAllowed);
+    const isCameraLive =
+        isViewfinderReady &&
+        shouldRunCamera({
+            isFocused,
+            isAppActive,
+            hasPhoto: capturedImage !== null,
+            isIdle: isCameraIdle,
+        });
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener("change", (state) => {
+            setAppActive(state === "active");
+        });
+
+        return () => subscription.remove();
+    }, []);
+
+    // Not while a capture is in flight: unmounting the preview under
+    // takePictureAsync would fail the shot.
+    useEffect(() => {
+        if (!isCameraLive || isWorking) {
+            return;
+        }
+
+        const timer = setTimeout(() => setCameraIdle(true), CAMERA_IDLE_MS);
+        return () => clearTimeout(timer);
+    }, [isCameraLive, isWorking]);
+
+    // Coming back to the screen is the user asking for the camera again.
+    useEffect(() => {
+        if (!isFocused || !isAppActive) {
+            setCameraIdle(false);
+        }
+    }, [isAppActive, isFocused]);
 
     // Retaking a photo keeps the chosen meal: it was answered before the camera
     // ever opened, and asking again on every retry would be a dead end.
     const resetScanner = useCallback(() => {
         lockRef.current = false;
+        lastScanRef.current = null;
         setIsWorking(false);
         setErrorMessage(null);
         setResult(null);
         setResultImageUri(null);
         setScanningImageUri(null);
         setUsage(null);
-        setPendingScanImage(null);
+        setCapturedImage(null);
+        setHintSheetOpen(false);
+        setCameraIdle(false);
         setAiHint("");
         setIsAdding(false);
         setAddError(null);
     }, []);
 
     // Sends a base64 image to the AI scan endpoint and holds the parsed result.
+    // A result already on screen is left alone until this one succeeds, so a
+    // rescan that fails or hits the daily cap does not cost the user the first
+    // answer.
     const runScan = useCallback(
         async (base64: string, mimeType: string, imageUri: string, userHint?: string) => {
+            if (scanInFlightRef.current) {
+                return;
+            }
+
             if (!token) {
                 lockRef.current = false;
                 setIsWorking(false);
@@ -314,6 +390,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                 return;
             }
 
+            scanInFlightRef.current = true;
             setWorkingLabel("Analysing your meal…");
             setScanningImageUri(imageUri);
             setIsWorking(true);
@@ -330,6 +407,11 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     mimeType,
                     ...(trimmedHint ? { userHint: trimmedHint } : {}),
                 });
+
+                if (isFreeUser) {
+                    await InterstitialAdManager.showPerScanAd(isFreeUser, userId);
+                }
+
                 setResultImageUri(imageUri);
                 setResult(response.data.result);
                 setUsage(response.data.usage);
@@ -340,13 +422,31 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     setErrorMessage(getErrorMessage(error));
                 }
             } finally {
+                scanInFlightRef.current = false;
                 lockRef.current = false;
                 setIsWorking(false);
                 setScanningImageUri(null);
             }
         },
-        [token, usageUnlock]
+        [isFreeUser, token, usageUnlock, userId]
     );
+
+    // A failed scan is retried on the photo already taken. Only a failure with
+    // no photo behind it -- the capture itself -- goes back to the camera.
+    const handleRetryScan = useCallback(async () => {
+        const pending = lastScanRef.current;
+        if (!pending) {
+            resetScanner();
+            return;
+        }
+
+        await runScan(
+            pending.base64,
+            pending.mimeType,
+            pending.imageUri,
+            pending.userHint
+        );
+    }, [resetScanner, runScan]);
 
     const handleUnlockScan = useCallback(async () => {
         if (!(await usageUnlock.unlock())) {
@@ -366,31 +466,62 @@ export default function MealScanScreen({ navigation, route }: Props) {
 
     const holdPreparedImageForHint = useCallback((base64: string, mimeType: string, uri: string) => {
         setAiHint("");
-        setPendingScanImage({ base64, mimeType, uri });
+        setCapturedImage({ base64, mimeType, uri });
+        setFixingResult(false);
+        setHintSheetOpen(true);
         setIsWorking(false);
     }, []);
 
+    // Dismissing the sheet over a result is a change of mind about fixing it,
+    // and the result stays. Dismissing it on a fresh photo is a retake, as it
+    // always was.
     const handleCloseHintPrompt = useCallback(() => {
-        setPendingScanImage(null);
+        setHintSheetOpen(false);
+        if (result) {
+            return;
+        }
+
+        setCapturedImage(null);
         setAiHint("");
         lockRef.current = false;
-    }, []);
+    }, [result]);
 
+    // The note stays in state after the scan so "Fix Results" reopens on what
+    // was said last time rather than on an empty box.
     const handleRunPendingScan = useCallback(
         async (shouldUseHint: boolean) => {
-            if (!pendingScanImage) {
+            if (!capturedImage) {
                 return;
             }
 
-            const scanImage = pendingScanImage;
             const hint = shouldUseHint ? aiHint : "";
-            setPendingScanImage(null);
-            await runScan(scanImage.base64, scanImage.mimeType, scanImage.uri, hint);
+            if (!shouldUseHint) {
+                setAiHint("");
+            }
+            setHintSheetOpen(false);
+            await runScan(capturedImage.base64, capturedImage.mimeType, capturedImage.uri, hint);
         },
-        [aiHint, pendingScanImage, runScan]
+        [aiHint, capturedImage, runScan]
     );
 
+    const handleFixResults = useCallback(() => {
+        if (!capturedImage) {
+            resetScanner();
+            return;
+        }
+
+        setAddError(null);
+        setFixingResult(true);
+        setHintSheetOpen(true);
+    }, [capturedImage, resetScanner]);
+
     const handleCapture = useCallback(async () => {
+        // A paused viewfinder has nothing to capture; the shutter wakes it.
+        if (isCameraIdle) {
+            setCameraIdle(false);
+            return;
+        }
+
         if (lockRef.current || !cameraRef.current) {
             return;
         }
@@ -414,7 +545,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
             setIsWorking(false);
             setErrorMessage("Could not capture the photo. Please try again.");
         }
-    }, [holdPreparedImageForHint]);
+    }, [holdPreparedImageForHint, isCameraIdle]);
 
     const handlePickFromLibrary = useCallback(async () => {
         if (lockRef.current) {
@@ -549,6 +680,126 @@ export default function MealScanScreen({ navigation, route }: Props) {
         </View>
     );
 
+    // A rescan keeps the earlier result in state, so the result view also has
+    // to stand aside while one runs and while its failure is on screen.
+    const showResult = result !== null && !isWorking && !errorMessage;
+
+    // Rendered by both the result view and the scanner view. Keyed so the open
+    // sheet is the same instance on either side of a rescan and closes with its
+    // animation instead of vanishing when the view underneath changes.
+    const sheets = (
+        <Fragment key="scan-sheets">
+            <SequencedBottomSheetModal
+                visible={isHintSheetOpen}
+                onClose={handleCloseHintPrompt}
+                sheetStyle={styles.sheet}
+                containerStyle={styles.sheetContainer}
+                backdropColor={colors.overlay}
+                avoidKeyboard
+            >
+                {() => (
+                    <>
+                        <View style={styles.sheetHandle} />
+
+                        {/* The photo itself, so it is plain which shot the
+                            note is about. Over a result the sheet is a
+                            correction to it; on a fresh photo it is the
+                            optional note it always was. */}
+                        <View style={styles.hintHeader}>
+                            {capturedImage ? (
+                                <Image
+                                    source={{ uri: capturedImage.uri }}
+                                    style={styles.hintThumb}
+                                    resizeMode="cover"
+                                    accessibilityLabel="The photo about to be analysed"
+                                />
+                            ) : null}
+                            <View style={styles.hintHeaderCopy}>
+                                <Text style={styles.sheetEyebrow}>
+                                    {isFixingResult ? "Same photo" : "Optional context"}
+                                </Text>
+                                <Text style={styles.sheetTitle}>
+                                    {isFixingResult ? "Fix the results" : "Add a note for AI?"}
+                                </Text>
+                                <Text style={styles.hintHelperText}>
+                                    {isFixingResult
+                                        ? "Tell AI what it got wrong and it will scan this photo again."
+                                        : "Portions, hidden ingredients, how it was cooked - anything the photo cannot show."}
+                                </Text>
+                                {/* A rescan is a scan like any other, and
+                                    saying so here beats a surprise at the cap. */}
+                                {isFixingResult && usage ? (
+                                    <Text style={styles.hintHelperText}>
+                                        Uses 1 scan - {usage.remaining} left today.
+                                    </Text>
+                                ) : null}
+                            </View>
+                        </View>
+
+                        <TextInput
+                            value={aiHint}
+                            onChangeText={setAiHint}
+                            placeholder={
+                                isFixingResult
+                                    ? "It is paneer, not tofu. Only 1 roti..."
+                                    : "2 rotis, dal, paneer, homemade..."
+                            }
+                            placeholderTextColor={colors.textMuted}
+                            style={styles.aiHintInput}
+                            multiline
+                            maxLength={AI_HINT_MAX_LENGTH}
+                            textAlignVertical="top"
+                        />
+                        {/* Always rendered: appearing on the first keystroke
+                            would shove the buttons down mid-thought. */}
+                        <Text style={styles.hintCounter}>
+                            {aiHint.length}/{AI_HINT_MAX_LENGTH}
+                        </Text>
+
+                        <View style={styles.hintActionRow}>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                style={styles.hintSkipButton}
+                                activeOpacity={0.88}
+                                onPress={
+                                    isFixingResult
+                                        ? resetScanner
+                                        : () => void handleRunPendingScan(false)
+                                }
+                            >
+                                <Text style={styles.hintSkipButtonText}>
+                                    {isFixingResult ? "Retake photo" : "Skip"}
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                style={[styles.primaryButton, styles.hintPrimaryButton]}
+                                activeOpacity={0.88}
+                                onPress={() => void handleRunPendingScan(true)}
+                            >
+                                <Sparkles color={colors.onAccent} size={16} strokeWidth={2.2} />
+                                <Text style={styles.primaryButtonText}>
+                                    {isFixingResult ? "Rescan" : "Analyse"}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </>
+                )}
+            </SequencedBottomSheetModal>
+
+            <UnlockWithCoinsSheet
+                visible={usageUnlock.isSheetVisible}
+                feature="meal_scan"
+                credits={usageUnlock.credits}
+                coinBalance={usageUnlock.coinBalance}
+                isPurchasing={usageUnlock.isPurchasing}
+                error={usageUnlock.error}
+                onClose={usageUnlock.closeSheet}
+                onUnlock={() => void handleUnlockScan()}
+            />
+        </Fragment>
+    );
+
     // Asked before the camera so the scan has somewhere to go the moment it
     // lands. Only reachable when the screen was opened without a meal context
     // (the Home quick action); everywhere else the meal arrives in the route.
@@ -574,7 +825,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
         );
     }
 
-    if (result) {
+    if (showResult && result) {
         const resultHasFood = hasFood(result);
         const foodItems = getFoodItems(result);
         const healthScore = getHealthScore(result.totals);
@@ -830,7 +1081,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
                     <TouchableOpacity
                         style={styles.resultFixButton}
                         activeOpacity={0.88}
-                        onPress={resetScanner}
+                        onPress={handleFixResults}
                     >
                         <Sparkles color={colors.text} size={17} strokeWidth={2.2} />
                         <Text style={styles.resultFixButtonText}>Fix Results</Text>
@@ -873,12 +1124,16 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         </>
                     )}
                 </SequencedBottomSheetModal>
+
+                {sheets}
             </SafeAreaView>
         );
     }
 
+    // From here down the camera only matters while there is no photo yet. One
+    // picked from the library needs no camera permission to be analysed.
     // Permission still resolving on first mount.
-    if (!permission) {
+    if (!permission && !capturedImage) {
         return (
             <SafeAreaView style={styles.container}>
                 <StatusBar barStyle="light-content" />
@@ -893,7 +1148,7 @@ export default function MealScanScreen({ navigation, route }: Props) {
     // Permission not yet granted: ask, or guide to settings if blocked.
     // devCameraAllowed is the Expo Go test override and is always false in a
     // real build, so it can never open the camera for someone who declined.
-    if (!permission.granted && !devCameraAllowed) {
+    if (permission && !permission.granted && !devCameraAllowed && !capturedImage) {
         return (
             <SafeAreaView style={styles.container}>
                 <StatusBar barStyle="light-content" />
@@ -963,15 +1218,44 @@ export default function MealScanScreen({ navigation, route }: Props) {
             {renderHeader("Scan meal")}
 
             <View style={styles.cameraWrap}>
-                {isFocused ? (
+                {/* Once there is a photo the preview has done its job: the
+                    shot stands in for it and the camera is released. */}
+                {capturedImage ? (
+                    <Image
+                        source={{ uri: capturedImage.uri }}
+                        style={styles.capturedPhoto}
+                        resizeMode="cover"
+                        accessibilityLabel="The photo you took"
+                    />
+                ) : isCameraLive ? (
                     <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
                 ) : null}
 
-                <View style={styles.overlay} pointerEvents="none">
-                    <View style={styles.reticle}>
-                        <Sparkles color={colors.accentSecondary} size={44} strokeWidth={1.5} />
+                {!capturedImage ? (
+                    <View style={styles.overlay} pointerEvents="none">
+                        <View style={styles.reticle}>
+                            <Sparkles color={colors.accentSecondary} size={44} strokeWidth={1.5} />
+                        </View>
                     </View>
-                </View>
+                ) : null}
+
+                {isCameraIdle && !capturedImage && !isWorking && !errorMessage ? (
+                    <View style={styles.statusOverlay}>
+                        <Text style={styles.errorTitle}>Camera paused</Text>
+                        <Text style={styles.errorText}>
+                            It switches off after a while to save battery.
+                        </Text>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={styles.primaryButton}
+                            activeOpacity={0.88}
+                            onPress={() => setCameraIdle(false)}
+                        >
+                            <Camera color={colors.onAccent} size={16} />
+                            <Text style={styles.primaryButtonText}>Resume camera</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
 
                 {isWorking ? (
                     <View style={styles.statusOverlay}>
@@ -1015,16 +1299,75 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <TouchableOpacity
                             style={styles.primaryButton}
                             activeOpacity={0.88}
-                            onPress={resetScanner}
+                            onPress={() => void handleRetryScan()}
                         >
                             <RefreshCw color={colors.onAccent} size={16} />
                             <Text style={styles.primaryButtonText}>Try again</Text>
                         </TouchableOpacity>
+                        {/* "Try again" re-sends the photo already taken, so
+                            starting over needs its own way out. */}
+                        {capturedImage ? (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                style={styles.secondaryButton}
+                                activeOpacity={0.88}
+                                onPress={resetScanner}
+                            >
+                                <Camera color={colors.accent} size={16} />
+                                <Text style={styles.secondaryButtonText}>Retake photo</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {result ? (
+                            <TouchableOpacity
+                                accessibilityRole="button"
+                                style={styles.secondaryButton}
+                                activeOpacity={0.88}
+                                onPress={() => setErrorMessage(null)}
+                            >
+                                <Text style={styles.secondaryButtonText}>Back to results</Text>
+                            </TouchableOpacity>
+                        ) : null}
                     </View>
                 ) : null}
             </View>
 
-            {!isWorking && !errorMessage ? (
+            {isWorking || errorMessage ? (
+                <View style={[styles.footer, { paddingBottom: bottomInset }]}>
+                    <Text style={styles.footerText}>
+                        {isWorking
+                            ? "Hold steady…"
+                            : "Fill the frame with your meal, then capture for an AI estimate."}
+                    </Text>
+                </View>
+            ) : capturedImage ? (
+                // A photo with nothing running on it: the note sheet was the
+                // way in, and after closing the coin sheet without buying this
+                // is the way back to it.
+                <View style={[styles.capturePanel, { paddingBottom: bottomInset }]}>
+                    <View style={styles.hintActionRow}>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={styles.hintSkipButton}
+                            activeOpacity={0.88}
+                            onPress={resetScanner}
+                        >
+                            <Text style={styles.hintSkipButtonText}>Retake photo</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={[styles.primaryButton, styles.hintPrimaryButton]}
+                            activeOpacity={0.88}
+                            onPress={() => {
+                                setFixingResult(false);
+                                setHintSheetOpen(true);
+                            }}
+                        >
+                            <Sparkles color={colors.onAccent} size={16} strokeWidth={2.2} />
+                            <Text style={styles.primaryButtonText}>Scan this photo</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            ) : (
                 <View style={[styles.capturePanel, { paddingBottom: bottomInset }]}>
                     <View style={styles.controls}>
                         <TouchableOpacity
@@ -1049,99 +1392,9 @@ export default function MealScanScreen({ navigation, route }: Props) {
                         <View style={styles.controlSpacer} />
                     </View>
                 </View>
-            ) : (
-                <View style={[styles.footer, { paddingBottom: bottomInset }]}>
-                    <Text style={styles.footerText}>
-                        {isWorking
-                            ? "Hold steady…"
-                            : "Fill the frame with your meal, then capture for an AI estimate."}
-                    </Text>
-                </View>
             )}
 
-            <SequencedBottomSheetModal
-                visible={pendingScanImage !== null}
-                onClose={handleCloseHintPrompt}
-                sheetStyle={styles.sheet}
-                containerStyle={styles.sheetContainer}
-                backdropColor={colors.overlay}
-                avoidKeyboard
-            >
-                {() => (
-                    <>
-                        <View style={styles.sheetHandle} />
-
-                        {/* The photo itself: the sheet opens over a frozen black
-                            preview, so without it there is nothing on screen
-                            showing which shot the note is about. */}
-                        <View style={styles.hintHeader}>
-                            {pendingScanImage ? (
-                                <Image
-                                    source={{ uri: pendingScanImage.uri }}
-                                    style={styles.hintThumb}
-                                    resizeMode="cover"
-                                    accessibilityLabel="The photo about to be analysed"
-                                />
-                            ) : null}
-                            <View style={styles.hintHeaderCopy}>
-                                <Text style={styles.sheetEyebrow}>Optional context</Text>
-                                <Text style={styles.sheetTitle}>Add a note for AI?</Text>
-                                <Text style={styles.hintHelperText}>
-                                    Portions, hidden ingredients, how it was cooked -
-                                    anything the photo cannot show.
-                                </Text>
-                            </View>
-                        </View>
-
-                        <TextInput
-                            value={aiHint}
-                            onChangeText={setAiHint}
-                            placeholder="2 rotis, dal, paneer, homemade..."
-                            placeholderTextColor={colors.textMuted}
-                            style={styles.aiHintInput}
-                            multiline
-                            maxLength={AI_HINT_MAX_LENGTH}
-                            textAlignVertical="top"
-                        />
-                        {/* Always rendered: appearing on the first keystroke
-                            would shove the buttons down mid-thought. */}
-                        <Text style={styles.hintCounter}>
-                            {aiHint.length}/{AI_HINT_MAX_LENGTH}
-                        </Text>
-
-                        <View style={styles.hintActionRow}>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                style={styles.hintSkipButton}
-                                activeOpacity={0.88}
-                                onPress={() => void handleRunPendingScan(false)}
-                            >
-                                <Text style={styles.hintSkipButtonText}>Skip</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                style={[styles.primaryButton, styles.hintPrimaryButton]}
-                                activeOpacity={0.88}
-                                onPress={() => void handleRunPendingScan(true)}
-                            >
-                                <Sparkles color={colors.onAccent} size={16} strokeWidth={2.2} />
-                                <Text style={styles.primaryButtonText}>Analyse</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </>
-                )}
-            </SequencedBottomSheetModal>
-
-            <UnlockWithCoinsSheet
-                visible={usageUnlock.isSheetVisible}
-                feature="meal_scan"
-                credits={usageUnlock.credits}
-                coinBalance={usageUnlock.coinBalance}
-                isPurchasing={usageUnlock.isPurchasing}
-                error={usageUnlock.error}
-                onClose={usageUnlock.closeSheet}
-                onUnlock={() => void handleUnlockScan()}
-            />
+            {sheets}
         </SafeAreaView>
     );
 }
@@ -1550,6 +1803,11 @@ const styles = createThemedStyles((colors) => ({
         overflow: "hidden",
         backgroundColor: "#000000",
         position: "relative",
+    },
+    capturedPhoto: {
+        ...StyleSheet.absoluteFill,
+        width: "100%",
+        height: "100%",
     },
     overlay: {
         ...StyleSheet.absoluteFill,

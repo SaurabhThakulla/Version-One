@@ -44,13 +44,6 @@ const macroSchema = z.object({
     transFat: z.number().min(0).optional(),
 });
 
-const completeMacroSchema = macroSchema.extend({
-    fiber: z.number().min(0),
-    sugar: z.number().min(0),
-    saturatedFat: z.number().min(0),
-    transFat: z.number().min(0),
-});
-
 const microSchema = z.object({
     cholesterol: z.number().min(0).optional(),
     sodium: z.number().min(0).optional(),
@@ -63,26 +56,9 @@ const microSchema = z.object({
     vitaminB12: z.number().min(0).optional(),
 });
 
-const completeMicroSchema = z.object({
-    cholesterol: z.number().min(0),
-    sodium: z.number().min(0),
-    potassium: z.number().min(0),
-    calcium: z.number().min(0),
-    iron: z.number().min(0),
-    vitaminA: z.number().min(0),
-    vitaminC: z.number().min(0),
-    vitaminD: z.number().min(0),
-    vitaminB12: z.number().min(0),
-});
-
 const nutrientsSchema = z.object({
     macro: macroSchema,
     micro: microSchema,
-});
-
-const completeNutrientsSchema = z.object({
-    macro: completeMacroSchema,
-    micro: completeMicroSchema,
 });
 
 const diaryNutrientsSnapshotSchema = nutrientsSchema.extend({
@@ -93,34 +69,6 @@ const diaryNutrientsSnapshotSchema = nutrientsSchema.extend({
         unit: servingUnitSchema,
     })).max(50).optional(),
 });
-
-export const servingOptionSchema = z.object({
-    label: z.string().trim().min(1).max(100),
-    quantity: z.number().positive(),
-    unit: servingUnitSchema,
-    gramWeight: z.number().positive(),
-    isDefault: z.boolean().optional(),
-});
-
-// ----------------------
-// FoodStorage
-// ----------------------
-export const insertFoodSchema = z.object({
-    name: z.string().trim().min(1).max(100),
-    brandname: z.string().trim().max(100).optional(),
-    barcode: z.string().trim().min(1).max(50).optional(),
-    foodCategory: z.enum(foodCategoryValues).default("other"),
-    visibility: z.enum(["private", "public"]).default("private"),
-    nutrients: completeNutrientsSchema,
-    servingUnit: servingUnitSchema.default("g"),
-    servingSize: z.number().positive(),
-    servingOptions: z.array(servingOptionSchema).max(30).optional(),
-});
-
-export const updateFoodSchema = insertFoodSchema.partial().refine(
-    (data) => Object.keys(data).length > 0,
-    { message: "At least one field is required" }
-);
 
 // ----------------------
 // foodDiary
@@ -141,35 +89,6 @@ export const insertFoodDiarySchema = z.object({
 });
 
 export const updateFoodDiarySchema = insertFoodDiarySchema.partial().refine(
-    (data) => Object.keys(data).length > 0,
-    { message: "At least one field is required" }
-);
-
-// ----------------------
-// customMeals
-// ----------------------
-export const insertCustomMealSchema = z.object({
-    name: z.string().trim().min(1).max(100),
-    description: z.string().trim().max(500).optional().default(""),
-});
-
-export const updateCustomMealSchema = insertCustomMealSchema.partial().refine(
-    (data) => data.name !== undefined || data.description !== undefined,
-    { message: "At least one field is required" }
-);
-
-// ----------------------
-// customMealItems
-// ----------------------
-export const insertCustomMealItemSchema = z.object({
-    foodId: z.string().uuid(),
-    quantity: z.number().positive(),
-    unit: servingUnitSchema.default("g"),
-    servingOptionId: z.string().uuid().optional(),
-    calculatedGrams: z.number().positive().optional(),
-});
-
-export const updateCustomMealItemSchema = insertCustomMealItemSchema.partial().refine(
     (data) => Object.keys(data).length > 0,
     { message: "At least one field is required" }
 );
@@ -224,12 +143,7 @@ export const updateNutritionGoalSchema = insertNutritionGoalSchema.partial().ref
 // ----------------------
 // Types
 // ----------------------
-export type InsertFood = z.infer<typeof insertFoodSchema>;
-export type UpdateFood = z.infer<typeof updateFoodSchema>;
 export type InsertFoodDiary = z.infer<typeof insertFoodDiarySchema>;
 export type UpdateFoodDiary = z.infer<typeof updateFoodDiarySchema>;
-export type InsertCustomMeal = z.infer<typeof insertCustomMealSchema>;
-export type UpdateCustomMeal = z.infer<typeof updateCustomMealSchema>;
-export type InsertCustomMealItem = z.infer<typeof insertCustomMealItemSchema>;
 export type InsertNutritionGoal = z.infer<typeof insertNutritionGoalSchema>;
 
