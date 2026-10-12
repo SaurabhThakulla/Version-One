@@ -558,16 +558,6 @@ const styles = createThemedStyles((colors) => ({
     auraCaption: { color: colors.textTertiary, fontFamily: fonts.labelStrong, fontSize: 8, letterSpacing: 0.7 },
     textOnBanner: { color: "#FFFFFF" },
     mutedTextOnBanner: { color: "#D6DCE8" },
-    rewardBadge: {
-        marginTop: 3,
-        paddingHorizontal: 6,
-        paddingVertical: 3,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 3,
-        borderRadius: radii.pill,
-        backgroundColor: colors.successSoft,
-    },
     rewardBadgeText: { color: colors.success, fontFamily: fonts.labelStrong, fontSize: 8 },
     separator: { height: 10 },
     monthlyRewardCard: {

@@ -5,7 +5,6 @@ import { useActiveWorkoutDraftStore } from "../store/activeWorkoutDraftStore";
 import { useWorkoutStore } from "../store/workoutStore";
 import { stopAuraReminderNotification } from "./notifications/auraReminderNotification";
 import { isSubscriptionAccessCacheKey } from "./subscriptionAccessCache";
-import { discardRecording } from "./activity/activityRecorder";
 import { clearShareCache } from "./share/shareService";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim() || "https://api.aurax.fit";
@@ -13,6 +12,8 @@ const PUSH_TOKEN_KEY = "aura_expo_push_token";
 const PUSH_OPT_IN_KEY = "aura_push_updates_opt_in";
 
 const GLOBAL_ACCOUNT_KEYS = new Set([
+    // Left in place so a device that set a step goal before steps were removed
+    // still has it cleared on sign-out.
     "aura_step_goal",
     "aura_reminder_enabled",
     PUSH_OPT_IN_KEY,
@@ -68,10 +69,6 @@ export async function cleanupLocalSession(input: {
     const cleanupTasks: Promise<unknown>[] = [
         unregisterPushToken(input.accessToken),
         stopAuraReminderNotification(),
-        // Signing out must also take down any location task still running, or
-        // the OS would keep waking the app to record a route for an account
-        // that is no longer signed in.
-        discardRecording(),
         clearShareCache(),
     ];
 

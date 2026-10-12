@@ -1,5 +1,5 @@
 import { createThemedStyles } from "../styling/theme";
-import React, { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
   Modal,

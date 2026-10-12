@@ -17,19 +17,10 @@ import SubscriptionAccessLoadingScreen from "../screens/PublicScreens/Subscripti
 import WorkoutBreakdownScreen from "../screens/workout/WorkoutBreakdownScreen";
 import WorkoutCompleteScreen from "../screens/workout/WorkoutCompleteScreen";
 import WorkoutLogScreen from "../screens/workout/ExerciseScreen";
-import ActivityScreen from "../screens/activity/ActivityScreen";
-import ActivityHistoryScreen from "../screens/activity/ActivityHistoryScreen";
-import ActivityTrackingScreen from "../screens/activity/ActivityTrackingScreen";
-import ActivityCompleteScreen from "../screens/activity/ActivityCompleteScreen";
-import ActivityDetailScreen from "../screens/activity/ActivityDetailScreen";
 import AddExerciseScreen from "../screens/workout/AddExerciseScreen";
 import DiaryScreen from "../screens/FoodDiary/DiaryScreen";
-import SelectMealScreen from "../screens/FoodDiary/SelectMealScreen";
 import BarcodeScannerScreen from "../screens/FoodDiary/BarcodeScannerScreen";
 import MealScanScreen from "../screens/FoodDiary/MealScanScreen";
-import CreateFoodScreen from "../screens/FoodDiary/CreateFoodScreen";
-import CreateRecipeScreen from "../screens/FoodDiary/CreateRecipeScreen";
-import StepCounterScreen from "../screens/HomeScreen/StepCounterScreen";
 import UserProfileScreen from "../screens/HomeScreen/UserProfileScreen";
 import RankingLeaderboardScreen from "../screens/HomeScreen/RankingLeaderboardScreen";
 import SettingsScreen from "../screens/HomeScreen/SettingsScreen";
@@ -38,12 +29,12 @@ import { resolveAppNavigationGate } from "../navigation/subscriptionGate";
 import type { SubscriptionAccessPhase } from "../store/subscriptionAccessStore";
 import type { RootStackParamList } from "../types/types";
 import {
-    getFoodEntryStackScreenOptions,
     getFoodStackScreenOptions,
     getOverlayStackScreenOptions,
     getStackScreenOptions,
 } from "../styling/navigationTheme";
 import { useThemeStore } from "../store/themeStore";
+import { useAuthStore } from "../store/authStore";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -69,19 +60,10 @@ const ThemeAwareSubscriptionAccessLoadingScreen = withThemeRefresh(SubscriptionA
 const ThemeAwareWorkoutBreakdownScreen = withThemeRefresh(WorkoutBreakdownScreen);
 const ThemeAwareWorkoutCompleteScreen = withThemeRefresh(WorkoutCompleteScreen);
 const ThemeAwareWorkoutLogScreen = withThemeRefresh(WorkoutLogScreen);
-const ThemeAwareActivityScreen = withThemeRefresh(ActivityScreen);
-const ThemeAwareActivityHistoryScreen = withThemeRefresh(ActivityHistoryScreen);
-const ThemeAwareActivityTrackingScreen = withThemeRefresh(ActivityTrackingScreen);
-const ThemeAwareActivityCompleteScreen = withThemeRefresh(ActivityCompleteScreen);
-const ThemeAwareActivityDetailScreen = withThemeRefresh(ActivityDetailScreen);
 const ThemeAwareAddExerciseScreen = withThemeRefresh(AddExerciseScreen);
 const ThemeAwareDiaryScreen = withThemeRefresh(DiaryScreen);
-const ThemeAwareSelectMealScreen = withThemeRefresh(SelectMealScreen);
 const ThemeAwareBarcodeScannerScreen = withThemeRefresh(BarcodeScannerScreen);
 const ThemeAwareMealScanScreen = withThemeRefresh(MealScanScreen);
-const ThemeAwareCreateFoodScreen = withThemeRefresh(CreateFoodScreen);
-const ThemeAwareCreateRecipeScreen = withThemeRefresh(CreateRecipeScreen);
-const ThemeAwareStepCounterScreen = withThemeRefresh(StepCounterScreen);
 const ThemeAwareUserProfileScreen = withThemeRefresh(UserProfileScreen);
 const ThemeAwareRankingLeaderboardScreen = withThemeRefresh(RankingLeaderboardScreen);
 const ThemeAwareSettingsScreen = withThemeRefresh(SettingsScreen);
@@ -89,39 +71,38 @@ const ThemeAwareEditProfileScreen = withThemeRefresh(EditProfileScreen);
 
 type AppNavigatorProps = {
     token: string | null;
-    hasCompletedOnboarding: boolean;
     accessPhase: SubscriptionAccessPhase;
     serverAuthorized: boolean;
 };
 
 export default function AppNavigator({
     token,
-    hasCompletedOnboarding,
     accessPhase,
     serverAuthorized,
 }: AppNavigatorProps) {
     const stackScreenOptions = getStackScreenOptions();
     const foodStackScreenOptions = getFoodStackScreenOptions();
-    const foodEntryStackScreenOptions = getFoodEntryStackScreenOptions();
     const overlayStackScreenOptions = getOverlayStackScreenOptions();
     const gate = resolveAppNavigationGate({
         authenticated: Boolean(token),
         accessPhase,
         serverAuthorized,
     });
-    // A first-time guest starts in onboarding, which ends at signup. Someone who
-    // already went through it lands on the landing screen so they can sign in
-    // or finish creating their account without repeating the questions.
+    // The account comes first: a guest starts on the landing screen (Google,
+    // email signup, or log in). A signed-in account that has not answered the
+    // questions yet -- every new one -- goes to onboarding before Home, which
+    // ends with the plan and then the paywall.
+    const isOnboardingPending = useAuthStore((state) => state.pendingSignupOnboarding);
     const initialRouteName: keyof RootStackParamList =
         gate === "guest"
-            ? hasCompletedOnboarding
-                ? "AuthLanding"
-                : "PreSignup"
+            ? "AuthLanding"
             : gate === "checking-access"
               ? "SubscriptionAccessLoading"
               : gate === "paywall"
                 ? "SubscriptionPaywall"
-                : "Main";
+                : isOnboardingPending
+                  ? "PreSignup"
+                  : "Main";
 
     return (
         <Stack.Navigator
@@ -170,28 +151,8 @@ export default function AppNavigator({
                     <Stack.Screen name="WorkoutLogScreen" component={ThemeAwareWorkoutLogScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="WorkoutExerciseSelectScreen" component={ThemeAwareAddExerciseScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="DiaryScreen" component={ThemeAwareDiaryScreen} options={foodStackScreenOptions} />
-                    <Stack.Screen name="SelectMealScreen" component={ThemeAwareSelectMealScreen} options={foodStackScreenOptions} />
                     <Stack.Screen name="BarcodeScannerScreen" component={ThemeAwareBarcodeScannerScreen} options={foodStackScreenOptions} />
                     <Stack.Screen name="MealScanScreen" component={ThemeAwareMealScanScreen} options={foodStackScreenOptions} />
-                    <Stack.Screen name="CreateFoodScreen" component={ThemeAwareCreateFoodScreen} options={foodEntryStackScreenOptions} />
-                    <Stack.Screen name="CreateRecipeScreen" component={ThemeAwareCreateRecipeScreen} options={foodEntryStackScreenOptions} />
-                    <Stack.Screen name="StepCounterScreen" component={ThemeAwareStepCounterScreen} options={overlayStackScreenOptions} />
-                    <Stack.Screen name="ActivityScreen" component={ThemeAwareActivityScreen} options={overlayStackScreenOptions} />
-                    <Stack.Screen name="ActivityHistoryScreen" component={ThemeAwareActivityHistoryScreen} options={overlayStackScreenOptions} />
-                    {/* Live tracking has no gesture-back and no header: a swipe
-                        must not be able to abandon a run in progress, so leaving
-                        goes through the screen's own discard confirmation. */}
-                    <Stack.Screen
-                        name="ActivityTrackingScreen"
-                        component={ThemeAwareActivityTrackingScreen}
-                        options={{ ...overlayStackScreenOptions, gestureEnabled: false }}
-                    />
-                    <Stack.Screen
-                        name="ActivityCompleteScreen"
-                        component={ThemeAwareActivityCompleteScreen}
-                        options={{ ...overlayStackScreenOptions, gestureEnabled: false }}
-                    />
-                    <Stack.Screen name="ActivityDetailScreen" component={ThemeAwareActivityDetailScreen} options={overlayStackScreenOptions} />
                     <Stack.Screen name="UserProfile" component={ThemeAwareUserProfileScreen} />
                 </>
             ) : null}

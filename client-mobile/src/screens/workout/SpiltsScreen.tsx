@@ -1,11 +1,12 @@
-import React, { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import TutorialLayer from "../../components/tutorial/TutorialLayer";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import AppAlert from "../../components/ui/AppAlert";
+import { getRoutineLimit, getRoutineLimitMessage } from "../../constants/routineLimits";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
 import { completeTutorialTarget, useTutorialStore } from "../../store/tutorialStore";
 import {
     ActivityIndicator,
-    Animated,
-    Easing,
     Modal,
     Pressable,
     Text,
@@ -26,6 +27,8 @@ import { useWorkoutStore } from "../../store/workoutStore";
 import { styles } from "../../styling/workout/spiltsScreen";
 import {
     CompletedWorkoutSession,
+    SPLIT_TITLE_MAX_LENGTH,
+    SPLIT_TITLE_MIN_LENGTH,
     TEMPORARY_WORKOUT_DESCRIPTION,
     WorkoutSplit,
 } from "../../api/workout";
@@ -43,7 +46,6 @@ import {
     useUpdateWorkoutSplitMutation,
     useUpdateWorkoutSetMutation,
 } from "../../hooks/mutations/useWorkoutMutation";
-import { useRevenueCat } from "../../hooks/useRevenueCat";
 import { colors } from "../../styling/theme";
 
 
@@ -157,24 +159,49 @@ const getLatestWorkoutMonth = (sessions: CompletedWorkoutSession[]) => {
     return latestCompletedAt ? getMonthStart(latestCompletedAt) : null;
 };
 
-const getCompletedWorkoutDayCount = (sessions: CompletedWorkoutSession[]) => {
-    const completedDays = new Set<string>();
-
-    sessions.forEach((session) => {
-        const completedAt = getCompletedAt(session);
-
-        if (!Number.isNaN(completedAt.getTime())) {
-            completedDays.add(getDateKey(completedAt));
-        }
-    });
-
-    return completedDays.size;
-};
-
 const EMPTY_SPLITS: WorkoutSplit[] = [];
 const EMPTY_SESSIONS: CompletedWorkoutSession[] = [];
 
-export default function WorkoutScreen() {
+type RoutineMenuItemProps = {
+    icon: React.ComponentProps<typeof Ionicons>["name"];
+    label: string;
+    hint: string;
+    tint: string;
+    soft: string;
+    danger?: boolean;
+    last?: boolean;
+    onPress: () => void;
+};
+
+// One action in a routine's three-dot menu: its icon on a tinted tile, so every
+// row reads the same in light and dark -- the old bare icons were drawn white
+// and vanished on the light theme.
+function RoutineMenuItem({ icon, label, hint, tint, soft, danger, last, onPress }: RoutineMenuItemProps) {
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            activeOpacity={0.8}
+            style={[styles.sheetItem, last && styles.sheetItemLast]}
+            onPress={onPress}
+        >
+            <View style={[styles.sheetItemIcon, { backgroundColor: soft }]}>
+                <Ionicons name={icon} size={19} color={tint} />
+            </View>
+            <View style={styles.sheetItemCopy}>
+                <Text style={danger ? styles.sheetItemDangerText : styles.sheetItemText}>{label}</Text>
+                <Text style={styles.sheetItemHint}>{hint}</Text>
+            </View>
+            {danger ? null : <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
+        </TouchableOpacity>
+    );
+}
+
+type WorkoutScreenProps = {
+    /** Running as a tab inside MainShell, under its top navbar. */
+    embedded?: boolean;
+};
+
+export default function WorkoutScreen({ embedded = false }: WorkoutScreenProps) {
     const navigation = useNavigation<any>();
     const scheme = useThemeStore((state) => state.scheme);
     const insets = useSafeAreaInsets();
@@ -185,7 +212,6 @@ export default function WorkoutScreen() {
     const activeDraft = useActiveWorkoutDraftStore((state) => state.draft);
     const startWorkoutDraft = useActiveWorkoutDraftStore((state) => state.startWorkoutDraft);
     const clearWorkoutDraft = useActiveWorkoutDraftStore((state) => state.clearWorkoutDraft);
-    const { presentPaywall } = useRevenueCat();
 
     const splitsQuery = useWorkoutSplitsQuery();
     const catalogQuery = useWorkoutCatalogQuery(Boolean(token));
@@ -207,10 +233,6 @@ export default function WorkoutScreen() {
         () => getLatestWorkoutMonth(completedSessions),
         [completedSessions]
     );
-    const completedWorkoutDayCount = useMemo(
-        () => getCompletedWorkoutDayCount(completedSessions),
-        [completedSessions]
-    );
     const completedWorkoutDateKeys = useMemo(() => {
         const dateKeys = new Set<string>();
         completedSessions.forEach((session) => {
@@ -228,7 +250,6 @@ export default function WorkoutScreen() {
     const [error, setError] = useState<string | null>(null);
 
     // Modals & Sheets
-    const [dropdownVisible, setDropdownVisible] = useState(false);
     const [calendarVisible, setCalendarVisible] = useState(false);
     const [exploreModalVisible, setExploreModalVisible] = useState(false);
     const [activeMenuSplit, setActiveMenuSplit] = useState<WorkoutSplit | null>(null);
@@ -240,10 +261,6 @@ export default function WorkoutScreen() {
     const [installingTemplateId, setInstallingTemplateId] = useState<string | null>(null);
     const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(true);
 
-    // Refresh animation
-    const spinAnim = useRef(new Animated.Value(0)).current;
-    const [isRefreshing, setIsRefreshing] = useState(false);
-
     const activeDraftForUser = activeDraft?.userId === userId ? activeDraft : null;
     const hasActiveWorkout = Boolean(activeWorkout.splitId || activeDraftForUser);
 
@@ -253,38 +270,16 @@ export default function WorkoutScreen() {
         [splits]
     );
 
+    // 5 routines free, 20 on Premium. Checked before the picker opens, so
+    // nobody chooses exercises for a routine that cannot be saved.
+    const { isPremiumUser } = useAdEligibility();
+    const routineLimit = getRoutineLimit(isPremiumUser);
+    const isAtRoutineLimit = savedSplits.length >= routineLimit;
+    const [isRoutineLimitAlertOpen, setIsRoutineLimitAlertOpen] = useState(false);
+    const showRoutineLimit = () => setIsRoutineLimitAlertOpen(true);
+
     useRefreshOnFocus(splitsQuery, Boolean(token));
     useRefreshOnFocus(historyQuery, Boolean(token));
-
-    const handleRefresh = async () => {
-        if (isRefreshing) return;
-        setIsRefreshing(true);
-
-        Animated.timing(spinAnim, {
-            toValue: 1,
-            duration: 700,
-            easing: Easing.linear,
-            useNativeDriver: true,
-        }).start(() => {
-            spinAnim.setValue(0);
-            setIsRefreshing(false);
-        });
-
-        await Promise.all([splitsQuery.refetch(), historyQuery.refetch()]);
-    };
-
-    const spinInterpolate = spinAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: ["0deg", "360deg"],
-    });
-
-    const handleOpenPro = async () => {
-        try {
-            await presentPaywall();
-        } catch {
-            navigation.navigate("SubscriptionPaywall");
-        }
-    };
 
     const handleStartEmptyWorkout = async () => {
         if (!token || !userId || createSplitMutation.isPending) {
@@ -385,6 +380,10 @@ export default function WorkoutScreen() {
 
     const handleAddTemplate = async (template: WorkoutPlanTemplate, autoStart = false) => {
         if (!token || installingTemplateId) return;
+        if (isAtRoutineLimit) {
+            showRoutineLimit();
+            return;
+        }
 
         try {
             setError(null);
@@ -500,6 +499,11 @@ export default function WorkoutScreen() {
             setPendingRenameSplit(null);
             return;
         }
+        // Too short for the server, which would reject the rename. Save stays
+        // greyed out until the name is long enough.
+        if (nextTitle.length < SPLIT_TITLE_MIN_LENGTH) {
+            return;
+        }
 
         try {
             await updateSplitMutation.mutateAsync({
@@ -529,32 +533,10 @@ export default function WorkoutScreen() {
     };
 
     return (
-        <SafeAreaView edges={["top", "left", "right"]} style={styles.container}>
+        // As a tab the shell's top navbar already sits under the status bar, so
+        // the top inset is left to it -- the same as every other tab.
+        <SafeAreaView edges={embedded ? ["left", "right"] : ["top", "left", "right"]} style={styles.container}>
             <SmoothScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                {/* ── Top Header matching Screenshot 1 ── */}
-                <View style={styles.headerContainer}>
-                    <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => setDropdownVisible(true)}
-                        style={styles.headerTitleRow}
-                    >
-                        <Text style={styles.headerTitle}>Workout</Text>
-                        <Ionicons name="chevron-down" size={20} color="#8E8E93" />
-                    </TouchableOpacity>
-
-                    <View style={styles.headerRightActions}>
-                        <TouchableOpacity
-                            activeOpacity={0.8}
-                            accessibilityRole="button"
-                            accessibilityLabel="Open workout calendar"
-                            style={styles.headerCalendarButton}
-                            onPress={openWorkoutCalendar}
-                        >
-                            <Ionicons name="calendar-outline" size={19} color={colors.text} />
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
                 {/* ── Active Workout Alert Banner ── */}
                 {hasActiveWorkout ? (
                     <TouchableOpacity
@@ -600,15 +582,26 @@ export default function WorkoutScreen() {
                 {/* ── Routines Section Header ── */}
                 <View style={styles.routinesSectionHeader}>
                     <Text style={styles.routinesTitle}>Routines</Text>
-                    <TouchableOpacity
-                        activeOpacity={0.7}
-                        accessibilityRole="button"
-                        accessibilityLabel="Open workout breakdown"
-                        style={styles.routinesFolderBtn}
-                        onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
-                    >
-                        <Ionicons name="pie-chart-outline" size={22} color={colors.text} />
-                    </TouchableOpacity>
+                    <View style={styles.routinesHeaderActions}>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open workout breakdown"
+                            style={styles.routinesFolderBtn}
+                            onPress={() => navigation.navigate("WorkoutBreakdownScreen")}
+                        >
+                            <Ionicons name="pie-chart-outline" size={22} color={colors.text} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open workout calendar"
+                            style={styles.routinesFolderBtn}
+                            onPress={openWorkoutCalendar}
+                        >
+                            <Ionicons name="calendar-outline" size={22} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 {/* ── Dual Buttons: New Routine & Explore ── */}
@@ -618,6 +611,10 @@ export default function WorkoutScreen() {
                             activeOpacity={0.8}
                             style={[styles.actionPill, styles.tutorialPillFill]}
                             onPress={() => {
+                                if (isAtRoutineLimit) {
+                                    showRoutineLimit();
+                                    return;
+                                }
                                 completeTutorialTarget("workout.newRoutine");
                                 navigation.navigate("WorkoutExerciseSelectScreen", { newRoutine: true });
                             }}
@@ -649,7 +646,7 @@ export default function WorkoutScreen() {
                         color={colors.textMuted}
                     />
                     <Text style={styles.accordionTitle}>
-                        My Routines ({savedSplits.length})
+                        My Routines ({savedSplits.length}/{routineLimit})
                     </Text>
                 </TouchableOpacity>
 
@@ -729,52 +726,23 @@ export default function WorkoutScreen() {
                     </>
                 )}
 
-                {/* ── Dropdown Popover Modal ── */}
-                <Modal
-                    visible={dropdownVisible}
-                    transparent
-                    animationType="fade"
-                    onRequestClose={() => setDropdownVisible(false)}
-                >
-                    <Pressable
-                        style={styles.dropdownOverlay}
-                        onPress={() => setDropdownVisible(false)}
-                    >
-                        <View style={styles.dropdownContent}>
-                            <TouchableOpacity
-                                style={[styles.dropdownItem, styles.dropdownItemActive]}
-                                onPress={() => setDropdownVisible(false)}
-                            >
-                                <Ionicons name="barbell-outline" size={18} color="#007AFF" />
-                                <Text style={[styles.dropdownItemText, styles.dropdownItemTextActive]}>
-                                    Routines
-                                </Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.dropdownItem}
-                                onPress={() => {
-                                    setDropdownVisible(false);
-                                    openWorkoutCalendar();
-                                }}
-                            >
-                                <Ionicons name="calendar-outline" size={18} color="#FFFFFF" />
-                                <Text style={styles.dropdownItemText}>Workout Calendar</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.dropdownItem}
-                                onPress={() => {
-                                    setDropdownVisible(false);
-                                    navigation.navigate("WorkoutBreakdownScreen");
-                                }}
-                            >
-                                <Ionicons name="pie-chart-outline" size={18} color="#FFFFFF" />
-                                <Text style={styles.dropdownItemText}>Workout Breakdown</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </Pressable>
-                </Modal>
+                <AppAlert
+                    visible={isRoutineLimitAlertOpen}
+                    icon="albums-outline"
+                    title="Routine limit reached"
+                    message={getRoutineLimitMessage(isPremiumUser)}
+                    // Premium is the way past the free limit; past the Premium
+                    // one there is nothing to sell, only a routine to delete.
+                    confirmLabel={isPremiumUser ? undefined : "See Premium"}
+                    onConfirm={isPremiumUser
+                        ? undefined
+                        : () => {
+                            setIsRoutineLimitAlertOpen(false);
+                            navigation.navigate("Main", { initialTab: "Shop" });
+                        }}
+                    dismissLabel={isPremiumUser ? "OK" : "Not now"}
+                    onDismiss={() => setIsRoutineLimitAlertOpen(false)}
+                />
 
                 {/* ── Routine Options Bottom Sheet (3 Dots) ── */}
                 <Modal
@@ -797,18 +765,22 @@ export default function WorkoutScreen() {
                                 </TouchableOpacity>
                             </View>
 
-                            <TouchableOpacity
-                                style={styles.sheetItem}
+                            <RoutineMenuItem
+                                icon="add"
+                                label="Add Exercises"
+                                hint="Pick more from the catalog"
+                                tint={colors.accent}
+                                soft={colors.accentSoft}
                                 onPress={() => {
                                     if (activeMenuSplit) openAddExerciseForSplit(activeMenuSplit);
                                 }}
-                            >
-                                <Ionicons name="add-circle-outline" size={20} color="#007AFF" />
-                                <Text style={styles.sheetItemText}>Add Exercises</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.sheetItem}
+                            />
+                            <RoutineMenuItem
+                                icon="eye-outline"
+                                label="View Routine Details"
+                                hint="Exercises, sets and targets"
+                                tint={colors.success}
+                                soft={colors.successSoft}
                                 onPress={() => {
                                     if (activeMenuSplit) {
                                         const target = activeMenuSplit;
@@ -816,23 +788,25 @@ export default function WorkoutScreen() {
                                         handleViewRoutine(target);
                                     }
                                 }}
-                            >
-                                <Ionicons name="eye-outline" size={20} color="#FFFFFF" />
-                                <Text style={styles.sheetItemText}>View Routine Details</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={styles.sheetItem}
+                            />
+                            <RoutineMenuItem
+                                icon="create-outline"
+                                label="Rename Routine"
+                                hint="Give it a new name"
+                                tint={colors.warning}
+                                soft={colors.warningSoft}
                                 onPress={() => {
                                     if (activeMenuSplit) openRenameSplit(activeMenuSplit);
                                 }}
-                            >
-                                <Ionicons name="create-outline" size={20} color="#FFFFFF" />
-                                <Text style={styles.sheetItemText}>Rename Routine</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={[styles.sheetItem, styles.sheetItemLast]}
+                            />
+                            <RoutineMenuItem
+                                icon="trash-outline"
+                                label="Delete Routine"
+                                hint="Remove it and its exercises"
+                                tint={colors.danger}
+                                soft={colors.dangerSoft}
+                                danger
+                                last
                                 onPress={() => {
                                     if (activeMenuSplit) {
                                         const target = activeMenuSplit;
@@ -840,10 +814,7 @@ export default function WorkoutScreen() {
                                         setPendingDeleteSplit(target);
                                     }
                                 }}
-                            >
-                                <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                                <Text style={styles.sheetItemDangerText}>Delete Routine</Text>
-                            </TouchableOpacity>
+                            />
                         </View>
                     </Pressable>
                 </Modal>
@@ -958,7 +929,7 @@ export default function WorkoutScreen() {
                             </View>
 
                             <SmoothScrollView style={{ marginBottom: 16 }} showsVerticalScrollIndicator={false}>
-                                <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "600", marginBottom: 10 }}>
+                                <Text style={{ color: colors.text, fontSize: 15, fontWeight: "600", marginBottom: 10 }}>
                                     Exercises ({viewingTemplate?.exercises.length})
                                 </Text>
                                 {viewingTemplate?.exercises.map((exercise, idx) => (
@@ -1097,6 +1068,7 @@ export default function WorkoutScreen() {
                                 placeholderTextColor="#8E8E93"
                                 autoFocus
                                 selectTextOnFocus
+                                maxLength={SPLIT_TITLE_MAX_LENGTH}
                                 returnKeyType="done"
                                 onSubmitEditing={() => void handleRenameSplit()}
                                 style={{
@@ -1123,7 +1095,7 @@ export default function WorkoutScreen() {
                                         paddingHorizontal: 16,
                                         paddingVertical: 10,
                                         borderRadius: 10,
-                                        backgroundColor: renameValue.trim()
+                                        backgroundColor: renameValue.trim().length >= SPLIT_TITLE_MIN_LENGTH
                                             ? colors.accent
                                             : "#3A3A3C",
                                     }}

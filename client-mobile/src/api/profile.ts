@@ -103,6 +103,8 @@ export type PublicProfile = {
     xpForNextLevel?: number;
     longestStreak?: number;
     auraActivity?: ProfileAuraActivity;
+    /** Their completed workouts from the last 14 days: timing and volume only, for the recovery chart. */
+    recentWorkouts?: Array<{ finishedAt: string; totalVolume: number }>;
     detailsUnlocked?: boolean;
     detailsLockReason?: "target_not_premium" | "viewer_not_premium" | null;
     // Whether the *viewer* (not the target) has an active coin pass, which gates

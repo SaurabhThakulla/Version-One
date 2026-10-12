@@ -12,18 +12,18 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
     {
         id: "fuel_check",
         name: "Fuel Check",
-        description: "Macros front and centre",
+        description: "Macros front and centre, transparent background",
         layout: "grid",
         kicker: "FUEL CHECK",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "daily_grind",
         name: "Daily Grind",
-        description: "Quiet daily summary",
+        description: "Quiet daily summary, transparent background",
         layout: "minimal",
         kicker: "TODAY",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "web_graph",
@@ -32,6 +32,7 @@ export const DIET_TEMPLATES: ShareTemplate[] = [
         layout: "radar",
         kicker: "NUTRITION BALANCE",
         transparent: true,
+        graphOnly: true,
     },
 ];
 
@@ -39,10 +40,10 @@ export const EXERCISE_TEMPLATES: ShareTemplate[] = [
     {
         id: "workout_flex",
         name: "Workout Flex",
-        description: "Bold and energetic",
+        description: "Bold and energetic, transparent background",
         layout: "bold",
         kicker: "WORKOUT FLEX",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "web_graph",
@@ -51,6 +52,7 @@ export const EXERCISE_TEMPLATES: ShareTemplate[] = [
         layout: "radar",
         kicker: "MUSCLE FOCUS",
         transparent: true,
+        graphOnly: true,
     },
 ];
 
@@ -58,10 +60,10 @@ export const WORKOUT_TEMPLATES: ShareTemplate[] = [
     {
         id: "workout_flex",
         name: "Workout Flex",
-        description: "Bold and energetic",
+        description: "Bold and energetic, transparent background",
         layout: "bold",
         kicker: "WORKOUT FLEX",
-        noGlow: true,
+        transparent: true,
     },
     {
         id: "todays_grind",
@@ -90,56 +92,6 @@ export const WORKOUT_TEMPLATES: ShareTemplate[] = [
         description: "Professional, stats-focused",
         layout: "grid",
         kicker: "TRAINING LOG",
-        light: true,
-    },
-];
-
-/** Route and stats on a transparent background, Strava-sticker style. */
-export const ROUTE_STICKER_TEMPLATE: ShareTemplate = {
-    id: "route_sticker",
-    name: "Route Sticker",
-    description: "Route and stats, transparent background",
-    layout: "route",
-    kicker: "ROUTE",
-    transparent: true,
-};
-
-export const ACTIVITY_TEMPLATES: ShareTemplate[] = [
-    {
-        id: "route_flex",
-        name: "Route Flex",
-        description: "Your route, large",
-        layout: "route",
-        kicker: "ROUTE FLEX",
-    },
-    ROUTE_STICKER_TEMPLATE,
-    {
-        id: "distance_done",
-        name: "Distance Done",
-        description: "Distance as the headline",
-        layout: "bold",
-        kicker: "DISTANCE DONE",
-    },
-    {
-        id: "road_warrior",
-        name: "Road Warrior",
-        description: "Energetic, full stat grid",
-        layout: "grid",
-        kicker: "ROAD WARRIOR",
-    },
-    {
-        id: "just_getting_started",
-        name: "Just Getting Started",
-        description: "Minimal and beginner-friendly",
-        layout: "minimal",
-        kicker: "JUST GETTING STARTED",
-    },
-    {
-        id: "aura_miles",
-        name: "AURA MILES",
-        description: "Aurax-branded stat card",
-        layout: "grid",
-        kicker: "AURA MILES",
         light: true,
     },
 ];

@@ -3,7 +3,7 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 /**
  * True inside the Expo Go sandbox.
  *
- * Expo Go cannot grant the native camera or Health Connect permissions, so a
+ * Expo Go cannot grant the native camera permission, so a
  * request there opens a system prompt that never resolves. Screens that ask for
  * one explain that instead of offering a button that cannot work.
  *

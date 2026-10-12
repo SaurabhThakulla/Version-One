@@ -18,7 +18,7 @@ import {
 } from "../styling/theme";
 
 /**
- * Expo Go cannot grant the native camera or Health Connect permissions these
+ * Expo Go cannot grant the native camera permission these
  * screens rely on, so the alert explains that instead of opening a system
  * prompt that would never resolve.
  */

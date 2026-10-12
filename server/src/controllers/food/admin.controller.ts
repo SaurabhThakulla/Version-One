@@ -1,6 +1,6 @@
 import express from "express";
 import type { Request, Response } from "express";
-import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { db } from "../../db/index.js";
@@ -113,56 +113,6 @@ const buildAdminEditedNutritionSource = () => ({
     ],
 });
 
-type AdminFoodRow = {
-    food: typeof FoodStorage.$inferSelect;
-    submittedBy: {
-        id: string | null;
-        username: string | null;
-        email: string | null;
-    } | null;
-};
-
-const withSubmitterApprovedFoodCounts = async (foods: AdminFoodRow[]) => {
-    const submitterIds = Array.from(new Set(
-        foods
-            .map((item) => item.submittedBy?.id)
-            .filter((id): id is string => Boolean(id))
-    ));
-
-    if (submitterIds.length === 0) {
-        return foods;
-    }
-
-    const counts = await db
-        .select({
-            userId: FoodStorage.createdBy,
-            approvedFoodCount: sql<number>`count(*)::int`,
-        })
-        .from(FoodStorage)
-        .where(and(
-            inArray(FoodStorage.createdBy, submitterIds),
-            eq(FoodStorage.source, "user"),
-            eq(FoodStorage.verification, "verified")
-        ))
-        .groupBy(FoodStorage.createdBy);
-
-    const countByUserId = new Map(
-        counts.map((count) => [count.userId, Number(count.approvedFoodCount) || 0])
-    );
-
-    return foods.map((item) => ({
-        ...item,
-        submittedBy: item.submittedBy
-            ? {
-                ...item.submittedBy,
-                approvedFoodCount: item.submittedBy.id
-                    ? countByUserId.get(item.submittedBy.id) ?? 0
-                    : 0,
-            }
-            : null,
-    }));
-};
-
 const updateVerification = async (
     req: Request<FoodParams>,
     res: Response,
@@ -180,75 +130,23 @@ const updateVerification = async (
         }
 
         const nextVerification = verification ?? verificationSchema.parse(req.body).verification;
-        const result = await db.transaction(async (tx) => {
-            const [existingFood] = await tx
-                .select()
-                .from(FoodStorage)
-                .where(eq(FoodStorage.id, foodId))
-                .limit(1)
-                .for("update");
+        const [food] = await db
+            .update(FoodStorage)
+            .set({
+                verification: nextVerification,
+                updatedAt: new Date(),
+            })
+            .where(eq(FoodStorage.id, foodId))
+            .returning();
 
-            if (!existingFood) {
-                return null;
-            }
-
-            const shouldReward = nextVerification === "verified"
-                && existingFood.verification !== "verified"
-                && existingFood.verificationRewardedAt === null
-                && Boolean(existingFood.createdBy);
-            let xpAwarded = 0;
-
-            if (shouldReward) {
-                const rewardedUsers = await tx
-                    .update(users)
-                    .set({
-                        xp: sql`CASE WHEN ${users.xp} + 15 >= ${users.level} * 100
-                                     THEN (${users.xp} + 15) - (${users.level} * 100)
-                                     ELSE ${users.xp} + 15 END`,
-                        level: sql`CASE WHEN ${users.xp} + 15 >= ${users.level} * 100
-                                        THEN ${users.level} + 1
-                                        ELSE ${users.level} END`,
-                    })
-                    .where(eq(users.id, existingFood.createdBy))
-                    .returning({ id: users.id });
-
-                if (rewardedUsers.length > 0) {
-                    xpAwarded = 15;
-                }
-            }
-
-            const [food] = await tx
-                .update(FoodStorage)
-                .set({
-                    verification: nextVerification,
-                    ...(xpAwarded > 0
-                        ? {
-                            verificationRewardedAt: new Date(),
-                            verificationRewardXp: xpAwarded,
-                        }
-                        : {}),
-                    updatedAt: new Date(),
-                })
-                .where(eq(FoodStorage.id, foodId))
-                .returning();
-
-            return {
-                food: food!,
-                xpAwarded,
-            };
-        });
-
-        if (!result) {
+        if (!food) {
             return res.status(404).json({ success: false, message: "Food not found" });
         }
 
         return res.status(200).json({
             success: true,
-            message: result.xpAwarded > 0
-                ? "Food verified and creator rewarded 15 Aura"
-                : "Food verification updated",
-            xpAwarded: result.xpAwarded,
-            food: result.food,
+            message: "Food verification updated",
+            food,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -287,7 +185,7 @@ adminFoodRouter.get("/pending", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched pending foods",
-            foods: await withSubmitterApprovedFoodCounts(foods),
+            foods,
         });
     } catch (error) {
         console.error("Failed to fetch pending foods:", error);
@@ -333,7 +231,7 @@ adminFoodRouter.get("/", async (req: Request, res: Response) => {
         return res.status(200).json({
             success: true,
             message: "Fetched foods",
-            foods: await withSubmitterApprovedFoodCounts(foods),
+            foods,
             pagination: {
                 limit: query.limit,
                 offset,

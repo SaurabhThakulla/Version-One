@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { onlineManager } from "@tanstack/react-query";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -107,9 +107,7 @@ export default function OfflineModeSettingsSection() {
                             name={
                                 item.kind === "workout"
                                     ? "barbell-outline"
-                                    : item.kind === "activity"
-                                        ? "map-outline"
-                                        : "restaurant-outline"
+                                    : "restaurant-outline"
                             }
                             size={20}
                             color={colors.textSecondary}

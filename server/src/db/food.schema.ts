@@ -118,49 +118,6 @@ export const foodDiary = pgTable("food_diary", {
     index("fooddiary_userid_diarydate_mealtype_idx").on(t.userId, t.diaryDate, t.mealType),
 ]);
 
-export const customMeals = pgTable("custom_meals", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-    name: text("name").notNull(),
-    description: text("description"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, (t) => [
-    index("custommeal_userid_idx").on(t.userId),
-]);
-
-export const customMealItems = pgTable("custom_meal_items", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    mealId: uuid("meal_id").references(() => customMeals.id, { onDelete: "cascade" }).notNull(),
-    foodId: uuid("food_id").references(() => FoodStorage.id, { onDelete: "cascade" }).notNull(),
-    servingOptionId: uuid("serving_option_id")
-        .references(() => foodServingOptions.id, { onDelete: "set null" }),
-    quantity: numeric("quantity").notNull(),
-    unit: servingUnit("unit").notNull(),
-    calculatedGrams: numeric("calculated_grams"),
-}, (t) => [
-    index("custommealitems_mealid_idx").on(t.mealId),
-]);
-
-export const customMealsRelations = relations(customMeals, ({ many }) => ({
-    items: many(customMealItems),
-}));
-
-export const customMealItemsRelations = relations(customMealItems, ({ one }) => ({
-    meal: one(customMeals, {
-        fields: [customMealItems.mealId],
-        references: [customMeals.id],
-    }),
-    food: one(FoodStorage, {
-        fields: [customMealItems.foodId],
-        references: [FoodStorage.id],
-    }),
-    servingOption: one(foodServingOptions, {
-        fields: [customMealItems.servingOptionId],
-        references: [foodServingOptions.id],
-    }),
-}));
-
 export const foodServingOptionsRelations = relations(foodServingOptions, ({ one }) => ({
     food: one(FoodStorage, {
         fields: [foodServingOptions.foodId],

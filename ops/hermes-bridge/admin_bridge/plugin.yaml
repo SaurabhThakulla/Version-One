@@ -1,0 +1,4 @@
+name: admin_bridge
+version: 1.0.0
+description: "Review Prepyo payment requests and issue reports from WhatsApp: /ok, /no, /reply, /done, /pending. Commands run directly, without the model."
+author: "Aurax / Prepyo ops"

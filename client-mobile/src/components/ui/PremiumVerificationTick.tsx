@@ -1,6 +1,6 @@
 import { createThemedStyles } from "../../styling/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 
 import { colors } from "../../styling/theme";
 import type { UserRole } from "../../types/user";

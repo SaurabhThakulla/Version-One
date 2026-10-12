@@ -12,7 +12,7 @@
  * Set `enabled: false` to show plain prices with no promotional framing.
  */
 export const MEMBERSHIP_PROMO = {
-    enabled: true,
+    enabled: false,
     badge: "PROMO50",
     listPriceMultiplier: 2,
 } as const;
@@ -24,7 +24,7 @@ export type PlanPriceDisplay = {
     unit: string;
     /** Struck-through price; null when the promo is off. */
     wasPrice: string | null;
-    /** "Billed monthly" / "Billed ₹799 yearly (was ₹1,598)". */
+    /** "Billed monthly" / "Billed ₹1,499 yearly (was ₹2,998)". */
     billingNote: string;
     badge: string | null;
 };
@@ -91,6 +91,19 @@ export const buildPlanPriceDisplay = (
         billingNote,
         badge: enabled ? badge : null,
     };
+};
+
+/**
+ * Whole percent saved by one yearly payment over twelve monthly ones. Rounded
+ * down so the paywall never overstates it; null when yearly is not cheaper.
+ */
+export const yearlySavingPercent = (monthlyMinor: number, yearlyMinor: number) => {
+    const twelveMonths = monthlyMinor * 12;
+    if (!(twelveMonths > 0) || !(yearlyMinor > 0) || yearlyMinor >= twelveMonths) {
+        return null;
+    }
+    const percent = Math.floor((1 - yearlyMinor / twelveMonths) * 100);
+    return percent > 0 ? percent : null;
 };
 
 // Fixed regional prices have cents (4.99), so they cannot use formatMajor's

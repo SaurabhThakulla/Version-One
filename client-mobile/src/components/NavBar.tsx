@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 import { styles } from "../styling/Page/BottomNavbarStyles";
 import { MainTabKey } from "../types/types";
@@ -71,10 +71,11 @@ const navItems: NavItem[] = [
         type: "tab",
         key: "Workout",
         label: "Workout",
+        // A flexed arm, filled when selected like the Meal apple beside it.
         renderIcon: (active) => (
-            <Ionicons
-                name={active ? "barbell" : "barbell-outline"}
-                size={22}
+            <MaterialCommunityIcons
+                name={active ? "arm-flex" : "arm-flex-outline"}
+                size={24}
                 color={active ? colors.accent : colors.inactive}
             />
         ),
@@ -95,9 +96,9 @@ const navItems: NavItem[] = [
         key: "Meal",
         label: "Meal",
         renderIcon: (active) => (
-            <Ionicons
-                name={active ? "restaurant" : "restaurant-outline"}
-                size={22}
+            <MaterialCommunityIcons
+                name={active ? "food-apple" : "food-apple-outline"}
+                size={24}
                 color={active ? colors.accent : colors.inactive}
             />
         ),

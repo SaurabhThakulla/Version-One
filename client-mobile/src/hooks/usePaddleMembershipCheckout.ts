@@ -93,6 +93,26 @@ export function usePaddleMembershipCheckout() {
         [region, sellablePlanFor]
     );
 
+    // The raw amount behind displayFor, for comparing the two plans.
+    const amountFor = useCallback(
+        (
+            tier: RevenueCatTier,
+            period: RevenueCatPeriod
+        ): { amountMinor: number; currency: string } | null => {
+            if (region === "nepal") {
+                return {
+                    amountMinor: NEPAL_PRICES.amountMinor[period],
+                    currency: NEPAL_PRICES.currency,
+                };
+            }
+            const plan = sellablePlanFor(tier, period);
+            return plan
+                ? { amountMinor: plan.priceMinor, currency: plan.currency }
+                : null;
+        },
+        [region, sellablePlanFor]
+    );
+
     const priceFor = useCallback(
         (tier: RevenueCatTier, period: RevenueCatPeriod) => {
             if (region !== "india") {
@@ -180,6 +200,7 @@ export function usePaddleMembershipCheckout() {
         planFor,
         priceFor,
         displayFor,
+        amountFor,
         purchase,
         // Nepal never touches the catalogue (checkout is on aurax.fit), so a
         // failed or slow fetch must not block its button.

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Linking,
@@ -151,8 +151,8 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
         setAddError(null);
     }, []);
 
-    // Add known products with their default serving. Unknown products still need
-    // manual nutrition data before they can be logged.
+    // Add known products with their default serving. An unknown product is
+    // handed to the meal scan instead, for the same meal and day.
     const proceedWithMeal = useCallback(
         async (result: PendingResult, meal: MealType) => {
             if (result.kind === "found") {
@@ -193,10 +193,9 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                 return;
             }
 
-            navigation.replace("CreateFoodScreen", {
+            navigation.replace("MealScanScreen", {
                 mealType: meal,
                 diaryDate: resolvedDate,
-                barcode: result.barcode,
             });
         },
         [addFoodMutation, navigation, resolvedDate]
@@ -231,7 +230,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                     source: response.data.source,
                 };
             } catch (error) {
-                // 404 = product not found locally or on Open Food Facts → add manually.
+                // 404 = product not found locally or on Open Food Facts → offer a meal scan.
                 if (axios.isAxiosError(error) && error.response?.status === 404) {
                     result = { kind: "notFound", barcode };
                 } else {
@@ -428,7 +427,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                                 <Text style={styles.resultMealType}>
                                     {isFound
                                         ? resultMealLabel
-                                        : `New food for ${resultMealLabel.toLowerCase()}`}
+                                        : `Unknown product for ${resultMealLabel.toLowerCase()}`}
                                 </Text>
                                 <Text style={styles.resultMealTitle} numberOfLines={2}>
                                     {food?.name ?? "Product not found"}
@@ -497,7 +496,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             <View style={styles.resultEmptyCard}>
                                 <Text style={styles.resultEmptyTitle}>No product found</Text>
                                 <Text style={styles.resultEmptyText}>
-                                    We do not have this barcode in our product database yet. We will support it soon.
+                                    We do not have this barcode yet. Take a photo of it with Scan meal and we will work out the nutrition instead.
                                 </Text>
                             </View>
                         )}
@@ -531,7 +530,7 @@ export default function BarcodeScannerScreen({ navigation, route }: Props) {
                             <Text style={styles.resultDoneButtonText}>
                                 {isFound
                                     ? `Add to ${resultMealLabel.toLowerCase()}`
-                                    : "Add product"}
+                                    : "Scan meal"}
                             </Text>
                         )}
                     </TouchableOpacity>

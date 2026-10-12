@@ -2,25 +2,19 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type LocalOnboardingPlan = {
     measurementSystem?: "metric" | "us";
-    weightKg?: number;
     calorieGoal: number;
     proteinGoal: number;
     carbsGoal: number;
     fatGoal: number;
-    stepGoal: number;
     goal: string;
     activity: string;
     generatedAt: string;
 };
 
 const KEY = "aurafix_local_onboarding_plan";
-const STEP_GOAL_STORAGE_KEY = "aura_step_goal";
 
 export async function saveLocalOnboardingPlan(plan: LocalOnboardingPlan) {
-    await Promise.all([
-        AsyncStorage.setItem(KEY, JSON.stringify(plan)),
-        AsyncStorage.setItem(STEP_GOAL_STORAGE_KEY, String(plan.stepGoal)),
-    ]);
+    await AsyncStorage.setItem(KEY, JSON.stringify(plan));
 }
 
 export async function getLocalOnboardingPlan() {

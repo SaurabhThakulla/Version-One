@@ -1,16 +1,6 @@
-import type { Activity } from "../../api/activity";
 import type { FoodDiaryMeal, NutritionSummaryResponse } from "../../api/foodDiary";
 import type { CompletedWorkoutSession } from "../../api/workout";
 import {
-    formatDistanceKm,
-    formatDurationCompact,
-    formatPaceFromSeconds,
-    formatSpeedKph,
-    type GeoPoint,
-} from "../../services/activity/activityMath";
-import { getActivityRouteSegments } from "../../services/activity/activityRoute";
-import {
-    ACTIVITY_TEMPLATES,
     DIET_TEMPLATES,
     EXERCISE_TEMPLATES,
     WORKOUT_TEMPLATES,
@@ -443,105 +433,25 @@ export function buildWorkoutSharePayload(
     };
 }
 
-export function buildActivitySharePayload(input: {
-    activity: Activity;
-    /** Overrides the decoded polyline, e.g. the full-resolution live route. */
-    segments?: GeoPoint[][];
-}): SharePayload {
-    const { activity } = input;
-    const isRun = activity.type === "run";
-    const segments = input.segments ?? getActivityRouteSegments(activity);
-
-    const tempo = isRun
-        ? formatPaceFromSeconds(activity.averagePaceSecondsPerKm)
-        : activity.averageSpeed > 0
-            ? formatSpeedKph(activity.averageSpeed)
-            : null;
-
-    const fields: ShareField[] = [
-        {
-            id: "distance",
-            label: "Distance",
-            value: formatDistanceKm(activity.distanceMeters),
-            unit: "km",
-            emphasis: true,
-        },
-        {
-            id: "duration",
-            label: "Moving time",
-            value: formatDurationCompact(activity.movingSeconds),
-        },
-    ];
-
-    if (tempo) {
-        fields.push({
-            id: "tempo",
-            label: isRun ? "Avg pace" : "Avg speed",
-            value: tempo,
-            unit: isRun ? "/km" : "km/h",
-        });
-    }
-
-    if (activity.calories > 0) {
-        fields.push({
-            id: "calories",
-            label: "Calories",
-            value: round(activity.calories).toLocaleString(),
-            unit: "kcal",
-        });
-    }
-
-    // Only offered when the device actually reported altitude.
-    if (activity.elevationGainMeters !== null && activity.elevationGainMeters > 0) {
-        fields.push({
-            id: "elevation",
-            label: "Elevation gain",
-            value: String(Math.round(activity.elevationGainMeters)),
-            unit: "m",
-        });
-    }
-
-    if (activity.maxSpeed > 0) {
-        fields.push({
-            id: "max_speed",
-            label: "Max speed",
-            value: formatSpeedKph(activity.maxSpeed),
-            unit: "km/h",
-        });
-    }
-
-    fields.push({
-        id: "activity_type",
-        label: "Activity",
-        value: isRun ? "Run" : "Ride",
-    });
-
-    // The route drawing itself has no labels or coordinates on it, but the
-    // start coordinate is a literal address. It is offered, never assumed.
-    if (activity.startCoordinate) {
-        fields.push({
-            id: "start_location",
-            label: "Start coordinates",
-            value: `${activity.startCoordinate.latitude.toFixed(3)}, ${activity.startCoordinate.longitude.toFixed(3)}`,
-            sensitive: true,
-        });
-    }
-
-    return {
-        kind: "activity",
-        title: activity.title || (isRun ? "Run" : "Ride"),
-        subtitle: formatDate(activity.startedAt),
-        fields,
-        defaultFieldIds: ["distance", "duration", "tempo", "calories"],
-        templates: ACTIVITY_TEMPLATES,
-        routeSegments: segments,
-        shareText: `${formatDistanceKm(activity.distanceMeters)} km ${isRun ? "run" : "ride"} on Aurax`,
-    };
-}
-
 function formatCompactNumber(value: number): string {
     if (value >= 1000) {
         return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k`;
     }
     return String(Math.round(value));
+}
+
+function formatDurationCompact(totalSeconds: number): string {
+    const seconds = Math.max(0, Math.round(totalSeconds));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+
+    if (hours > 0) {
+        return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+    }
+
+    if (minutes > 0) {
+        return `${minutes} min`;
+    }
+
+    return `${seconds}s`;
 }
