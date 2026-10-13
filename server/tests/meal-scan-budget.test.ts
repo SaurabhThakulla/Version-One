@@ -47,16 +47,16 @@ test("MEAL_SCAN_TOTAL_BUDGET_MS overrides everything", () => {
     }
 });
 
-test("providers run codecraft -> mistral -> groq -> gemini, skipping any without a key", () => {
+test("providers run gemini -> codecraft -> groq -> mistral, skipping any without a key", () => {
     const keys = ["CODE_CRAFT_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"];
     const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     try {
         for (const key of keys) process.env[key] = "test-key";
-        assert.deepEqual(getProviderOrder(), ["codecraft", "mistral", "groq", "gemini"]);
+        assert.deepEqual(getProviderOrder(), ["gemini", "codecraft", "groq", "mistral"]);
 
         delete process.env.MISTRAL_API_KEY;
         process.env.GROQ_API_KEY = "  ";
-        assert.deepEqual(getProviderOrder(), ["codecraft", "gemini"]);
+        assert.deepEqual(getProviderOrder(), ["gemini", "codecraft"]);
     } finally {
         for (const key of keys) {
             if (saved[key] === undefined) delete process.env[key];

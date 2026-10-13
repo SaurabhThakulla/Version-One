@@ -15,25 +15,32 @@ import { countUnlocks } from "./usage-credits.service.js";
 //   freemium (Starter): 1 scan/day.
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
 const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 3;
+// Gemini goes first. On a 9-item meal photo it answered in 9-12s with thinking
+// off (19-25s with it on), against 25-34s for CodeCraft at low reasoning and
+// 41-64s at its default; Groq is faster still (4-5s) but this account's 8,000
+// tokens/minute fits about two scans a minute. Overridable via GEMINI_MODEL.
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 // Ministral 14B accepts image input and returned a full nutrient breakdown in
 // ~14s on a real meal photo. mistral-small/medium are not on this account's
 // plan (their per-minute request limit is 0, so every call is a 429).
-// Overridable via MISTRAL_MODEL.
+// It is the last resort: on the same photo the others read correctly it called
+// tofu "grilled chicken breast". Overridable via MISTRAL_MODEL.
 const DEFAULT_MISTRAL_MODEL = "ministral-14b-latest";
 // Groq's text default (GROQ_TEXT_MODEL) is text-only, so the photo path needs
 // its own vision model; qwen3.8-27b is the only one on this account's
 // /openai/v1/models list and scans in ~2s. Overridable via GROQ_VISION_MODEL.
 const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
 // CodeCraft (https://codecraftapi.com) is an OpenAI-compatible gateway and the
-// primary provider. gemini-3.7-flash accepts image input on it (checked against
-// its /v1/models list) and is fast and cheap enough for a per-photo call.
-// Overridable via CODE_CRAFT_MODEL.
+// first fallback after Gemini. Overridable via CODE_CRAFT_MODEL.
 export const CODE_CRAFT_BASE_URL = "https://codecraftapi.com/v1";
 // qwen3.8-max was the fastest vision model on CodeCraft for a full nutrition
 // scan in a local benchmark (16-20s over the real prompt; gemini-3.7-flash and
 // gpt-5.6-luna took 20-29s), with every result passing the schema.
 const DEFAULT_CODE_CRAFT_MODEL = "qwen3.8-max";
+// Most of a CodeCraft scan is hidden reasoning. At the default effort a 9-item
+// photo took 48-64s, past the per-provider cap below; "low" brought it to
+// 25-34s with the same items found and every nutrient still filled in.
+const CODE_CRAFT_REASONING_EFFORT = "low";
 // Per-provider cap. The shared scan budget below is what actually bounds a
 // request; this only stops one provider from taking all of a long budget.
 const DEFAULT_AI_TIMEOUT_MS = 45000;
@@ -474,6 +481,11 @@ const callGemini = async (
                     temperature: 0.2,
                     responseMimeType: "application/json",
                     responseSchema: SCAN_RESPONSE_SCHEMA,
+                    // Thinking was 3-4k tokens a scan, more than the answer
+                    // itself, and doubled the wait without changing what was
+                    // found. A GEMINI_MODEL that cannot switch thinking off
+                    // (the pro models) rejects a zero budget.
+                    thinkingConfig: { thinkingBudget: 0 },
                 },
             }),
         }
@@ -502,6 +514,9 @@ type OpenAICompatibleProvider = {
     url: string;
     apiKey: string | undefined;
     model: string;
+    // Sent only when set: the accepted values differ per provider, and one a
+    // provider does not know is a 400.
+    reasoningEffort?: string;
 };
 
 // CodeCraft, Mistral and Groq all speak OpenAI's chat-completions format, so
@@ -512,7 +527,7 @@ const callOpenAICompatible = async (
     base64: string,
     prompt: string
 ): Promise<ProviderResponse> => {
-    const { name, logKey, url, model } = provider;
+    const { name, logKey, url, model, reasoningEffort } = provider;
     const apiKey = provider.apiKey?.trim();
     if (!apiKey) {
         throw new MealScanProviderError(`${name} is not configured`);
@@ -542,6 +557,7 @@ const callOpenAICompatible = async (
                 model,
                 temperature: 0.2,
                 response_format: responseFormat,
+                ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
                 messages,
             }),
         });
@@ -605,6 +621,7 @@ const callCodeCraft = (mimeType: string, base64: string, prompt: string) =>
             url: `${CODE_CRAFT_BASE_URL}/chat/completions`,
             apiKey: process.env.CODE_CRAFT_API_KEY,
             model: process.env.CODE_CRAFT_MODEL?.trim() || DEFAULT_CODE_CRAFT_MODEL,
+            reasoningEffort: CODE_CRAFT_REASONING_EFFORT,
         },
         mimeType,
         base64,
@@ -652,10 +669,10 @@ const PROVIDER_CALLERS: Record<
 // Tried in this order; the first to return a valid response wins, the rest act
 // as fallbacks.
 const PROVIDER_PRIORITY: { provider: MealScanProvider; apiKeyEnv: string }[] = [
-    { provider: "codecraft", apiKeyEnv: "CODE_CRAFT_API_KEY" },
-    { provider: "mistral", apiKeyEnv: "MISTRAL_API_KEY" },
-    { provider: "groq", apiKeyEnv: "GROQ_API_KEY" },
     { provider: "gemini", apiKeyEnv: "GEMINI_API_KEY" },
+    { provider: "codecraft", apiKeyEnv: "CODE_CRAFT_API_KEY" },
+    { provider: "groq", apiKeyEnv: "GROQ_API_KEY" },
+    { provider: "mistral", apiKeyEnv: "MISTRAL_API_KEY" },
 ];
 
 // Only providers with a configured API key are attempted.
