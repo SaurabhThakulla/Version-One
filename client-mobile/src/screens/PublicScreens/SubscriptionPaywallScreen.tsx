@@ -1,26 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
-    Image,
-    Keyboard,
-    KeyboardAvoidingView,
     Platform,
     ScrollView,
+    StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
+    type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { getUserFriendlyApiErrorMessage } from "../../api/axios";
-import { TIER_COPY, TIER_HIGHLIGHTS } from "../../config/membershipBenefits";
+import { PREMIUM_BENEFITS } from "../../config/membershipBenefits";
 import {
     buildPlanPriceDisplay,
     minorUnitExponent,
+    yearlySavingPercent,
     type PlanPriceDisplay,
 } from "../../config/membershipPromo";
 import {
@@ -36,10 +36,7 @@ import {
     type RevenueCatPeriod,
     type RevenueCatTier,
 } from "../../config/revenueCat";
-import {
-    redeemAccessCodeForCurrentUser,
-    refreshSubscriptionAccess,
-} from "../../services/subscriptionAccess";
+import { refreshSubscriptionAccess } from "../../services/subscriptionAccess";
 import { useAuthStore } from "../../store/authStore";
 import { useSubscriptionAccessStore } from "../../store/subscriptionAccessStore";
 import { colors, spacing } from "../../styling/theme";
@@ -47,16 +44,39 @@ import { styles } from "../../styling/Page/paywallStyles";
 
 const isAndroid = Platform.OS === "android";
 
-const logo = require("../../../assets/logo.png");
+// No trial is configured on the store products or on Paddle, so neither label
+// promises one: both are charged at purchase.
+const IOS_CTA_LABEL = "Subscribe Now";
+const ANDROID_CTA_LABEL = "Continue to Payment";
 
-// Product-owned copy. No trial is configured on the store products yet, so this
-// wording is ahead of the store: change it here (or configure a real
-// introductory offer) rather than editing the button in place.
-const TRIAL_CTA_LABEL = "Start my 3-day free trial";
-// No trial is configured on Paddle either, and Paddle checkout opens a
-// browser rather than starting a store subscription directly, so Android
-// gets its own, more literal label instead of promising a trial.
-const ANDROID_CTA_LABEL = "Continue to payment";
+// The lighter end of the offer card's sweep; it ends on the brand accent.
+const OFFER_GRADIENT_START = "#3B82F6";
+
+/** The four-point star scattered around the offer card. */
+function Sparkle({
+    size,
+    color,
+    style,
+}: {
+    size: number;
+    color: string;
+    style: ViewStyle;
+}) {
+    return (
+        <Svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            pointerEvents="none"
+            style={[styles.offerSparkle, style]}
+        >
+            <Path
+                d="M12 0C12 7 17 12 24 12C17 12 12 17 12 24C12 17 7 12 0 12C7 12 12 7 12 0Z"
+                fill={color}
+            />
+        </Svg>
+    );
+}
 
 const statusCopy: Record<string, string> = {
     billing_issue:
@@ -67,27 +87,12 @@ const statusCopy: Record<string, string> = {
         "Your subscription is on hold until the store resolves the payment issue.",
     expired: "Your previous access has expired. Choose a plan to continue.",
     refunded: "This purchase was refunded, so access has ended.",
-    revoked:
-        "The store revoked this purchase. Choose a plan or contact support.",
-    cancelled:
-        "Your previous subscription reached its expiry date. Choose a plan to continue.",
+    revoked: "The store revoked this purchase. Choose a plan or contact support.",
+    cancelled: "Your previous subscription reached its expiry date. Choose a plan to continue.",
 };
 
-// Starter is never purchased here -- it's the free tier every account gets
-// automatically (see PAYWALL_ENABLED on the server), and with the paywall
-// permanently off this screen's "paywall" navigation gate essentially never
-// fires for a normal signed-in user any more (resolveSubscriptionAccess always
-// returns authorized: true, either from a real grant or from free_mode). Kept
-// working rather than deleted, since it's still reachable if the paywall is
-// ever switched back on. Premium is the only tier offered here.
-//
-// Every benefit line below is a real, enforced difference (meal-scan.service.ts's
-// daily limit, ProfileScreen's premium-only extended history range, and the
-// Home banner ad gating) so this never promises something the app does not
-// actually do.
 export default function SubscriptionPaywallScreen() {
     const navigation = useNavigation();
-    const scrollViewRef = useRef<ScrollView>(null);
     const userId = useAuthStore((state) => state.user?.id ?? null);
     const accessToken = useAuthStore((state) => state.accessToken);
     const clearAuth = useAuthStore((state) => state.clearAuth);
@@ -115,51 +120,23 @@ export default function SubscriptionPaywallScreen() {
 
     const tier: RevenueCatTier = "premium";
     const [period, setPeriod] = useState<RevenueCatPeriod>("yearly");
-    const [isCodeVisible, setCodeVisible] = useState(false);
-    const [code, setCode] = useState("");
-    const [isRedeeming, setRedeeming] = useState(false);
     const [isChecking, setChecking] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
-    const [keyboardHeight, setKeyboardHeight] = useState(0);
-
     const [paddleSubscription, setPaddleSubscription] =
         useState<ActivePaddleSubscription | null>(null);
     const [isCancellingSubscription, setCancellingSubscription] =
         useState(false);
 
-    const scrollToBottom = (delay = 100) => {
-        setTimeout(() => {
-            scrollViewRef.current?.scrollToEnd({ animated: true });
-        }, delay);
-    };
-
-    useEffect(() => {
-        const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-        const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-
-        const showSubscription = Keyboard.addListener(showEvent, (event) => {
-            const height = event.endCoordinates?.height ?? 280;
-            setKeyboardHeight(height);
-            scrollToBottom(50);
-            scrollToBottom(200);
-        });
-
-        const hideSubscription = Keyboard.addListener(hideEvent, () => {
-            setKeyboardHeight(0);
-        });
-
-        return () => {
-            showSubscription.remove();
-            hideSubscription.remove();
-        };
-    }, []);
-
-    useEffect(() => {
-        if (isCodeVisible) {
-            scrollToBottom(80);
-            scrollToBottom(250);
+    const handleDismiss = () => {
+        if (navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            (navigation as any).reset({
+                index: 0,
+                routes: [{ name: "Main" }],
+            });
         }
-    }, [isCodeVisible]);
+    };
 
     useEffect(() => {
         if (!isAndroid || !accessToken) return;
@@ -171,9 +148,7 @@ export default function SubscriptionPaywallScreen() {
                 const result = await getPaddleSubscription(accessToken);
                 if (!cancelled) setPaddleSubscription(result.subscription);
             } catch {
-                // The purchase options below are the point of this screen and
-                // must render regardless; a missing cancel link is recoverable
-                // from Settings once access is restored.
+                // Recoverable once in settings
             }
         })();
 
@@ -186,17 +161,12 @@ export default function SubscriptionPaywallScreen() {
         ? paddle.isLoadingPlans
         : isRevenueCatInitializing;
     const isBusy = isAndroid
-        ? paddle.isBusy || isRedeeming || isChecking
+        ? paddle.isBusy || isChecking
         : isPurchasing ||
-        isRestoring ||
-        isPresentingCustomerCenter ||
-        isRedeeming ||
-        isChecking;
+          isRestoring ||
+          isPresentingCustomerCenter ||
+          isChecking;
 
-    // iOS prices come from the store via RevenueCat; Android prices come from
-    // the shop API since Paddle checkout happens in a browser, not a native
-    // store sheet. Neither is ever hardcoded, so both stay correct per
-    // currency and region.
     const iosPriceFor = useMemo(() => {
         const packages = currentOffering?.availablePackages ?? [];
         return (forTier: RevenueCatTier, forPeriod: RevenueCatPeriod) => {
@@ -209,18 +179,13 @@ export default function SubscriptionPaywallScreen() {
 
     const selectedPrice = priceFor(tier, period);
 
-    // Both platforms feed the same promo formatter so rounding and the "was"
-    // figure stay identical between the store sheet and Paddle checkout.
-    const priceDisplayFor = (
+    // What one billing period costs, in minor units, on either store.
+    const amountFor = (
         forTier: RevenueCatTier,
         forPeriod: RevenueCatPeriod
-    ): PlanPriceDisplay | null => {
-        const months = forPeriod === "yearly" ? 12 : 1;
-
-        // Android pricing depends on region (India/Nepal/elsewhere) -- the
-        // hook owns that choice.
+    ): { amountMinor: number; currency: string } | null => {
         if (isAndroid) {
-            return paddle.displayFor(forTier, forPeriod);
+            return paddle.amountFor(forTier, forPeriod);
         }
 
         const identifier = REVENUECAT_PACKAGE_IDENTIFIERS[forTier][forPeriod];
@@ -229,13 +194,30 @@ export default function SubscriptionPaywallScreen() {
         );
         if (!match) return null;
 
-        // RevenueCat reports price in major units; the formatter works in minor.
-        // Not a flat x100: yen has no minor unit, so ¥500 became ¥50,000.
-        return buildPlanPriceDisplay(
-            Math.round(match.product.price * 10 ** minorUnitExponent(match.product.currencyCode)),
-            match.product.currencyCode,
-            months
-        );
+        return {
+            amountMinor: Math.round(
+                match.product.price * 10 ** minorUnitExponent(match.product.currencyCode)
+            ),
+            currency: match.product.currencyCode,
+        };
+    };
+
+    const priceDisplayFor = (
+        forTier: RevenueCatTier,
+        forPeriod: RevenueCatPeriod
+    ): PlanPriceDisplay | null => {
+        if (isAndroid) {
+            return paddle.displayFor(forTier, forPeriod);
+        }
+
+        const amount = amountFor(forTier, forPeriod);
+        return amount
+            ? buildPlanPriceDisplay(
+                  amount.amountMinor,
+                  amount.currency,
+                  forPeriod === "yearly" ? 12 : 1
+              )
+            : null;
     };
 
     const refresh = async (attempts = 1, authoritative = false) => {
@@ -255,21 +237,12 @@ export default function SubscriptionPaywallScreen() {
         if (!userId || isBusy) return;
         setMessage(null);
 
-        // Android prices come from the shop API, and the buy button below stays
-        // enabled even when that fetch failed or has not returned a matching
-        // plan yet -- previously it just disabled itself with no explanation,
-        // which reads as "nothing happens" when someone taps it. These two
-        // checks are what used to be silent no-ops; now they say why.
         if (isAndroid && paddle.isPlansError) {
-            setMessage(
-                "Plans couldn't be loaded. Check your connection and try again."
-            );
+            setMessage("Plans couldn't be loaded. Check your connection and try again.");
             return;
         }
         if (isAndroid && !selectedPrice) {
-            setMessage(
-                "This plan isn't available right now. Please try again shortly."
-            );
+            setMessage("This plan isn't available right now. Please try again shortly.");
             return;
         }
 
@@ -278,41 +251,38 @@ export default function SubscriptionPaywallScreen() {
                 const result = await paddle.purchase(tier, period);
                 if (result.status === "redirected") {
                     setMessage(
-                        "Finish your purchase on aurax.fit. Your access updates once the payment is confirmed."
+                        "Finish your purchase on aurax.fit. Your access updates once payment is confirmed."
                     );
                 } else if (result.status === "pending") {
                     setMessage(
                         "Payment wasn't completed yet. If you already paid, access will update automatically in a moment."
                     );
                 } else if (result.status === "authorized") {
-                    continueToApp();
+                    handleDismiss();
                 }
                 return;
             }
 
             const result = await purchasePlan(tier, period);
-            if (!result) return; // Cancelled by the user.
+            if (!result) return;
             const nextAccess = await refresh(5, true);
             if (nextAccess?.authorized) {
-                continueToApp();
-            } else if (!nextAccess?.authorized) {
+                handleDismiss();
+            } else {
                 setMessage(
-                    "The store confirmed your purchase. Access is still syncing; tap Continue in a moment."
+                    "The store confirmed your purchase. Access is syncing; tap Continue in a moment."
                 );
             }
         } catch (error) {
-            // Android failures come back from our API (a 503 when Paddle pricing
-            // is unverified, for one), so they need the same friendly mapping the
-            // access-code path uses rather than "Request failed with status 503".
             setMessage(
                 isAndroid
                     ? getUserFriendlyApiErrorMessage(
-                        error,
-                        "The purchase could not be completed."
-                    )
+                          error,
+                          "The purchase could not be completed."
+                      )
                     : error instanceof Error
-                        ? error.message
-                        : "The purchase could not be completed."
+                      ? error.message
+                      : "The purchase could not be completed."
             );
         }
     };
@@ -324,69 +294,16 @@ export default function SubscriptionPaywallScreen() {
             await restorePurchases();
             const nextAccess = await refresh(5, true);
             if (nextAccess?.authorized) {
-                continueToApp();
+                handleDismiss();
                 return;
             }
-            setMessage(
-                nextAccess?.authorized
-                    ? "Purchase restored. Opening Aurax Fit..."
-                    : "No active purchase was confirmed for this account yet."
-            );
+            setMessage("No active purchase was confirmed for this account.");
         } catch (error) {
             setMessage(
                 error instanceof Error
                     ? error.message
                     : "Purchases could not be restored."
             );
-        }
-    };
-
-    /**
-     * Navigates directly into the app (Main screen).
-     * If there is an existing back-stack (e.g. pushed on top of Main in onboarding),
-     * pops the screen. Otherwise, resets the root navigator to Main.
-     */
-    const continueToApp = () => {
-        if (navigation.canGoBack()) {
-            navigation.goBack();
-        } else {
-            (navigation as any).reset({
-                index: 0,
-                routes: [{ name: "Main" }],
-            });
-        }
-    };
-
-    const continueFree = continueToApp;
-
-    const redeem = async () => {
-        if (!userId || isBusy) return;
-        const value = code.trim();
-        if (!value) {
-            setMessage("Enter an access code.");
-            return;
-        }
-
-        setRedeeming(true);
-        setMessage(null);
-        try {
-            const nextAccess = await redeemAccessCodeForCurrentUser(userId, value);
-            if (nextAccess?.authorized) {
-                setCode("");
-                continueToApp();
-                return;
-            } else {
-                setMessage("The code did not grant active access.");
-            }
-        } catch (error) {
-            setMessage(
-                getUserFriendlyApiErrorMessage(
-                    error,
-                    "The code is invalid, expired, or unavailable."
-                )
-            );
-        } finally {
-            setRedeeming(false);
         }
     };
 
@@ -456,10 +373,28 @@ export default function SubscriptionPaywallScreen() {
         ? statusCopy[access.status.toLowerCase()]
         : null;
 
+    const monthlyDisplay = priceDisplayFor(tier, "monthly");
+    const yearlyDisplay = priceDisplayFor(tier, "yearly");
+    const monthlyAmount = amountFor(tier, "monthly");
+    const yearlyAmount = amountFor(tier, "yearly");
+    // Worked out from the two prices on this screen, so the offer card can
+    // never claim a discount the plans do not give.
+    const yearlySaving =
+        monthlyAmount &&
+        yearlyAmount &&
+        monthlyAmount.currency === yearlyAmount.currency
+            ? yearlySavingPercent(monthlyAmount.amountMinor, yearlyAmount.amountMinor)
+            : null;
+
+    // Laid out after Cal AI's offer screen: a banner strip on the plan worth
+    // pointing at, name and billing on the left, price on the right.
     const renderPlanCard = (cardPeriod: RevenueCatPeriod) => {
         const isSelected = period === cardPeriod;
-        const display = priceDisplayFor(tier, cardPeriod);
         const isYearly = cardPeriod === "yearly";
+        const display = isYearly ? yearlyDisplay : monthlyDisplay;
+        const banner = isYearly
+            ? (display?.badge ?? (yearlySaving ? `Save ${yearlySaving}%` : null))
+            : null;
 
         return (
             <TouchableOpacity
@@ -467,129 +402,148 @@ export default function SubscriptionPaywallScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: isSelected }}
                 activeOpacity={0.88}
-                style={[styles.planCard, isSelected && styles.planCardSelected]}
+                style={[styles.offerPlan, isSelected && styles.offerPlanSelected]}
                 onPress={() => setPeriod(cardPeriod)}
             >
-                <Text style={[styles.planName, isSelected && styles.planNameSelected]}>
-                    {isYearly ? "Yearly" : "Monthly"}
-                </Text>
-                {display ? (
-                    <>
-                        <View style={styles.planPriceRow}>
-                            {display.wasPrice ? (
-                                <Text style={styles.planWasPrice}>
-                                    {display.wasPrice}
-                                </Text>
-                            ) : null}
-                            <Text
-                                style={[
-                                    styles.planPrice,
-                                    isSelected && styles.planPriceSelected,
-                                ]}
-                            >
-                                {display.price}
-                            </Text>
-                            <Text style={styles.planPriceUnit}>{display.unit}</Text>
-                        </View>
-                        {display.badge ? (
-                            <View style={styles.promoBadge}>
-                                <Text style={styles.promoBadgeText}>
-                                    {display.badge}
-                                </Text>
-                            </View>
-                        ) : null}
-                        <Text
-                            style={[
-                                styles.planNote,
-                                isSelected && styles.planNoteSelected,
-                            ]}
-                        >
-                            {display.billingNote}
-                        </Text>
-                    </>
-                ) : (
-                    <Text
+                {banner ? (
+                    <View
                         style={[
-                            styles.planPrice,
-                            isSelected && styles.planPriceSelected,
+                            styles.offerPlanBanner,
+                            isSelected && styles.offerPlanBannerSelected,
                         ]}
                     >
-                        --
-                    </Text>
-                )}
+                        <Text
+                            style={[
+                                styles.offerPlanBannerText,
+                                isSelected && styles.offerPlanBannerTextSelected,
+                            ]}
+                        >
+                            {banner}
+                        </Text>
+                    </View>
+                ) : null}
+
+                <View style={styles.offerPlanBody}>
+                    <View style={styles.offerPlanCopy}>
+                        <Text style={styles.offerPlanName}>
+                            {isYearly ? "Yearly Plan" : "Monthly Plan"}
+                        </Text>
+                        {display ? (
+                            <Text style={styles.offerPlanNote}>{display.billingNote}</Text>
+                        ) : null}
+                    </View>
+                    <View style={styles.offerPlanPriceRow}>
+                        {display?.wasPrice ? (
+                            <Text style={styles.planWasPrice}>{display.wasPrice}</Text>
+                        ) : null}
+                        <Text style={styles.offerPlanPrice}>{display?.price ?? "--"}</Text>
+                        {display ? (
+                            <Text style={styles.offerPlanUnit}>{display.unit}</Text>
+                        ) : null}
+                    </View>
+                </View>
             </TouchableOpacity>
         );
     };
 
+    const footerLinks = [
+        !isAndroid
+            ? { key: "restore", label: "Restore", onPress: () => void restore() }
+            : null,
+        isCustomerCenterSupported && hasPurchaseHistory
+            ? { key: "manage", label: "Manage", onPress: () => void manage() }
+            : null,
+        { key: "signout", label: "Sign out", onPress: () => void logout() },
+    ].filter((link) => link !== null);
+
+    const statusMessage = message ?? accessError ?? revenueCatError?.message ?? null;
+
     return (
         <SafeAreaView style={styles.safe}>
-            <KeyboardAvoidingView
-                style={{ flex: 1 }}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-            >
+            <View style={{ flex: 1 }}>
                 <ScrollView
-                    ref={scrollViewRef}
+                    style={{ flex: 1 }}
                     contentContainerStyle={[
                         styles.content,
-                        {
-                            paddingBottom:
-                                keyboardHeight > 0
-                                    ? keyboardHeight + 80
-                                    : isCodeVisible
-                                        ? 140
-                                        : spacing.xxxl,
-                        },
+                        { paddingBottom: spacing.lg },
                     ]}
-                    keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
                     <View style={styles.topBar}>
                         <TouchableOpacity
                             accessibilityRole="button"
-                            accessibilityLabel="Skip and continue to app"
+                            accessibilityLabel="Close"
                             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                            style={styles.skipButton}
-                            onPress={continueToApp}
+                            style={styles.closeButton}
+                            onPress={handleDismiss}
                         >
-                            <Text style={styles.skipButtonText}>Skip</Text>
-                            <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                            <Ionicons name="close" size={26} color={colors.text} />
                         </TouchableOpacity>
                     </View>
 
-                    <Image source={logo} style={styles.logo} />
-                    <Text style={styles.title}>
-                        {isUserPremium ? "Renew or switch your Gold Pass" : "Train for real this time."}
+                    <Text style={styles.offerTitle}>
+                        {isUserPremium ? "Your Gold Pass" : "Unlock Gold Pass"}
                     </Text>
-                    <Text style={styles.subtitle}>
-                        {lifecycleMessage ??
-                            (isUserPremium
-                                ? "Renew your Gold Pass or switch between monthly and yearly."
-                                : "Unlock the full Aurax Fit experience.")}
-                    </Text>
-
-                    {TIER_COPY[tier].badge ? (
-                        <View style={styles.tierBadge}>
-                            <Text style={styles.tierBadgeText}>
-                                {TIER_COPY[tier].badge}
-                            </Text>
-                        </View>
+                    {lifecycleMessage ? (
+                        <Text style={styles.offerSubtitle}>{lifecycleMessage}</Text>
                     ) : null}
-                    <Text style={styles.tierName}>{TIER_COPY[tier].name}</Text>
-                    <Text style={styles.tierTagline}>
-                        {isUserPremium
-                            ? "Keep your Gold Pass benefits going"
-                            : TIER_COPY[tier].tagline}
-                    </Text>
 
-                    <View style={styles.highlightList}>
-                        {TIER_HIGHLIGHTS[tier].map((item) => (
-                            <View key={item} style={styles.highlightRow}>
-                                <Ionicons
-                                    name="checkmark-circle"
-                                    size={16}
-                                    color={colors.accent}
-                                />
-                                <Text style={styles.highlightText}>{item}</Text>
+                    {/* The offer card from Cal AI's paywall. Theirs shouts a
+                        discount; ours only states the yearly saving when the
+                        two prices really give one. */}
+                    <View style={styles.offerHero}>
+                        <Sparkle size={26} color={colors.textMuted} style={{ left: 10, top: 6 }} />
+                        <Sparkle size={46} color={colors.accent} style={{ left: 14, top: 46 }} />
+                        <Sparkle size={14} color={colors.accent} style={{ left: 8, bottom: 2 }} />
+                        <Sparkle size={48} color={colors.accent} style={{ right: 4, top: 12 }} />
+                        <Sparkle size={28} color={colors.textMuted} style={{ right: 30, bottom: 16 }} />
+                        <Sparkle size={14} color={colors.accent} style={{ right: 10, bottom: 0 }} />
+
+                        <View style={styles.offerCardGlow}>
+                            <View style={styles.offerCard}>
+                                <Svg
+                                    width="100%"
+                                    height="100%"
+                                    pointerEvents="none"
+                                    style={StyleSheet.absoluteFill}
+                                >
+                                    <Defs>
+                                        <LinearGradient id="offerGradient" x1="0" y1="0" x2="1" y2="0">
+                                            <Stop offset="0" stopColor={OFFER_GRADIENT_START} />
+                                            <Stop offset="1" stopColor={colors.accent} />
+                                        </LinearGradient>
+                                    </Defs>
+                                    <Rect width="100%" height="100%" fill="url(#offerGradient)" />
+                                </Svg>
+                                <Text style={styles.offerCardText}>
+                                    {yearlySaving ? `Save ${yearlySaving}%` : "Gold"}
+                                </Text>
+                                <Text style={styles.offerCardText}>
+                                    {yearlySaving ? "on yearly" : "Pass"}
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+
+                    {/* Only where yearly is quoted per month, so the struck
+                        figure and the new one share a unit. */}
+                    {yearlySaving && monthlyDisplay && yearlyDisplay?.unit === "/ month" ? (
+                        <>
+                            <View style={styles.offerPriceRow}>
+                                <Text style={styles.offerPriceWas}>{monthlyDisplay.price}</Text>
+                                <Text style={styles.offerPriceNow}>{yearlyDisplay.price} /mo</Text>
+                            </View>
+                            <Text style={styles.offerCaption}>
+                                with the yearly plan, compared with paying monthly
+                            </Text>
+                        </>
+                    ) : null}
+
+                    <View style={styles.benefitList}>
+                        {PREMIUM_BENEFITS.map((benefit) => (
+                            <View key={benefit} style={styles.benefitRow}>
+                                <Ionicons name="checkmark" size={17} color={colors.accent} />
+                                <Text style={styles.benefitText}>{benefit}</Text>
                             </View>
                         ))}
                     </View>
@@ -597,8 +551,7 @@ export default function SubscriptionPaywallScreen() {
                     {isAndroid && paddle.isPlansError ? (
                         <View style={styles.planLoadError}>
                             <Text style={styles.planLoadErrorText}>
-                                Couldn&apos;t load plans. Check your connection
-                                and try again.
+                                Couldn&apos;t load plans. Check your connection and try again.
                             </Text>
                             <TouchableOpacity
                                 accessibilityRole="button"
@@ -610,20 +563,55 @@ export default function SubscriptionPaywallScreen() {
                         </View>
                     ) : null}
 
-                    <View style={styles.planRow}>
-                        {(["monthly", "yearly"] as RevenueCatPeriod[]).map(renderPlanCard)}
+                    <View style={styles.offerPlanList}>
+                        {(["yearly", "monthly"] as RevenueCatPeriod[]).map(renderPlanCard)}
                     </View>
+
+                    <View style={styles.footerLinksRow}>
+                        {footerLinks.map((link, index) => (
+                            <Fragment key={link.key}>
+                                {index > 0 ? <Text style={styles.footerDot}>•</Text> : null}
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    disabled={isBusy}
+                                    onPress={link.onPress}
+                                >
+                                    <Text style={styles.footerLinkText}>{link.label}</Text>
+                                </TouchableOpacity>
+                            </Fragment>
+                        ))}
+                    </View>
+
+                    {paddleSubscription?.cancellable ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Cancel your subscription"
+                            disabled={isCancellingSubscription}
+                            style={styles.dismissButton}
+                            onPress={confirmCancelSubscription}
+                        >
+                            <Text style={styles.footerLinkText}>
+                                {isCancellingSubscription ? "Cancelling..." : "Cancel subscription"}
+                            </Text>
+                        </TouchableOpacity>
+                    ) : null}
+                </ScrollView>
+
+                {/* Pinned, so the price and the way out are both on screen
+                    without scrolling. */}
+                <View style={styles.stickyFooter}>
+                    {statusMessage ? (
+                        <Text accessibilityRole="alert" style={styles.message}>
+                            {statusMessage}
+                        </Text>
+                    ) : null}
 
                     <TouchableOpacity
                         accessibilityRole="button"
-                        // Only disabled while genuinely mid-action -- both states
-                        // already show a spinner below. A missing price or a failed
-                        // fetch used to disable this silently too; startPurchase()
-                        // now answers a tap on those with an explicit message
-                        // instead, so this button is never a dead end.
                         disabled={isBusy || isInitializing}
                         style={[
                             styles.primary,
+                            styles.stickyPrimary,
                             (isBusy || isInitializing) && styles.disabled,
                         ]}
                         onPress={() => void startPurchase()}
@@ -633,150 +621,36 @@ export default function SubscriptionPaywallScreen() {
                         ) : (
                             <Text style={styles.primaryText}>
                                 {isUserPremium
-                                    ? "Renew or switch your Gold Pass"
+                                    ? "Switch or Renew Plan"
                                     : isAndroid
-                                        ? ANDROID_CTA_LABEL
-                                        : TRIAL_CTA_LABEL}
+                                      ? ANDROID_CTA_LABEL
+                                      : IOS_CTA_LABEL}
                             </Text>
                         )}
                     </TouchableOpacity>
+
+                    <View style={styles.commitRow}>
+                        <Ionicons name="checkmark" size={16} color={colors.text} />
+                        <Text style={styles.commitText}>
+                            No Commitment - Cancel Anytime
+                        </Text>
+                    </View>
 
                     {!isUserPremium ? (
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityLabel="Continue for free on the Starter Pack"
                             disabled={isBusy}
-                            style={styles.linkButton}
-                            onPress={continueToApp}
+                            style={styles.dismissButton}
+                            onPress={handleDismiss}
                         >
-                            <Text style={styles.footerLink}>
+                            <Text style={styles.dismissButtonText}>
                                 Continue for free with Starter
                             </Text>
                         </TouchableOpacity>
-                    ) : (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="Close"
-                            disabled={isBusy}
-                            style={styles.linkButton}
-                            onPress={continueToApp}
-                        >
-                            <Text style={styles.footerLink}>Close</Text>
-                        </TouchableOpacity>
-                    )}
-
-                    {!isAndroid ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            disabled={isBusy}
-                            style={styles.linkButton}
-                            onPress={() => void restore()}
-                        >
-                            <Text style={styles.footerLink}>Restore Purchase</Text>
-                        </TouchableOpacity>
                     ) : null}
-
-                    {isCodeVisible ? (
-                        <View style={styles.codeRow}>
-                            <TextInput
-                                accessibilityLabel="Access code"
-                                value={code}
-                                onChangeText={setCode}
-                                placeholder="ENTER CODE"
-                                placeholderTextColor={colors.textMuted}
-                                autoCapitalize="characters"
-                                autoCorrect={false}
-                                maxLength={128}
-                                autoFocus
-                                onFocus={() => {
-                                    scrollToBottom(50);
-                                    scrollToBottom(200);
-                                }}
-                                style={styles.input}
-                            />
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                disabled={isBusy || !code.trim()}
-                                style={[
-                                    styles.redeem,
-                                    (isBusy || !code.trim()) && styles.disabled,
-                                ]}
-                                onPress={() => void redeem()}
-                            >
-                                {isRedeeming ? (
-                                    <ActivityIndicator color={colors.onAccent} />
-                                ) : (
-                                    <Text style={styles.redeemText}>Apply</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    ) : (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            disabled={isBusy}
-                            style={styles.linkButton}
-                            onPress={() => {
-                                setCodeVisible(true);
-                                scrollToBottom(80);
-                            }}
-                        >
-                            <Text style={styles.footerLink}>Have an access code?</Text>
-                        </TouchableOpacity>
-                    )}
-
-                    {message || accessError || revenueCatError?.message ? (
-                        <Text accessibilityRole="alert" style={styles.message}>
-                            {message ?? accessError ?? revenueCatError?.message}
-                        </Text>
-                    ) : null}
-
-                    {paddleSubscription?.cancellable ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="Cancel your Aurax Fit subscription"
-                            accessibilityState={{ disabled: isCancellingSubscription }}
-                            disabled={isCancellingSubscription}
-                            style={styles.linkButton}
-                            onPress={confirmCancelSubscription}
-                        >
-                            <Text style={styles.footerLink}>
-                                {isCancellingSubscription
-                                    ? "Cancelling..."
-                                    : "Cancel subscription"}
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
-
-                    {isCustomerCenterSupported && hasPurchaseHistory ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            disabled={isBusy}
-                            style={styles.linkButton}
-                            onPress={() => void manage()}
-                        >
-                            <Text style={styles.footerLink}>
-                                Manage subscription or get help
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
-
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        disabled={isBusy}
-                        style={styles.linkButton}
-                        onPress={() => void logout()}
-                    >
-                        <Text style={styles.logout}>Sign out</Text>
-                    </TouchableOpacity>
-
-                    {accessPhase === "error" ? (
-                        <Text style={styles.footnote}>
-                            Aurax Fit stays locked whenever the server cannot verify access.
-                            Your account data remains safe.
-                        </Text>
-                    ) : null}
-                </ScrollView>
-            </KeyboardAvoidingView>
+                </View>
+            </View>
         </SafeAreaView>
     );
 }
