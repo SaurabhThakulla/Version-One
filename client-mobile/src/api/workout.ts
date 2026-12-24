@@ -216,7 +216,7 @@ export const getWorkoutSplit = async (
 
 export const createWorkoutSplit = async (
     token: string,
-    payload: { title: string; description?: string }
+    payload: { title: string; description?: string; clientMutationId?: string }
 ): Promise<{ success: boolean; message: string; split?: WorkoutSplit; splitId?: string }> => {
     const response = await api.post(
         "/workouts/splits",
@@ -255,7 +255,7 @@ export const getWorkoutCatalogVersion = async (
 export const createWorkoutExercise = async (
     token: string,
     splitId: string,
-    payload: { exerciseCatalogId?: string | null; title: string; targetMuscle?: string; orderIndex?: number }
+    payload: { exerciseCatalogId?: string | null; title: string; targetMuscle?: string; orderIndex?: number; clientMutationId?: string }
 ): Promise<{ success: boolean; message: string; exercise?: WorkoutExercise; exerciseId?: string }> => {
     const response = await api.post(
         `/workouts/splits/${splitId}/exercises`,
@@ -281,7 +281,7 @@ export const updateWorkoutExercise = async (
 export const createWorkoutSet = async (
     token: string,
     exerciseId: string,
-    payload: { setNumber: number; reps?: number; weight?: number; distanceKm?: number; durationMinutes?: number }
+    payload: { setNumber: number; reps?: number; weight?: number; distanceKm?: number; durationMinutes?: number; clientMutationId?: string }
 ): Promise<{ success: boolean; message: string; set?: WorkoutSet }> => {
     const response = await api.post(
         `/workouts/exercises/${exerciseId}/sets`,

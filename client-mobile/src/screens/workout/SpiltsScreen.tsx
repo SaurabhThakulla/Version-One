@@ -668,7 +668,7 @@ export default function WorkoutScreen({ embedded = false }: WorkoutScreenProps) 
                                 {savedSplits.map((split, splitIndex) => {
                                     // The routine the tutorial just made, or the
                                     // first one when it cannot tell.
-                                    const isTutorialRoutine = tutorialSplitId
+                                    const isTutorialRoutine = savedSplits.some((item) => item.id === tutorialSplitId)
                                         ? split.id === tutorialSplitId
                                         : splitIndex === 0;
                                     const exercisesList = split.exercises.length > 0

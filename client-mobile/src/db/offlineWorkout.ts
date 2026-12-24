@@ -13,10 +13,9 @@ import {
     getSQLiteDb,
     nowIso,
 } from "./sqlite";
+import { getCurrentWorkoutSplitLocal } from "./workoutPlanEdits";
 import {
-    getWorkoutSplitLocal,
     getWorkoutSplitsLocal,
-    saveWorkoutSplitsLocal,
     upsertWorkoutSplitLocal,
 } from "./workoutSplitsLocal";
 
@@ -125,10 +124,6 @@ export async function getCachedCompletedWorkouts(userId: string) {
  * here: it is version-checked and incremental, and a second write path would
  * be one that skipped those.
  */
-export async function saveWorkoutSplitsCache(userId: string, splits: WorkoutSplit[]) {
-    await saveWorkoutSplitsLocal(userId, splits);
-}
-
 export async function saveWorkoutSplitCache(userId: string, split: WorkoutSplit) {
     await upsertWorkoutSplitLocal(userId, split);
 }
@@ -138,7 +133,7 @@ export async function getWorkoutSplitsCache(userId: string) {
 }
 
 export async function getWorkoutSplitCache(userId: string, splitId: string) {
-    return getWorkoutSplitLocal(userId, splitId);
+    return getCurrentWorkoutSplitLocal(userId, splitId);
 }
 
 export async function getWorkoutCatalogCache(_userId: string) {
