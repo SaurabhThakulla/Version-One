@@ -3,7 +3,6 @@ import * as WebBrowser from "expo-web-browser";
 
 import {
     buildFixedPlanPriceDisplay,
-    buildPlanPriceDisplay,
     type PlanPriceDisplay,
 } from "../config/membershipPromo";
 import { PADDLE_MEMBERSHIP_PLAN_IDS } from "../config/paddleMembership";
@@ -15,8 +14,10 @@ import {
 import type { RevenueCatPeriod, RevenueCatTier } from "../config/revenueCat";
 import { refreshSubscriptionAccess } from "../services/subscriptionAccess";
 import { useAuthStore } from "../store/authStore";
+import { useUpiPaymentStore } from "../store/upiPaymentStore";
 import {
     useCreateMembershipCheckoutMutation,
+    useCreateUpiOrderMutation,
     useSyncMembershipCheckoutMutation,
 } from "./mutations/useShopMutation";
 import { useMembershipCatalogueQuery } from "./queries/useShopQuery";
@@ -31,7 +32,8 @@ const createIdempotencyKey = (scope: string) =>
     `${scope}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 
 /**
- * Android's equivalent of useRevenueCat(). Paddle checkout happens in a
+ * Android's equivalent of useRevenueCat(). Buyers in India pay by UPI in
+ * UpiPaymentSheet; everyone else (Nepal aside) pays through Paddle. Paddle checkout happens in a
  * browser rather than a native store sheet, so there is no store-provided
  * localized price string or purchase result -- pricing comes straight from
  * the shop API, and completion is confirmed by syncing the known
@@ -43,11 +45,24 @@ export function usePaddleMembershipCheckout() {
     // and GET /shop sits behind the paywall.
     const catalogueQuery = useMembershipCatalogueQuery();
     const createCheckout = useCreateMembershipCheckoutMutation();
+    const createUpiOrder = useCreateUpiOrderMutation();
     const syncCheckout = useSyncMembershipCheckoutMutation();
     const [isOpeningBrowser, setOpeningBrowser] = useState(false);
 
-    const plans = catalogueQuery.data?.membershipPlans ?? [];
     const region = useMemo(getPricingRegion, []);
+    const cataloguePlans = catalogueQuery.data?.membershipPlans;
+    // India never sees Paddle's price: a plan with no UPI price is not sold there.
+    const plans = useMemo(
+        () =>
+            region === "india"
+                ? (cataloguePlans ?? []).flatMap((plan) =>
+                      plan.upiPriceMinor
+                          ? [{ ...plan, priceMinor: plan.upiPriceMinor, currency: "INR" }]
+                          : []
+                  )
+                : cataloguePlans ?? [],
+        [cataloguePlans, region]
+    );
 
     const planFor = useCallback(
         (tier: RevenueCatTier, period: RevenueCatPeriod) => {
@@ -85,10 +100,16 @@ export function usePaddleMembershipCheckout() {
             }
             const plan = sellablePlanFor(tier, period);
             if (!plan) return null;
-            // Local prices like 4.99 need their cents; India keeps its promo.
-            return region === "international"
-                ? buildFixedPlanPriceDisplay(plan.priceMinor, plan.currency, months, true)
-                : buildPlanPriceDisplay(plan.priceMinor, plan.currency, months, true);
+            const display = buildFixedPlanPriceDisplay(
+                plan.priceMinor,
+                plan.currency,
+                months,
+                region === "international"
+            );
+            // UPI never charges again by itself.
+            return region === "india"
+                ? { ...display, billingNote: `One payment, lasts ${plan.durationDays} days` }
+                : display;
         },
         [region, sellablePlanFor]
     );
@@ -114,29 +135,9 @@ export function usePaddleMembershipCheckout() {
     );
 
     const priceFor = useCallback(
-        (tier: RevenueCatTier, period: RevenueCatPeriod) => {
-            if (region !== "india") {
-                return displayFor(tier, period)?.price ?? null;
-            }
-            const plan = planFor(tier, period);
-            if (!plan) return null;
-
-            try {
-                const formatter = new Intl.NumberFormat(undefined, {
-                    style: "currency",
-                    currency: plan.currency,
-                });
-                // How many minor units make a major one varies by currency --
-                // INR and USD are 100, JPY and KRW are 1. Intl already knows,
-                // so ask it rather than hardcoding a divisor of 100.
-                const exponent =
-                    formatter.resolvedOptions().maximumFractionDigits ?? 2;
-                return formatter.format(plan.priceMinor / 10 ** exponent);
-            } catch {
-                return `${plan.currency} ${(plan.priceMinor / 100).toFixed(2)}`;
-            }
-        },
-        [displayFor, region, planFor]
+        (tier: RevenueCatTier, period: RevenueCatPeriod) =>
+            displayFor(tier, period)?.price ?? null,
+        [displayFor]
     );
 
     const purchase = useCallback(
@@ -161,6 +162,15 @@ export function usePaddleMembershipCheckout() {
             const plan = sellablePlanFor(tier, period);
             if (!plan) {
                 throw new Error("This plan is not available right now.");
+            }
+
+            if (region === "india") {
+                const order = await createUpiOrder.mutateAsync(plan.id);
+                if (!(await useUpiPaymentStore.getState().pay(order))) {
+                    return { status: "pending" };
+                }
+                await refreshSubscriptionAccess(userId, { attempts: 5, authoritative: true });
+                return { status: "authorized" };
             }
 
             const checkout = await createCheckout.mutateAsync({
@@ -191,7 +201,7 @@ export function usePaddleMembershipCheckout() {
 
             return { status: "authorized" };
         },
-        [userId, region, sellablePlanFor, createCheckout, syncCheckout]
+        [userId, region, sellablePlanFor, createCheckout, createUpiOrder, syncCheckout]
     );
 
     return {
@@ -214,6 +224,7 @@ export function usePaddleMembershipCheckout() {
         refetchPlans: catalogueQuery.refetch,
         isBusy:
             createCheckout.isPending ||
+            createUpiOrder.isPending ||
             syncCheckout.isPending ||
             isOpeningBrowser,
     };

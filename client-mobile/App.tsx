@@ -22,6 +22,7 @@ import {
   DMSans_700Bold,
 } from "@expo-google-fonts/dm-sans";
 import TopToast from "./src/components/TopToast";
+import UpiPaymentSheet from "./src/components/UpiPaymentSheet";
 import SplashScreen from "./src/components/SplashScreen";
 import AppNavigator from "./src/components/AppNavigator";
 import ForceUpdateScreen from "./src/screens/PublicScreens/ForceUpdateScreen";
@@ -506,6 +507,7 @@ function AppContent() {
                 onPress={handleContinueWorkout}
               />
             ) : null}
+            <UpiPaymentSheet />
             <TopToast
               message={statusMsg ?? globalToastMsg}
               onHide={() => {

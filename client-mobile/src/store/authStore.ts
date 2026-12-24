@@ -51,7 +51,11 @@ type AuthState = {
 	completeSignupOnboarding: () => Promise<void>;
 	hydrateAuth: () => Promise<void>;
 	hydrateToken: () => Promise<void>;
-	clearAuth: () => Promise<void>;
+	/**
+	 * `expired` is a session the server ended rather than a sign-out: workouts and
+	 * meals not uploaded yet stay on the device for when this account returns.
+	 */
+	clearAuth: (options?: { expired?: boolean }) => Promise<void>;
 	clearToken: () => Promise<void>;
 };
 
@@ -214,7 +218,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		}
 	};
 
-	const clearAuth = async () => {
+	const clearAuth: AuthState["clearAuth"] = async (options) => {
 		const currentSession = get();
 		// Drop the authenticated UI immediately. Device and server cleanup can
 		// continue without leaving an expired session visible to the user.
@@ -228,7 +232,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 		});
 		try {
 			await cleanupLocalSession({
-				userId: currentSession.user?.id ?? null,
+				userId: options?.expired ? null : currentSession.user?.id ?? null,
 				accessToken: currentSession.accessToken,
 			});
 		} catch {

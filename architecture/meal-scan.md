@@ -15,6 +15,7 @@ estimated nutrition breakdown.
 
 - `server/src/controllers/food/meal-scan.controller.ts`
 - `server/src/services/meal-scan.service.ts`
+- `server/src/services/bedrock.service.ts` (AI calls, shared with the text scan)
 - `server/src/middleware/role.middleware.ts`
 - `server/src/middleware/rateLimiter.ts`
 - `server/src/server.ts` (mounts a 10mb JSON body parser for `/food/meal-scan`
@@ -39,7 +40,7 @@ estimated nutrition breakdown.
   coins that day.
 - Failed scans do not count against quota.
 - Provider responses are parsed and validated before being saved.
-- Supported providers are Gemini and Groq when configured.
+- Amazon Bedrock is the only AI provider; there is no fallback.
 
 ## Mobile Flow
 
@@ -52,7 +53,7 @@ and a premium-gated external AI call).
 2. `MealScanScreen` captures a photo (or picks one from the library) as base64.
 3. Mobile calls `POST /food/meal-scan` with the base64 image and optional
    `userHint` context for ingredients, quantity, serving size, or preparation.
-4. Server validates membership and the daily quota, then runs the providers.
+4. Server validates membership and the daily quota, then calls Bedrock.
 5. The screen shows the detected items, per-item macros, and totals.
 6. If no meal was passed in, the user picks one before logging.
 7. Each detected item is logged to the food diary via `POST /foods/diary`
@@ -65,23 +66,21 @@ and a premium-gated external AI call).
 - `429`: daily scan quota reached. The mobile client turns this into the coin
   unlock offer (10 coins for one more scan) rather than an error; see
   `usage-credits.md`.
-- `502`: providers failed to analyse the image.
+- `502`: Bedrock failed to analyse the image.
 
-## Providers
+## Provider
 
-Providers are tried in order when configured:
+Amazon Bedrock in Mumbai (`ap-south-1`), through its OpenAI-compatible endpoint:
 
-- Gemini through `GEMINI_API_KEY`
-- Groq through `GROQ_API_KEY`
+- Photo scan: Gemma 3 12B
+- Text scan: gpt-oss-20b
 
 The service requests strict JSON, validates the parsed nutrition result, and
-stores the raw provider response plus normalized result.
+stores the raw provider response plus normalized result. A throttle, a 5xx or an
+invalid answer is retried once.
 
 ## Environment
 
+- `AWS_BEARER_TOKEN_BEDROCK` (a Bedrock-only API key)
 - `MEAL_SCAN_DAILY_LIMIT`
-- `MEAL_SCAN_AI_TIMEOUT_MS`
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL`
-- `GROQ_API_KEY`
-- `GROQ_MODEL`
+- `MEAL_SCAN_TOTAL_BUDGET_MS`

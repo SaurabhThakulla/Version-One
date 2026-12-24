@@ -17,7 +17,7 @@ import {
     getSplitCatalogExerciseIds,
     saveWorkoutSplitsLocal,
 } from "../../db/workoutSplitsLocal";
-import { countPendingPlanEdits } from "../../db/workoutPlanEdits";
+import { countPendingPlanEdits, getPlanRevision } from "../../db/workoutPlanEdits";
 import { prefetchExerciseMedia } from "./exerciseMediaCache";
 
 /**
@@ -105,6 +105,28 @@ export async function syncExerciseCatalog(token: string): Promise<CatalogSyncRes
 }
 
 /**
+ * Replaces the plans on the device with the server's, and returns how many.
+ *
+ * Skipped while the device holds plan edits the server has not seen, and dropped
+ * if one was made while the request was out: this is a whole-list replace, so it
+ * would overwrite the newer local copy and lose whatever was added or changed.
+ */
+export async function downloadWorkoutSplits(token: string, userId: string) {
+    const revision = getPlanRevision();
+    if ((await countPendingPlanEdits(userId)) > 0) {
+        return 0;
+    }
+
+    const response = await getWorkoutSplits(token);
+    if (getPlanRevision() !== revision) {
+        return 0;
+    }
+
+    await saveWorkoutSplitsLocal(userId, response.splits);
+    return response.splits.length;
+}
+
+/**
  * The exercises whose demos are worth having on disk.
  *
  * The user's own splits first -- those are the workouts they will actually
@@ -154,15 +176,7 @@ export async function prepareOfflineWorkoutData(
         }
 
         try {
-            // Skipped while the device is holding plan edits the server has not
-            // seen. Caching splits is a whole-list replace, so running it now
-            // would overwrite the newer local copy with the server's older one
-            // and lose whatever was added or changed offline.
-            if ((await countPendingPlanEdits(userId)) === 0) {
-                const response = await getWorkoutSplits(token);
-                await saveWorkoutSplitsLocal(userId, response.splits);
-                splitsCached = response.splits.length;
-            }
+            splitsCached = await downloadWorkoutSplits(token, userId);
         } catch (error) {
             console.warn("Workout splits cache refresh failed:", error);
         }

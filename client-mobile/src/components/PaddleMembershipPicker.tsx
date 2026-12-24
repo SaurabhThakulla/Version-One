@@ -57,6 +57,7 @@ export default function PaddleMembershipPicker({
         region,
     } = usePaddleMembershipCheckout();
 
+    const paidWith = region === "india" ? "Paid by UPI" : "Paid through Paddle";
     const selectedPrice = priceFor(tier, period);
     // Prefer the catalogue's own benefits so copy changes ship from the server,
     // and fall back to the bundled list when the tier has no plan row yet.
@@ -136,8 +137,8 @@ export default function PaddleMembershipPicker({
                     </Text>
                     <Text style={styles.subtitle}>
                         {isUserPremium
-                            ? "Renew your Gold Pass or switch between monthly and yearly. Paid through Paddle -- your new time is added on top of what you already have."
-                            : "Starter is already included on your account, free. Paid through Paddle -- access unlocks right after payment."}
+                            ? `Renew your Gold Pass or switch between monthly and yearly. ${paidWith} -- your new time is added on top of what you already have.`
+                            : `Starter is already included on your account, free. ${paidWith} -- access unlocks once the payment is confirmed.`}
                     </Text>
 
                     {isPlansError ? (

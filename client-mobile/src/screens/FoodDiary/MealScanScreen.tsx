@@ -186,8 +186,8 @@ const hasFood = (result: MealScanResult) =>
 // Said once in the breakdown and again while the scan runs. These are model
 // estimates from a photo, not a weighed measurement, and a number presented
 // without that caveat gets treated as fact.
-// Paced to the measured scan time on the primary provider (about 15-25s).
-const MEAL_SCAN_EXPECTED_MS = 20000;
+// Paced to the measured scan time (about 7-10s, plus the upload).
+const MEAL_SCAN_EXPECTED_MS = 10000;
 const MEAL_SCAN_STEPS = [
     "Reading your photo",
     "Spotting each food",

@@ -7,7 +7,8 @@ import React, {
     useMemo,
     useRef,
 } from "react";
-import { Keyboard, Platform, View, StyleSheet, useWindowDimensions } from "react-native";
+import { Keyboard, Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, {
     cancelAnimation,
@@ -17,7 +18,7 @@ import Animated, {
     useSharedValue,
     withTiming,
 } from "react-native-reanimated";
-import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
+import { RouteProp, useIsFocused, useNavigation, useRoute } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import ProfileScreen from "../screens/HomeScreen/ProfileScreen";
@@ -31,6 +32,11 @@ import { getTutorial, isNavTarget, TUTORIALS } from "./tutorial/tutorials";
 import TutorialLayer from "./tutorial/TutorialLayer";
 import { getCurrentStep, useTutorialStore } from "../store/tutorialStore";
 import { useCompletedTutorials } from "../hooks/queries/useCompletedTutorials";
+import { useHomeSummaryQuery } from "../hooks/queries/useHomeSummaryQuery";
+import { useWorkoutHistoryQuery } from "../hooks/queries/useWorkoutQuery";
+import { useAdEligibility } from "../hooks/useAdEligibility";
+import { resolveFirstLogOffer } from "../navigation/subscriptionGate";
+import { isFirstLogOfferPending, setFirstLogOfferPending } from "../store/firstLogOffer";
 import { useTutorialProgressMutation } from "../hooks/mutations/useProfileMutation";
 import { MainTabKey, RootStackParamList } from "../types/types";
 import HomeScreen from "../screens/HomeScreen/HomeScreen";
@@ -40,7 +46,7 @@ import { useAutoCollectAura } from "../hooks/useAutoCollectAura";
 import { queryKeys } from "../hooks/queries/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import { getLocalDateKey } from "../utils/date";
-import { spacing } from "../styling/theme";
+import { colors, fonts, radii, spacing } from "../styling/theme";
 
 type MainRouteProp = RouteProp<RootStackParamList, "Main">;
 
@@ -144,6 +150,35 @@ const styles = createThemedStyles((colors) => ({
     tutorialChromeDim: {
         backgroundColor: "rgba(0, 0, 0, 0.62)",
     },
+    tip: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.sm,
+        marginHorizontal: spacing.lg,
+        marginTop: spacing.sm,
+        paddingLeft: spacing.md,
+        borderRadius: radii.card,
+        backgroundColor: colors.accentSoft,
+    },
+    tipText: {
+        flex: 1,
+        paddingVertical: spacing.sm,
+        color: colors.text,
+        fontFamily: fonts.body,
+        fontSize: 13,
+        lineHeight: 18,
+    },
+    tipButton: {
+        minWidth: 44,
+        minHeight: 44,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    tipButtonText: {
+        color: colors.accent,
+        fontFamily: fonts.labelStrong,
+        fontSize: 13,
+    },
     navTutorialLayer: {
         ...StyleSheet.absoluteFill,
         zIndex: 40,
@@ -184,14 +219,15 @@ export default function MainShell() {
     const runningTutorialId = useTutorialStore((state) => state.activeId);
     const runningStep = useTutorialStore(getCurrentStep);
     const endedTutorialId = useTutorialStore((state) => state.endedId);
-    const offeredTutorials = useTutorialStore((state) => state.offered);
-    const queuedTutorialId = useTutorialStore((state) => state.queuedId);
 
-    // Tutorials run as one sequence, in TUTORIALS order: the first one not yet
-    // finished or skipped starts on its own, and when it ends the next one
-    // does. Waits for the profile so a returning user is never shown one they
-    // already finished (on this device, if the server keeps no list).
+    // Waits for the profile, so a returning user is never shown a tip they
+    // already closed (on this device, if the server keeps no list).
     const completedTutorials = useCompletedTutorials();
+    const tip = runningTutorialId || !completedTutorials
+        ? null
+        : TUTORIALS.find(
+            (item) => item.tab === activeTab && !completedTutorials.includes(item.id)
+        ) ?? null;
     const runningTutorial = TUTORIALS.find((item) => item.id === runningTutorialId) ?? null;
     // Each tutorial opens by pointing at a tab bar control (the +, Workout,
     // Meal) for the user to tap, so the tab bar stays up for that step.
@@ -199,24 +235,6 @@ export default function MainShell() {
     // After it, while one runs on a tab, the tab bar is hidden and the top
     // bar is covered, so it can only be left through Skip.
     const isTabTutorialRunning = runningTutorial?.trigger === "tab" && !isOnNavStep;
-    useEffect(() => {
-        if (!completedTutorials || runningTutorialId || endedTutorialId) return;
-
-        // Mid-flow, the queued one comes next. Otherwise, the first one this
-        // account has not finished yet.
-        const nextTutorial = queuedTutorialId
-            ? getTutorial(queuedTutorialId)
-            : TUTORIALS.find(
-                (item) =>
-                    !completedTutorials.includes(item.id) &&
-                    !offeredTutorials.includes(item.id)
-            );
-        if (!nextTutorial) return;
-
-        useTutorialStore.getState().markOffered(nextTutorial.id);
-        useTutorialStore.getState().start(nextTutorial.id, { inSequence: true });
-    }, [completedTutorials, endedTutorialId, offeredTutorials, queuedTutorialId, runningTutorialId]);
-
     // Closing the menu mid-tour (back button) counts as skipping it, so the
     // tour does not come back every time the menu opens. Settings replays it.
     const handleQuickActionsClose = useCallback(() => {
@@ -233,6 +251,34 @@ export default function MainShell() {
         tutorialProgress.mutate({ tutorialId: endedTutorialId, completed: true });
         useTutorialStore.getState().clearEnded();
     }, [endedTutorialId, tutorialProgress]);
+
+    // The plans, once, after a new user's first log. HomeScreen runs the same
+    // two queries, so these read its cache.
+    const isFocused = useIsFocused();
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    const { isPremiumUser, isRoleLoading } = useAdEligibility();
+    const homeSummary = useHomeSummaryQuery(getLocalDateKey()).data;
+    const workoutHistory = useWorkoutHistoryQuery(Boolean(token)).data;
+    const [isOfferPending, setOfferPending] = useState(false);
+    useEffect(() => {
+        if (!userId) return;
+        void isFirstLogOfferPending(userId).then(setOfferPending);
+    }, [userId]);
+    const firstLogOffer = resolveFirstLogOffer({
+        pending: isOfferPending,
+        onHome: isFocused && activeTab === "Home" && !quickActionsVisible && !runningTutorialId,
+        hasLogged:
+            (homeSummary?.nutrition?.caloriesConsumed ?? 0) > 0 ||
+            (workoutHistory?.sessions?.length ?? 0) > 0,
+        accessKnown: !isRoleLoading,
+        isPremium: isPremiumUser,
+    });
+    useEffect(() => {
+        if (!userId || firstLogOffer === "wait") return;
+        setOfferPending(false);
+        void setFirstLogOfferPending(userId, false);
+        if (firstLogOffer === "show") navigation.navigate("SubscriptionPaywall");
+    }, [firstLogOffer, navigation, userId]);
 
     // Shares HomeScreen's query key, so this reads the cache rather than
     // costing a second request.
@@ -421,6 +467,27 @@ export default function MainShell() {
                     <View style={[StyleSheet.absoluteFill, styles.tutorialChromeDim]} />
                 ) : null}
             </SafeAreaView>
+
+            {tip ? (
+                <View style={styles.tip}>
+                    <Text style={styles.tipText}>{tip.tip}</Text>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.tipButton}
+                        onPress={() => useTutorialStore.getState().start(tip.id)}
+                    >
+                        <Text style={styles.tipButtonText}>Show me</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Close tip"
+                        style={styles.tipButton}
+                        onPress={() => tutorialProgress.mutate({ tutorialId: tip.id, completed: true })}
+                    >
+                        <Ionicons name="close" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                </View>
+            ) : null}
 
             <View style={styles.screenStack}>
                 {/* Screens stay mounted for state preservation

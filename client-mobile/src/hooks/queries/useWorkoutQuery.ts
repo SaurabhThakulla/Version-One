@@ -6,10 +6,8 @@ import {
     getCompletedWorkoutHistory,
     getWorkoutSessions,
     getWorkoutSplit,
-    getWorkoutSplits,
 } from "../../api/workout";
-import { syncExerciseCatalog } from "../../services/workout/workoutCatalogSync";
-import { countPendingPlanEdits } from "../../db/workoutPlanEdits";
+import { downloadWorkoutSplits, syncExerciseCatalog } from "../../services/workout/workoutCatalogSync";
 import {
     getCompletedWorkoutsCacheKey,
     getPendingSessionId,
@@ -18,7 +16,6 @@ import {
     getWorkoutSplitCache,
     getWorkoutSplitsCache,
     saveWorkoutSplitCache,
-    saveWorkoutSplitsCache,
 } from "../../db/offlineWorkout";
 import { useAuthStore } from "../../store/authStore";
 import { queryKeys } from "./queryKeys";
@@ -64,12 +61,7 @@ async function refreshSplitsFromServer(token: string, userId: string) {
     }
 
     try {
-        if ((await countPendingPlanEdits(userId)) > 0) {
-            return;
-        }
-
-        const response = await getWorkoutSplits(token);
-        await saveWorkoutSplitsCache(userId, response.splits);
+        await downloadWorkoutSplits(token, userId);
     } catch (error) {
         console.warn("Workout splits refresh failed:", error);
     }

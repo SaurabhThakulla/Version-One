@@ -48,6 +48,8 @@ export type Tutorial = {
     id: TutorialId;
     title: string;
     summary: string;
+    /** One line shown on its tab until the user plays or closes it. */
+    tip: string;
     icon: React.ComponentProps<typeof Ionicons>["name"];
     /** The tab it runs on. Settings sends the user here to replay it. */
     tab: MainTabKey;
@@ -60,13 +62,13 @@ export type Tutorial = {
     steps: TutorialStep[];
 };
 
-// Also the order they run in for a new user, one after another: the + menu
-// from Home, then the Workout tab, then the Meal tab.
+// None starts on its own. Each tab shows its tutorial's tip, which can play it.
 export const TUTORIALS: Tutorial[] = [
     {
         id: "quick_actions",
         title: "Quick actions",
         summary: "What each shortcut in the + menu does",
+        tip: "Tap + any time to log food or start a workout.",
         icon: "flash-outline",
         tab: "Home",
         trigger: "quickActions",
@@ -122,6 +124,7 @@ export const TUTORIALS: Tutorial[] = [
         id: "create_workout",
         title: "Create a workout",
         summary: "Build a routine, then start it",
+        tip: "Build a routine once, then start it whenever you train.",
         icon: "barbell-outline",
         tab: "Workout",
         trigger: "tab",
@@ -168,6 +171,7 @@ export const TUTORIALS: Tutorial[] = [
         id: "log_meal",
         title: "Log a meal",
         summary: "Describe, scan or search what you ate",
+        tip: "Type what you ate, like \"2 chapati with dal\", or scan your plate.",
         icon: "restaurant-outline",
         tab: "Meal",
         trigger: "tab",
@@ -198,12 +202,6 @@ export const TUTORIALS: Tutorial[] = [
 
 export const isNavTarget = (target: TutorialTargetId): target is NavTargetId =>
     target.startsWith("nav.");
-
-/** The one after it in the new-user flow, if any. */
-export const getNextTutorialId = (id: TutorialId): TutorialId | null => {
-    const index = TUTORIALS.findIndex((tutorial) => tutorial.id === id);
-    return TUTORIALS[index + 1]?.id ?? null;
-};
 
 export const getTutorial = (id: TutorialId | null) =>
     TUTORIALS.find((tutorial) => tutorial.id === id) ?? null;

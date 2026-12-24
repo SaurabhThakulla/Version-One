@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, Image, Keyboard, ScrollView, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -13,6 +13,17 @@ import { useAuthStore } from "../../store/authStore";
 import { useThemeStore } from "../../store/themeStore";
 import { logAnalyticsEvent } from "../../services/analytics";
 import { saveLocalOnboardingPlan } from "../../store/onboardingPlanStore";
+import { setFirstLogOfferPending } from "../../store/firstLogOffer";
+import type { TextFoodScanItem } from "../../api/textFoodScan";
+import ScanProgress from "../../components/ui/ScanProgress";
+import { useSetCalorieGoalMutation } from "../../hooks/mutations/useFoodDiaryMutation";
+import { useAdEligibility } from "../../hooks/useAdEligibility";
+import {
+    getDescriptionScanErrorMessage,
+    getMealTypeForTime,
+    useLogDescribedFood,
+} from "../../hooks/useLogDescribedFood";
+import { getLocalDateKey } from "../../utils/date";
 import { enableAllNotifications } from "../../services/notifications/notificationPreferences";
 import {
     promptDevPermission,
@@ -43,7 +54,8 @@ type StepKey =
     | "activity"
     | "reviews"
     | "notifications"
-    | "ready";
+    | "ready"
+    | "firstMeal";
 type GoalKey = "loseFat" | "gainMuscle" | "strength" | "healthy" | "endurance";
 type SexKey = "male" | "female" | "prefer not to say";
 type ActivityKey = "sedentary" | "light" | "moderate" | "very";
@@ -63,10 +75,12 @@ const steps: StepKey[] = [
     // has seen what the reminders are actually for.
     "notifications",
     "ready",
+    // Logged for real, so the first minute ends with a result.
+    "firstMeal",
 ];
 
-function getVisibleSteps() {
-    return steps;
+function getVisibleSteps(canLogMeal: boolean) {
+    return canLogMeal ? steps : steps.filter((step) => step !== "firstMeal");
 }
 
 const themeOptions: Array<{ key: ColorScheme; title: string; subtitle: string; icon: IconName }> = [
@@ -326,6 +340,15 @@ export default function PreSignupScreen() {
     const isAdminEntry = route.params?.adminEntry === true;
     const completeSignupOnboarding = useAuthStore((state) => state.completeSignupOnboarding);
     const accessToken = useAuthStore((state) => state.accessToken);
+    const userId = useAuthStore((state) => state.user?.id ?? null);
+    const { isPremiumUser } = useAdEligibility();
+    const todayKey = getLocalDateKey();
+    const setCalorieGoalMutation = useSetCalorieGoalMutation();
+    const logDescribedFood = useLogDescribedFood(todayKey);
+    const [mealText, setMealText] = useState("");
+    const [mealError, setMealError] = useState<string | null>(null);
+    const [isLoggingMeal, setIsLoggingMeal] = useState(false);
+    const [loggedItems, setLoggedItems] = useState<TextFoodScanItem[]>([]);
     const colorScheme = useThemeStore((state) => state.scheme);
     const setColorScheme = useThemeStore((state) => state.setScheme);
     const scrollRef = useRef<ScrollView>(null);
@@ -362,7 +385,10 @@ export default function PreSignupScreen() {
         : false;
     const heightInches = Math.round(heightCm * INCHES_PER_CM);
     const weightPounds = Math.round(weightKg * POUNDS_PER_KG);
-    const visibleSteps = useMemo(() => getVisibleSteps(), []);
+    const visibleSteps = useMemo(
+        () => getVisibleSteps(Boolean(accessToken) && !isAdminEntry),
+        [accessToken, isAdminEntry]
+    );
     const currentVisibleIndex = Math.max(0, visibleSteps.indexOf(currentStep));
     const primaryGoal = goalsSelected[0] ?? null;
     const selectedGoal = goals.find((item) => item.key === primaryGoal);
@@ -496,7 +522,7 @@ export default function PreSignupScreen() {
         );
     };
 
-    const finishOnboarding = async () => {
+    const savePlan = async () => {
         successHaptic();
         void logAnalyticsEvent("onboarding_completed", {
             step_count: visibleSteps.length,
@@ -515,30 +541,79 @@ export default function PreSignupScreen() {
             generatedAt: new Date().toISOString(),
         });
 
-        if (accessToken) {
-            void completeSignupOnboarding().catch(() => undefined);
-            // Straight from the plan to the subscription offer, over Main (Home):
-            // user can pay and continue, or skip/ignore and land on Home.
-            navigation.reset({
-                index: 1,
-                routes: [{ name: "Main" }, { name: "SubscriptionPaywall" }],
-            });
+        if (!accessToken) {
+            navigation.reset({ index: 0, routes: [{ name: "Signup" }] });
             return;
         }
 
-        navigation.reset({ index: 0, routes: [{ name: "Signup" }] });
+        void completeSignupOnboarding().catch(() => undefined);
+        // Saved here so Home shows the target straight away. If it fails, the
+        // diary applies the plan stored on the device.
+        void setCalorieGoalMutation.mutateAsync({
+            calories: planSummary.calorieGoal,
+            protein: planSummary.proteinGoal,
+            carbs: planSummary.carbsGoal,
+            fat: planSummary.fatGoal,
+            effectiveDate: todayKey,
+        }).catch(() => undefined);
+        if (userId) await setFirstLogOfferPending(userId, true);
+        animateTo(steps.indexOf("firstMeal"));
+    };
+
+    const logFirstMeal = async () => {
+        const description = mealText.trim();
+        if (!description || isLoggingMeal) return;
+
+        Keyboard.dismiss();
+        setMealError(null);
+        setIsLoggingMeal(true);
+        try {
+            const items = await logDescribedFood(description, getMealTypeForTime());
+            if (items.length === 0) {
+                setMealError("Couldn't recognise any food in that. Try rephrasing.");
+                return;
+            }
+            successHaptic();
+            void logAnalyticsEvent("onboarding_first_meal_logged");
+            setLoggedItems(items);
+        } catch (error) {
+            setMealError(getDescriptionScanErrorMessage(error));
+        } finally {
+            setIsLoggingMeal(false);
+        }
+    };
+
+    // The plans follow the first log, over Main (Home). Skipping the meal goes
+    // straight to Home, and MainShell shows them after the first log there.
+    const leaveOnboarding = async () => {
+        if (loggedItems.length === 0 || isPremiumUser) {
+            navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+            return;
+        }
+        if (userId) await setFirstLogOfferPending(userId, false);
+        navigation.reset({
+            index: 1,
+            routes: [{ name: "Main" }, { name: "SubscriptionPaywall" }],
+        });
     };
 
     const canContinue = useMemo(() => {
         if (currentStep === "sex") return sex !== null;
         if (currentStep === "goal") return goalsSelected.length > 0;
         if (currentStep === "activity") return activity !== null;
+        if (currentStep === "firstMeal") {
+            return loggedItems.length > 0 || (mealText.trim().length > 0 && !isLoggingMeal);
+        }
         return true;
-    }, [activity, currentStep, goalsSelected.length, sex]);
+    }, [activity, currentStep, goalsSelected.length, isLoggingMeal, loggedItems.length, mealText, sex]);
 
     const advanceToNextStep = () => {
-        if (currentVisibleIndex === visibleSteps.length - 1) {
-            void finishOnboarding();
+        if (currentStep === "ready") {
+            void savePlan();
+            return;
+        }
+        if (currentStep === "firstMeal") {
+            void (loggedItems.length > 0 ? leaveOnboarding() : logFirstMeal());
             return;
         }
 
@@ -600,7 +675,7 @@ export default function PreSignupScreen() {
     };
 
     const goBack = () => {
-        if (currentVisibleIndex <= 0 || isAnimatingRef.current) return;
+        if (currentVisibleIndex <= 0 || isAnimatingRef.current || isLoggingMeal) return;
 
         lightImpact();
         const previousStep = visibleSteps[currentVisibleIndex - 1];
@@ -897,6 +972,63 @@ export default function PreSignupScreen() {
         );
     };
 
+    const renderFirstMealStep = (index: number) => {
+        const total = Math.round(loggedItems.reduce((sum, item) => sum + item.calories, 0));
+
+        return (
+            <View style={styles.screenBlock}>
+                <StepHeader
+                    index={index}
+                    label="First log"
+                    title={loggedItems.length > 0 ? "Your first meal is logged" : "What did you last eat?"}
+                    subtitle={
+                        loggedItems.length > 0
+                            ? `${total.toLocaleString()} of your ${planSummary.calorieGoal.toLocaleString()} kcal today.`
+                            : "Type it in your own words, with how much. We work out the calories."
+                    }
+                />
+                {loggedItems.length > 0 ? (
+                    <View style={styles.mealCard}>
+                        {loggedItems.map((item, itemIndex) => (
+                            <View key={itemIndex} style={styles.mealRow}>
+                                <View style={styles.mealRowCopy}>
+                                    <Text style={styles.mealName}>{item.name}</Text>
+                                    {item.quantity ? <Text style={styles.mealQuantity}>{item.quantity}</Text> : null}
+                                </View>
+                                <Text style={styles.mealName}>{Math.round(item.calories)} kcal</Text>
+                            </View>
+                        ))}
+                    </View>
+                ) : (
+                    <>
+                        <TextInput
+                            accessibilityLabel="What did you last eat?"
+                            style={styles.mealInput}
+                            value={mealText}
+                            onChangeText={setMealText}
+                            editable={!isLoggingMeal}
+                            placeholder="2 chapati with 1 bowl dal"
+                            placeholderTextColor={colors.textMuted}
+                            maxLength={300}
+                            returnKeyType="done"
+                            onSubmitEditing={() => void logFirstMeal()}
+                        />
+                        {mealError ? (
+                            <Text accessibilityRole="alert" style={styles.mealError}>{mealError}</Text>
+                        ) : null}
+                        {isLoggingMeal ? (
+                            <ScanProgress
+                                compact
+                                expectedMs={5000}
+                                steps={["Understanding your meal", "Adding up the calories"]}
+                            />
+                        ) : null}
+                    </>
+                )}
+            </View>
+        );
+    };
+
     // Modelled on how Duolingo, Headspace and Cal AI ask: show the notification
     // itself, make one promise, and let a big button and a quiet "Maybe later"
     // decide it -- no switch to flip before the real question.
@@ -939,6 +1071,7 @@ export default function PreSignupScreen() {
         if (step === "weight") return renderWeightStep(displayIndex);
         if (step === "activity") return renderActivityStep(displayIndex);
         if (step === "reviews") return renderReviewsStep(displayIndex);
+        if (step === "firstMeal") return renderFirstMealStep(displayIndex);
         return renderReadyStep(displayIndex);
     };
 
@@ -948,7 +1081,9 @@ export default function PreSignupScreen() {
             ? "Let's get started"
             : currentStep === "notifications"
                 ? "Turn on notifications"
-                : "Continue";
+                : currentStep === "firstMeal"
+                    ? loggedItems.length > 0 ? "Continue" : "Log it"
+                    : "Continue";
 
     return (
         <SafeAreaView style={styles.container}>
@@ -976,6 +1111,7 @@ export default function PreSignupScreen() {
                 ]}
                 showsVerticalScrollIndicator={false}
                 bounces={false}
+                keyboardShouldPersistTaps="handled"
             >
                 <View style={[styles.transitionHost, currentStep === "welcome" && styles.welcomeTransitionHost]}>
                     <Animated.View
@@ -1019,6 +1155,17 @@ export default function PreSignupScreen() {
                             onPress={skipNotifications}
                         >
                             <Text style={styles.onboardingLoginText}>Maybe later</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                    {currentStep === "firstMeal" && loggedItems.length === 0 ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            activeOpacity={0.86}
+                            disabled={isLoggingMeal}
+                            style={styles.onboardingLoginLink}
+                            onPress={() => void leaveOnboarding()}
+                        >
+                            <Text style={styles.onboardingLoginText}>Skip for now</Text>
                         </TouchableOpacity>
                     ) : null}
                     {currentStep === "welcome" && !isAdminEntry && !accessToken ? (
@@ -1091,6 +1238,13 @@ const styles = createThemedStyles((colors) => ({
     readyMacroLabel: { color: colors.textMuted, fontFamily: fonts.body, fontSize: 13 },
     readyMacroValue: { color: colors.text, fontFamily: fonts.heading, fontSize: 20 },
     readyNote: { marginTop: 18, color: colors.textMuted, fontFamily: fonts.body, fontSize: 13, textAlign: "center" },
+    mealInput: { minHeight: 52, paddingHorizontal: 14, borderRadius: radii.button, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, color: colors.text, fontFamily: fonts.body, fontSize: 16 },
+    mealError: { marginTop: 10, color: colors.danger, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+    mealCard: { paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+    mealRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 },
+    mealRowCopy: { flex: 1 },
+    mealName: { color: colors.text, fontFamily: fonts.labelStrong, fontSize: 15 },
+    mealQuantity: { marginTop: 2, color: colors.textMuted, fontFamily: fonts.body, fontSize: 13 },
     notifyScreen: { flex: 1, minHeight: 460, alignItems: "center", justifyContent: "center", paddingTop: 24 },
     notifyPreviewStack: { width: "100%", alignItems: "center", marginBottom: 40 },
     notifyCard: { width: "100%", borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 14, shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 6 },

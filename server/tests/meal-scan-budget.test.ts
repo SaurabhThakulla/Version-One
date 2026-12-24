@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getProviderOrder, resolveScanBudgetMs } from "../src/services/meal-scan.service.js";
+import { resolveScanBudgetMs } from "../src/services/meal-scan.service.js";
 
 const withoutOverride = <T>(fn: () => T) => {
     const saved = process.env.MEAL_SCAN_TOTAL_BUDGET_MS;
@@ -44,23 +44,5 @@ test("MEAL_SCAN_TOTAL_BUDGET_MS overrides everything", () => {
     } finally {
         if (saved === undefined) delete process.env.MEAL_SCAN_TOTAL_BUDGET_MS;
         else process.env.MEAL_SCAN_TOTAL_BUDGET_MS = saved;
-    }
-});
-
-test("providers run codecraft -> mistral -> groq -> gemini, skipping any without a key", () => {
-    const keys = ["CODE_CRAFT_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"];
-    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-    try {
-        for (const key of keys) process.env[key] = "test-key";
-        assert.deepEqual(getProviderOrder(), ["codecraft", "mistral", "groq", "gemini"]);
-
-        delete process.env.MISTRAL_API_KEY;
-        process.env.GROQ_API_KEY = "  ";
-        assert.deepEqual(getProviderOrder(), ["codecraft", "gemini"]);
-    } finally {
-        for (const key of keys) {
-            if (saved[key] === undefined) delete process.env[key];
-            else process.env[key] = saved[key];
-        }
     }
 });

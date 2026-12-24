@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 import {
-    getNextTutorialId,
     getTutorial,
     isNavTarget,
     type TutorialId,
@@ -19,28 +18,7 @@ type TutorialState = {
      * to save it as seen. Cleared once saved.
      */
     endedId: TutorialId | null;
-    /**
-     * Whether the running one is part of the new-user flow (+ menu, Workout,
-     * Meal) rather than a single replay from Settings.
-     */
-    inSequence: boolean;
-    /**
-     * The flow's next tutorial, set when one in it ends. It runs next even if
-     * this account finished it before (e.g. before the + menu tour existed),
-     * so the flow never stops halfway.
-     */
-    queuedId: TutorialId | null;
-    /**
-     * Tutorials already auto-started this session, so a tab visit does not
-     * restart one the user just skipped (e.g. while saving it failed offline).
-     * A cancelled one is dropped from here, so going back to its tab offers
-     * it again.
-     */
-    offered: TutorialId[];
-    markOffered: (id: TutorialId) => void;
-    /** Testing: forget everything offered this session and stop any tutorial. */
-    resetSession: () => void;
-    start: (id: TutorialId, options?: { inSequence?: boolean }) => void;
+    start: (id: TutorialId) => void;
     next: () => void;
     back: () => void;
     skip: () => void;
@@ -64,20 +42,11 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     stepIndex: 0,
     meta: {},
     endedId: null,
-    inSequence: false,
-    queuedId: null,
-    offered: [],
-    markOffered: (id) =>
-        set((state) => (state.offered.includes(id) ? state : { offered: [...state.offered, id] })),
-    resetSession: () =>
-        set({ activeId: null, stepIndex: 0, meta: {}, offered: [], inSequence: false, queuedId: null }),
-    start: (id, options) =>
+    start: (id) =>
         set({
             activeId: id,
             stepIndex: 0,
             meta: {},
-            inSequence: Boolean(options?.inSequence),
-            queuedId: null,
         }),
     next: () => {
         const { activeId, stepIndex } = get();
@@ -113,32 +82,13 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
         if (!activeId || !step || step.target !== target) return;
         set(endState(get()));
     },
-    cancel: () =>
-        set((state) => ({
-            activeId: null,
-            stepIndex: 0,
-            meta: {},
-            inSequence: false,
-            queuedId: null,
-            offered: state.offered.filter((id) => id !== state.activeId),
-        })),
+    cancel: () => set({ activeId: null, stepIndex: 0, meta: {} }),
     clearEnded: () => set({ endedId: null }),
 }));
 
-/**
- * Finished or skipped: saved as seen either way. In the new-user flow the
- * next tutorial is queued, so the flow carries on to it.
- */
-function endState(
-    state: Pick<TutorialState, "activeId" | "inSequence">
-): Partial<TutorialState> {
-    return {
-        activeId: null,
-        stepIndex: 0,
-        endedId: state.activeId,
-        inSequence: false,
-        queuedId: state.inSequence && state.activeId ? getNextTutorialId(state.activeId) : null,
-    };
+/** Finished or skipped: saved as seen either way. */
+function endState(state: Pick<TutorialState, "activeId">): Partial<TutorialState> {
+    return { activeId: null, stepIndex: 0, endedId: state.activeId };
 }
 
 export function getCurrentStep(
