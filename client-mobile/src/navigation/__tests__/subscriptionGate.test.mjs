@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveAppNavigationGate } from "../subscriptionGate.ts";
+import { resolveAppNavigationGate, resolveFirstLogOffer } from "../subscriptionGate.ts";
 
 test("guests only see authentication and onboarding", () =>
     assert.equal(
@@ -60,4 +60,14 @@ test("only a ready server authorization unlocks main routes", () => {
         }),
         "paywall"
     );
+});
+
+test("the plans follow a new user's first log, once, on Home", () => {
+    const logged = { pending: true, onHome: true, hasLogged: true, accessKnown: true, isPremium: false };
+    assert.equal(resolveFirstLogOffer(logged), "show");
+    assert.equal(resolveFirstLogOffer({ ...logged, hasLogged: false }), "wait");
+    assert.equal(resolveFirstLogOffer({ ...logged, onHome: false }), "wait");
+    assert.equal(resolveFirstLogOffer({ ...logged, pending: false }), "wait");
+    assert.equal(resolveFirstLogOffer({ ...logged, accessKnown: false }), "wait");
+    assert.equal(resolveFirstLogOffer({ ...logged, isPremium: true }), "drop");
 });

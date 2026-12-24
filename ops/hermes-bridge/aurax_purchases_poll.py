@@ -46,9 +46,11 @@ HEADINGS = {
     "store_new": "💰 *New purchase*",
     "store_renewal": "🔁 *Renewal*",
     "store_one_time": "💰 *New purchase*",
+    "upi_claim": "🔎 *UPI payment to check*",
 }
 SOURCES = {
     "paddle": "Paddle",
+    "upi": "UPI",
     "play_store": "Play Store",
     "app_store": "App Store",
     "store": "In-app purchase",
@@ -67,7 +69,7 @@ def format_purchase(purchase: dict) -> str:
     source = SOURCES.get(purchase.get("source"), "Purchase")
     return "\n".join([
         HEADINGS.get(purchase.get("kind"), "💰 *New purchase*"),
-        f"{purchase.get('buyer') or 'Unknown user'} bought *{purchase.get('product') or 'a plan'}*",
+        f"{purchase.get('buyer') or 'Unknown user'} {'says they paid for' if purchase.get('kind') == 'upi_claim' else 'bought'} *{purchase.get('product') or 'a plan'}*",
         f"{amount} · {source}" if amount else f"{source} (amount not reported)",
     ])
 
@@ -147,7 +149,7 @@ def save_state(path: str, state: dict) -> None:
 
 
 def fetch_purchases(base_url: str, key: str, after: str) -> list:
-    query = urllib.parse.urlencode({"after": after, "limit": 100})
+    query = urllib.parse.urlencode({"after": after, "limit": 100, "claims": 1})
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/internal/bot/purchases?{query}",
         headers={"Authorization": f"Bearer {key}"},

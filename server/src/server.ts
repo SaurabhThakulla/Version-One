@@ -38,6 +38,7 @@ import { textFoodScanRouter } from "./controllers/food/text-food-scan.controller
 import { usageCreditsRouter } from "./controllers/food/usage-credits.controller.js";
 import { handleAdmobSsvCallback, handlePaddleWebhook, membershipCheckoutRouter, shopRouter } from "./controllers/shop/shop.controller.js";
 import { validatePaddlePriceIdsOnStartup } from "./services/paddle.service.js";
+import { watchUpiAlerts } from "./services/upi.service.js";
 import { adminProfileCustomizationRouter } from "./controllers/admin/profile-customization.controller.js";
 import { adminShopBannerRouter } from "./controllers/admin/shop-banner.controller.js";
 import { adminExerciseGifRouter } from "./controllers/admin/exercise-gif.controller.js";
@@ -302,6 +303,7 @@ const startServer = async () => {
     validateAccessOverrideConfigOnStartup();
     await validatePaddlePriceIdsOnStartup();
     app.listen(process.env.PORT || 5000, () => {});
+    watchUpiAlerts();
 };
 
 void startServer().catch((error) => {

@@ -7,6 +7,7 @@ import {
     claimXpReward,
     createAdRewardSession,
     createMembershipCheckout,
+    createUpiOrder,
     MembershipCheckoutSyncResponse,
     ProfileFrameMutationResponse,
     purchaseMembershipWithCoins,
@@ -104,6 +105,14 @@ export function usePurchaseBannerMutation() {
             idempotencyKey: string;
         }) => purchaseBanner(requireToken(token), bannerId, idempotencyKey),
         onSuccess: (response) => updateShopCache(queryClient, response),
+    });
+}
+
+export function useCreateUpiOrderMutation() {
+    const token = useAuthStore((state) => state.accessToken);
+
+    return useMutation({
+        mutationFn: (planId: string) => createUpiOrder(requireToken(token), planId),
     });
 }
 

@@ -28,3 +28,8 @@ export const membershipCheckoutSchema = shopIdempotencySchema.extend({
     successUrl: z.string().trim().url().max(500).optional(),
     cancelUrl: z.string().trim().url().max(500).optional(),
 }).strict();
+
+/** A UPI transaction number is always 12 digits. */
+export const upiReportSchema = z.object({
+    utr: z.string().trim().regex(/^\d{12}$/),
+}).strict();
